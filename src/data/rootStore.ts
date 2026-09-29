@@ -25,6 +25,8 @@ export type WidgetType =
   | 'commute'
   /** Movies, TV and anime from TMDB: lookups, watchlist, watching, watched. */
   | 'popcorn'
+  /** No as a Service: a fresh way to say no. */
+  | 'no'
   /** A real Android home-screen widget, hosted in a card. */
   | 'android';
 

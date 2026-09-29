@@ -8,6 +8,7 @@ import { converterWidget } from '@/root/widgets/ConverterWidget';
 import { flightWidget } from '@/root/widgets/FlightWidget';
 import { mediaWidget } from '@/root/widgets/MediaWidget';
 import { newsWidget } from '@/root/widgets/NewsWidget';
+import { noWidget } from '@/root/widgets/NoWidget';
 import { sportsWidget } from '@/root/widgets/SportsWidget';
 import { stocksWidget } from '@/root/widgets/StocksWidget';
 import { notesWidget } from '@/root/widgets/NotesWidget';
@@ -37,6 +38,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   news: newsWidget,
   commute: commuteWidget,
   popcorn: popcornWidget,
+  no: noWidget,
   stocks: stocksWidget,
   sports: sportsWidget,
   android: androidWidget,
@@ -49,6 +51,7 @@ export const WIDGET_ORDER: WidgetType[] = [
   'media',
   'news',
   'popcorn',
+  'no',
   'stocks',
   'sports',
   'notes',
