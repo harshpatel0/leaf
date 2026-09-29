@@ -3,6 +3,7 @@ import type { WidgetDefinition } from '@/root/types';
 import { androidWidget } from '@/root/widgets/AndroidWidget';
 import { calculatorWidget } from '@/root/widgets/CalculatorWidget';
 import { calendarWidget } from '@/root/widgets/CalendarWidget';
+import { commuteWidget } from '@/root/widgets/CommuteWidget';
 import { converterWidget } from '@/root/widgets/ConverterWidget';
 import { flightWidget } from '@/root/widgets/FlightWidget';
 import { mediaWidget } from '@/root/widgets/MediaWidget';
@@ -33,6 +34,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   worldtime: worldTimeWidget,
   calendar: calendarWidget,
   news: newsWidget,
+  commute: commuteWidget,
   stocks: stocksWidget,
   sports: sportsWidget,
   android: androidWidget,
@@ -53,6 +55,7 @@ export const WIDGET_ORDER: WidgetType[] = [
   'calculator',
   'converter',
   'flight',
+  'commute',
   'worldtime',
   'google',
   'youtube',

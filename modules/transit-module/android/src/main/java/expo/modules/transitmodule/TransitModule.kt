@@ -1,0 +1,360 @@
+package expo.modules.transitmodule
+
+import android.content.Context
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.zip.ZipFile
+
+private const val FEED_URL = "https://www.transperth.wa.gov.au/TimetablePDFs/GoogleTransit/Production/google_transit.zip"
+private const val DIR = "transit"
+private const val FEED_FILE = "google_transit.zip"
+private const val STOPS_FILE = "stops.json"
+private const val META_FILE = "meta.json"
+/** GTFS route_type for rail — trains come live from elsewhere, so they're left out here. */
+private const val ROUTE_TYPE_RAIL = "2"
+
+/**
+ * Transperth's official timetable (GTFS), for bus times. The feed is one big
+ * zip (every stop time on the network), so it's downloaded only when it has
+ * changed, and read once per sync: a stop index for search, and a small
+ * departures extract for each stop the Commute card follows. The card then
+ * works from those extracts, offline.
+ */
+class TransitModule : Module() {
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  private val dir: File
+    get() = File(context.filesDir, DIR).apply { mkdirs() }
+
+  /** One sync at a time: a second call waits and then finds the work done. */
+  private val lock = Any()
+
+  override fun definition() = ModuleDefinition {
+    Name("TransitModule")
+
+    AsyncFunction("getStatus") {
+      status()
+    }
+
+    AsyncFunction("sync") { stopIds: List<String>, force: Boolean ->
+      synchronized(lock) {
+        val zip = File(dir, FEED_FILE)
+        val meta = readMeta()
+        val changed = download(zip, if (force || !zip.exists()) "" else meta.optString("feedModified"))
+        val wanted = stopIds.toSet()
+        val have = extractsOnDisk()
+        val stopsIndex = File(dir, STOPS_FILE)
+        if (changed || !stopsIndex.exists()) buildStopIndex(zip, stopsIndex)
+        val toBuild = if (changed) wanted else wanted - have
+        if (toBuild.isNotEmpty()) buildExtracts(zip, toBuild)
+        // Stops no longer followed.
+        (have - wanted).forEach { stopFile(it).delete() }
+        meta.put("syncedAt", System.currentTimeMillis())
+        writeMeta(meta)
+      }
+      status()
+    }
+
+    AsyncFunction("searchStops") { query: String, limit: Int ->
+      searchStops(query, limit)
+    }
+
+    AsyncFunction("getStopTimetable") { stopId: String ->
+      val file = stopFile(stopId)
+      if (file.exists()) file.readText() else null
+    }
+  }
+
+  // ------------------------------------------------------------------ status / meta
+
+  private fun status(): Map<String, Any?> {
+    val meta = readMeta()
+    return mapOf(
+      "hasData" to File(dir, STOPS_FILE).exists(),
+      "syncedAt" to meta.optLong("syncedAt", 0L).toDouble(),
+      "feedModified" to meta.optString("feedModified", ""),
+      "stops" to extractsOnDisk().toList(),
+    )
+  }
+
+  private fun readMeta(): JSONObject = try {
+    JSONObject(File(dir, META_FILE).readText())
+  } catch (e: Exception) {
+    JSONObject()
+  }
+
+  private fun writeMeta(meta: JSONObject) {
+    File(dir, META_FILE).writeText(meta.toString())
+  }
+
+  private fun stopFile(stopId: String) = File(dir, "stop-${stopId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.json")
+
+  private fun extractsOnDisk(): Set<String> =
+    dir.listFiles()?.mapNotNull { file ->
+      val name = file.name
+      if (name.startsWith("stop-") && name.endsWith(".json")) {
+        try {
+          JSONObject(file.readText()).optString("id").takeIf { it.isNotEmpty() }
+        } catch (e: Exception) {
+          null
+        }
+      } else {
+        null
+      }
+    }?.toSet() ?: emptySet()
+
+  // ------------------------------------------------------------------ download
+
+  /**
+   * Fetches the feed unless it's unchanged since `lastModified` (sent as
+   * If-Modified-Since). Returns whether a new feed was saved. Written to a temp
+   * file first, so a dropped connection never leaves half a zip behind.
+   */
+  private fun download(zip: File, lastModified: String): Boolean {
+    val connection = (URL(FEED_URL).openConnection() as HttpURLConnection).apply {
+      connectTimeout = 20_000
+      readTimeout = 60_000
+      instanceFollowRedirects = true
+      if (lastModified.isNotEmpty()) setRequestProperty("If-Modified-Since", lastModified)
+    }
+    try {
+      val code = connection.responseCode
+      if (code == HttpURLConnection.HTTP_NOT_MODIFIED) return false
+      if (code != HttpURLConnection.HTTP_OK) throw Exception("Transperth timetable: HTTP $code")
+      val temp = File(dir, "$FEED_FILE.part")
+      connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it, 64 * 1024) } }
+      if (!temp.renameTo(zip)) {
+        temp.copyTo(zip, overwrite = true)
+        temp.delete()
+      }
+      val meta = readMeta()
+      meta.put("feedModified", connection.getHeaderField("Last-Modified") ?: "")
+      writeMeta(meta)
+      return true
+    } finally {
+      connection.disconnect()
+    }
+  }
+
+  // ------------------------------------------------------------------ reading the feed
+
+  /** Streams one of the feed's CSV files: `onRow(columns, row)` per data row. */
+  private fun readCsv(zip: ZipFile, name: String, onRow: (Map<String, Int>, List<String>) -> Unit) {
+    val entry = zip.getEntry(name)
+      ?: zip.entries().asSequence().firstOrNull { it.name.endsWith("/$name") }
+      ?: return
+    BufferedReader(InputStreamReader(zip.getInputStream(entry), Charsets.UTF_8), 256 * 1024).use { reader ->
+      val header = reader.readLine()?.removePrefix("﻿") ?: return
+      val columns = parseCsvLine(header).mapIndexed { i, key -> key.trim() to i }.toMap()
+      while (true) {
+        val line = reader.readLine() ?: break
+        if (line.isEmpty()) continue
+        onRow(columns, parseCsvLine(line))
+      }
+    }
+  }
+
+  /** One CSV line, with "quoted, fields" and "" escapes. */
+  private fun parseCsvLine(line: String): List<String> {
+    if (line.indexOf('"') < 0) return line.split(',')
+    val out = ArrayList<String>()
+    val field = StringBuilder()
+    var quoted = false
+    var i = 0
+    while (i < line.length) {
+      val c = line[i]
+      when {
+        quoted && c == '"' && i + 1 < line.length && line[i + 1] == '"' -> {
+          field.append('"')
+          i++
+        }
+        c == '"' -> quoted = !quoted
+        c == ',' && !quoted -> {
+          out.add(field.toString())
+          field.setLength(0)
+        }
+        else -> field.append(c)
+      }
+      i++
+    }
+    out.add(field.toString())
+    return out
+  }
+
+  private fun List<String>.col(columns: Map<String, Int>, key: String): String =
+    columns[key]?.let { getOrNull(it) }?.trim() ?: ""
+
+  /** Every boardable bus / ferry stop, for search: [id, code, name, lat, lon]. */
+  private fun buildStopIndex(zipFile: File, out: File) {
+    val stops = JSONArray()
+    ZipFile(zipFile).use { zip ->
+      readCsv(zip, "stops.txt") { c, row ->
+        val type = row.col(c, "location_type")
+        if (type.isNotEmpty() && type != "0") return@readCsv
+        // Train platforms come from live data, not here.
+        if (row.col(c, "supported_modes") == "Rail") return@readCsv
+        stops.put(
+          JSONArray()
+            .put(row.col(c, "stop_id"))
+            .put(row.col(c, "stop_code"))
+            .put(row.col(c, "stop_name"))
+            .put(row.col(c, "stop_lat").toDoubleOrNull() ?: 0.0)
+            .put(row.col(c, "stop_lon").toDoubleOrNull() ?: 0.0),
+        )
+      }
+    }
+    out.writeText(stops.toString())
+  }
+
+  private fun searchStops(query: String, limit: Int): List<Map<String, Any>> {
+    val file = File(dir, STOPS_FILE)
+    if (!file.exists()) return emptyList()
+    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return emptyList()
+    val stops = JSONArray(file.readText())
+    val found = ArrayList<Pair<Int, Map<String, Any>>>()
+    for (i in 0 until stops.length()) {
+      val s = stops.getJSONArray(i)
+      val code = s.optString(1)
+      val name = s.optString(2)
+      val haystack = "$code ${name.lowercase()}"
+      if (!words.all { haystack.contains(it) }) continue
+      // A stop number typed exactly comes first, then names starting with the query.
+      val rank = when {
+        code == query.trim() -> 0
+        name.lowercase().startsWith(words.first()) -> 1
+        else -> 2
+      }
+      found.add(rank to mapOf("id" to s.optString(0), "code" to code, "name" to name, "lat" to s.optDouble(3), "lon" to s.optDouble(4)))
+    }
+    return found.sortedWith(compareBy({ it.first }, { it.second["name"] as String })).take(limit).map { it.second }
+  }
+
+  /**
+   * One pass over stop_times for the stops asked for, then the trips, routes
+   * and calendars those rows need. A trip's last stop is dropped (nothing
+   * departs there — it's where the bus ends), as are rail trips.
+   */
+  private fun buildExtracts(zipFile: File, stopIds: Set<String>) {
+    data class Row(val stop: String, val trip: String, val seconds: Int)
+
+    val rows = ArrayList<Row>()
+    ZipFile(zipFile).use { zip ->
+      // Stop times are grouped by trip; a trip's final row is its terminus.
+      var currentTrip = ""
+      var lastKeptIndex = -1
+      var lastRowKept = false
+      readCsv(zip, "stop_times.txt") { c, row ->
+        val trip = row.col(c, "trip_id")
+        if (trip != currentTrip) {
+          if (lastRowKept && lastKeptIndex >= 0) rows.removeAt(lastKeptIndex)
+          currentTrip = trip
+          lastKeptIndex = -1
+        }
+        lastRowKept = false
+        val stop = row.col(c, "stop_id")
+        if (stop !in stopIds) return@readCsv
+        if (row.col(c, "pickup_type") == "1") return@readCsv
+        val seconds = parseTime(row.col(c, "departure_time").ifEmpty { row.col(c, "arrival_time") }) ?: return@readCsv
+        rows.add(Row(stop, trip, seconds))
+        lastKeptIndex = rows.size - 1
+        lastRowKept = true
+      }
+      if (lastRowKept && lastKeptIndex >= 0) rows.removeAt(lastKeptIndex)
+
+      val tripIds = rows.mapTo(HashSet()) { it.trip }
+      val trips = HashMap<String, Triple<String, String, String>>() // trip → (route, service, headsign)
+      readCsv(zip, "trips.txt") { c, row ->
+        val id = row.col(c, "trip_id")
+        if (id in tripIds) trips[id] = Triple(row.col(c, "route_id"), row.col(c, "service_id"), row.col(c, "trip_headsign"))
+      }
+      val routeIds = trips.values.mapTo(HashSet()) { it.first }
+      val routes = HashMap<String, String>() // route → short name; rail left out
+      readCsv(zip, "routes.txt") { c, row ->
+        val id = row.col(c, "route_id")
+        if (id !in routeIds || row.col(c, "route_type") == ROUTE_TYPE_RAIL) return@readCsv
+        routes[id] = row.col(c, "route_short_name").ifEmpty { row.col(c, "route_long_name") }
+      }
+      val serviceIds = trips.values.mapTo(HashSet()) { it.second }
+      val services = HashMap<String, JSONObject>()
+      readCsv(zip, "calendar.txt") { c, row ->
+        val id = row.col(c, "service_id")
+        if (id !in serviceIds) return@readCsv
+        val days = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+          .joinToString("") { row.col(c, it).ifEmpty { "0" } }
+        services[id] = JSONObject()
+          .put("days", days)
+          .put("start", row.col(c, "start_date"))
+          .put("end", row.col(c, "end_date"))
+          .put("add", JSONArray())
+          .put("remove", JSONArray())
+      }
+      readCsv(zip, "calendar_dates.txt") { c, row ->
+        val id = row.col(c, "service_id")
+        if (id !in serviceIds) return@readCsv
+        // A service only in calendar_dates runs on its listed dates alone.
+        val service = services.getOrPut(id) {
+          JSONObject().put("days", "0000000").put("start", "").put("end", "").put("add", JSONArray()).put("remove", JSONArray())
+        }
+        val key = if (row.col(c, "exception_type") == "1") "add" else "remove"
+        service.getJSONArray(key).put(row.col(c, "date"))
+      }
+      val stopInfo = HashMap<String, Pair<String, String>>() // id → (code, name)
+      readCsv(zip, "stops.txt") { c, row ->
+        val id = row.col(c, "stop_id")
+        if (id in stopIds) stopInfo[id] = row.col(c, "stop_code") to row.col(c, "stop_name")
+      }
+
+      for (stopId in stopIds) {
+        val serviceIndex = HashMap<String, Int>()
+        val serviceList = JSONArray()
+        val routeNames = sortedSetOf<String>(compareBy<String>({ it.toIntOrNull() ?: Int.MAX_VALUE }, { it }))
+        val departures = rows.asSequence()
+          .filter { it.stop == stopId }
+          .mapNotNull { row ->
+            val (routeId, serviceId, headsign) = trips[row.trip] ?: return@mapNotNull null
+            val route = routes[routeId] ?: return@mapNotNull null
+            val service = services[serviceId] ?: return@mapNotNull null
+            val index = serviceIndex.getOrPut(serviceId) {
+              serviceList.put(service)
+              serviceList.length() - 1
+            }
+            routeNames.add(route)
+            Triple(row.seconds, route, headsign) to index
+          }
+          .sortedBy { it.first.first }
+          .fold(JSONArray()) { out, (dep, index) ->
+            out.put(JSONArray().put(dep.first).put(dep.second).put(dep.third).put(index))
+          }
+        val (code, name) = stopInfo[stopId] ?: ("" to stopId)
+        val extract = JSONObject()
+          .put("id", stopId)
+          .put("code", code)
+          .put("name", name)
+          .put("routes", JSONArray(routeNames.toList()))
+          .put("departures", departures)
+          .put("services", serviceList)
+        stopFile(stopId).writeText(extract.toString())
+      }
+    }
+  }
+
+  /** "HH:MM:SS" (hours may pass 24) → seconds after the service day's midnight. */
+  private fun parseTime(value: String): Int? {
+    val parts = value.split(':')
+    if (parts.size < 2) return null
+    val h = parts[0].trim().toIntOrNull() ?: return null
+    val m = parts[1].toIntOrNull() ?: return null
+    val s = parts.getOrNull(2)?.toIntOrNull() ?: 0
+    return h * 3600 + m * 60 + s
+  }
+}

@@ -3,6 +3,20 @@ import { AppState } from 'react-native';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { cancelLiveUpdate, cancelLiveUpdatesExcept, postLiveUpdate, type LiveUpdateSpec } from '@/native/apps';
+import {
+  leaveWindowOpen,
+  loadBusStops,
+  refreshTrains,
+  refreshTravel,
+  stopAddress,
+  stopTitle,
+  upcomingFor,
+  useCommuteStore,
+  DEFAULT_LEAVE,
+  type CommuteData,
+  type CommuteStop,
+  type LeaveAlert,
+} from '@/root/widgets/commute/store';
 import { flightProgress, isAirborne } from '@/root/widgets/flight/api';
 import { isWaiting, type FlightData } from '@/root/widgets/flight/checkin';
 import { fetchScoreboard, fetchTeamGames, LEAGUES, pickGames, type Game, type Team } from '@/root/widgets/sports/api';
@@ -21,6 +35,8 @@ import { ensureNotificationPermission } from '@/utils/timerAlarm';
 const FLIGHT_STALE_MS = 30 * 60_000;
 /** Game data older than this isn't trusted as "live". */
 const SPORTS_STALE_MS = 15 * 60_000;
+/** While a leave alert is open, trains are checked this often. */
+const COMMUTE_POLL_MS = 30_000;
 /** While a game is live, scores are fetched this often even with Root off screen. */
 const SPORTS_POLL_MS = 60_000;
 
@@ -118,8 +134,48 @@ function sportsSpec(card: RootCard, now: number): LiveUpdateSpec | null {
   };
 }
 
+/** A Commute card's leave alert and the stop it's for, when the alert is on and its window is open. */
+function openLeaveAlert(card: RootCard, now: number): { alert: LeaveAlert; stop: CommuteStop; mapsKey: string } | null {
+  const data = card.data as CommuteData;
+  if (!data.leave?.enabled || !data.mapsKey) return null;
+  const alert: LeaveAlert = { ...DEFAULT_LEAVE, ...data.leave };
+  if (!alert.from || !leaveWindowOpen(alert, now)) return null;
+  const stop = data.stops?.find((s) => s.id === alert.stopId) ?? data.stops?.[0];
+  return stop ? { alert, stop, mapsKey: data.mapsKey } : null;
+}
+
+/**
+ * Leave alert: counts down to when to set off for the next departure you can
+ * still make — its live time for trains (delays included), the timetable's
+ * for buses (~) — less the Google Maps travel time and your spare minutes.
+ */
+function commuteSpec(card: RootCard, now: number): LiveUpdateSpec | null {
+  const open = openLeaveAlert(card, now);
+  if (!open) return null;
+  const { alert, stop } = open;
+  const state = useCommuteStore.getState();
+  const travel = state.travel[card.id]?.seconds;
+  if (travel == null) return null;
+  const lead = (travel + alert.bufferMin * 60) * 1000;
+  const next = upcomingFor(stop, state, now, 12).find((u) => !u.train?.cancelled && u.time - lead >= now - 30_000);
+  if (!next) return null;
+  const leaveBy = next.time - lead;
+  const when = `${next.kind === 'bus' ? '~' : ''}${formatClock(next.time)}`;
+  const what = next.route ? `${when} ${next.route} to ${next.destination}` : `${when} to ${next.destination}`;
+  const train = next.train;
+  return {
+    kind: 'commute',
+    title: leaveBy > now + 30_000 ? `Leave by ${formatClock(leaveBy)}` : 'Leave now',
+    text: `${what} · ${stopTitle(stop)}`,
+    subText: train ? [train.platform ? `Plat ${train.platform}` : null, train.status || null].filter(Boolean).join(' · ') || undefined : undefined,
+    chip: formatLeft(Math.max(0, leaveBy - now)),
+    ...(leaveBy > now ? { chronoBase: leaveBy, countDown: true } : {}),
+    timeoutAt: next.time,
+  };
+}
+
 /** Cards that can post a live notification (each can be turned off in its settings). */
-export const LIVE_CARD_TYPES: ReadonlySet<string> = new Set(['timer', 'stopwatch', 'flight', 'sports']);
+export const LIVE_CARD_TYPES: ReadonlySet<string> = new Set(['timer', 'stopwatch', 'flight', 'sports', 'commute']);
 
 function specFor(card: RootCard, now: number): LiveUpdateSpec | null {
   // Turned off for this card (its settings → Live notification).
@@ -133,6 +189,8 @@ function specFor(card: RootCard, now: number): LiveUpdateSpec | null {
       return flightSpec(card, now);
     case 'sports':
       return sportsSpec(card, now);
+    case 'commute':
+      return commuteSpec(card, now);
     default:
       return null;
   }
@@ -200,6 +258,23 @@ export function startOwnLiveUpdates(): () => void {
     }
   };
 
+  // A leave alert's window is open: keep its trains and travel time fresh, from any app.
+  const pollCommute = async () => {
+    const now = Date.now();
+    if (!useUiStore.getState().ownLiveUpdates) return;
+    for (const card of useRootStore.getState().cards) {
+      if (card.type !== 'commute' || (card.data as { liveNotify?: boolean }).liveNotify === false) continue;
+      const open = openLeaveAlert(card, now);
+      if (!open) continue;
+      const { alert, stop, mapsKey } = open;
+      await Promise.all([
+        stop.kind === 'train' ? refreshTrains(stop) : loadBusStops([stop.stopId]),
+        refreshTravel(card.id, mapsKey, alert, stopAddress(stop)),
+      ]);
+    }
+    sync();
+  };
+
   const unsubCards = useRootStore.subscribe((state, prev) => {
     if (state.cards !== prev.cards) sync();
   });
@@ -209,6 +284,8 @@ export function startOwnLiveUpdates(): () => void {
   const appState = AppState.addEventListener('change', sync);
   const minute = setInterval(sync, 60_000);
   const sports = setInterval(() => void pollSports(), SPORTS_POLL_MS);
+  const commute = setInterval(() => void pollCommute(), COMMUTE_POLL_MS);
+  void pollCommute();
   sync();
 
   return () => {
@@ -218,5 +295,6 @@ export function startOwnLiveUpdates(): () => void {
     appState.remove();
     clearInterval(minute);
     clearInterval(sports);
+    clearInterval(commute);
   };
 }

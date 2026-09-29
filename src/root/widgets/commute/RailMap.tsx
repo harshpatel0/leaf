@@ -1,0 +1,127 @@
+import { useMemo, useState } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import Svg, { Circle, G, Line, Polyline, Text as SvgText } from 'react-native-svg';
+
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { key, layOut, projector, trainPoint, type XY } from '@/root/widgets/commute/railGeometry';
+import { RAIL_LINES } from '@/root/widgets/commute/railLines';
+import { lineStations, stationLabel, type TrainDeparture } from '@/root/widgets/commute/trains';
+
+/** Stations either side of the watched one that the view frames. */
+const FRAME_STATIONS = 3;
+/** The view is never tighter than this (metres across). */
+const MIN_SPAN_M = 2500;
+/** Grid squares, metres. */
+const GRID_M = 1000;
+/** Trains further out than this aren't drawn (they'd sit at the far end). */
+const HORIZON_S = 25 * 60;
+const CBD_STATIONS = ['Perth Stn', 'Perth Underground Stn', 'Elizabeth Quay Stn', 'McIver Stn'];
+
+/**
+ * The watched station on a wireframe of the network: a faint kilometre grid,
+ * every line faintly in its colour, the watched line bold with its stations,
+ * and the trains coming in — placed from their live departure times and the
+ * timetable's running times (Transperth doesn't publish where trains are).
+ */
+export function RailMap({ line, station, departures, now, height = 190 }: { line: string; station: string; departures: TrainDeparture[]; now: number; height?: number }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [width, setWidth] = useState(0);
+  const scene = useMemo(() => {
+    const data = RAIL_LINES[line];
+    const order = lineStations(line);
+    const here = order.findIndex((s) => key(s) === key(station));
+    if (!data || here < 0) return null;
+    const project = projector(data.stations[here][0], data.stations[here][1]);
+    const layout = layOut(line, project);
+    const others = Object.entries(RAIL_LINES)
+      .filter(([name]) => name !== line)
+      .map(([name, other]) => ({ name, color: other.color, track: other.shape.map(project) }));
+    // Frame the stations either side, square-ish around the watched one.
+    const framed = layout.stations.slice(Math.max(0, here - FRAME_STATIONS), here + FRAME_STATIONS + 1);
+    const reach = Math.max(MIN_SPAN_M / 2, ...framed.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
+    return { data, order, here, layout, others, reach };
+  }, [line, station]);
+
+  if (!scene) return null;
+  const { data, order, here, layout, others, reach } = scene;
+  const scale = width > 0 ? Math.min(width, height) / (2 * reach * 1.12) : 0;
+  const px = ([x, y]: XY): XY => [width / 2 + x * scale, height / 2 + y * scale];
+  const points = (track: XY[]) => track.map((p) => px(p).map((v) => v.toFixed(1)).join(',')).join(' ');
+
+  const cbd = order.findIndex((s) => CBD_STATIONS.includes(s));
+  const trains = departures
+    .filter((d) => !d.cancelled && d.time - now < HORIZON_S * 1000)
+    .flatMap((d) => {
+      const end = order.findIndex((s) => key(s) === key(d.destination));
+      const towards = end >= 0 ? end : cbd;
+      if (towards < 0 || towards === here) return [];
+      const at = trainPoint(layout, here, towards > here ? 1 : -1, (d.time - now) / 1000);
+      return at ? [{ id: `${d.tripId}-${d.time}`, at: px(at), minutes: Math.max(0, Math.ceil((d.time - now) / 60_000)) }] : [];
+    });
+
+  // Grid lines through the view.
+  const gridSteps = width > 0 ? Math.ceil((Math.max(width, height) / scale / 2) / GRID_M) : 0;
+  const grid = Array.from({ length: gridSteps * 2 + 1 }, (_, i) => (i - gridSteps) * GRID_M);
+
+  return (
+    <View style={[styles.map, { height }]} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} pointerEvents="none">
+      {width > 0 ? (
+        <Svg width={width} height={height}>
+          <G opacity={0.35}>
+            {grid.map((m) => {
+              const [gx] = px([m, 0]);
+              const [, gy] = px([0, m]);
+              return (
+                <G key={m}>
+                  <Line x1={gx} y1={0} x2={gx} y2={height} stroke={colors.border} strokeWidth={StyleSheet.hairlineWidth} />
+                  <Line x1={0} y1={gy} x2={width} y2={gy} stroke={colors.border} strokeWidth={StyleSheet.hairlineWidth} />
+                </G>
+              );
+            })}
+          </G>
+          {others.map((other) => (
+            <Polyline key={other.name} points={points(other.track)} fill="none" stroke={other.color} strokeOpacity={0.3} strokeWidth={1.5} strokeLinejoin="round" />
+          ))}
+          <Polyline points={points(layout.track)} fill="none" stroke={data.color} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+          {layout.stations.map((s, i) => {
+            const [x, y] = px(s);
+            if (x < -20 || x > width + 20 || y < -20 || y > height + 20) return null;
+            const watched = i === here;
+            return (
+              <G key={order[i]}>
+                <Circle cx={x} cy={y} r={watched ? 6 : 3} fill={colors.backgroundSolid} stroke={watched ? colors.accent : data.color} strokeWidth={watched ? 2.5 : 1.5} />
+                <SvgText
+                  x={x + (watched ? 10 : 7)}
+                  y={y + 3.5}
+                  fontSize={watched ? 11 : 9}
+                  fontFamily={watched ? fonts.bold : fonts.medium}
+                  fill={watched ? colors.text : colors.textMuted}
+                >
+                  {stationLabel(order[i])}
+                </SvgText>
+              </G>
+            );
+          })}
+          {trains.map((t) => (
+            <G key={t.id}>
+              <Circle cx={t.at[0]} cy={t.at[1]} r={9} fill={data.color} opacity={0.25} />
+              <Circle cx={t.at[0]} cy={t.at[1]} r={5} fill={data.color} stroke={colors.backgroundSolid} strokeWidth={1.5} />
+              <SvgText x={t.at[0]} y={t.at[1] - 11} fontSize={10} fontFamily={fonts.heavy} fill={colors.text} textAnchor="middle">
+                {t.minutes === 0 ? 'now' : `${t.minutes}m`}
+              </SvgText>
+            </G>
+          ))}
+        </Svg>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  map: {
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+});

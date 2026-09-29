@@ -41,6 +41,7 @@ object LiveUpdates {
       "timer", "stopwatch" -> R.drawable.leaf_live_timer
       "flight" -> R.drawable.leaf_live_flight
       "sports" -> R.drawable.leaf_live_sports
+      "commute" -> R.drawable.leaf_live_commute
       else -> R.drawable.leaf_live_leaf
     }
 
@@ -76,7 +77,7 @@ object LiveUpdates {
       .setCategory(
         when (kind) {
           "timer", "stopwatch" -> Notification.CATEGORY_STOPWATCH
-          "flight" -> Notification.CATEGORY_TRANSPORT
+          "flight", "commute" -> Notification.CATEGORY_TRANSPORT
           else -> Notification.CATEGORY_STATUS
         },
       )

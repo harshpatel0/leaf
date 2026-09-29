@@ -1,0 +1,17 @@
+import { NativeModule, requireNativeModule } from 'expo';
+
+import type { TimetableStatus, TransitStop } from './TransitModule.types';
+
+declare class TransitModule extends NativeModule<{}> {
+  getStatus(): Promise<TimetableStatus>;
+  /**
+   * Downloads the timetable when it's changed (or `force`), then extracts
+   * departures for `stopIds` (dropping extracts for stops no longer listed).
+   */
+  sync(stopIds: string[], force: boolean): Promise<TimetableStatus>;
+  searchStops(query: string, limit: number): Promise<TransitStop[]>;
+  /** A stop's extract as JSON (see StopTimetable), or null when there's none. */
+  getStopTimetable(stopId: string): Promise<string | null>;
+}
+
+export default requireNativeModule<TransitModule>('TransitModule');
