@@ -32,7 +32,7 @@ import {
   type TrainStop,
   type Upcoming,
 } from '@/root/widgets/commute/store';
-import { delayMinutes, lineEnds, lineStations, stationLabel, TRAIN_LINES } from '@/root/widgets/commute/trains';
+import { delayMinutes, lineEnds, lineStations, servesJourney, stationLabel, TRAIN_LINES } from '@/root/widgets/commute/trains';
 import { TRAVEL_MODES } from '@/root/widgets/commute/travel';
 import { Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
@@ -116,7 +116,21 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
     <View style={styles.gap}>
       {header}
       {watch ? (
-        <RailMap line={watch.line} station={watch.station} departures={state.trains[trainKey(watch)]?.departures ?? []} now={now} height={fullscreen ? 300 : 190} />
+        <View>
+          <RailMap
+            line={watch.line}
+            station={watch.station}
+            // Only the trains that take you your way.
+            departures={(state.trains[trainKey(watch)]?.departures ?? []).filter(
+              (d) => !watch.towards || servesJourney(watch.line, watch.station, d.destination, watch.towards),
+            )}
+            now={now}
+            height={fullscreen ? 300 : 190}
+          />
+          <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.medium }]}>
+            {`Trains coming to ${stationLabel(watch.station)}${watch.towards ? ` (to ${stationLabel(watch.towards)})` : ''} · minutes until they get there`}
+          </Text>
+        </View>
       ) : null}
       {shown.map((stop) => (
         <StopBlock key={stop.id} stop={stop} rows={upcomingFor(stop, state, now, open ? EXPANDED_ROWS : COLLAPSED_ROWS)} now={now} />
@@ -152,6 +166,11 @@ function StopBlock({ stop, rows, now }: { stop: CommuteStop; rows: Upcoming[]; n
           {subtitle}
         </Text>
       </View>
+      {rows.length > 0 ? (
+        <Text style={[styles.columnCaption, { color: colors.textFaint, fontFamily: fonts.bold }]}>
+          {`LEAVES ${stopTitle(stop).toUpperCase()} IN`}
+        </Text>
+      ) : null}
       {rows.length === 0 ? (
         loading ? (
           <ActivityIndicator size="small" color={colors.textMuted} style={styles.loading} />
@@ -174,8 +193,8 @@ function DepartureRow({ row, now }: { row: Upcoming; now: number }) {
   const delay = train ? delayMinutes(train) : null;
   const statusColor = train?.cancelled || (delay !== null && delay !== 0) ? colors.danger : colors.textMuted;
   const details = train
-    ? [formatClock(row.time), train.platform ? `Plat ${train.platform}` : null, train.cars ? `${train.cars} cars` : null].filter(Boolean).join(' · ')
-    : `~${formatClock(row.time)}`;
+    ? [`Leaves ${formatClock(row.time)}`, train.platform ? `Plat ${train.platform}` : null, train.cars ? `${train.cars} cars` : null].filter(Boolean).join(' · ')
+    : `Leaves ~${formatClock(row.time)}`;
 
   return (
     <View style={[styles.row, train?.cancelled && styles.cancelled]}>
@@ -190,7 +209,7 @@ function DepartureRow({ row, now }: { row: Upcoming; now: number }) {
             </Surface>
           ) : null}
           <Text style={[styles.destination, { color: colors.text, fontFamily: fonts.semibold }, train?.cancelled && styles.struck]} numberOfLines={1}>
-            {row.destination}
+            {`to ${row.destination}`}
           </Text>
         </View>
         <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
@@ -675,8 +694,18 @@ const styles = StyleSheet.create({
   cancelled: {
     opacity: 0.55,
   },
+  // Fixed: "4 min", "22:45" and "~12 min" all line their text up.
   rowTime: {
-    minWidth: 78,
+    width: 118,
+  },
+  columnCaption: {
+    fontSize: 10,
+    letterSpacing: 0.8,
+    marginBottom: -2,
+  },
+  caption: {
+    fontSize: 11,
+    marginTop: 4,
   },
   rowText: {
     flex: 1,
