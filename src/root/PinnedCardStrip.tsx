@@ -45,13 +45,14 @@ function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
   const card = useRootStore((state) => state.cards.find((c) => c.id === cardId));
   const colors = useColors();
   const fonts = useFontFamily();
+  const slim = useUiStore((state) => state.slimPinned);
   // Summaries read the clock (world time, "lands 14:20", "3m left"): redraw each minute.
   useNow();
   if (!card) return null;
   const def = WIDGETS[card.type];
 
   return (
-    <Surface material="card" radius={18} style={styles.surface}>
+    <Surface material="card" radius={slim ? 14 : 18} style={[styles.surface, slim && styles.surfaceSlim]}>
     <Pressable
       onPress={() => {
         useRootStore.getState().setFocusCard(card.id);
@@ -61,14 +62,14 @@ function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
         haptics.confirm();
         usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id });
       }}
-      style={styles.row}
+      style={[styles.row, slim && styles.rowSlim]}
     >
-      <def.Icon size={20} color={colors.text} />
-      <Text style={[styles.title, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+      <def.Icon size={slim ? 16 : 20} color={colors.text} />
+      <Text style={[styles.title, slim && styles.titleSlim, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
         {cardTitle(card)}
       </Text>
       <View style={styles.fill}>
-        <Text style={[styles.summary, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
+        <Text style={[styles.summary, slim && styles.summarySlim, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
           {def.summary(card)}
         </Text>
       </View>
@@ -188,5 +189,20 @@ const styles = StyleSheet.create({
   },
   summary: {
     fontSize: 13,
+  },
+  // Settings → Slim pinned cards.
+  surfaceSlim: {
+    minHeight: 42,
+  },
+  rowSlim: {
+    height: 42,
+    paddingHorizontal: 14,
+    gap: 10,
+  },
+  titleSlim: {
+    fontSize: 14,
+  },
+  summarySlim: {
+    fontSize: 12,
   },
 });

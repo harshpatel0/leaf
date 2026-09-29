@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { RootCard } from '@/data/rootStore';
+import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
@@ -916,9 +917,22 @@ function PopcornPinned({ card }: { card: RootCard; update: (patch: Record<string
   const data = card.data as PopcornData;
   const colors = useColors();
   const fonts = useFontFamily();
+  const slim = useUiStore((state) => state.slimPinned);
   const top = featured(data.titles ?? []);
   if (!top) return null;
   const line = episodeLine(top) ?? [top.year, typeLabel(top), top.rating ? `★ ${top.rating.toFixed(1)}` : null].filter(Boolean).join(' · ');
+  if (slim) {
+    // Slim: a tiny poster and one line.
+    return (
+      <Surface radius={14} style={[styles.pinned, styles.pinnedSlim]}>
+        <Poster path={top.poster} width={20} radius={4} />
+        <Text style={[styles.featureText, styles.meta, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+          <Text style={{ color: colors.text, fontFamily: fonts.bold }}>{`${top.name}  `}</Text>
+          {line}
+        </Text>
+      </Surface>
+    );
+  }
   return (
     <Surface radius={18} style={styles.pinned}>
       <Poster path={top.poster} width={30} radius={5} />
@@ -1206,5 +1220,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     marginHorizontal: 4,
+  },
+  // Settings → Slim pinned cards.
+  pinnedSlim: {
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
 });

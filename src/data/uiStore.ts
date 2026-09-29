@@ -54,6 +54,10 @@ interface UiState {
   searchHiddenShortcuts: boolean;
   /** Coming home: Leaf's own close (the app shrinking into its tile) on top of Android's. Off: just a landing bounce. */
   closeAnimation: boolean;
+  /** Pinned cards as slimmer strips: shorter, smaller text, one line. */
+  slimPinned: boolean;
+  /** Root cards with less padding and a smaller title. */
+  compactCards: boolean;
   /** Finished the first-run setup (onboarding). */
   onboarded: boolean;
 
@@ -80,6 +84,8 @@ interface UiState {
   setOwnLiveUpdates: (ownLiveUpdates: boolean) => void;
   setSearchHiddenShortcuts: (searchHiddenShortcuts: boolean) => void;
   setCloseAnimation: (closeAnimation: boolean) => void;
+  setSlimPinned: (slimPinned: boolean) => void;
+  setCompactCards: (compactCards: boolean) => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -109,6 +115,8 @@ export const useUiStore = create<UiState>()(
       searchHiddenShortcuts: false,
       // Off by default: with gesture navigation Android always plays its own close, and both at once fight.
       closeAnimation: false,
+      slimPinned: false,
+      compactCards: false,
 
       setCurrentPage: (currentPage) => set({ currentPage }),
       setSettledPage: (settledPage) => set({ settledPage }),
@@ -135,6 +143,8 @@ export const useUiStore = create<UiState>()(
       setOwnLiveUpdates: (ownLiveUpdates) => set({ ownLiveUpdates }),
       setSearchHiddenShortcuts: (searchHiddenShortcuts) => set({ searchHiddenShortcuts }),
       setCloseAnimation: (closeAnimation) => set({ closeAnimation }),
+      setSlimPinned: (slimPinned) => set({ slimPinned }),
+      setCompactCards: (compactCards) => set({ compactCards }),
       unhideFromLive: (packageName) =>
         set((state) => ({ liveHiddenPackages: state.liveHiddenPackages.filter((pkg) => pkg !== packageName) })),
     }),
@@ -169,6 +179,8 @@ export const useUiStore = create<UiState>()(
         ownLiveUpdates: state.ownLiveUpdates,
         searchHiddenShortcuts: state.searchHiddenShortcuts,
         closeAnimation: state.closeAnimation,
+        slimPinned: state.slimPinned,
+        compactCards: state.compactCards,
       }),
     },
   ),

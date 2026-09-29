@@ -11,6 +11,8 @@ import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 /** Each card's share of the tray pull while folding (the rest is the stagger between cards). */
 const FOLD_SPAN = 0.5;
 const GAP = 8;
+/** Settings → Slim pinned cards. */
+const GAP_SLIM = 5;
 
 /**
  * Pinned Root widgets as slim strips — always at the top of Tiles. Renders
@@ -115,6 +117,7 @@ function FoldItem({
   const [height, setHeight] = useState(0);
   /** The renderer drew nothing (e.g. the Live strip with nothing live): no gap either. */
   const [empty, setEmpty] = useState(false);
+  const slim = useUiStore((state) => state.slimPinned);
   const start = count > 1 ? (order * (1 - FOLD_SPAN)) / (count - 1) : 0;
 
   const style = useAnimatedStyle(() => {
@@ -131,7 +134,7 @@ function FoldItem({
   return (
     <Animated.View style={[styles.fold, style]}>
       <View
-        style={!empty && styles.item}
+        style={!empty && (slim ? styles.itemSlim : styles.item)}
         onLayout={(e: LayoutChangeEvent) => {
           // Measure only while fully unfolded — never a part-folded size.
           if (!fold || fold.value === 0) setHeight(e.nativeEvent.layout.height);
@@ -199,6 +202,9 @@ const styles = StyleSheet.create({
   // Spacing lives inside each card's fold, so a folded card leaves no gap behind.
   item: {
     paddingBottom: GAP,
+  },
+  itemSlim: {
+    paddingBottom: GAP_SLIM,
   },
   apps: {
     flexDirection: 'row',

@@ -191,6 +191,8 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
 
   const update = (patch: Record<string, unknown>) => updateCardData(card.id, patch);
   const expanded = !card.collapsed;
+  // Settings → Compact Root cards: less padding, a smaller title.
+  const compact = useUiStore((state) => state.compactCards);
   // Each expand / collapse replays the veil (and the Focus shine) over the card.
   const [veilRun, setVeilRun] = useState(0);
 
@@ -312,11 +314,11 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   ];
   const header = (
     <Pressable onPress={toggleExpanded} hitSlop={6} style={styles.header}>
-      <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
+      <Text style={[styles.title, compact && styles.titleCompact, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
         {title}
       </Text>
       <Animated.View style={arrowStyle}>
-        <ArrowRight size={24} color={colors.text} strokeWidth={2.6} />
+        <ArrowRight size={compact ? 20 : 24} color={colors.text} strokeWidth={2.6} />
       </Animated.View>
     </Pressable>
   );
@@ -345,8 +347,8 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
         <Animated.View style={cardStyle}>
           <Surface
             material="card"
-            radius={22}
-            style={styles.card}
+            radius={compact ? 18 : 22}
+            style={[styles.card, compact && styles.cardCompact]}
             // Past the height where all four actions fit in one column, the exact height doesn't
             // matter — capped, so a card animating open doesn't re-render every frame.
             onLayout={(e: LayoutChangeEvent) => setCardHeight(Math.min(ACTION_COUNT * ACTION_ROW, Math.round(e.nativeEvent.layout.height)))}
@@ -665,6 +667,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 18,
   },
+  cardCompact: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -677,6 +683,9 @@ const styles = StyleSheet.create({
     fontSize: 26,
     letterSpacing: -0.3,
     includeFontPadding: false,
+  },
+  titleCompact: {
+    fontSize: 20,
   },
   stamp: {
     fontSize: 10.5,

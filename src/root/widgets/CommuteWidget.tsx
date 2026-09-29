@@ -624,6 +624,7 @@ function CommutePinned({ card }: { card: RootCard; update: (patch: Record<string
   const minute = useNow();
   const now = useNowSeconds(appActive) || minute;
   const state = useCommuteStore();
+  const slim = useUiStore((s) => s.slimPinned);
   // The stop being tracked live, else the first one.
   const stop = data.stops?.find((s) => isTracking(data, s.id, now)) ?? data.stops?.[0] ?? null;
   useCommuteRefresh(stop ? [stop] : [], appActive);
@@ -632,9 +633,13 @@ function CommutePinned({ card }: { card: RootCard; update: (patch: Record<string
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
   const where = next && stop.kind === 'train' && !next.train?.cancelled ? whereText(stop, next, now) : null;
   const named = data.name?.trim();
+  const heading = named ? `${named} · ${stopTitle(stop)}` : stopTitle(stop);
+  const detail = next
+    ? `${next.route ? `${next.route} ` : ''}to ${next.destination}${next.train?.status ? ` · ${next.train.status}` : ''}`
+    : 'Nothing leaving soon';
 
   return (
-    <Surface radius={18} style={styles.pinned}>
+    <Surface radius={slim ? 14 : 18} style={[styles.pinned, slim && styles.pinnedSlim]}>
       <Pressable
         style={styles.pinnedMain}
         onPress={() => {
@@ -642,20 +647,28 @@ function CommutePinned({ card }: { card: RootCard; update: (patch: Record<string
           useUiStore.getState().setCurrentPage(PageId.Root);
         }}
       >
-        <Icon size={16} color={colors.accent} />
-        <View style={styles.pinnedText}>
-          <Text style={[styles.pinnedName, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
-            {named ? `${named} · ${stopTitle(stop)}` : stopTitle(stop)}
+        <Icon size={slim ? 14 : 16} color={colors.accent} />
+        {slim ? (
+          // Slim: one line — the stop, then where the train is (or what's next).
+          <Text style={[styles.pinnedText, styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+            <Text style={{ color: colors.text, fontFamily: fonts.bold }}>{`${heading}  `}</Text>
+            <Text style={where ? { color: colors.accent } : undefined}>{where ?? detail}</Text>
           </Text>
-          <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-            {next ? `${next.route ? `${next.route} ` : ''}to ${next.destination}${next.train?.status ? ` · ${next.train.status}` : ''}` : 'Nothing leaving soon'}
-          </Text>
-          {where ? (
-            <Text style={[styles.detail, { color: colors.accent, fontFamily: fonts.medium }]} numberOfLines={2}>
-              {where}
+        ) : (
+          <View style={styles.pinnedText}>
+            <Text style={[styles.pinnedName, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+              {heading}
             </Text>
-          ) : null}
-        </View>
+            <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+              {detail}
+            </Text>
+            {where ? (
+              <Text style={[styles.detail, { color: colors.accent, fontFamily: fonts.medium }]} numberOfLines={2}>
+                {where}
+              </Text>
+            ) : null}
+          </View>
+        )}
         {next ? <BoxedTime at={next.time} now={now} approx={next.kind === 'bus'} size="small" /> : null}
       </Pressable>
       {stop.kind === 'train' ? <LiveButton cardId={card.id} stopId={stop.id} on={isTracking(data, stop.id, now)} /> : null}
@@ -874,6 +887,12 @@ const styles = StyleSheet.create({
     paddingRight: 10,
     paddingVertical: 10,
     marginHorizontal: 4,
+  },
+  // Settings → Slim pinned cards.
+  pinnedSlim: {
+    paddingVertical: 5,
+    paddingLeft: 12,
+    paddingRight: 8,
   },
   pinnedMain: {
     flex: 1,

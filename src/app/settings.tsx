@@ -16,8 +16,10 @@ import {
   Pin,
   Radio as RadioIcon,
   RotateCcw,
+  Rows3,
   Search,
   Shapes,
+  Shrink,
   Sparkles,
   Timer,
   Wand2,
@@ -123,6 +125,8 @@ export default function SettingsScreen() {
   const ownLiveUpdates = useUiStore((state) => state.ownLiveUpdates);
   const searchHiddenShortcuts = useUiStore((state) => state.searchHiddenShortcuts);
   const closeAnimation = useUiStore((state) => state.closeAnimation);
+  const slimPinned = useUiStore((state) => state.slimPinned);
+  const compactCards = useUiStore((state) => state.compactCards);
   const setPinnedStripOnRoot = useUiStore((state) => state.setPinnedStripOnRoot);
   const setShowPinnedInRoot = useUiStore((state) => state.setShowPinnedInRoot);
   const drawerVertical = useUiStore((state) => state.drawerVertical);
@@ -347,6 +351,24 @@ export default function SettingsScreen() {
             keywords="pinned strip live root top"
             value={pinnedStripOnRoot}
             onValueChange={setPinnedStripOnRoot}
+          />
+          <Row
+            variant="toggle"
+            icon={<Rows3 size={18} color={colors.textMuted} />}
+            label="Slim pinned cards"
+            description="Shorter pinned strips with smaller text, one line each"
+            keywords="pinned strip compact small thin"
+            value={slimPinned}
+            onValueChange={(on) => useUiStore.getState().setSlimPinned(on)}
+          />
+          <Row
+            variant="toggle"
+            icon={<Shrink size={18} color={colors.textMuted} />}
+            label="Compact cards"
+            description="Root cards with less padding and a smaller title"
+            keywords="root cards small smaller compact dense"
+            value={compactCards}
+            onValueChange={(on) => useUiStore.getState().setCompactCards(on)}
           />
           <Row
             variant="toggle"

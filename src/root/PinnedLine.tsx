@@ -1,6 +1,7 @@
 import { Pause, Play } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Surface } from '@/ui/Surface';
@@ -29,10 +30,11 @@ export function PinnedLine({
 }) {
   const colors = useColors();
   const fonts = useFontFamily();
+  const slim = useUiStore((state) => state.slimPinned);
   return (
-    <Surface material="card" radius={18} style={styles.surface}>
-      <Pressable onPress={onPress} style={styles.row}>
-        <Text style={[styles.line, { color: infoColor ?? colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
+    <Surface material="card" radius={slim ? 14 : 18} style={[styles.surface, slim && styles.surfaceSlim]}>
+      <Pressable onPress={onPress} style={[styles.row, slim && styles.rowSlim]}>
+        <Text style={[styles.line, slim && styles.lineSlim, { color: infoColor ?? colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
           <Text style={{ color: colors.text, fontFamily: fonts.bold }}>{name}: </Text>
           {info}
         </Text>
@@ -84,6 +86,18 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontVariant: ['tabular-nums'],
+  },
+  // Settings → Slim pinned cards.
+  surfaceSlim: {
+    minHeight: 42,
+  },
+  rowSlim: {
+    height: 42,
+    paddingHorizontal: 14,
+    gap: 10,
+  },
+  lineSlim: {
+    fontSize: 13,
   },
   edge: {
     position: 'absolute',

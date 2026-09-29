@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import type { RootCard } from '@/data/rootStore';
+import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { SmallButton } from '@/root/settingsParts';
@@ -173,8 +174,9 @@ function NoPinned({ card, update }: { card: RootCard; update: (patch: Record<str
   const colors = useColors();
   const fonts = useFontFamily();
   const [loading, setLoading] = useState(false);
+  const slim = useUiStore((state) => state.slimPinned);
   return (
-    <Surface radius={18} style={styles.pinned}>
+    <Surface radius={slim ? 14 : 18} style={[styles.pinned, slim && styles.pinnedSlim]}>
       <Pressable
         style={styles.pinnedMain}
         onPress={() => {
@@ -193,7 +195,7 @@ function NoPinned({ card, update }: { card: RootCard; update: (patch: Record<str
         <Surface material="accent" radius={7} style={styles.pinnedBadge}>
           <Text style={[styles.pinnedBadgeText, { color: colors.accentInk, fontFamily: fonts.heavy }]}>NO.</Text>
         </Surface>
-        <Text style={[styles.pinnedText, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={2}>
+        <Text style={[styles.pinnedText, slim && styles.pinnedTextSlim, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={slim ? 1 : 2}>
           {data.reason ?? 'Tap for a no'}
         </Text>
         {loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Shuffle size={15} color={colors.textFaint} />}
@@ -282,6 +284,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
     marginHorizontal: 4,
+  },
+  // Settings → Slim pinned cards: one line.
+  pinnedSlim: {
+    paddingVertical: 7,
+  },
+  pinnedTextSlim: {
+    fontSize: 12,
   },
   pinnedMain: {
     flexDirection: 'row',
