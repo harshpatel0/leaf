@@ -32,7 +32,8 @@ import {
   type TrainStop,
   type Upcoming,
 } from '@/root/widgets/commute/store';
-import { delayMinutes, lineEnds, lineStations, servesJourney, stationLabel, TRAIN_LINES } from '@/root/widgets/commute/trains';
+import { delayMinutes, lineEnds, lineStations, stationLabel, TRAIN_LINES } from '@/root/widgets/commute/trains';
+import { stationIndex, trainDirection, trainWhere } from '@/root/widgets/commute/railGeometry';
 import { TRAVEL_MODES } from '@/root/widgets/commute/travel';
 import { Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
@@ -120,15 +121,13 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           <RailMap
             line={watch.line}
             station={watch.station}
-            // Only the trains that take you your way.
-            departures={(state.trains[trainKey(watch)]?.departures ?? []).filter(
-              (d) => !watch.towards || servesJourney(watch.line, watch.station, d.destination, watch.towards),
-            )}
+            towards={watch.towards}
+            departures={state.trains[trainKey(watch)]?.departures ?? []}
             now={now}
             height={fullscreen ? 300 : 190}
           />
           <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.medium }]}>
-            {`Trains coming to ${stationLabel(watch.station)}${watch.towards ? ` (to ${stationLabel(watch.towards)})` : ''} · minutes until they get there`}
+            {`Trains coming to ${stationLabel(watch.station)} · arrows show which way${watch.towards ? `, faded ones aren't going to ${stationLabel(watch.towards)}` : ''} · minutes until they get there`}
           </Text>
         </View>
       ) : null}
@@ -180,16 +179,39 @@ function StopBlock({ stop, rows, now }: { stop: CommuteStop; rows: Upcoming[]; n
           </Text>
         )
       ) : (
-        rows.map((row) => <DepartureRow key={row.key} row={row} now={now} />)
+        rows.map((row) => <DepartureRow key={row.key} row={row} stop={stop} now={now} />)
       )}
     </View>
   );
 }
 
-function DepartureRow({ row, now }: { row: Upcoming; now: number }) {
+/**
+ * Where a train is now, in words: "Now at Grant Street · 1 stop away", or
+ * "Leaves Yanchep at 21:40" before it's started. From its live time at your
+ * station and the timetable's running times.
+ */
+function whereText(stop: TrainStop, row: Upcoming, now: number): string | null {
+  const here = stationIndex(stop.line, stop.station);
+  const dir = row.train ? trainDirection(stop.line, here, row.train.destination) : null;
+  if (!dir) return null;
+  const where = trainWhere(stop.line, here, dir, (row.time - now) / 1000);
+  if (!where) return null;
+  const away = where.stopsAway === 1 ? '1 stop away' : `${where.stopsAway} stops away`;
+  switch (where.kind) {
+    case 'at':
+      return where.stopsAway === 0 ? 'At your station now' : `Now at ${stationLabel(where.station)} · ${away}`;
+    case 'between':
+      return `Now between ${stationLabel(where.from)} and ${stationLabel(where.to)} · ${away}`;
+    case 'start':
+      return `Leaves ${stationLabel(where.station)} at ${formatClock(now + where.leavesInS * 1000)}`;
+  }
+}
+
+function DepartureRow({ row, stop, now }: { row: Upcoming; stop: CommuteStop; now: number }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const train = row.train;
+  const where = train && !train.cancelled && stop.kind === 'train' ? whereText(stop, row, now) : null;
   const delay = train ? delayMinutes(train) : null;
   const statusColor = train?.cancelled || (delay !== null && delay !== 0) ? colors.danger : colors.textMuted;
   const details = train
@@ -216,6 +238,11 @@ function DepartureRow({ row, now }: { row: Upcoming; now: number }) {
           {details}
           {train?.status ? <Text style={{ color: statusColor }}>{` · ${train.status}`}</Text> : null}
         </Text>
+        {where ? (
+          <Text style={[styles.detail, { color: colors.accent, fontFamily: fonts.medium }]} numberOfLines={1}>
+            {where}
+          </Text>
+        ) : null}
       </View>
     </View>
   );

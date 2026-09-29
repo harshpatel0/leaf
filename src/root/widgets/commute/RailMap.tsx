@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Circle, G, Line, Polyline, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Polygon, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { key, layOut, projector, trainPoint, type XY } from '@/root/widgets/commute/railGeometry';
+import { key, layOut, projector, trainDirection, trainPoint, type XY } from '@/root/widgets/commute/railGeometry';
 import { RAIL_LINES } from '@/root/widgets/commute/railLines';
-import { lineStations, stationLabel, type TrainDeparture } from '@/root/widgets/commute/trains';
+import { lineStations, servesJourney, stationLabel, type TrainDeparture } from '@/root/widgets/commute/trains';
 
 /** Stations either side of the watched one that the view frames. */
 const FRAME_STATIONS = 3;
@@ -16,15 +16,32 @@ const MIN_SPAN_M = 2500;
 const GRID_M = 1000;
 /** Trains further out than this aren't drawn (they'd sit at the far end). */
 const HORIZON_S = 25 * 60;
-const CBD_STATIONS = ['Perth Stn', 'Perth Underground Stn', 'Elizabeth Quay Stn', 'McIver Stn'];
+/** Seconds apart of the two points that give a train's heading. */
+const HEADING_S = 15;
 
 /**
  * The watched station on a wireframe of the network: a faint kilometre grid,
  * every line faintly in its colour, the watched line bold with its stations,
- * and the trains coming in — placed from their live departure times and the
- * timetable's running times (Transperth doesn't publish where trains are).
+ * and the trains coming in both ways — placed from their live departure times
+ * and the timetable's running times (Transperth doesn't publish where trains
+ * are), each with an arrow the way it's going. With `towards`, trains that
+ * don't take you there are dimmed.
  */
-export function RailMap({ line, station, departures, now, height = 190 }: { line: string; station: string; departures: TrainDeparture[]; now: number; height?: number }) {
+export function RailMap({
+  line,
+  station,
+  towards,
+  departures,
+  now,
+  height = 190,
+}: {
+  line: string;
+  station: string;
+  towards?: string | null;
+  departures: TrainDeparture[];
+  now: number;
+  height?: number;
+}) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [width, setWidth] = useState(0);
@@ -50,15 +67,28 @@ export function RailMap({ line, station, departures, now, height = 190 }: { line
   const px = ([x, y]: XY): XY => [width / 2 + x * scale, height / 2 + y * scale];
   const points = (track: XY[]) => track.map((p) => px(p).map((v) => v.toFixed(1)).join(',')).join(' ');
 
-  const cbd = order.findIndex((s) => CBD_STATIONS.includes(s));
   const trains = departures
     .filter((d) => !d.cancelled && d.time - now < HORIZON_S * 1000)
     .flatMap((d) => {
-      const end = order.findIndex((s) => key(s) === key(d.destination));
-      const towards = end >= 0 ? end : cbd;
-      if (towards < 0 || towards === here) return [];
-      const at = trainPoint(layout, here, towards > here ? 1 : -1, (d.time - now) / 1000);
-      return at ? [{ id: `${d.tripId}-${d.time}`, at: px(at), minutes: Math.max(0, Math.ceil((d.time - now) / 60_000)) }] : [];
+      const dir = trainDirection(line, here, d.destination);
+      if (!dir) return [];
+      const away = (d.time - now) / 1000;
+      const at = trainPoint(layout, here, dir, away);
+      if (!at) return [];
+      // Heading: from where it was a moment ago to where it is (or on to where it's about to be).
+      const before = trainPoint(layout, here, dir, away + HEADING_S);
+      const after = trainPoint(layout, here, dir, Math.max(0, away - HEADING_S));
+      const [ax, ay] = before && (before[0] !== at[0] || before[1] !== at[1]) ? [at[0] - before[0], at[1] - before[1]] : after ? [after[0] - at[0], after[1] - at[1]] : [0, 0];
+      const length = Math.hypot(ax, ay);
+      return [
+        {
+          id: `${d.tripId}-${d.time}`,
+          at: px(at),
+          heading: length > 0 ? ([ax / length, ay / length] as XY) : null,
+          yours: !towards || servesJourney(line, station, d.destination, towards),
+          minutes: Math.max(0, Math.ceil((d.time - now) / 60_000)),
+        },
+      ];
     });
 
   // Grid lines through the view.
@@ -105,10 +135,11 @@ export function RailMap({ line, station, departures, now, height = 190 }: { line
             );
           })}
           {trains.map((t) => (
-            <G key={t.id}>
+            <G key={t.id} opacity={t.yours ? 1 : 0.45}>
               <Circle cx={t.at[0]} cy={t.at[1]} r={9} fill={data.color} opacity={0.25} />
+              {t.heading ? <Polygon points={arrow(t.at, t.heading)} fill={colors.text} stroke={colors.backgroundSolid} strokeWidth={1} /> : null}
               <Circle cx={t.at[0]} cy={t.at[1]} r={5} fill={data.color} stroke={colors.backgroundSolid} strokeWidth={1.5} />
-              <SvgText x={t.at[0]} y={t.at[1] - 11} fontSize={10} fontFamily={fonts.heavy} fill={colors.text} textAnchor="middle">
+              <SvgText x={t.at[0]} y={t.at[1] - 12} fontSize={10} fontFamily={fonts.heavy} fill={colors.text} textAnchor="middle">
                 {t.minutes === 0 ? 'now' : `${t.minutes}m`}
               </SvgText>
             </G>
@@ -117,6 +148,14 @@ export function RailMap({ line, station, departures, now, height = 190 }: { line
       ) : null}
     </View>
   );
+}
+
+/** A small arrowhead just ahead of a train's dot, pointing the way it's going. */
+function arrow([x, y]: XY, [dx, dy]: XY): string {
+  const tip: XY = [x + dx * 14, y + dy * 14];
+  const base: XY = [x + dx * 7, y + dy * 7];
+  const side: XY = [-dy * 4.5, dx * 4.5];
+  return [tip, [base[0] + side[0], base[1] + side[1]], [base[0] - side[0], base[1] - side[1]]].map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
 }
 
 const styles = StyleSheet.create({
