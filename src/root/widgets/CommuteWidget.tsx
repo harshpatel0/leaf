@@ -1,9 +1,9 @@
-import { BusFront, Eye, Minus, Plus, Search, TrainFront, X } from 'lucide-react-native';
+import { BusFront, Eye, Minus, Plus, Radio, Search, TrainFront, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
-import type { RootCard } from '@/data/rootStore';
+import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
@@ -17,10 +17,12 @@ import { RailMap } from '@/root/widgets/commute/RailMap';
 import {
   DEFAULT_LEAVE,
   ensureTimetable,
+  isTracking,
   journeyTitle,
   loadBusStops,
   refreshTrains,
   stopTitle,
+  toggleTracking,
   TRAIN_POLL_MS,
   trainKey,
   upcomingFor,
@@ -33,7 +35,7 @@ import {
   type Upcoming,
 } from '@/root/widgets/commute/store';
 import { delayMinutes, lineEnds, lineStations, stationLabel, TRAIN_LINES } from '@/root/widgets/commute/trains';
-import { stationIndex, trainDirection, trainWhere } from '@/root/widgets/commute/railGeometry';
+import { whereText } from '@/root/widgets/commute/describe';
 import { TRAVEL_MODES } from '@/root/widgets/commute/travel';
 import { Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
@@ -132,7 +134,13 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
         </View>
       ) : null}
       {shown.map((stop) => (
-        <StopBlock key={stop.id} stop={stop} rows={upcomingFor(stop, state, now, open ? EXPANDED_ROWS : COLLAPSED_ROWS)} now={now} />
+        <StopBlock
+          key={stop.id}
+          stop={stop}
+          rows={upcomingFor(stop, state, now, open ? EXPANDED_ROWS : COLLAPSED_ROWS)}
+          now={now}
+          live={stop.kind === 'train' ? { cardId: card.id, on: isTracking(data, stop.id, now) } : null}
+        />
       ))}
       {!open && stops.length > COLLAPSED_STOPS ? (
         <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.medium }]}>+{stops.length - COLLAPSED_STOPS} more</Text>
@@ -141,7 +149,7 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   );
 }
 
-function StopBlock({ stop, rows, now }: { stop: CommuteStop; rows: Upcoming[]; now: number }) {
+function StopBlock({ stop, rows, now, live }: { stop: CommuteStop; rows: Upcoming[]; now: number; live: { cardId: string; on: boolean } | null }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const error = useCommuteStore((state) => (stop.kind === 'train' ? state.trains[trainKey(stop)]?.error : state.timetable.error) ?? null);
@@ -164,6 +172,11 @@ function StopBlock({ stop, rows, now }: { stop: CommuteStop; rows: Upcoming[]; n
         <Text style={[styles.stopSub, { color: colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={1}>
           {subtitle}
         </Text>
+        {live ? (
+          <View style={styles.stopLive}>
+            <LiveButton cardId={live.cardId} stopId={stop.id} on={live.on} />
+          </View>
+        ) : null}
       </View>
       {rows.length > 0 ? (
         <Text style={[styles.columnCaption, { color: colors.textFaint, fontFamily: fonts.bold }]}>
@@ -183,31 +196,6 @@ function StopBlock({ stop, rows, now }: { stop: CommuteStop; rows: Upcoming[]; n
       )}
     </View>
   );
-}
-
-/**
- * Where a train is now, in words: "Now at Grant Street · 1 stop away", or
- * "Leaves Yanchep at 21:40" before it's started. From its live time at your
- * station and the timetable's running times.
- */
-function whereText(stop: TrainStop, row: Upcoming, now: number): string | null {
-  const here = stationIndex(stop.line, stop.station);
-  const dir = row.train ? trainDirection(stop.line, here, row.train.destination) : null;
-  if (!dir) return null;
-  const where = trainWhere(stop.line, here, dir, (row.time - now) / 1000);
-  if (!where) return null;
-  const away = where.stopsAway === 1 ? '1 stop away' : `${where.stopsAway} stops away`;
-  // How long until it gets to your station (it leaves again straight away).
-  const minutes = Math.max(1, Math.ceil((row.time - now) / 60_000));
-  const reaches = `at ${stationLabel(stop.station)} in ${minutes} min`;
-  switch (where.kind) {
-    case 'at':
-      return where.stopsAway === 0 ? `At ${stationLabel(stop.station)} now` : `Now at ${stationLabel(where.station)} · ${away} · ${reaches}`;
-    case 'between':
-      return `Now between ${stationLabel(where.from)} and ${stationLabel(where.to)} · ${away} · ${reaches}`;
-    case 'start':
-      return `Leaves ${stationLabel(where.station)} at ${formatClock(now + where.leavesInS * 1000)} · ${reaches}`;
-  }
 }
 
 function DepartureRow({ row, stop, now }: { row: Upcoming; stop: CommuteStop; now: number }) {
@@ -630,31 +618,68 @@ function Field({ label, value, placeholder, onSave, secret = false, small = fals
 /** Pinned to Tiles: the first stop's next departure, as a slim strip. */
 function CommutePinned({ card }: { card: RootCard; update: (patch: Record<string, unknown>) => void }) {
   const data = card.data as CommuteData;
-  const stop = data.stops?.[0] ?? null;
   const colors = useColors();
   const fonts = useFontFamily();
   const appActive = useAppActive();
   const minute = useNow();
   const now = useNowSeconds(appActive) || minute;
   const state = useCommuteStore();
+  // The stop being tracked live, else the first one.
+  const stop = data.stops?.find((s) => isTracking(data, s.id, now)) ?? data.stops?.[0] ?? null;
   useCommuteRefresh(stop ? [stop] : [], appActive);
   if (!stop) return null;
   const next = upcomingFor(stop, state, now, 1)[0];
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
+  const where = next && stop.kind === 'train' && !next.train?.cancelled ? whereText(stop, next, now) : null;
+  const named = data.name?.trim();
 
   return (
     <Surface radius={18} style={styles.pinned}>
-      <Icon size={16} color={colors.accent} />
-      <View style={styles.pinnedText}>
-        <Text style={[styles.pinnedName, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
-          {data.name?.trim() ? `${data.name.trim()} · ${stopTitle(stop)}` : stopTitle(stop)}
-        </Text>
-        <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-          {next ? `${next.route ? `${next.route} ` : ''}→ ${next.destination}${next.train?.status ? ` · ${next.train.status}` : ''}` : 'Nothing leaving soon'}
-        </Text>
-      </View>
-      {next ? <BoxedTime at={next.time} now={now} approx={next.kind === 'bus'} size="small" /> : null}
+      <Pressable
+        style={styles.pinnedMain}
+        onPress={() => {
+          useRootStore.getState().setFocusCard(card.id);
+          useUiStore.getState().setCurrentPage(PageId.Root);
+        }}
+      >
+        <Icon size={16} color={colors.accent} />
+        <View style={styles.pinnedText}>
+          <Text style={[styles.pinnedName, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+            {named ? `${named} · ${stopTitle(stop)}` : stopTitle(stop)}
+          </Text>
+          <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+            {next ? `${next.route ? `${next.route} ` : ''}to ${next.destination}${next.train?.status ? ` · ${next.train.status}` : ''}` : 'Nothing leaving soon'}
+          </Text>
+          {where ? (
+            <Text style={[styles.detail, { color: colors.accent, fontFamily: fonts.medium }]} numberOfLines={2}>
+              {where}
+            </Text>
+          ) : null}
+        </View>
+        {next ? <BoxedTime at={next.time} now={now} approx={next.kind === 'bus'} size="small" /> : null}
+      </Pressable>
+      {stop.kind === 'train' ? <LiveButton cardId={card.id} stopId={stop.id} on={isTracking(data, stop.id, now)} /> : null}
     </Surface>
+  );
+}
+
+/**
+ * Follow this stop's trains as a live notification — the next train your
+ * way, where it is and when it reaches you — from any app. Tap again to stop.
+ */
+function LiveButton({ cardId, stopId, on }: { cardId: string; stopId: string; on: boolean }) {
+  const colors = useColors();
+  return (
+    <SmallButton
+      selected={on}
+      onPress={() => {
+        const started = toggleTracking(cardId, stopId);
+        if (started) haptics.confirm();
+        else haptics.tick();
+      }}
+    >
+      <Radio size={16} color={on ? colors.accentInk : colors.text} />
+    </SmallButton>
   );
 }
 
@@ -844,10 +869,20 @@ const styles = StyleSheet.create({
   pinned: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
+    gap: 8,
+    paddingLeft: 14,
+    paddingRight: 10,
     paddingVertical: 10,
     marginHorizontal: 4,
+  },
+  pinnedMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  stopLive: {
+    marginLeft: 'auto',
   },
   pinnedText: {
     flex: 1,

@@ -3,7 +3,9 @@ import { AppState } from 'react-native';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { cancelLiveUpdate, cancelLiveUpdatesExcept, postLiveUpdate, type LiveUpdateSpec } from '@/native/apps';
+import { whereText } from '@/root/widgets/commute/describe';
 import {
+  isTracking,
   leaveWindowOpen,
   loadBusStops,
   refreshTrains,
@@ -16,7 +18,9 @@ import {
   type CommuteData,
   type CommuteStop,
   type LeaveAlert,
+  type TrainStop,
 } from '@/root/widgets/commute/store';
+import { stationLabel } from '@/root/widgets/commute/trains';
 import { flightProgress, isAirborne } from '@/root/widgets/flight/api';
 import { isWaiting, type FlightData } from '@/root/widgets/flight/checkin';
 import { fetchScoreboard, fetchTeamGames, LEAGUES, pickGames, type Game, type Team } from '@/root/widgets/sports/api';
@@ -144,6 +148,36 @@ function openLeaveAlert(card: RootCard, now: number): { alert: LeaveAlert; stop:
   return stop ? { alert, stop, mapsKey: data.mapsKey } : null;
 }
 
+/** The train stop a Commute card is tracking (its live button), if it still is. */
+function trackedStop(card: RootCard, now: number): TrainStop | null {
+  const data = card.data as CommuteData;
+  const stop = data.stops?.find((s) => s.id === data.track?.stopId);
+  return stop?.kind === 'train' && isTracking(data, stop.id, now) ? stop : null;
+}
+
+/**
+ * Tracking a train stop: the next train your way — when it reaches your
+ * station (a system-ticked countdown), where it is now, its platform and
+ * status. Moves on to the next train once it's gone.
+ */
+function trackSpec(card: RootCard, now: number): LiveUpdateSpec | null {
+  const stop = trackedStop(card, now);
+  if (!stop) return null;
+  const here = stationLabel(stop.station);
+  const next = upcomingFor(stop, useCommuteStore.getState(), now, 4).find((u) => !u.train?.cancelled && u.time >= now - 15_000);
+  if (!next) return { kind: 'commute', title: `${here} · next train`, text: 'Checking Transperth…' };
+  const minutes = Math.max(0, Math.ceil((next.time - now) / 60_000));
+  const train = next.train;
+  return {
+    kind: 'commute',
+    title: minutes === 0 ? `Train to ${next.destination} · at ${here} now` : `Train to ${next.destination} · ${here} in ${minutes} min`,
+    text: whereText(stop, next, now) ?? `Leaves ${here} at ${formatClock(next.time)}`,
+    subText: train ? [train.platform ? `Plat ${train.platform}` : null, train.status || null].filter(Boolean).join(' · ') || undefined : undefined,
+    chip: `${minutes}m`,
+    ...(next.time > now ? { chronoBase: next.time, countDown: true } : {}),
+  };
+}
+
 /**
  * Leave alert: counts down to when to set off for the next departure you can
  * still make — its live time for trains (delays included), the timetable's
@@ -190,7 +224,7 @@ function specFor(card: RootCard, now: number): LiveUpdateSpec | null {
     case 'sports':
       return sportsSpec(card, now);
     case 'commute':
-      return commuteSpec(card, now);
+      return trackSpec(card, now) ?? commuteSpec(card, now);
     default:
       return null;
   }
@@ -264,6 +298,12 @@ export function startOwnLiveUpdates(): () => void {
     if (!useUiStore.getState().ownLiveUpdates) return;
     for (const card of useRootStore.getState().cards) {
       if (card.type !== 'commute' || (card.data as { liveNotify?: boolean }).liveNotify === false) continue;
+      // Tracking a train: keep its times fresh.
+      const tracked = trackedStop(card, now);
+      if (tracked) {
+        await refreshTrains(tracked);
+        continue;
+      }
       const open = openLeaveAlert(card, now);
       if (!open) continue;
       const { alert, stop, mapsKey } = open;
@@ -281,6 +321,10 @@ export function startOwnLiveUpdates(): () => void {
   const unsubUi = useUiStore.subscribe((state, prev) => {
     if (state.ownLiveUpdates !== prev.ownLiveUpdates) sync();
   });
+  // New train times: a tracking notification follows straight away.
+  const unsubCommute = useCommuteStore.subscribe((state, prev) => {
+    if (state.trains !== prev.trains) sync();
+  });
   const appState = AppState.addEventListener('change', sync);
   const minute = setInterval(sync, 60_000);
   const sports = setInterval(() => void pollSports(), SPORTS_POLL_MS);
@@ -292,6 +336,7 @@ export function startOwnLiveUpdates(): () => void {
     started = false;
     unsubCards();
     unsubUi();
+    unsubCommute();
     appState.remove();
     clearInterval(minute);
     clearInterval(sports);

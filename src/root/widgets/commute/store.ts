@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { useRootStore } from '@/data/rootStore';
+import { useUiStore } from '@/data/uiStore';
 import { getStopTimetable, getTimetableStatus, syncTimetable, type StopTimetable } from '@/native/transit';
 import { nextBusDepartures, type BusDeparture } from '@/root/widgets/commute/buses';
 import { fetchTrainDepartures, servesJourney, stationLabel, type TrainDeparture } from '@/root/widgets/commute/trains';
@@ -61,6 +62,39 @@ export interface CommuteData {
   mapsKey?: string;
   /** Turned off for this card (its settings → Live notification). */
   liveNotify?: boolean;
+  /**
+   * Following a train stop as a live notification (the pinned strip's live
+   * button): the next train your way, where it is and when it reaches you.
+   * Ends by itself at `until`.
+   */
+  track?: { stopId: string; until: number } | null;
+}
+
+/** A tracking live notification switches itself off after this. */
+const TRACK_MS = 2 * 3600_000;
+
+/** Whether this card is tracking `stopId` right now. */
+export function isTracking(data: CommuteData, stopId: string, now: number): boolean {
+  return data.track?.stopId === stopId && data.track.until > now;
+}
+
+/**
+ * The live button: start (or stop) following a train stop as a live
+ * notification. Starting turns on live notifications for the card — and in
+ * Settings, if they were off — since that's what the button is for.
+ */
+export function toggleTracking(cardId: string, stopId: string): boolean {
+  const store = useRootStore.getState();
+  const card = store.cards.find((c) => c.id === cardId);
+  if (!card) return false;
+  const now = Date.now();
+  const on = !isTracking(card.data as CommuteData, stopId, now);
+  store.updateCardData(cardId, on ? { track: { stopId, until: now + TRACK_MS }, liveNotify: true } : { track: null });
+  if (on && !useUiStore.getState().ownLiveUpdates) useUiStore.getState().setOwnLiveUpdates(true);
+  // Fresh times now, so the notification's right from the start.
+  const stop = (card.data as CommuteData).stops?.find((s) => s.id === stopId);
+  if (on && stop?.kind === 'train') void refreshTrains(stop, 0);
+  return on;
 }
 
 export const DEFAULT_LEAVE: Omit<LeaveAlert, 'stopId'> = {
