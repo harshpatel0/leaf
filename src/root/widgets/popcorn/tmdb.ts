@@ -45,6 +45,8 @@ export interface EpisodeInfo {
   airDate: string;
   still: string | null;
   runtime: number | null;
+  /** TMDB's rating out of 10; 0 when there are no votes yet. */
+  rating?: number;
 }
 
 /** A season in full: its overview and every episode's name and overview. */
@@ -196,7 +198,15 @@ interface RawSeason {
   overview?: string;
   air_date?: string | null;
   poster_path?: string | null;
-  episodes?: { episode_number: number; name?: string; overview?: string; air_date?: string | null; still_path?: string | null; runtime?: number | null }[];
+  episodes?: {
+    episode_number: number;
+    name?: string;
+    overview?: string;
+    air_date?: string | null;
+    still_path?: string | null;
+    runtime?: number | null;
+    vote_average?: number;
+  }[];
 }
 
 /** A TV season: its overview, and each episode's name and overview. */
@@ -215,6 +225,7 @@ export async function fetchSeason(apiKey: string, id: number, season: number): P
       airDate: e.air_date ?? '',
       still: e.still_path ?? null,
       runtime: e.runtime ?? null,
+      rating: Math.round((e.vote_average ?? 0) * 10) / 10,
     })),
     fetchedAt: Date.now(),
   };

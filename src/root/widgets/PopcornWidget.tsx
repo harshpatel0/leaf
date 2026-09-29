@@ -752,31 +752,15 @@ function DetailView({
                   {season.overview}
                 </Text>
               ) : null}
-              {episodes.map((ep) => {
-                const current = watching?.progress?.season === seasonShown && watching.progress.episode === ep.episode;
-                return (
-                  <Pressable
-                    key={ep.episode}
-                    onPress={() => markOn(ep.episode, Date.now())}
-                    style={({ pressed }) => [styles.episode, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}
-                  >
-                    <Text style={[styles.episodeNumber, { color: current ? colors.accent : colors.textFaint, fontFamily: fonts.bold }]}>{`E${ep.episode}`}</Text>
-                    <Text
-                      style={[styles.episodeName, { color: current ? colors.accent : colors.text, fontFamily: current ? fonts.bold : fonts.medium }]}
-                      numberOfLines={1}
-                    >
-                      {ep.name}
-                    </Text>
-                    {current ? (
-                      <Surface material="accent" radius={6} style={styles.onPill}>
-                        <Text style={[styles.onText, { color: colors.accentInk, fontFamily: fonts.heavy }]}>ON</Text>
-                      </Surface>
-                    ) : ep.airDate ? (
-                      <Text style={[styles.meta, { color: colors.textFaint, fontFamily: fonts.medium }]}>{airLabel(ep.airDate)}</Text>
-                    ) : null}
-                  </Pressable>
-                );
-              })}
+              {episodes.map((ep) => (
+                <EpisodeRow
+                  key={ep.episode}
+                  ep={ep}
+                  current={watching?.progress?.season === seasonShown && watching.progress.episode === ep.episode}
+                  detailed={fullscreen}
+                  onPress={() => markOn(ep.episode, Date.now())}
+                />
+              ))}
               {!fullscreen && (allEpisodes.length > episodes.length || seasonCount > 1) && openFullscreen ? (
                 <Pressable onPress={openFullscreen} hitSlop={6} style={({ pressed }) => [styles.allEpisodes, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}>
                   <Text style={[styles.meta, { color: colors.accent, fontFamily: fonts.semibold }]}>
@@ -811,6 +795,59 @@ function DetailView({
         </SettingRow>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * An episode in a season's list. In the card, one line (number, name, air
+ * date). Full screen, the episode in full: its still, air date, runtime,
+ * rating and overview. Tap to say it's the one you're on.
+ */
+function EpisodeRow({ ep, current, detailed, onPress }: { ep: EpisodeInfo; current: boolean; detailed: boolean; onPress: () => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const onPill = current ? (
+    <Surface material="accent" radius={6} style={styles.onPill}>
+      <Text style={[styles.onText, { color: colors.accentInk, fontFamily: fonts.heavy }]}>ON</Text>
+    </Surface>
+  ) : null;
+  const nameStyle = [styles.episodeName, { color: current ? colors.accent : colors.text, fontFamily: current ? fonts.bold : fonts.medium }];
+
+  if (!detailed) {
+    return (
+      <Pressable onPress={onPress} style={({ pressed }) => [styles.episode, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}>
+        <Text style={[styles.episodeNumber, { color: current ? colors.accent : colors.textFaint, fontFamily: fonts.bold }]}>{`E${ep.episode}`}</Text>
+        <Text style={nameStyle} numberOfLines={1}>
+          {ep.name}
+        </Text>
+        {onPill ??
+          (ep.airDate ? <Text style={[styles.meta, { color: colors.textFaint, fontFamily: fonts.medium }]}>{airLabel(ep.airDate)}</Text> : null)}
+      </Pressable>
+    );
+  }
+
+  const still = imageUrl(ep.still, 'w300');
+  const facts = [ep.airDate ? airLabel(ep.airDate) : null, ep.runtime ? `${ep.runtime}m` : null, ep.rating ? `★ ${ep.rating.toFixed(1)}` : null]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.episodeFull, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}>
+      <Surface material="inset" radius={8} style={styles.still}>
+        {still ? <Image source={{ uri: still }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} /> : null}
+        {/* Over the still: white, whatever the theme. */}
+        <Text style={[styles.stillNumber, { fontFamily: fonts.heavy }]}>{`E${ep.episode}`}</Text>
+      </Surface>
+      <View style={styles.episodeText}>
+        <View style={styles.episodeTop}>
+          <Text style={nameStyle} numberOfLines={2}>
+            {ep.name}
+          </Text>
+          {onPill}
+        </View>
+        {facts ? <Text style={[styles.meta, { color: colors.textFaint, fontFamily: fonts.medium }]}>{facts}</Text> : null}
+        {ep.overview ? <Text style={[styles.synopsis, { color: colors.textMuted, fontFamily: fonts.regular }]}>{ep.overview}</Text> : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -1120,6 +1157,34 @@ const styles = StyleSheet.create({
   allEpisodes: {
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  episodeFull: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  still: {
+    width: 128,
+    aspectRatio: 16 / 9,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+  },
+  stillNumber: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    margin: 5,
+    textShadowColor: 'rgba(0, 0, 0, 0.7)',
+    textShadowRadius: 3,
+  },
+  episodeText: {
+    flex: 1,
+    gap: 3,
+  },
+  episodeTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
   },
   credit: {
     flexDirection: 'row',
