@@ -56,12 +56,16 @@ interface PopcornData {
   region?: string;
   titles?: SavedTitle[];
   tab?: ListKey;
+  /** The title open in the card (or its full screen). */
+  viewing?: TitleHit | null;
 }
 
 const DEFAULT_REGION = 'AU';
 /** A saved title's details are fetched again after this (new episodes, ratings). */
 const STALE_MS = 24 * 3600_000;
 const SEARCH_DELAY_MS = 350;
+/** Episodes listed in the card; full screen lists them all. */
+const PREVIEW_EPISODES = 3;
 
 const typeLabel = (t: TitleHit) => (t.anime ? 'Anime' : t.type === 'movie' ? 'Movie' : 'TV');
 
@@ -170,7 +174,7 @@ function onList(details: TitleDetails, saved: SavedTitle | null, list: ListKey, 
  * you're watching (with episode progress) and what you've watched. Full
  * screen, it's a poster wall.
  */
-function PopcornBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+function PopcornBody({ card, expanded, fullscreen, header, update, openFullscreen }: WidgetBodyProps) {
   const data = card.data as PopcornData;
   const titles = data.titles ?? [];
   const colors = useColors();
@@ -180,8 +184,14 @@ function PopcornBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
   const [hits, setHits] = useState<TitleHit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The title being looked at (a search hit or one of yours). */
-  const [showing, setShowing] = useState<TitleHit | null>(null);
+  /**
+   * The title being looked at (a search hit or one of yours) — kept with the
+   * card, so opening it full screen (all the episodes) lands on the same one.
+   */
+  const showing = data.viewing ?? null;
+  const setShowing = (hit: TitleHit | null) => {
+    if (hit || data.viewing) update({ viewing: hit });
+  };
   const tab = data.tab ?? 'watching';
 
   const titlesRef = useRef(titles);
@@ -302,6 +312,7 @@ function PopcornBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
           apiKey={data.apiKey}
           region={data.region || DEFAULT_REGION}
           fullscreen={fullscreen}
+          openFullscreen={fullscreen ? undefined : openFullscreen}
           onBack={() => setShowing(null)}
           onSave={(title) => {
             const others = titlesRef.current.filter((t) => t.key !== title.key);
@@ -501,6 +512,7 @@ function DetailView({
   apiKey,
   region,
   fullscreen,
+  openFullscreen,
   onBack,
   onSave,
   onRemove,
@@ -510,6 +522,8 @@ function DetailView({
   apiKey: string;
   region: string;
   fullscreen: boolean;
+  /** Open the card full screen (on this title) — for the whole episode list. */
+  openFullscreen?: () => void;
   onBack: () => void;
   onSave: (title: SavedTitle) => void;
   onRemove: (key: string) => void;
@@ -571,6 +585,11 @@ function DetailView({
   }, [apiKey, hit.id, wanted]);
   const season = seasonOf(seasonShown);
   const watching = saved?.list === 'watching' && saved.type === 'tv' ? saved : null;
+  // Every episode only full screen; in the card, the few from the one you're on (else the first few).
+  const allEpisodes = season?.episodes ?? [];
+  const onIndex = watching?.progress?.season === seasonShown ? allEpisodes.findIndex((e) => e.episode === watching.progress?.episode) : -1;
+  const from = Math.max(0, Math.min(Math.max(onIndex, 0), allEpisodes.length - PREVIEW_EPISODES));
+  const episodes = fullscreen ? allEpisodes : allEpisodes.slice(from, from + PREVIEW_EPISODES);
 
   /** "I'm on this one": marks it (putting the show on Watching if it wasn't). */
   const markOn = (episode: number, now: number) => {
@@ -726,7 +745,7 @@ function DetailView({
                   {season.overview}
                 </Text>
               ) : null}
-              {season.episodes.map((ep) => {
+              {episodes.map((ep) => {
                 const current = watching?.progress?.season === seasonShown && watching.progress.episode === ep.episode;
                 return (
                   <Pressable
@@ -751,6 +770,11 @@ function DetailView({
                   </Pressable>
                 );
               })}
+              {!fullscreen && allEpisodes.length > episodes.length && openFullscreen ? (
+                <Pressable onPress={openFullscreen} hitSlop={6} style={({ pressed }) => [styles.allEpisodes, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}>
+                  <Text style={[styles.meta, { color: colors.accent, fontFamily: fonts.semibold }]}>{`All ${allEpisodes.length} episodes · full screen`}</Text>
+                </Pressable>
+              ) : null}
               <Text style={[styles.hintSmall, { color: colors.textFaint, fontFamily: fonts.regular }]}>Tap the episode you’re on.</Text>
             </>
           ) : (
@@ -1083,6 +1107,10 @@ const styles = StyleSheet.create({
   },
   hintSmall: {
     fontSize: 11,
+  },
+  allEpisodes: {
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   credit: {
     flexDirection: 'row',
