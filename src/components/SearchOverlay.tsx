@@ -17,7 +17,7 @@ import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { useVisibleApps } from '@/hooks/useVisibleApps';
 import { launchShortcut, type NativeShortcut } from '@/native/shortcuts';
 import { parseCommand, type Command } from '@/root/commands';
-import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
+import { cardTitle, WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { Portal } from '@/ui/Portal';
 import { haptics } from '@/utils/haptics';
 import { PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
@@ -285,7 +285,7 @@ function WidgetResults({
     const onRoot: WidgetResult[] = cards
       .filter((card) => {
         const def = WIDGETS[card.type];
-        return matches(`${def.title(card)} ${def.name} ${def.summary(card)}`);
+        return matches(`${cardTitle(card)} ${def.name} ${def.summary(card)}`);
       })
       .map((card) => ({ kind: 'card', card }));
     const toAdd: WidgetResult[] = WIDGET_ORDER.filter((type) => matches(WIDGETS[type].name)).map((type) => ({ kind: 'add', type }));
@@ -323,7 +323,7 @@ function WidgetResults({
             </Surface>
             <View style={styles.rowText}>
               <Text style={[styles.rowLabel, shadow, { color: ink, fontFamily: fonts.medium }]} numberOfLines={1}>
-                {item.kind === 'card' ? def.title(item.card) : `Add ${def.name}`}
+                {item.kind === 'card' ? cardTitle(item.card) : `Add ${def.name}`}
               </Text>
               <Text style={[styles.rowSub, shadow, { color: faint, fontFamily: fonts.regular }]} numberOfLines={1}>
                 {item.kind === 'card' ? `On Root · ${def.summary(item.card)}` : 'New widget on Root'}

@@ -1,4 +1,4 @@
-import type { WidgetType } from '@/data/rootStore';
+import type { RootCard, WidgetType } from '@/data/rootStore';
 import type { WidgetDefinition } from '@/root/types';
 import { androidWidget } from '@/root/widgets/AndroidWidget';
 import { calculatorWidget } from '@/root/widgets/CalculatorWidget';
@@ -60,3 +60,19 @@ export const WIDGET_ORDER: WidgetType[] = [
   'google',
   'youtube',
 ];
+
+/** What you've called a card, if anything (Settings → Name). */
+export function cardName(card: RootCard): string {
+  const name = (card.data as { name?: unknown }).name;
+  return typeof name === 'string' ? name.trim() : '';
+}
+
+/** A card's title: the name you gave it, else its widget's own ("Weather", "Claremont → Perth"). */
+export function cardTitle(card: RootCard): string {
+  return cardName(card) || WIDGETS[card.type].title(card);
+}
+
+/** The title it would have without a name — the Name field's placeholder. */
+export function defaultCardTitle(card: RootCard): string {
+  return WIDGETS[card.type].title({ ...card, data: { ...card.data, name: undefined } });
+}

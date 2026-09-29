@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Settings, Trash2, X } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -16,7 +16,7 @@ import { useNow } from '@/hooks/useNow';
 import { CardGestureContext } from '@/root/CardGestureContext';
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
-import { WIDGETS } from '@/root/registry';
+import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import { Portal } from '@/ui/Portal';
 import { PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
@@ -276,7 +276,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     }
     setCollapsed(card.id, expanded);
   };
-  const title = def.title(card);
+  const title = cardTitle(card);
 
   const actions: { key: string; onPress: () => void; icon: React.ReactNode }[] = [
     {
@@ -484,6 +484,8 @@ function CardSettings({
         </PressableSurface>
       </View>
 
+      <NameRow card={card} update={update} />
+
       <SettingRow label="Position">
         <SmallButton disabled={index <= 0} onPress={() => moveCard(card.id, -1)}>
           <ArrowUp size={16} color={colors.text} />
@@ -497,6 +499,38 @@ function CardSettings({
 
       {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} /> : null}
     </View>
+  );
+}
+
+/**
+ * What you call this card — any card can be named, so two of a kind (a
+ * "Work" and a "Uni" commute, two news feeds) are told apart. Cleared, it
+ * goes back to the widget's own title.
+ */
+function NameRow({ card, update }: { card: RootCard; update: (patch: Record<string, unknown>) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const saved = cardName(card);
+  const [text, setText] = useState(saved);
+  const save = () => {
+    const next = text.trim();
+    if (next !== saved) update({ name: next || undefined });
+  };
+  return (
+    <SettingRow label="Name">
+      <Surface material="inset" radius={17} style={styles.nameBox}>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          onBlur={save}
+          onSubmitEditing={save}
+          returnKeyType="done"
+          placeholder={defaultCardTitle(card)}
+          placeholderTextColor={colors.textFaint}
+          style={[styles.nameInput, { color: colors.text, fontFamily: fonts.medium }]}
+        />
+      </Surface>
+    </SettingRow>
   );
 }
 
@@ -528,7 +562,7 @@ function FullscreenCard({ card, visible, onClose }: { card: RootCard; visible: b
 
   const header = (
     <Text style={[styles.fullTitle, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
-      {def.title(card)}
+      {cardTitle(card)}
     </Text>
   );
 
@@ -595,6 +629,16 @@ function FullscreenShell({
 }
 
 const styles = StyleSheet.create({
+  nameBox: {
+    width: 180,
+    height: 34,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  nameInput: {
+    fontSize: 14,
+    paddingVertical: 0,
+  },
   fill: {
     flex: 1,
   },

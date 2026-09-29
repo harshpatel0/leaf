@@ -226,13 +226,6 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
 
   return (
     <>
-      <Field
-        key={`name-${card.id}`}
-        label="Name"
-        value={data.name ?? ''}
-        placeholder={journeyTitle({ ...data, name: '' })}
-        onSave={(name) => update({ name: name || undefined })}
-      />
       {stops.map((stop) => (
         <StopSetting
           key={stop.id}

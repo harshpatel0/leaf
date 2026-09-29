@@ -13,7 +13,7 @@ import { useNow } from '@/hooks/useNow';
 import { mediaCommand, openNotification, type NativeMediaSession } from '@/native/notifications';
 import { usePlaybackPosition } from '@/root/live/MediaPlayer';
 import { PinnedLine } from '@/root/PinnedLine';
-import { WIDGETS } from '@/root/registry';
+import { cardTitle, WIDGETS } from '@/root/registry';
 import { Surface } from '@/ui/Surface';
 import { mediaLine } from '@/utils/mediaArtist';
 import { haptics } from '@/utils/haptics';
@@ -65,7 +65,7 @@ function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
     >
       <def.Icon size={20} color={colors.text} />
       <Text style={[styles.title, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
-        {def.title(card)}
+        {cardTitle(card)}
       </Text>
       <View style={styles.fill}>
         <Text style={[styles.summary, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
