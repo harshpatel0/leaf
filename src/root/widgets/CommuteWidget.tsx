@@ -197,13 +197,16 @@ function whereText(stop: TrainStop, row: Upcoming, now: number): string | null {
   const where = trainWhere(stop.line, here, dir, (row.time - now) / 1000);
   if (!where) return null;
   const away = where.stopsAway === 1 ? '1 stop away' : `${where.stopsAway} stops away`;
+  // How long until it gets to your station (it leaves again straight away).
+  const minutes = Math.max(1, Math.ceil((row.time - now) / 60_000));
+  const reaches = `at ${stationLabel(stop.station)} in ${minutes} min`;
   switch (where.kind) {
     case 'at':
-      return where.stopsAway === 0 ? 'At your station now' : `Now at ${stationLabel(where.station)} · ${away}`;
+      return where.stopsAway === 0 ? `At ${stationLabel(stop.station)} now` : `Now at ${stationLabel(where.station)} · ${away} · ${reaches}`;
     case 'between':
-      return `Now between ${stationLabel(where.from)} and ${stationLabel(where.to)} · ${away}`;
+      return `Now between ${stationLabel(where.from)} and ${stationLabel(where.to)} · ${away} · ${reaches}`;
     case 'start':
-      return `Leaves ${stationLabel(where.station)} at ${formatClock(now + where.leavesInS * 1000)}`;
+      return `Leaves ${stationLabel(where.station)} at ${formatClock(now + where.leavesInS * 1000)} · ${reaches}`;
   }
 }
 
@@ -239,7 +242,7 @@ function DepartureRow({ row, stop, now }: { row: Upcoming; stop: CommuteStop; no
           {train?.status ? <Text style={{ color: statusColor }}>{` · ${train.status}`}</Text> : null}
         </Text>
         {where ? (
-          <Text style={[styles.detail, { color: colors.accent, fontFamily: fonts.medium }]} numberOfLines={1}>
+          <Text style={[styles.detail, { color: colors.accent, fontFamily: fonts.medium }]} numberOfLines={2}>
             {where}
           </Text>
         ) : null}
