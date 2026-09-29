@@ -17,6 +17,7 @@ import { RailMap } from '@/root/widgets/commute/RailMap';
 import {
   DEFAULT_LEAVE,
   ensureTimetable,
+  journeyTitle,
   loadBusStops,
   refreshTrains,
   stopTitle,
@@ -225,6 +226,13 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
 
   return (
     <>
+      <Field
+        key={`name-${card.id}`}
+        label="Name"
+        value={data.name ?? ''}
+        placeholder={journeyTitle({ ...data, name: '' })}
+        onSave={(name) => update({ name: name || undefined })}
+      />
       {stops.map((stop) => (
         <StopSetting
           key={stop.id}
@@ -597,7 +605,7 @@ function CommutePinned({ card }: { card: RootCard; update: (patch: Record<string
       <Icon size={16} color={colors.accent} />
       <View style={styles.pinnedText}>
         <Text style={[styles.pinnedName, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
-          {stopTitle(stop)}
+          {data.name?.trim() ? `${data.name.trim()} · ${stopTitle(stop)}` : stopTitle(stop)}
         </Text>
         <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
           {next ? `${next.route ? `${next.route} ` : ''}→ ${next.destination}${next.train?.status ? ` · ${next.train.status}` : ''}` : 'Nothing leaving soon'}
@@ -612,18 +620,20 @@ function summary(card: RootCard): string {
   const data = card.data as CommuteData;
   const stop = data.stops?.[0];
   if (!stop) return 'Add a station or stop';
+  const named = data.name?.trim() ? `${data.name.trim()} · ` : '';
   const now = Date.now();
   const next = upcomingFor(stop, useCommuteStore.getState(), now, 1)[0];
-  if (!next) return stopTitle(stop);
+  if (!next) return `${named}${stopTitle(stop)}`;
   const minutes = Math.max(0, Math.ceil((next.time - now) / 60_000));
-  return `${stopTitle(stop)} → ${next.destination} · ${next.kind === 'bus' ? '~' : ''}${minutes} min`;
+  return `${named}${stopTitle(stop)} → ${next.destination} · ${next.kind === 'bus' ? '~' : ''}${minutes} min`;
 }
 
 export const commuteWidget: WidgetDefinition = {
   type: 'commute',
   name: 'Commute',
   Icon: TrainFront,
-  title: () => 'Commute',
+  // Each card is a journey, named in its settings.
+  title: (card: RootCard) => journeyTitle(card.data as CommuteData),
   Body: CommuteBody,
   Settings: CommuteSettings,
   Pinned: CommutePinned,

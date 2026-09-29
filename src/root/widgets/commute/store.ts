@@ -49,6 +49,8 @@ export interface LeaveAlert {
 }
 
 export interface CommuteData {
+  /** What you've called this journey ("Work", "Uni"); empty: named after its first stop. */
+  name?: string;
   stops?: CommuteStop[];
   /** The train stop the map watches (a TrainStop id); null / missing: the first train stop. */
   watch?: string | null;
@@ -72,6 +74,15 @@ export const DEFAULT_LEAVE: Omit<LeaveAlert, 'stopId'> = {
 };
 
 export const stopTitle = (stop: CommuteStop) => (stop.kind === 'train' ? stationLabel(stop.station) : stop.name);
+
+/** A journey's title: its name, else its first stop ("Claremont → Perth"), else "Commute". */
+export function journeyTitle(data: CommuteData): string {
+  if (data.name?.trim()) return data.name.trim();
+  const first = data.stops?.[0];
+  if (!first) return 'Commute';
+  if (first.kind === 'train' && first.towards) return `${stopTitle(first)} → ${stationLabel(first.towards)}`;
+  return stopTitle(first);
+}
 
 /** One upcoming departure, train or bus, in the shape the card draws. */
 export interface Upcoming {
