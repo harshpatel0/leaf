@@ -11,14 +11,18 @@ import { SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import {
   fetchDetails,
+  fetchSeason,
   imageUrl,
   searchTitles,
   TMDB_LOGO,
   TMDB_NOTICE,
   TMDB_URL,
+  type EpisodeInfo,
+  type SeasonInfo,
   type TitleDetails,
   type TitleHit,
 } from '@/root/widgets/popcorn/tmdb';
+import { ChipScroll } from '@/ui/ChipScroll';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -37,10 +41,12 @@ interface SavedTitle extends TitleDetails {
   /** When it was last touched (moved list, next episode): the most recent comes first. */
   touchedAt: number;
   fetchedAt: number;
-  /** TV you're watching: the next episode you're up to. */
+  /** TV you're watching: the episode you're on. */
   progress?: { season: number; episode: number };
   /** Your own rating, 1–5. */
   stars?: number;
+  /** Seasons looked at (overview, episode names), kept so the card works offline. */
+  seasonInfo?: Record<number, SeasonInfo>;
 }
 
 interface PopcornData {
@@ -81,13 +87,46 @@ function featured(titles: SavedTitle[]): SavedTitle | null {
   return newest('watching') ?? newest('watchlist') ?? newest('watched') ?? null;
 }
 
-/** "S2 E5", and the next episode due if TMDB knows it. */
+/** An episode's name and overview, if its season has been looked at. */
+function episodeOf(t: { seasonInfo?: Record<number, SeasonInfo> }, season: number, episode: number): EpisodeInfo | null {
+  return t.seasonInfo?.[season]?.episodes.find((e) => e.episode === episode) ?? null;
+}
+
+/** The episode after the one you're on; null when you're on the last one out. */
+function nextOf(t: SavedTitle): { season: number; episode: number } | null {
+  if (!t.progress) return null;
+  const next = stepEpisode(t, 1);
+  const count = t.seasons[next.season - 1] ?? 0;
+  return next.episode <= count && (next.season !== t.progress.season || next.episode !== t.progress.episode) ? next : null;
+}
+
+/** "On S2 E5 · The Name", or when the next episode is due. */
 function episodeLine(t: SavedTitle): string | null {
   if (t.type !== 'tv') return null;
-  const parts: string[] = [];
-  if (t.list === 'watching' && t.progress) parts.push(`Up to S${t.progress.season} E${t.progress.episode}`);
-  if (t.nextEpisode) parts.push(`New ep ${airLabel(t.nextEpisode.airDate)}`);
-  return parts.length ? parts.join(' · ') : null;
+  if (t.list === 'watching' && t.progress) {
+    const name = episodeOf(t, t.progress.season, t.progress.episode)?.name;
+    return `On S${t.progress.season} E${t.progress.episode}${name ? ` · ${name}` : ''}`;
+  }
+  return t.nextEpisode ? `New ep ${airLabel(t.nextEpisode.airDate)}` : null;
+}
+
+/** Seasons a title you're watching needs on hand (the one you're on, and the next episode's) that aren't yet. */
+function seasonsNeeded(t: SavedTitle): number[] {
+  if (t.type !== 'tv' || t.list !== 'watching' || !t.progress) return [];
+  const want = new Set([t.progress.season]);
+  const next = nextOf(t);
+  if (next) want.add(next.season);
+  return [...want].filter((s) => !t.seasonInfo?.[s]);
+}
+
+/** Fetches seasons; whatever arrives is returned (a failed one is just left out). */
+async function loadSeasons(apiKey: string, id: number, seasons: number[]): Promise<Record<number, SeasonInfo>> {
+  const got = await Promise.allSettled(seasons.map((s) => fetchSeason(apiKey, id, s)));
+  const out: Record<number, SeasonInfo> = {};
+  got.forEach((r) => {
+    if (r.status === 'fulfilled') out[r.value.season] = r.value;
+  });
+  return out;
 }
 
 /** One episode on (or back), across seasons. */
@@ -119,6 +158,7 @@ function onList(details: TitleDetails, saved: SavedTitle | null, list: ListKey, 
     touchedAt: now,
     progress: saved?.progress ?? (details.type === 'tv' && list === 'watching' ? { season: 1, episode: 1 } : undefined),
     stars: saved?.stars,
+    seasonInfo: saved?.seasonInfo,
   };
 }
 
@@ -175,6 +215,27 @@ function PopcornBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
     };
   }, [query, data.apiKey]);
 
+  // What you're watching: its episode names on hand, so the card can say what's next.
+  const top = featured(titles);
+  const topKey = top?.key;
+  const needed = top ? seasonsNeeded(top).join(',') : '';
+  const updateRef = useRef(update);
+  useEffect(() => {
+    updateRef.current = update;
+  });
+  useEffect(() => {
+    const title = titlesRef.current.find((t) => t.key === topKey);
+    if (!data.apiKey || !title || !needed) return;
+    let cancelled = false;
+    void loadSeasons(data.apiKey, title.id, needed.split(',').map(Number)).then((got) => {
+      if (cancelled || Object.keys(got).length === 0) return;
+      updateRef.current({ titles: titlesRef.current.map((t) => (t.key === topKey ? { ...t, seasonInfo: { ...t.seasonInfo, ...got } } : t)) });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [data.apiKey, topKey, needed]);
+
   if (!data.apiKey) {
     return (
       <View style={styles.gap}>
@@ -185,8 +246,6 @@ function PopcornBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
       </View>
     );
   }
-
-  const top = featured(titles);
 
   if (!open) {
     return (
@@ -316,7 +375,9 @@ function FeatureRow({ title }: { title: SavedTitle }) {
           {[title.year, typeLabel(title), title.genres.slice(0, 2).join(', ')].filter(Boolean).join(' · ')}
         </Text>
         <Rating value={title.rating} />
-        {episodes ? (
+        {title.list === 'watching' && title.type === 'tv' && title.progress ? (
+          <WatchingLines title={title} overviewLines={2} />
+        ) : episodes ? (
           <Text style={[styles.meta, { color: colors.accent, fontFamily: fonts.semibold }]} numberOfLines={1}>
             {episodes}
           </Text>
@@ -326,6 +387,40 @@ function FeatureRow({ title }: { title: SavedTitle }) {
           </Text>
         )}
       </View>
+    </View>
+  );
+}
+
+/**
+ * A show you're watching: the episode you're on, then the next one with its
+ * overview — or that you're caught up (and when the next one airs).
+ */
+function WatchingLines({ title, overviewLines }: { title: SavedTitle; overviewLines?: number }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const next = nextOf(title);
+  const nextInfo = next ? episodeOf(title, next.season, next.episode) : null;
+  return (
+    <View style={styles.watching}>
+      <Text style={[styles.meta, { color: colors.accent, fontFamily: fonts.semibold }]} numberOfLines={1}>
+        {episodeLine(title)}
+      </Text>
+      {next ? (
+        <>
+          <Text style={[styles.meta, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+            {`Next · S${next.season} E${next.episode}${nextInfo ? ` · ${nextInfo.name}` : ''}`}
+          </Text>
+          {nextInfo?.overview ? (
+            <Text style={[styles.synopsis, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={overviewLines}>
+              {nextInfo.overview}
+            </Text>
+          ) : null}
+        </>
+      ) : (
+        <Text style={[styles.meta, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+          {title.nextEpisode ? `Caught up · S${title.nextEpisode.season} E${title.nextEpisode.episode} out ${airLabel(title.nextEpisode.airDate)}` : 'Caught up'}
+        </Text>
+      )}
     </View>
   );
 }
@@ -434,7 +529,8 @@ function DetailView({
   // Fetch in full (a search hit), or refresh one of yours that's gone stale.
   useEffect(() => {
     const current = savedRef.current;
-    if (current && Date.now() - current.fetchedAt < STALE_MS) return;
+    // Saved before cast was kept: fetch once more for it.
+    if (current && current.cast && Date.now() - current.fetchedAt < STALE_MS) return;
     let cancelled = false;
     fetchDetails(apiKey, hit.type, hit.id, region)
       .then((fresh) => {
@@ -450,6 +546,52 @@ function DetailView({
   }, [apiKey, hit.type, hit.id, region]);
 
   const shown: TitleHit & Partial<TitleDetails> = details ?? hit;
+
+  // --- seasons: the one you're on when watching, else season 1 ---
+  const [seasonShown, setSeasonShown] = useState(saved?.progress?.season ?? 1);
+  /** Seasons of a title that isn't saved (nowhere else to keep them). */
+  const [localSeasons, setLocalSeasons] = useState<Record<number, SeasonInfo>>({});
+  const seasonCount = details?.type === 'tv' ? details.seasons.length : 0;
+  const seasonOf = (n: number) => saved?.seasonInfo?.[n] ?? localSeasons[n] ?? null;
+  const wanted = seasonCount
+    ? [...new Set([seasonShown, ...(saved ? seasonsNeeded(saved) : [])])].filter((n) => !seasonOf(n)).join(',')
+    : '';
+  useEffect(() => {
+    if (!wanted) return;
+    let cancelled = false;
+    void loadSeasons(apiKey, hit.id, wanted.split(',').map(Number)).then((got) => {
+      if (cancelled || Object.keys(got).length === 0) return;
+      const mine = savedRef.current;
+      if (mine) onSaveRef.current({ ...mine, seasonInfo: { ...mine.seasonInfo, ...got } });
+      else setLocalSeasons((prev) => ({ ...prev, ...got }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiKey, hit.id, wanted]);
+  const season = seasonOf(seasonShown);
+  const watching = saved?.list === 'watching' && saved.type === 'tv' ? saved : null;
+
+  /** "I'm on this one": marks it (putting the show on Watching if it wasn't). */
+  const markOn = (episode: number, now: number) => {
+    if (!details) return;
+    haptics.tick();
+    const base = saved?.list === 'watching' ? saved : onList(details, saved, 'watching', now);
+    const local = localSeasons[seasonShown];
+    onSave({
+      ...base,
+      progress: { season: seasonShown, episode },
+      touchedAt: now,
+      seasonInfo: { ...base.seasonInfo, ...(local ? { [seasonShown]: local } : {}) },
+    });
+  };
+  const step = (delta: 1 | -1, now: number) => {
+    if (!watching) return;
+    haptics.tick();
+    const progress = stepEpisode(watching, delta);
+    onSave({ ...watching, progress, touchedAt: now });
+    setSeasonShown(progress.season);
+  };
 
   const runtime = details ? runtimeLabel(details) : null;
   const backdrop = imageUrl(shown.backdrop ?? null, 'w780');
@@ -536,20 +678,85 @@ function DetailView({
         </View>
       ) : null}
 
-      {saved?.list === 'watching' && saved.type === 'tv' ? (
-        <SettingRow label={`Up to S${saved.progress?.season ?? 1} E${saved.progress?.episode ?? 1}`}>
-          <SmallButton onPress={() => onSave({ ...saved, progress: stepEpisode(saved, -1), touchedAt: Date.now() })}>
-            <Minus size={16} color={colors.text} />
-          </SmallButton>
-          <SmallButton
-            onPress={() => {
-              haptics.tick();
-              onSave({ ...saved, progress: stepEpisode(saved, 1), touchedAt: Date.now() });
-            }}
-          >
-            <Plus size={16} color={colors.text} />
-          </SmallButton>
-        </SettingRow>
+      {watching ? (
+        <>
+          <SettingRow label={`On S${watching.progress?.season ?? 1} E${watching.progress?.episode ?? 1}`}>
+            <SmallButton onPress={() => step(-1, Date.now())}>
+              <Minus size={16} color={colors.text} />
+            </SmallButton>
+            <SmallButton onPress={() => step(1, Date.now())}>
+              <Plus size={16} color={colors.text} />
+            </SmallButton>
+          </SettingRow>
+          <WatchingLines title={watching} overviewLines={fullscreen ? undefined : 4} />
+        </>
+      ) : null}
+
+      {shown.cast?.length ? (
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: colors.textFaint, fontFamily: fonts.bold }]}>CAST</Text>
+          <ChipScroll contentContainerStyle={styles.castRow}>
+            {shown.cast.map((person) => (
+              <CastCard key={`${person.name}-${person.character}`} name={person.name} role={person.character} photo={person.photo} />
+            ))}
+          </ChipScroll>
+        </View>
+      ) : null}
+
+      {seasonCount > 0 ? (
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: colors.textFaint, fontFamily: fonts.bold }]}>SEASONS</Text>
+          <ChipScroll contentContainerStyle={styles.seasonChips}>
+            {Array.from({ length: seasonCount }, (_, i) => i + 1).map((n) => {
+              const on = n === seasonShown;
+              return (
+                <SmallButton key={n} selected={on} onPress={() => setSeasonShown(n)}>
+                  <Text style={[styles.tabText, { color: on ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{`S${n}`}</Text>
+                </SmallButton>
+              );
+            })}
+          </ChipScroll>
+          {season ? (
+            <>
+              <Text style={[styles.meta, { color: colors.textMuted, fontFamily: fonts.medium }]}>
+                {[season.name, season.airDate.slice(0, 4), `${season.episodes.length} episodes`].filter(Boolean).join(' · ')}
+              </Text>
+              {season.overview ? (
+                <Text style={[styles.synopsis, { color: colors.text, fontFamily: fonts.regular }]} numberOfLines={fullscreen ? undefined : 6}>
+                  {season.overview}
+                </Text>
+              ) : null}
+              {season.episodes.map((ep) => {
+                const current = watching?.progress?.season === seasonShown && watching.progress.episode === ep.episode;
+                return (
+                  <Pressable
+                    key={ep.episode}
+                    onPress={() => markOn(ep.episode, Date.now())}
+                    style={({ pressed }) => [styles.episode, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}
+                  >
+                    <Text style={[styles.episodeNumber, { color: current ? colors.accent : colors.textFaint, fontFamily: fonts.bold }]}>{`E${ep.episode}`}</Text>
+                    <Text
+                      style={[styles.episodeName, { color: current ? colors.accent : colors.text, fontFamily: current ? fonts.bold : fonts.medium }]}
+                      numberOfLines={1}
+                    >
+                      {ep.name}
+                    </Text>
+                    {current ? (
+                      <Surface material="accent" radius={6} style={styles.onPill}>
+                        <Text style={[styles.onText, { color: colors.accentInk, fontFamily: fonts.heavy }]}>ON</Text>
+                      </Surface>
+                    ) : ep.airDate ? (
+                      <Text style={[styles.meta, { color: colors.textFaint, fontFamily: fonts.medium }]}>{airLabel(ep.airDate)}</Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+              <Text style={[styles.hintSmall, { color: colors.textFaint, fontFamily: fonts.regular }]}>Tap the episode you’re on.</Text>
+            </>
+          ) : (
+            <ActivityIndicator size="small" color={colors.textMuted} style={styles.loading} />
+          )}
+        </View>
       ) : null}
 
       {saved?.list === 'watched' ? (
@@ -569,6 +776,37 @@ function DetailView({
             ))}
           </View>
         </SettingRow>
+      ) : null}
+    </View>
+  );
+}
+
+/** One of the cast: their photo (or initials), name and who they play. */
+function CastCard({ name, role, photo }: { name: string; role: string; photo: string | null }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const uri = imageUrl(photo, 'w185');
+  const initials = name
+    .split(' ')
+    .map((word) => word[0] ?? '')
+    .slice(0, 2)
+    .join('');
+  return (
+    <View style={styles.person}>
+      <Surface material="inset" radius={30} style={styles.photo}>
+        {uri ? (
+          <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+        ) : (
+          <Text style={[styles.initials, { color: colors.textMuted, fontFamily: fonts.bold }]}>{initials}</Text>
+        )}
+      </Surface>
+      <Text style={[styles.personName, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={2}>
+        {name}
+      </Text>
+      {role ? (
+        <Text style={[styles.personRole, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={2}>
+          {role}
+        </Text>
       ) : null}
     </View>
   );
@@ -705,6 +943,9 @@ const styles = StyleSheet.create({
   counts: {
     fontSize: 12,
   },
+  watching: {
+    gap: 2,
+  },
   rating: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -779,6 +1020,69 @@ const styles = StyleSheet.create({
   stars: {
     flexDirection: 'row',
     gap: 6,
+  },
+  section: {
+    gap: 8,
+    paddingTop: 4,
+  },
+  sectionTitle: {
+    fontSize: 10,
+    letterSpacing: 0.8,
+  },
+  castRow: {
+    gap: 12,
+  },
+  person: {
+    width: 70,
+    alignItems: 'center',
+    gap: 3,
+  },
+  photo: {
+    width: 60,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  initials: {
+    fontSize: 16,
+  },
+  personName: {
+    fontSize: 11,
+    textAlign: 'center',
+  },
+  personRole: {
+    fontSize: 10,
+    textAlign: 'center',
+  },
+  seasonChips: {
+    gap: 6,
+  },
+  episode: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 9,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  episodeNumber: {
+    fontSize: 12,
+    width: 30,
+  },
+  episodeName: {
+    flex: 1,
+    fontSize: 13,
+  },
+  onPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  onText: {
+    fontSize: 10,
+    letterSpacing: 0.5,
+  },
+  hintSmall: {
+    fontSize: 11,
   },
   credit: {
     flexDirection: 'row',

@@ -30,6 +30,34 @@ export interface TitleHit {
   overview: string;
 }
 
+/** Someone in the cast. */
+export interface CastMember {
+  name: string;
+  character: string;
+  photo: string | null;
+}
+
+/** One episode of a season. */
+export interface EpisodeInfo {
+  episode: number;
+  name: string;
+  overview: string;
+  airDate: string;
+  still: string | null;
+  runtime: number | null;
+}
+
+/** A season in full: its overview and every episode's name and overview. */
+export interface SeasonInfo {
+  season: number;
+  name: string;
+  overview: string;
+  airDate: string;
+  poster: string | null;
+  episodes: EpisodeInfo[];
+  fetchedAt: number;
+}
+
 /** Everything the card shows about a title. */
 export interface TitleDetails extends TitleHit {
   backdrop: string | null;
@@ -46,7 +74,12 @@ export interface TitleDetails extends TitleHit {
   nextEpisode: { season: number; episode: number; airDate: string; name: string } | null;
   /** Where it streams in your region (subscription services). */
   providers: string[];
+  /** The main cast, billing order. */
+  cast: CastMember[];
 }
+
+/** How many of the cast to keep. */
+const CAST_COUNT = 15;
 
 export const titleKey = (type: MediaType, id: number) => `${type}:${id}`;
 
@@ -120,12 +153,25 @@ interface RawDetails extends RawHit {
   seasons?: { season_number: number; episode_count: number }[];
   next_episode_to_air?: { season_number: number; episode_number: number; air_date: string; name: string } | null;
   'watch/providers'?: { results?: Record<string, { flatrate?: { provider_name: string }[] }> };
+  credits?: { cast?: { name: string; character?: string; profile_path?: string | null; order?: number }[] };
+  /** TV: everyone across all seasons, with their roles. */
+  aggregate_credits?: { cast?: { name: string; roles?: { character?: string; episode_count?: number }[]; profile_path?: string | null; order?: number }[] };
 }
 
 /** A title in full, with where it streams in `region` (two-letter code). */
 export async function fetchDetails(apiKey: string, type: MediaType, id: number, region: string): Promise<TitleDetails> {
-  const raw = await tmdb<RawDetails>(apiKey, `/${type}/${id}`, { append_to_response: 'watch/providers' });
+  const credits = type === 'tv' ? 'aggregate_credits' : 'credits';
+  const raw = await tmdb<RawDetails>(apiKey, `/${type}/${id}`, { append_to_response: `watch/providers,${credits}` });
   const next = raw.next_episode_to_air;
+  const cast: CastMember[] =
+    type === 'tv'
+      ? (raw.aggregate_credits?.cast ?? []).slice(0, CAST_COUNT).map((c) => ({
+          name: c.name,
+          // Their biggest role in it.
+          character: [...(c.roles ?? [])].sort((a, b) => (b.episode_count ?? 0) - (a.episode_count ?? 0))[0]?.character ?? '',
+          photo: c.profile_path ?? null,
+        }))
+      : (raw.credits?.cast ?? []).slice(0, CAST_COUNT).map((c) => ({ name: c.name, character: c.character ?? '', photo: c.profile_path ?? null }));
   return {
     ...toHit(raw, type),
     backdrop: raw.backdrop_path ?? null,
@@ -140,5 +186,36 @@ export async function fetchDetails(apiKey: string, type: MediaType, id: number, 
     status: raw.status ?? '',
     nextEpisode: next ? { season: next.season_number, episode: next.episode_number, airDate: next.air_date, name: next.name } : null,
     providers: (raw['watch/providers']?.results?.[region.toUpperCase()]?.flatrate ?? []).map((p) => p.provider_name),
+    cast,
+  };
+}
+
+interface RawSeason {
+  season_number?: number;
+  name?: string;
+  overview?: string;
+  air_date?: string | null;
+  poster_path?: string | null;
+  episodes?: { episode_number: number; name?: string; overview?: string; air_date?: string | null; still_path?: string | null; runtime?: number | null }[];
+}
+
+/** A TV season: its overview, and each episode's name and overview. */
+export async function fetchSeason(apiKey: string, id: number, season: number): Promise<SeasonInfo> {
+  const raw = await tmdb<RawSeason>(apiKey, `/tv/${id}/season/${season}`);
+  return {
+    season: raw.season_number ?? season,
+    name: raw.name ?? `Season ${season}`,
+    overview: raw.overview ?? '',
+    airDate: raw.air_date ?? '',
+    poster: raw.poster_path ?? null,
+    episodes: (raw.episodes ?? []).map((e) => ({
+      episode: e.episode_number,
+      name: e.name ?? `Episode ${e.episode_number}`,
+      overview: e.overview ?? '',
+      airDate: e.air_date ?? '',
+      still: e.still_path ?? null,
+      runtime: e.runtime ?? null,
+    })),
+    fetchedAt: Date.now(),
   };
 }
