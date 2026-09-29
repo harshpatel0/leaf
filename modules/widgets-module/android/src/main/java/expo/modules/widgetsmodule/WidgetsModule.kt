@@ -13,6 +13,8 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.view.View
 import android.widget.RemoteViews
@@ -50,19 +52,81 @@ private class LeafWidgetHost(context: Context) : AppWidgetHost(context, HOST_ID)
 /**
  * A widget's view that knows whether it has real content — not still on its
  * loading layout (no views from the widget yet) or its "Can't load" error.
+ *
+ * It also shares updates between copies. The same widget can be on screen
+ * twice (its Root card and the pinned strip), but AppWidgetHost sends a
+ * widget's updates to one view only — the last one made — so the other copy
+ * froze. Whichever copy gets an update hands it to the others on screen, and
+ * a copy coming back on screen catches up on the latest it missed.
  */
 class TrackingHostView(context: Context) : AppWidgetHostView(context) {
   var hasContent = false
     private set
 
+  /** Which shared update this view shows (see `latest`). */
+  private var shownSeq = 0L
+  /** Applying one handed over from another copy: don't hand it on again. */
+  private var sharing = false
+
   override fun updateAppWidget(remoteViews: RemoteViews?) {
     hasContent = remoteViews != null
     super.updateAppWidget(remoteViews)
+    if (sharing) return
+    val id = appWidgetId
+    if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+    val seq = ++updateCount
+    shownSeq = seq
+    latest[id] = seq to remoteViews
+    onScreen[id]?.filter { it !== this }?.forEach { it.show(seq, remoteViews) }
+  }
+
+  private fun show(seq: Long, remoteViews: RemoteViews?) {
+    shownSeq = seq
+    sharing = true
+    try {
+      updateAppWidget(remoteViews)
+    } catch (e: Exception) {
+      // A copy that can't take it keeps what it had.
+    } finally {
+      sharing = false
+    }
   }
 
   override fun getErrorView(): View {
     hasContent = false
     return super.getErrorView()
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    val id = appWidgetId
+    if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+    onScreen.getOrPut(id) { mutableSetOf() }.add(this)
+    // Updates went to another copy while this one was away.
+    latest[id]?.let { (seq, views) -> if (seq != shownSeq) show(seq, views) }
+  }
+
+  override fun onDetachedFromWindow() {
+    super.onDetachedFromWindow()
+    val id = appWidgetId
+    onScreen[id]?.let {
+      it.remove(this)
+      if (it.isEmpty()) onScreen.remove(id)
+    }
+  }
+
+  companion object {
+    private var updateCount = 0L
+    /** Widget id → its latest update (numbered), for copies that missed it. */
+    private val latest = mutableMapOf<Int, Pair<Long, RemoteViews?>>()
+    /** Widget id → its copies on screen. */
+    private val onScreen = mutableMapOf<Int, MutableSet<TrackingHostView>>()
+
+    /** The widget was deleted: drop what's kept for it. */
+    fun forget(widgetId: Int) {
+      latest.remove(widgetId)
+      onScreen.remove(widgetId)
+    }
   }
 }
 
@@ -139,6 +203,8 @@ class WidgetsModule : Module() {
 
     Function("deleteWidget") { widgetId: Int ->
       safeHost { deleteAppWidgetId(widgetId) }
+      // Its copies live on the main thread.
+      Handler(Looper.getMainLooper()).post { TrackingHostView.forget(widgetId) }
     }
 
     // Re-run a widget's setup screen (to change its settings later).
