@@ -2,12 +2,13 @@ import { PixelRatio } from 'react-native';
 
 import AppsModule, {
   type ExportedWallpaper,
+  type LiveUpdateSpec,
   type NativeApp,
   type NativeAppCategory,
   type PackagesChangedEvent,
 } from 'apps-module';
 
-export type { ExportedWallpaper, NativeApp, NativeAppCategory, PackagesChangedEvent };
+export type { ExportedWallpaper, LiveUpdateSpec, NativeApp, NativeAppCategory, PackagesChangedEvent };
 
 /**
  * Sole app-level entry point for the apps-module native calls — nothing
@@ -62,4 +63,31 @@ export function setSystemWallpaper(uri: string, which: WallpaperScreen): Promise
 export function onPackagesChanged(listener: (event: PackagesChangedEvent) => void): () => void {
   const subscription = AppsModule.addListener('onPackagesChanged', listener);
   return () => subscription.remove();
+}
+
+/** Native live-update calls are missing on a build from before they existed: do nothing then. */
+function hasLiveUpdates(): boolean {
+  return typeof AppsModule.postLiveUpdate === 'function';
+}
+
+export function postLiveUpdate(tag: string, spec: LiveUpdateSpec): void {
+  if (hasLiveUpdates()) AppsModule.postLiveUpdate(tag, spec);
+}
+
+export function cancelLiveUpdate(tag: string): void {
+  if (hasLiveUpdates()) AppsModule.cancelLiveUpdate(tag);
+}
+
+export function cancelLiveUpdatesExcept(keep: string[]): void {
+  if (hasLiveUpdates()) AppsModule.cancelLiveUpdatesExcept(keep);
+}
+
+/**
+ * Restarts Leaf in a fresh process (frees all memory). False on a build from
+ * before this existed — the caller falls back to a JS reload.
+ */
+export function restartApp(): boolean {
+  if (typeof AppsModule.restartApp !== 'function') return false;
+  AppsModule.restartApp();
+  return true;
 }

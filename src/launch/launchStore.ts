@@ -3,6 +3,8 @@ import { create } from 'zustand';
 
 import { PageId } from '@/consts/pages';
 import { useUiStore } from '@/data/uiStore';
+import { bounce } from '@/launch/bounce';
+import { haptics } from '@/utils/haptics';
 
 export interface Rect {
   x: number;
@@ -78,7 +80,11 @@ async function findTarget(pkg: string, screen: { width: number; height: number }
 
 let started = false;
 
-/** Plays the collapse whenever Canopy comes back to the front after opening an app. */
+/**
+ * Coming home after opening an app: the app collapses back into its tile (or
+ * the Leaf) — or, with Settings → Close animation off, Android's own close is
+ * left to play alone and the tile just dips and springs back when it lands.
+ */
 export function startLaunchReturnSync(getScreen: () => { width: number; height: number }) {
   if (started) return;
   started = true;
@@ -89,7 +95,13 @@ export function startLaunchReturnSync(getScreen: () => { width: number; height: 
     const away = Date.now() - at;
     if (away < MIN_AWAY_MS || away > PENDING_MAX_MS) return;
     void findTarget(pkg, getScreen()).then((found) => {
-      if (found) useLaunchStore.setState({ closing: { pkg, iconUri, target: found.rect, intoLeaf: found.intoLeaf } });
+      if (!found) return;
+      if (useUiStore.getState().closeAnimation) {
+        useLaunchStore.setState({ closing: { pkg, iconUri, target: found.rect, intoLeaf: found.intoLeaf } });
+      } else {
+        bounce(found.intoLeaf ? 'leaf' : `app:${pkg}`);
+        haptics.tick();
+      }
     });
   });
 }

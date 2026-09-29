@@ -207,6 +207,33 @@ class AppsModule : Module() {
       true
     }
 
+    // A real restart: Leaf's process ends and a fresh one starts, freeing everything (a JS
+    // reload keeps the process, and whatever it was holding). The activity start is queued
+    // before the process goes, so Android brings Leaf straight back up in a new one.
+    Function("restartApp") {
+      // As the home screen (the Home route), never the ordinary app-open route: that one
+      // put a second copy of Leaf in a separate task.
+      val intent = Intent(Intent.ACTION_MAIN)
+        .addCategory(Intent.CATEGORY_HOME)
+        .setPackage(context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      (appContext.currentActivity ?: context).startActivity(intent)
+      Process.killProcess(Process.myPid())
+    }
+
+    // Leaf's own live notifications for running cards (see LiveUpdates).
+    Function("postLiveUpdate") { tag: String, spec: Map<String, Any?> ->
+      LiveUpdates.post(context, tag, spec)
+    }
+
+    Function("cancelLiveUpdate") { tag: String ->
+      LiveUpdates.cancel(context, tag)
+    }
+
+    Function("cancelLiveUpdatesExcept") { keep: List<String> ->
+      LiveUpdates.cancelAllExcept(context, keep)
+    }
+
     // Sets a picture (a file:// URI) as the phone's wallpaper: "home", "lock" or "both".
     AsyncFunction("setWallpaper") { uri: String, which: String ->
       val path = Uri.parse(uri).path ?: return@AsyncFunction false

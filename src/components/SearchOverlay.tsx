@@ -118,7 +118,13 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
 type AppResult = { kind: 'app'; app: InstalledApp } | { kind: 'shortcut'; shortcut: NativeShortcut; appLabel: string };
 
 function AppResults({ query, onDone, ink, faint }: { query: string; onDone: () => void; ink: string; faint: string }) {
-  const apps = useVisibleApps();
+  const visibleApps = useVisibleApps();
+  const allApps = useInstalledAppsStore((state) => state.apps);
+  const searchHiddenApps = useUiStore((state) => state.searchHiddenApps);
+  const searchHiddenShortcuts = useUiStore((state) => state.searchHiddenShortcuts);
+  // Settings → Apps: hidden apps (and / or just their shortcuts) can still turn up here.
+  const apps = searchHiddenApps ? allApps : visibleApps;
+  const shortcutApps = searchHiddenApps || searchHiddenShortcuts ? allApps : visibleApps;
   const shortcuts = useShortcutsStore((state) => state.all);
   const fonts = useFontFamily();
   const shadow = usePageTextShadow();
@@ -137,7 +143,7 @@ function AppResults({ query, onDone, ink, faint }: { query: string; onDone: () =
     const appHits: AppResult[] = [...starts, ...contains].slice(0, 16).map((app) => ({ kind: 'app', app }));
 
     // Shortcuts of visible apps whose label — or app name + label — matches ("chrome incog").
-    const byPackage = new Map(apps.map((app) => [app.packageName, app.label]));
+    const byPackage = new Map(shortcutApps.map((app) => [app.packageName, app.label]));
     const shortcutHits: AppResult[] = shortcuts
       .filter((shortcut) => byPackage.has(shortcut.packageName))
       .filter((shortcut) => {
@@ -149,7 +155,7 @@ function AppResults({ query, onDone, ink, faint }: { query: string; onDone: () =
       .map((shortcut) => ({ kind: 'shortcut', shortcut, appLabel: byPackage.get(shortcut.packageName) ?? '' }));
 
     return [...appHits, ...shortcutHits];
-  }, [apps, shortcuts, query]);
+  }, [apps, shortcutApps, shortcuts, query]);
 
   if (query.trim() && results.length === 0) {
     return <Text style={[styles.empty, shadow, { color: faint, fontFamily: fonts.regular }]}>Nothing matches “{query.trim()}”</Text>;

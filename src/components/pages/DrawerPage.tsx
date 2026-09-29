@@ -117,8 +117,10 @@ export function DrawerPage() {
         overrideItemLayout={(layout, row) => {
           if (row.type === 'header') layout.span = NUM_COLUMNS;
         }}
+        // Under the sticky pinned strip, the list clips at its edge instead of sliding beneath it.
+        style={stripSpace ? { marginTop: insets.top + stripSpace } : undefined}
         contentContainerStyle={{
-          paddingTop: insets.top + 8 + stripSpace,
+          paddingTop: stripSpace ? 0 : insets.top + 8,
           paddingBottom: insets.bottom + BOTTOM_BAR_SPACE,
           paddingLeft: PAGE_GUTTER - CELL_PAD,
           paddingRight: PAGE_GUTTER - CELL_PAD + RAIL_WIDTH,

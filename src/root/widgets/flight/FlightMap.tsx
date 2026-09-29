@@ -1,10 +1,10 @@
 import { Image } from 'expo-image';
-import { Plane } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useColors } from '@/hooks/useColors';
+import { PlaneGlyph } from '@/ui/PlaneGlyph';
 
 /**
  * Terrain only — Esri's World Shaded Relief: land relief and water, no roads,
@@ -23,8 +23,6 @@ const ZOOM = 6;
  */
 const MIN_GLIDE_MS = 1000;
 const MAX_GLIDE_MS = 60_000;
-/** The lucide plane points north-east; rotate from there to its heading. */
-const ICON_HEADING = 45;
 
 /** Web-Mercator world pixel for a lat / lon at ZOOM. */
 function worldPixel(lat: number, lon: number): { x: number; y: number } {
@@ -101,13 +99,8 @@ export function FlightMap({ lat, lon, track, opacity = 0.2 }: { lat: number; lon
         ))}
       </Animated.View>
       {size.width > 0 ? (
-        <View style={[styles.marker, { left: size.width / 2 - 11, top: size.height / 2 - 11 }]}>
-          <Plane
-            size={22}
-            color={colors.accent}
-            fill={colors.accent}
-            style={{ transform: [{ rotate: `${(track ?? 90) - ICON_HEADING}deg` }] }}
-          />
+        <View style={[styles.marker, { left: size.width / 2 - 12, top: size.height / 2 - 12 }]}>
+          <PlaneGlyph size={24} color={colors.accent} heading={track ?? 90} outline={colors.backgroundSolid} />
         </View>
       ) : null}
     </View>
@@ -127,8 +120,7 @@ const styles = StyleSheet.create({
   },
   marker: {
     position: 'absolute',
-    width: 22,
-    height: 22,
-    opacity: 0.55,
+    width: 24,
+    height: 24,
   },
 });

@@ -2,6 +2,7 @@ package expo.modules.widgetsmodule
 
 import android.app.Activity
 import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
@@ -13,6 +14,8 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
+import android.view.View
+import android.widget.RemoteViews
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
@@ -34,8 +37,33 @@ object CanopyWidgetHost {
 
   fun get(context: Context): AppWidgetHost =
     host ?: synchronized(this) {
-      host ?: AppWidgetHost(context.applicationContext, HOST_ID).also { host = it }
+      host ?: LeafWidgetHost(context.applicationContext).also { host = it }
     }
+}
+
+/** The app's widget host: its views remember whether the widget ever drew. */
+private class LeafWidgetHost(context: Context) : AppWidgetHost(context, HOST_ID) {
+  override fun onCreateView(context: Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo?): AppWidgetHostView =
+    TrackingHostView(context)
+}
+
+/**
+ * A widget's view that knows whether it has real content — not still on its
+ * loading layout (no views from the widget yet) or its "Can't load" error.
+ */
+class TrackingHostView(context: Context) : AppWidgetHostView(context) {
+  var hasContent = false
+    private set
+
+  override fun updateAppWidget(remoteViews: RemoteViews?) {
+    hasContent = remoteViews != null
+    super.updateAppWidget(remoteViews)
+  }
+
+  override fun getErrorView(): View {
+    hasContent = false
+    return super.getErrorView()
+  }
 }
 
 /**
@@ -60,7 +88,11 @@ class WidgetsModule : Module() {
     Name("WidgetsModule")
 
     // Widgets only update while the host listens — i.e. while Canopy is in front.
-    OnActivityEntersForeground { safeHost { startListening() } }
+    OnActivityEntersForeground {
+      safeHost { startListening() }
+      // Pinned widgets that never came back (still loading after the phone idled) get another go.
+      AppWidgetView.reloadStale()
+    }
     OnActivityEntersBackground { safeHost { stopListening() } }
     OnCreate { safeHost { startListening() } }
 
@@ -125,6 +157,9 @@ class WidgetsModule : Module() {
     View(AppWidgetView::class) {
       Prop("widgetId") { view: AppWidgetView, widgetId: Int ->
         view.setWidgetId(widgetId)
+      }
+      Prop("autoReload") { view: AppWidgetView, autoReload: Boolean ->
+        view.autoReload = autoReload
       }
     }
   }

@@ -1,11 +1,16 @@
 /**
- * Flight tracking via adsb.lol — free, keyless, open (ODbL) ADS-B data:
+ * Flight tracking via adsb.lol and adsb.fi — free, keyless, open ADS-B data:
  * live position/altitude/speed for aircraft in the air, plus route (origin /
- * destination airports) from its standing data. Only airborne flights are
- * visible; nothing about the user is sent beyond the code they typed.
+ * destination airports) from adsb.lol's standing data. Both are asked at once
+ * (each rate-limits on its own, and each sees planes the other misses); the
+ * fresher fix wins. Nothing about the user is sent beyond the code they typed.
  */
 
-const API = 'https://api.adsb.lol/v2';
+type Kind = FlightQuery['kind'];
+const SOURCES: ((kind: Kind, value: string) => string)[] = [
+  (kind, value) => `https://api.adsb.lol/v2/${kind}/${encodeURIComponent(value)}`,
+  (kind, value) => `https://opendata.adsb.fi/api/v2/${kind === 'reg' ? 'registration' : kind}/${encodeURIComponent(value)}`,
+];
 const ROUTES = 'https://vrs-standing-data.adsb.lol/routes';
 
 /** IATA (2-char, what's on tickets) → ICAO (3-letter, what planes broadcast). */
@@ -68,14 +73,71 @@ export interface Route {
 /** The tracking service asked us to slow down (HTTP 429) — not an outage. */
 export class RateLimitedError extends Error {}
 
-export async function fetchAircraft(query: FlightQuery): Promise<Aircraft | null> {
-  const res = await fetch(`${API}/${query.kind}/${encodeURIComponent(query.value)}`);
+/**
+ * Airlines pad flight numbers differently in what the plane broadcasts: CX28
+ * flies as CPA028, QF1 as QFA1. Try what was typed, then the other spelling.
+ */
+export function callsignVariants(callsign: string): string[] {
+  const m = /^([A-Z]{3})(\d+)([A-Z]?)$/.exec(callsign);
+  if (!m) return [callsign];
+  const [, airline, digits, suffix] = m;
+  const bare = String(Number(digits));
+  const padded = bare.padStart(3, '0');
+  return [...new Set([callsign, `${airline}${padded}${suffix}`, `${airline}${bare}${suffix}`])];
+}
+
+/** The callsign spelling that last found each typed flight, so later looks go straight to it. */
+const resolved = new Map<string, string>();
+
+type RawAircraft = {
+  flight?: string;
+  r?: string;
+  t?: string;
+  lat?: number;
+  lon?: number;
+  alt_baro?: number | 'ground';
+  gs?: number;
+  track?: number;
+  true_heading?: number;
+  seen_pos?: number;
+};
+
+async function lookOne(url: string): Promise<RawAircraft | null> {
+  const res = await fetch(url);
   if (res.status === 429) throw new RateLimitedError('Rate limited');
   if (!res.ok) throw new Error(`Tracking failed (${res.status})`);
-  const json = (await res.json()) as {
-    ac?: { flight?: string; r?: string; t?: string; lat?: number; lon?: number; alt_baro?: number | 'ground'; gs?: number; track?: number; true_heading?: number }[];
-  };
-  const ac = (json.ac ?? []).find((a) => typeof a.lat === 'number' && typeof a.lon === 'number');
+  // adsb.lol says `ac`; adsb.fi says `ac` or `aircraft` depending on the endpoint.
+  const json = (await res.json()) as { ac?: RawAircraft[]; aircraft?: RawAircraft[] };
+  return (json.ac ?? json.aircraft ?? []).find((a) => typeof a.lat === 'number' && typeof a.lon === 'number') ?? null;
+}
+
+/** Every source at once for one spelling: the freshest fix, null if none see it, or the error if none answered. */
+async function lookEverywhere(kind: Kind, value: string): Promise<RawAircraft | null> {
+  const results = await Promise.allSettled(SOURCES.map((source) => lookOne(source(kind, value))));
+  const found = results
+    .flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : []))
+    .sort((a, b) => (a.seen_pos ?? 99) - (b.seen_pos ?? 99));
+  if (found.length > 0) return found[0];
+  if (results.some((r) => r.status === 'fulfilled')) return null;
+  const errors = results.map((r) => (r as PromiseRejectedResult).reason);
+  throw errors.find((e) => e instanceof RateLimitedError) ?? errors[0];
+}
+
+export async function fetchAircraft(query: FlightQuery): Promise<Aircraft | null> {
+  let ac: RawAircraft | null = null;
+  if (query.kind === 'callsign') {
+    const known = resolved.get(query.value);
+    const spellings = known ? [known, ...callsignVariants(query.value).filter((v) => v !== known)] : callsignVariants(query.value);
+    for (const spelling of spellings) {
+      ac = await lookEverywhere('callsign', spelling);
+      if (ac) {
+        resolved.set(query.value, spelling);
+        break;
+      }
+    }
+  } else {
+    ac = await lookEverywhere(query.kind, query.value);
+  }
   if (!ac) return null;
   return {
     callsign: ac.flight?.trim() || null,
@@ -89,7 +151,16 @@ export async function fetchAircraft(query: FlightQuery): Promise<Aircraft | null
   };
 }
 
+/** The route for a callsign, trying its other spellings too. */
 export async function fetchRoute(callsign: string): Promise<Route | null> {
+  for (const spelling of callsignVariants(callsign)) {
+    const route = await fetchRouteExact(spelling).catch(() => null);
+    if (route) return route;
+  }
+  return null;
+}
+
+async function fetchRouteExact(callsign: string): Promise<Route | null> {
   const res = await fetch(`${ROUTES}/${callsign.slice(0, 2)}/${callsign}.json`);
   if (!res.ok) return null;
   const json = (await res.json()) as {

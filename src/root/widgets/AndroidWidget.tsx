@@ -1,6 +1,6 @@
 import { LayoutGrid, Minus, Plus } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import type { RootCard } from '@/data/rootStore';
@@ -10,12 +10,15 @@ import { AppWidgetView, deleteAndroidWidget, reconfigureAndroidWidget } from '@/
 import { useCardGesture } from '@/root/CardGestureContext';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
+import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
 export interface AndroidWidgetData {
   widgetId: number;
   provider: string;
   label: string;
+  /** What you've called it — shown instead of the widget's own label. Empty: its own label. */
+  name?: string;
   appLabel: string;
   /** Current height in dp — resized by dragging the handle. */
   heightDp: number;
@@ -96,6 +99,7 @@ function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
   const fonts = useFontFamily();
   return (
     <>
+      <WidgetName data={data} onSave={(name) => update({ name: name || undefined })} />
       <SettingRow label={`Height · ${Math.round(data.heightDp)} dp`}>
         <SmallButton onPress={() => update({ heightDp: clampHeight(data, data.heightDp - 40) })}>
           <Minus size={16} color={colors.text} />
@@ -115,6 +119,33 @@ function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
   );
 }
 
+/** Rename the card; cleared, it goes back to the widget's own name. */
+function WidgetName({ data, onSave }: { data: AndroidWidgetData; onSave: (name: string) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [text, setText] = useState(data.name ?? '');
+  const save = () => {
+    const next = text.trim();
+    if (next !== (data.name ?? '')) onSave(next);
+  };
+  return (
+    <SettingRow label="Name">
+      <Surface material="inset" radius={17} style={styles.nameBox}>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          onBlur={save}
+          onSubmitEditing={save}
+          returnKeyType="done"
+          placeholder={data.label}
+          placeholderTextColor={colors.textFaint}
+          style={[styles.nameInput, { color: colors.text, fontFamily: fonts.medium }]}
+        />
+      </Surface>
+    </SettingRow>
+  );
+}
+
 /**
  * Pinned to Tiles: the widget at the smallest height it allows, full width —
  * as compact as it can go while still being the real thing.
@@ -123,7 +154,7 @@ export function PinnedAndroidWidget({ card }: { card: RootCard }) {
   const data = card.data as unknown as AndroidWidgetData;
   return (
     <View style={[styles.pinned, { height: data.minHeightDp }]}>
-      <AppWidgetView widgetId={data.widgetId} style={StyleSheet.absoluteFill} />
+      <AppWidgetView widgetId={data.widgetId} autoReload style={StyleSheet.absoluteFill} />
     </View>
   );
 }
@@ -132,7 +163,10 @@ export const androidWidget: WidgetDefinition = {
   type: 'android',
   name: 'Android widget',
   Icon: LayoutGrid,
-  title: (card: RootCard) => (card.data as unknown as AndroidWidgetData).label ?? 'Widget',
+  title: (card: RootCard) => {
+    const data = card.data as unknown as AndroidWidgetData;
+    return data.name || data.label || 'Widget';
+  },
   Body: AndroidWidgetBody,
   Settings: AndroidWidgetSettings,
   Pinned: PinnedAndroidWidget,
@@ -170,6 +204,16 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
     borderRadius: 18,
     overflow: 'hidden',
+  },
+  nameBox: {
+    width: 180,
+    height: 34,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  nameInput: {
+    fontSize: 14,
+    paddingVertical: 0,
   },
   buttonLabel: {
     fontSize: 13,

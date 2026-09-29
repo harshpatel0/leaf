@@ -37,3 +37,9 @@ export function hasShortcutHostPermission(): Promise<boolean> {
 export function launchShortcut(packageName: string, shortcutId: string): Promise<boolean> {
   return ShortcutsModule.launchShortcut(packageName, shortcutId);
 }
+
+/** Tells Android which of the package's shortcuts Leaf holds as tiles. No-op on builds from before this existed. */
+export async function setPinnedShortcuts(packageName: string, shortcutIds: string[]): Promise<void> {
+  if (typeof ShortcutsModule.setPinnedShortcuts !== 'function') return;
+  await ShortcutsModule.setPinnedShortcuts(packageName, shortcutIds).catch(() => false);
+}

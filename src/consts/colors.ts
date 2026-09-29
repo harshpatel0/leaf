@@ -267,6 +267,31 @@ export const CARD_FILLS: Record<ThemeId, Record<SurfaceStyle, CardFill>> = {
   sun: { classic: SUN_CARD, glass: SUN_CARD },
 };
 
+/**
+ * See-through background (the system wallpaper behind Leaf): nothing Leaf can
+ * blur, so glass would be clear glass over any picture and text on it can
+ * vanish. There, cards and Glass tiles get a firm tint instead.
+ */
+export const SEE_THROUGH_CARD: Partial<Record<ThemeId, string>> = {
+  dark: 'rgba(10, 10, 10, 0.58)',
+  light: 'rgba(250, 250, 248, 0.74)',
+};
+
+export const SEE_THROUGH_GLASS_TILES: Partial<Record<ThemeId, TileFills>> = {
+  dark: {
+    tile: 'rgba(12, 12, 12, 0.48)',
+    tilePressed: 'rgba(40, 40, 40, 0.6)',
+    tileBorder: 'rgba(255, 255, 255, 0.10)',
+    tileBright: 'rgba(255, 255, 255, 0.30)',
+  },
+  light: {
+    tile: 'rgba(255, 255, 255, 0.72)',
+    tilePressed: 'rgba(255, 255, 255, 0.86)',
+    tileBorder: 'rgba(255, 255, 255, 0.7)',
+    tileBright: 'rgba(255, 255, 255, 0.92)',
+  },
+};
+
 /** The page's tint over the background picture: Classic tints it, Glass leaves the picture untouched. */
 export function pageBackground(theme: ThemeId, style: SurfaceStyle): string {
   if (THEME_SHOWS_WALLPAPER[theme] && style === 'glass') return 'transparent';

@@ -12,6 +12,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
@@ -37,6 +38,9 @@ private const val ART_MAX_EDGE = 512
 private val LIVE_CATEGORIES = setOf(
   "navigation", "call", "stopwatch", "progress", "workout", "location_sharing", "alarm", "reminder",
 )
+
+/** Apps that post the media notification for a Cast device (a Nest Hub, a Chromecast) on the network. */
+private val CAST_HOSTS = setOf("com.google.android.apps.chromecast.app", "com.google.android.gms")
 
 /**
  * Notifications and media for Canopy, via the notification listener:
@@ -174,8 +178,10 @@ class NotificationsModule : Module() {
     val n = sbn.notification
     if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return false
     val extras = n.extras
-    if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return false
     if (extras.getCharSequence(Notification.EXTRA_TITLE).isNullOrBlank()) return false
+    // Media playing here is the media player's; media cast to another device
+    // (a Nest Hub, a Chromecast) isn't, so it shows as a live notification.
+    if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return isRemoteMedia(sbn)
 
     val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0 || (n.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
     val promoted = extras.getBoolean("android.requestPromotedOngoing", false)
@@ -186,6 +192,31 @@ class NotificationsModule : Module() {
     val timer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
     // A plain "X is running in the background" foreground notification has none of these.
     return promoted || hasProgress || timer || (n.category in LIVE_CATEGORIES) || progressStyle(n) != null
+  }
+
+  /**
+   * A media notification for playback on another device: its session plays
+   * remotely, or it comes from a cast host (Google Home, Play services) —
+   * how a Nest Hub on the same Wi-Fi shows what it's playing.
+   */
+  private fun isRemoteMedia(sbn: StatusBarNotification): Boolean {
+    if (sbn.packageName in CAST_HOSTS) return true
+    val extras = sbn.notification.extras
+    val token = try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
+      } else {
+        @Suppress("DEPRECATION")
+        extras.getParcelable(Notification.EXTRA_MEDIA_SESSION) as? MediaSession.Token
+      }
+    } catch (_: Exception) {
+      null
+    } ?: return false
+    return try {
+      MediaController(context, token).playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
+    } catch (_: Exception) {
+      false
+    }
   }
 
   private fun liveToMap(sbn: StatusBarNotification): Map<String, Any?> {

@@ -2,6 +2,8 @@ import * as Linking from 'expo-linking';
 
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { resetFor } from '@/root/widgets/FlightWidget';
+import { withNewPage } from '@/root/widgets/NotesWidget';
+import { withNewTask } from '@/root/widgets/TodoWidget';
 import { parseQuery } from '@/root/widgets/flight/api';
 import { convertUnits, UNITS, unitLabel, type ConverterCategory } from '@/root/widgets/converter/units';
 import { searchPlaces } from '@/root/widgets/weather/api';
@@ -282,11 +284,11 @@ const note: Parser = (input) => {
     key: `note:${text}`,
     type: 'notes',
     title: `Note: ${text}`,
-    sub: 'A new note on Root',
+    sub: 'A new page in Notes',
     run: () => {
-      const store = useRootStore.getState();
-      const id = store.addCard('notes', { text });
-      store.setFocusCard(id);
+      // A new page on the notes card (or a new card with it as page 1).
+      const card = useRootStore.getState().cards.find((c) => c.type === 'notes');
+      openCard('notes', withNewPage((card?.data ?? {}) as Parameters<typeof withNewPage>[0], text));
     },
   };
 };
@@ -302,8 +304,7 @@ const todo: Parser = (input) => {
     sub: 'Added to your list',
     run: () => {
       const card = useRootStore.getState().cards.find((c) => c.type === 'todo');
-      const items = (card?.data as { items?: unknown[] })?.items ?? [];
-      openCard('todo', { items: [...items, { id: `t_${Date.now()}`, text, done: false }] });
+      openCard('todo', withNewTask((card?.data ?? {}) as Parameters<typeof withNewTask>[0], text));
     },
   };
 };

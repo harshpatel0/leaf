@@ -4,6 +4,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { PageId } from '@/consts/pages';
+import { useUiStore } from '@/data/uiStore';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useFrameClock } from '@/hooks/useFrameClock';
 import { PinnedLine, PinnedPlayPause } from '@/root/PinnedLine';
 import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
@@ -39,7 +42,10 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
   const colors = useColors();
   const fonts = useFontFamily();
   const running = typeof data.startedAt === 'number';
-  const frame = useFrameClock(running);
+  // Ticks 20 times a second — only while you can see it (Root in front, or full screen).
+  const onRoot = useUiStore((state) => state.currentPage === PageId.Root);
+  const appActive = useAppActive();
+  const frame = useFrameClock(running && appActive && (onRoot || fullscreen));
   const banked = data.accumulatedMs ?? 0;
   const elapsed = banked + (running && frame > 0 ? frame - (data.startedAt as number) : 0);
   const laps = data.laps ?? [];
@@ -114,7 +120,8 @@ function StopwatchPinned({ card, update }: { card: RootCard; update: (patch: Rec
   const colors = useColors();
   const data = card.data as StopwatchData;
   const running = typeof data.startedAt === 'number';
-  const frame = useFrameClock(running);
+  const appActive = useAppActive();
+  const frame = useFrameClock(running && appActive);
   const banked = data.accumulatedMs ?? 0;
   const elapsed = banked + (running && frame > 0 ? frame - (data.startedAt as number) : 0);
   const toggle = () => {

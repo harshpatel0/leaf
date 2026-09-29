@@ -8,6 +8,8 @@ declare class ShortcutsModule extends NativeModule<{}> {
   /** Every app's shortcuts (for search). Empty unless Canopy is the home app. */
   getAllShortcuts(): Promise<NativeShortcut[]>;
   launchShortcut(packageName: string, shortcutId: string): Promise<boolean>;
+  /** Pins exactly these shortcuts of the package for Leaf (keeps them valid while they're tiles). */
+  setPinnedShortcuts(packageName: string, shortcutIds: string[]): Promise<boolean>;
 }
 
 export default requireNativeModule<ShortcutsModule>('ShortcutsModule');

@@ -1,9 +1,26 @@
-import { ChevronLeft, ChevronRight, Eye, EyeOff, Info, Pin, PinOff, RectangleHorizontal, Square, Trash2 } from 'lucide-react-native';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  FolderOpen,
+  FolderPlus,
+  Info,
+  Pin,
+  PinOff,
+  RectangleHorizontal,
+  Square,
+  Trash2,
+} from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppShortcuts } from '@/components/AppShortcuts';
 import { DRAWER_ICONS } from '@/consts/drawerIcons';
+import type { SheetApp } from '@/data/appSheetStore';
+import { useInstalledAppsStore } from '@/data/installedAppsStore';
+import { folderOf, shortcutKey, usePinnedStore, type PinnedFolder, type ShortcutRef } from '@/data/pinnedStore';
+import { placeShortcut, removeShortcutTile } from '@/data/shortcutTiles';
 import { DEFAULT_TILE_SETTINGS, findDrawerOf, useTilesStore, type TileStyle } from '@/data/tilesStore';
 import { useAppActions } from '@/hooks/useAppActions';
 import { useColors } from '@/hooks/useColors';
@@ -12,7 +29,7 @@ import { Radio, Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 
 interface AppActionsSheetProps {
-  app: { packageName: string; label: string } | null;
+  app: SheetApp | null;
   onClose: () => void;
 }
 
@@ -31,7 +48,7 @@ const STYLE_OPTIONS: { value: TileStyle; label: string }[] = [
 export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
   // Keep the last app around so the sheet can animate out after `app` clears.
   const [shown, setShown] = useState(app);
-  const [mode, setMode] = useState<'main' | 'drawer'>('main');
+  const [mode, setMode] = useState<'main' | 'drawer' | 'folder'>('main');
   useEffect(() => {
     if (app) {
       setShown(app);
@@ -40,11 +57,24 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
   }, [app]);
 
   const packageName = shown?.packageName ?? '';
+  // A shortcut tile's sheet: the same look / drawer / folder settings, keyed by the shortcut.
+  const shortcutRef: ShortcutRef | null = shown?.shortcut
+    ? { packageName, shortcutId: shown.shortcut.shortcutId, label: shown.label, iconUri: shown.shortcut.iconUri }
+    : null;
+  const key = shortcutRef ? shortcutKey(packageName, shortcutRef.shortcutId) : packageName;
+  const appLabel = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName)?.label);
   const actions = useAppActions(packageName);
-  const settings = useTilesStore((state) => state.tileSettings[packageName] ?? DEFAULT_TILE_SETTINGS);
+  const settings = useTilesStore((state) => state.tileSettings[key] ?? DEFAULT_TILE_SETTINGS);
   const drawers = useTilesStore((state) => state.drawers);
   const { setTileStyle, setTileWide, moveAppToDrawer } = useTilesStore.getState();
-  const currentDrawer = findDrawerOf(drawers, packageName);
+  const currentDrawer = findDrawerOf(drawers, key);
+  const pinnedItems = usePinnedStore((state) => state.items);
+  const folders = pinnedItems.filter((item): item is PinnedFolder => item.kind === 'folder');
+  const currentFolder = folderOf(pinnedItems, key);
+  const moveToDrawer = (drawerId: string | null) => {
+    if (shortcutRef) placeShortcut(shortcutRef, drawerId ? { kind: 'drawer', drawerId } : { kind: 'shelf' });
+    else moveAppToDrawer(packageName, drawerId);
+  };
   const colors = useColors();
   const fonts = useFontFamily();
 
@@ -54,7 +84,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
   };
 
   return (
-    <Sheet visible={app !== null} onClose={onClose} title={shown?.label}>
+    <Sheet visible={app !== null} onClose={onClose} title={shortcutRef ? `${shown?.label} · ${appLabel ?? 'Shortcut'}` : shown?.label}>
       {mode === 'main' ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
           <View style={styles.styles}>
@@ -64,9 +94,11 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
                 label={option.label}
                 tileStyle={option.value}
                 selected={settings.style === option.value}
-                onPress={() => setTileStyle(packageName, option.value)}
+                onPress={() => setTileStyle(key, option.value)}
               />
             ))}
+            {/* Wide shows the app's shortcut chips — not a thing for a shortcut tile. */}
+            {shortcutRef ? null : (
             <Pressable style={styles.styleOption} onPress={() => setTileWide(packageName, !settings.wide)}>
               <View
                 style={[
@@ -84,6 +116,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
                 {settings.wide ? 'Wide' : 'Narrow'}
               </Text>
             </Pressable>
+            )}
           </View>
 
           <PressableSurface material="inset" radius={18} onPress={() => setMode('drawer')} style={styles.row}>
@@ -94,6 +127,26 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
             <ChevronRight size={18} color={colors.textFaint} />
           </PressableSurface>
 
+          {/* Folders live on the bottom shelf: picking one pins the app into it. */}
+          <PressableSurface material="inset" radius={18} onPress={() => setMode('folder')} style={styles.row}>
+            <Text style={[styles.rowLabel, { color: colors.text, fontFamily: fonts.medium }]}>Folder</Text>
+            <Text style={[styles.rowValue, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
+              {currentFolder?.name ?? 'None'}
+            </Text>
+            <ChevronRight size={18} color={colors.textFaint} />
+          </PressableSurface>
+
+          {shortcutRef ? (
+            // A shortcut tile: unpin it, or open the app it comes from's info.
+            <Surface material="inset" radius={22} style={styles.actions}>
+              <ActionButton
+                icon={<PinOff size={20} color={colors.text} />}
+                label="Unpin"
+                onPress={() => run(() => removeShortcutTile(shortcutRef))}
+              />
+              <ActionButton icon={<Info size={20} color={colors.text} />} label="Info" onPress={() => run(actions.openAppDetails)} />
+            </Surface>
+          ) : (
           <Surface material="inset" radius={22} style={styles.actions}>
             <ActionButton
               icon={actions.isPinned ? <PinOff size={20} color={colors.text} /> : <Pin size={20} color={colors.text} />}
@@ -113,10 +166,52 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
               onPress={() => run(actions.uninstallApp)}
             />
           </Surface>
+          )}
 
           {/* All of the app's shortcuts, beneath its settings. */}
-          <AppShortcuts packageName={packageName} onLaunched={onClose} />
+          {shortcutRef ? null : <AppShortcuts packageName={packageName} onLaunched={onClose} />}
         </ScrollView>
+      ) : mode === 'folder' ? (
+        <View style={styles.body}>
+          <Pressable onPress={() => setMode('main')} style={styles.back} hitSlop={8}>
+            <ChevronLeft size={18} color={colors.textMuted} />
+            <Text style={[styles.backLabel, { color: colors.textMuted, fontFamily: fonts.medium }]}>Folder on the shelf</Text>
+          </Pressable>
+          <ScrollView style={styles.drawerList}>
+            <DrawerChoice
+              label={actions.isPinned ? 'None — on the shelf by itself' : 'None'}
+              selected={!currentFolder}
+              onPress={() => {
+                if (shortcutRef) placeShortcut(shortcutRef, { kind: 'shelf' });
+                else if (currentFolder) usePinnedStore.getState().removeFromFolder(currentFolder.id, packageName);
+                setMode('main');
+              }}
+            />
+            {folders.map((folder) => (
+              <DrawerChoice
+                key={folder.id}
+                label={`${folder.name} · ${folder.packageNames.length}`}
+                icon={<FolderOpen size={18} color={colors.textMuted} />}
+                selected={currentFolder?.id === folder.id}
+                onPress={() => {
+                  if (shortcutRef) placeShortcut(shortcutRef, { kind: 'folder', folderId: folder.id });
+                  else usePinnedStore.getState().addToFolder(folder.id, packageName);
+                  setMode('main');
+                }}
+              />
+            ))}
+            <DrawerChoice
+              label="New folder"
+              icon={<FolderPlus size={18} color={colors.accent} />}
+              selected={false}
+              onPress={() => {
+                if (shortcutRef) placeShortcut(shortcutRef, { kind: 'newFolder' });
+                else usePinnedStore.getState().createFolder(packageName);
+                setMode('main');
+              }}
+            />
+          </ScrollView>
+        </View>
       ) : (
         <View style={styles.body}>
           <Pressable onPress={() => setMode('main')} style={styles.back} hitSlop={8}>
@@ -128,7 +223,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
               label="None"
               selected={!currentDrawer}
               onPress={() => {
-                moveAppToDrawer(packageName, null);
+                moveToDrawer(null);
                 setMode('main');
               }}
             />
@@ -141,7 +236,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
                   icon={Glyph ? <Glyph size={18} color={colors.textMuted} /> : null}
                   selected={currentDrawer?.id === drawer.id}
                   onPress={() => {
-                    moveAppToDrawer(packageName, drawer.id);
+                    moveToDrawer(drawer.id);
                     setMode('main');
                   }}
                 />

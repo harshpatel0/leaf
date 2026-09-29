@@ -23,13 +23,23 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PinnedApps, PinnedWidgets } from '@/components/pinned/PinnedStrip';
+import { PinnedApps, PinnedWidgets, TuckVeil } from '@/components/pinned/PinnedStrip';
+import { FolderTile, ShelfOverlays, ShortcutTile } from '@/components/tiles/ShelfTiles';
 import { AppPickerSheet } from '@/components/tiles/AppPickerSheet';
 import { DrawerEditorSheet } from '@/components/tiles/DrawerEditorSheet';
 import { DEFAULT_DRAWER_ICON, DRAWER_ICONS } from '@/consts/drawerIcons';
 import { BOTTOM_BAR_SPACE, PAGE_GUTTER } from '@/consts/layout';
 import { useHiddenAppsStore } from '@/data/hiddenAppsStore';
-import { usePinnedStore } from '@/data/pinnedStore';
+import {
+  isShelfItem,
+  isShortcutKey,
+  shortcutKey,
+  usePinnedStore,
+  useShortcutRefsStore,
+  type PinnedFolder,
+  type PinnedShortcut,
+  type ShortcutRef,
+} from '@/data/pinnedStore';
 import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { DEFAULT_TILE_SETTINGS, useTilesStore, type Drawer } from '@/data/tilesStore';
@@ -60,11 +70,19 @@ const CELL_PAD = 4;
 const HOLD_MS = 420;
 const MIN_SWIPE_DISTANCE = 40;
 const PINNED_SOURCE: DragSource = { kind: 'pinned' };
+
+/** A drawer holds apps, and shortcut tiles moved into it. */
+type DrawerMember = { kind: 'app'; key: string; app: InstalledApp } | { kind: 'shortcut'; key: string; ref: ShortcutRef };
 /** A gentle swipe: this far up brings the tucked-away pinned tiles fully up. */
 const TRAY_REVEAL = 140;
 /** Past this share of the way (or a flick), letting go finishes opening / closing. */
 const TRAY_COMMIT = 0.35;
 const TRAY_FLICK = 500;
+/** The tray's frost: rising with it, then clearing once it's up. */
+const VEIL_APPEAR_MS = 300;
+const VEIL_CLEAR_MS = 150;
+/** Folded away, the pinned cards leave this much at the top (the veil's peeking edge). */
+const FREED_TOP_KEEP = 18;
 /** Frosted room above the tray's tiles. */
 const TRAY_TOP_ROOM = 28;
 
@@ -94,7 +112,7 @@ export function TilesPage() {
   const hidePinnedTiles = useUiStore((state) => state.hidePinnedTiles);
   const stickyStrip = useUiStore((state) => state.pinnedStripOnRoot);
   const stickySpace = useStickyStripSpace();
-  const hasPinnedApps = usePinnedStore((state) => state.items.some((item) => item.kind === 'app'));
+  const hasPinnedApps = usePinnedStore((state) => state.items.some(isShelfItem));
   const trayMode = hidePinnedTiles && hasPinnedApps;
   /** 0 = tucked below the screen, 1 = up. Follows the finger mid-swipe. */
   // Shared, so the sticky pinned strip (drawn over every page) can fold with it too.
@@ -110,18 +128,37 @@ export function TilesPage() {
   const trayModeRef = useRef(trayMode);
   const [trayHeight, setTrayHeight] = useState(0);
 
+  /**
+   * The frost behind the tray plays once — rising with it, then clearing
+   * once it's up — rather than staying. 1 = following the tray, 0 = cleared.
+   */
+  const veilFade = useSharedValue(0);
+
   const setTray = useCallback(
     (open: boolean) => {
-      tray.value = withTiming(open ? 1 : 0, { duration: 240 }, (finished) => {
-        // Fully tucked away: the veil's blur can rest.
-        if (finished && !open) runOnJS(setVeilLive)(false);
+      const wasOpen = trayOpenRef.current;
+      tray.value = withTiming(open ? 1 : 0, { duration: open ? VEIL_APPEAR_MS : 240 }, (finished) => {
+        if (!finished) return;
+        if (open && !wasOpen) {
+          // Up: the frost clears off, leaving just the tiles.
+          veilFade.value = withTiming(0, { duration: VEIL_CLEAR_MS }, (cleared) => {
+            if (cleared) runOnJS(setVeilLive)(false);
+          });
+        } else if (!open) {
+          // Fully tucked away: the veil's blur can rest.
+          runOnJS(setVeilLive)(false);
+        }
       });
-      if (open) setVeilLive(true);
+      // Opening from tucked away: the frost comes up with it (already there mid-drag).
+      if (open && !wasOpen) {
+        veilFade.value = 1;
+        setVeilLive(true);
+      }
       if (open !== trayOpenRef.current) haptics.tick();
       trayOpenRef.current = open;
       setTrayOpen(open);
     },
-    [tray],
+    [tray, veilFade],
   );
 
   useEffect(() => {
@@ -223,8 +260,12 @@ export function TilesPage() {
           }
         }
         if (!drivingTray.current) return;
-        if (!veilLiveRef.current) {
+        // Pulling it up: the frost rises with the finger. Pushing it down: no frost.
+        // Always restored here — a quick swipe back up can land while the last
+        // one's frost was still clearing (or its blur being switched off).
+        if (!trayOpenRef.current && (veilFade.value !== 1 || !veilLiveRef.current)) {
           veilLiveRef.current = true;
+          veilFade.value = 1;
           setVeilLive(true);
         }
         const moved = -e.translationY / TRAY_REVEAL;
@@ -261,14 +302,21 @@ export function TilesPage() {
         }
       });
     return { native, pan };
-  }, [clearHold, setTray, tray]);
+  }, [clearHold, setTray, tray, veilFade]);
 
   const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
   // Drawers move up by the tray's height, into the space the widgets left.
   const trayRoomStyle = useAnimatedStyle(() => ({ height: tray.value * (trayHeight + 8) }));
+  // Sticky strip: as the tray tucks the pinned cards away, the room they leave at the top
+  // opens up for the drawers, which the tray is pushing up. The scroll area slides up by it
+  // and its content slides back down by the same: on screen only the top edge (where the
+  // drawers get clipped) moves up. Slid on the GPU, not re-laid out.
+  const freedTop = stickyStrip && stickySpace ? Math.max(0, stickySpace - FREED_TOP_KEEP) : 0;
+  const drawersLiftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -tray.value * freedTop }] }));
+  const contentCounterStyle = useAnimatedStyle(() => ({ transform: [{ translateY: tray.value * freedTop }] }));
   // A blur rises from the bottom, fading in behind the tiles.
   const veilStyle = useAnimatedStyle(() => ({
-    opacity: tray.value,
+    opacity: tray.value * veilFade.value,
     transform: [{ translateY: interpolate(tray.value, [0, 1], [60, 0]) }],
   }));
   // Tucked below the screen (behind the bar) until swiped up.
@@ -285,6 +333,24 @@ export function TilesPage() {
     },
     [appsByPackage, cell],
   );
+  const shelfTileHeight = (cell - 2 * CELL_PAD) * TILE_HEIGHT_RATIO;
+  const renderPinnedShortcut = useCallback(
+    (item: PinnedShortcut) => (
+      <ShortcutTile
+        shortcut={{ packageName: item.packageName, shortcutId: item.shortcutId, label: item.label, iconUri: item.iconUri }}
+        cell={cell}
+        pad={CELL_PAD}
+        tileHeight={shelfTileHeight}
+        source={PINNED_SOURCE}
+        targetId={`pinned:${shortcutKey(item.packageName, item.shortcutId)}`}
+      />
+    ),
+    [cell, shelfTileHeight],
+  );
+  const renderPinnedFolder = useCallback(
+    (item: PinnedFolder) => <FolderTile folder={item} cell={cell} pad={CELL_PAD} tileHeight={shelfTileHeight} source={PINNED_SOURCE} />,
+    [cell, shelfTileHeight],
+  );
 
   const isEmpty = drawers.length === 0;
 
@@ -292,6 +358,7 @@ export function TilesPage() {
     <View style={styles.container}>
       <GestureDetector gesture={swipe.pan}>
         <View style={styles.container}>
+          <Animated.View style={[styles.container, drawersLiftStyle]}>
           <GestureDetector gesture={swipe.native}>
             <ScrollView
               ref={scrollRef}
@@ -305,24 +372,29 @@ export function TilesPage() {
               }}
               scrollEventThrottle={32}
               showsVerticalScrollIndicator={false}
+              // Under the sticky pinned strip, tiles clip at its edge instead of sliding beneath it.
+              style={stickyStrip && stickySpace ? { marginTop: insets.top + stickySpace } : undefined}
               contentContainerStyle={[
                 styles.content,
                 {
-                  paddingTop: insets.top + 8,
+                  paddingTop: stickyStrip && stickySpace ? 0 : insets.top + 8,
                   paddingBottom: insets.bottom + BOTTOM_BAR_SPACE + 36,
                   paddingHorizontal: PAGE_GUTTER - CELL_PAD,
                 },
               ]}
             >
+              <Animated.View style={[styles.content, contentCounterStyle]}>
               {/* Pinned widgets always sit at the top of the screen. */}
               {/* With the tray tucking pinned tiles away, pulling it up folds these away card by card.
-                  Sticky (Settings): the strip is drawn over every page instead, so here it just leaves room. */}
-              {stickyStrip ? (
-                <View style={{ height: stickySpace }} />
-              ) : (
-                <View pointerEvents={trayOpen ? 'none' : 'auto'}>
-                  <PinnedWidgets fold={trayMode ? tray : undefined} />
-                </View>
+                  Sticky (Settings): the strip is drawn over every page instead, and the scroll starts below it. */}
+              {stickyStrip ? null : (
+                trayMode ? (
+                  <TuckVeil progress={tray} reachUp={insets.top + 8}>
+                    <PinnedWidgets fold={tray} />
+                  </TuckVeil>
+                ) : (
+                  <PinnedWidgets />
+                )
               )}
               {/* Drawer position (Settings): spacers above / below place the drawers top, middle or bottom. */}
               {drawerVertical !== 'top' ? <View style={styles.spacer} /> : null}
@@ -364,11 +436,13 @@ export function TilesPage() {
               {/* Pinned apps sit at the bottom, just above the bar — unless tucked away. */}
               {trayMode ? <Animated.View style={trayRoomStyle} /> : (
                 <View style={styles.pinned}>
-                  <PinnedApps renderApp={renderPinnedApp} />
+                  <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} />
                 </View>
               )}
+              </Animated.View>
             </ScrollView>
           </GestureDetector>
+          </Animated.View>
 
           {trayMode ? (
             <>
@@ -386,7 +460,7 @@ export function TilesPage() {
                 pointerEvents={trayOpen ? 'box-none' : 'none'}
                 onLayout={(e: LayoutChangeEvent) => setTrayHeight(e.nativeEvent.layout.height)}
               >
-                <PinnedApps renderApp={renderPinnedApp} />
+                <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} />
               </Animated.View>
               {/* A faint hint that something waits below. */}
               <Animated.View pointerEvents="none" style={[styles.trayHandle, { bottom: trayBottom - 2, backgroundColor: colors.onPageFaint }, handleStyle]} />
@@ -397,6 +471,8 @@ export function TilesPage() {
 
       <DrawerEditorSheet />
       <AppPickerSheet />
+      {/* A shelf folder's apps springing out, and the folder editor. */}
+      <ShelfOverlays />
     </View>
   );
 }
@@ -432,9 +508,19 @@ const DrawerSection = memo(function DrawerSection({
   );
   const addTargeted = useDragStore((state) => state.hover === `add:${drawer.id}`);
 
+  // Apps, and shortcut tiles moved into the drawer (`sc:` members).
+  const shortcutRefs = useShortcutRefsStore((state) => state.refs);
   const members = useMemo(
-    () => drawer.packageNames.map((pkg) => appsByPackage.get(pkg)).filter((app): app is InstalledApp => !!app),
-    [drawer.packageNames, appsByPackage],
+    () =>
+      drawer.packageNames.flatMap((key): DrawerMember[] => {
+        if (isShortcutKey(key)) {
+          const ref = shortcutRefs[key];
+          return ref ? [{ kind: 'shortcut', key, ref }] : [];
+        }
+        const app = appsByPackage.get(key);
+        return app ? [{ kind: 'app', key, app }] : [];
+      }),
+    [drawer.packageNames, appsByPackage, shortcutRefs],
   );
   // Big drawers open in batches: the first tiles mount at once, the rest over
   // the next few frames (same-size stand-ins hold their places meanwhile).
@@ -470,15 +556,26 @@ const DrawerSection = memo(function DrawerSection({
 
       <Collapse open={isOpen}>
         <View style={styles.grid}>
-          {members.map((app, index) =>
+          {members.map((member, index) =>
             index < mounted ? (
-              <CascadeIn key={app.packageName} index={index}>
-                <TileCell app={app} cell={cell} source={source} targetId={`cell:${drawer.id}:${app.packageName}`} />
+              <CascadeIn key={member.key} index={index}>
+                {member.kind === 'app' ? (
+                  <TileCell app={member.app} cell={cell} source={source} targetId={`cell:${drawer.id}:${member.key}`} />
+                ) : (
+                  <ShortcutTile
+                    shortcut={member.ref}
+                    cell={cell}
+                    pad={CELL_PAD}
+                    tileHeight={(cell - 2 * CELL_PAD) * TILE_HEIGHT_RATIO}
+                    source={source}
+                    targetId={`cell:${drawer.id}:${member.key}`}
+                  />
+                )}
               </CascadeIn>
             ) : (
               <View
-                key={app.packageName}
-                style={{ width: wideSet[app.packageName]?.wide ? cell * 2 : cell, height: (cell - 2 * CELL_PAD) * TILE_HEIGHT_RATIO + 2 * CELL_PAD }}
+                key={member.key}
+                style={{ width: wideSet[member.key]?.wide ? cell * 2 : cell, height: (cell - 2 * CELL_PAD) * TILE_HEIGHT_RATIO + 2 * CELL_PAD }}
               />
             ),
           )}
@@ -503,7 +600,7 @@ const DrawerSection = memo(function DrawerSection({
   );
 });
 
-const COLLAPSE_MS = 240;
+const COLLAPSE_TIMING = { duration: 240, easing: Easing.bezier(0.2, 0, 0, 1) };
 
 /**
  * A drawer's grid opening and closing: its height grows from nothing to the
@@ -513,42 +610,102 @@ const COLLAPSE_MS = 240;
 function Collapse({ open, children }: { open: boolean; children: React.ReactNode }) {
   const [present, setPresent] = useState(open);
   const [prevOpen, setPrevOpen] = useState(open);
+  /**
+   * While opening / closing, the grid is laid out on its own (absolutely) so it
+   * measures its real height — inside the container held at 0 it measured 0.
+   * Settled open, it lays out normally again.
+   */
+  const [free, setFree] = useState(false);
   if (open !== prevOpen) {
     setPrevOpen(open);
+    setFree(true);
     if (open) setPresent(true);
   }
   /** -1 = natural height (settled open); otherwise the animated height. */
   const height = useSharedValue(open ? -1 : 0);
-  /** The grid's natural height, measured. */
-  const content = useSharedValue(0);
-  /** Opened, waiting for the grid's first layout to know how tall to grow. */
-  const pending = useSharedValue(false);
+  /** The grid's measured height, for the fade. */
+  const contentHeight = useSharedValue(0);
+
+  // Decisions live on the JS side (plain refs): reading shared values back from JS can be stale.
+  /** The grid's last measured height. */
+  const lastHeight = useRef(0);
+  /** Opened before the grid's first layout came in: grow as soon as it does. */
+  const waitingForLayout = useRef(false);
+  /** Settled open at its natural height (not mid-animation). */
+  const settledOpen = useRef(open);
+  /** Bumped on every open / close: a finished animation only counts if it's still the latest. */
+  const generation = useRef(0);
+
+  const finishOpen = useCallback((g: number) => {
+    if (g !== generation.current) return;
+    settledOpen.current = true;
+    setFree(false);
+  }, []);
+  const finishClose = useCallback((g: number) => {
+    if (g === generation.current) setPresent(false);
+  }, []);
+
+  /**
+   * Backstop for a lost animation (Leaf sent to the background mid-way, its
+   * end never reported): once it should have finished, settle it from here —
+   * else the drawer sticks shut (height 0) and taps on its name do nothing.
+   */
+  const backstop = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const setBackstop = useCallback((settle: () => void) => {
+    if (backstop.current) clearTimeout(backstop.current);
+    backstop.current = setTimeout(settle, COLLAPSE_TIMING.duration + 200);
+  }, []);
+  useEffect(
+    () => () => {
+      if (backstop.current) clearTimeout(backstop.current);
+    },
+    [],
+  );
+
+  const grow = useCallback(
+    (to: number, g: number) => {
+      height.value = withTiming(to, COLLAPSE_TIMING, (finished) => {
+        if (!finished) return;
+        height.value = -1;
+        runOnJS(finishOpen)(g);
+      });
+      setBackstop(() => {
+        if (g !== generation.current || settledOpen.current) return;
+        height.value = -1;
+        finishOpen(g);
+      });
+    },
+    [height, finishOpen, setBackstop],
+  );
 
   useEffect(() => {
-    const timing = { duration: COLLAPSE_MS, easing: Easing.bezier(0.2, 0, 0, 1) };
+    generation.current += 1;
+    const g = generation.current;
     if (open) {
-      if (height.value === -1) return;
-      // Re-opened mid-close: the grid is still there — grow from where it is.
-      if (content.value > 0 && height.value > 0) {
-        height.value = withTiming(content.value, timing, (finished) => {
-          if (finished) height.value = -1;
-        });
-      } else {
-        height.value = 0;
-        pending.value = true;
-      }
+      if (settledOpen.current) return;
+      // Measured already (the grid's layout can land before this effect, or it's still
+      // there mid-close): grow now. Otherwise the first layout starts it.
+      if (lastHeight.current > 0) grow(lastHeight.current, g);
+      else waitingForLayout.current = true;
       return;
     }
-    const from = height.value === -1 ? content.value : height.value;
-    height.value = from;
-    height.value = withTiming(0, timing, (finished) => {
-      if (finished) runOnJS(setPresent)(false);
+    waitingForLayout.current = false;
+    // From its natural height, pin the current size first so the fold starts from there.
+    if (settledOpen.current) height.value = lastHeight.current;
+    settledOpen.current = false;
+    height.value = withTiming(0, COLLAPSE_TIMING, (finished) => {
+      if (finished) runOnJS(finishClose)(g);
     });
-  }, [open, height, content, pending]);
+    setBackstop(() => {
+      if (g !== generation.current) return;
+      height.value = 0;
+      finishClose(g);
+    });
+  }, [open, height, grow, finishClose, setBackstop]);
 
   const style = useAnimatedStyle(() => {
     if (height.value === -1) return { height: 'auto', opacity: 1 };
-    const share = content.value > 0 ? height.value / content.value : 0;
+    const share = contentHeight.value > 0 ? height.value / contentHeight.value : 0;
     return { height: height.value, opacity: Math.min(1, share * 1.4) };
   });
 
@@ -556,14 +713,20 @@ function Collapse({ open, children }: { open: boolean; children: React.ReactNode
   return (
     <Animated.View style={[styles.collapse, style]}>
       <View
+        style={free ? styles.collapseContent : undefined}
         onLayout={(e: LayoutChangeEvent) => {
           const h = e.nativeEvent.layout.height;
-          content.value = h;
-          if (pending.value) {
-            pending.value = false;
-            height.value = withTiming(h, { duration: COLLAPSE_MS, easing: Easing.bezier(0.2, 0, 0, 1) }, (finished) => {
-              if (finished) height.value = -1;
-            });
+          if (h <= 0) return;
+          const changed = h !== lastHeight.current;
+          lastHeight.current = h;
+          contentHeight.value = h;
+          if (!open) return;
+          if (waitingForLayout.current) {
+            waitingForLayout.current = false;
+            grow(h, generation.current);
+          } else if (changed && !settledOpen.current) {
+            // Still growing and the grid's size moved (tiles arriving): aim there instead.
+            grow(h, generation.current);
           }
         }}
       >
@@ -738,6 +901,12 @@ const styles = StyleSheet.create({
   },
   collapse: {
     overflow: 'hidden',
+  },
+  collapseContent: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
   },
   grid: {
     flexDirection: 'row',

@@ -16,6 +16,16 @@ import java.io.FileOutputStream
 private const val ICON_DIR = "canopy-shortcut-icons"
 private const val ICON_SIZE_PX = 96
 
+/**
+ * Dynamic (recent chats…), manifest, pinned — and cached: conversation
+ * shortcuts (a chat in Instagram, WhatsApp) are often only cached.
+ */
+private val MATCH_FLAGS: Int =
+  LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+    LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+    LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
+    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) LauncherApps.ShortcutQuery.FLAG_MATCH_CACHED else 0)
+
 class ShortcutsModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -38,9 +48,7 @@ class ShortcutsModule : Module() {
       val query = LauncherApps.ShortcutQuery().apply {
         setPackage(packageName)
         setQueryFlags(
-          LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
-            LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
-            LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED,
+          MATCH_FLAGS,
         )
       }
 
@@ -62,9 +70,7 @@ class ShortcutsModule : Module() {
       if (!hasHostPermission()) return@AsyncFunction emptyList<Map<String, Any?>>()
       val query = LauncherApps.ShortcutQuery().apply {
         setQueryFlags(
-          LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
-            LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
-            LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED,
+          MATCH_FLAGS,
         )
       }
       val shortcuts = try {
@@ -76,6 +82,19 @@ class ShortcutsModule : Module() {
         .filter { it.isEnabled }
         .sortedWith(compareBy({ it.`package` }, { it.rank }))
         .map(::shortcutToMap)
+    }
+
+    // The shortcuts Leaf keeps as tiles, pinned with Android like any launcher does for
+    // home-screen shortcuts: the app then keeps them valid (a chat stays a chat) even
+    // after it drops them from its recent list. Replaces this package's pinned set.
+    AsyncFunction("setPinnedShortcuts") { packageName: String, shortcutIds: List<String> ->
+      if (!hasHostPermission()) return@AsyncFunction false
+      try {
+        launcherApps.pinShortcuts(packageName, shortcutIds, Process.myUserHandle())
+        true
+      } catch (e: Exception) {
+        false
+      }
     }
 
     AsyncFunction("launchShortcut") { packageName: String, shortcutId: String ->

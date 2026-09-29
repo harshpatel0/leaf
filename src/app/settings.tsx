@@ -1,3 +1,4 @@
+import { reloadAppAsync } from 'expo';
 import * as Application from 'expo-application';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { router } from 'expo-router';
@@ -10,9 +11,12 @@ import {
   Layers,
   ChevronsUp,
   LayoutGrid,
+  Minimize2,
   Palette,
   Pin,
   Radio as RadioIcon,
+  RotateCcw,
+  Search,
   Shapes,
   Sparkles,
   Timer,
@@ -23,7 +27,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RNLauncherKitHelper } from 'react-native-launcher-kit';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -47,6 +51,7 @@ import { useIconPackStore } from '@/data/iconPackStore';
 import { useUiStore, type IconSource } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { restartApp } from '@/native/apps';
 import { hasNotificationAccess } from '@/native/notifications';
 import { hasUsageAccess } from '@/native/usageStats';
 import { OptionSheet, type SheetOption } from '@/ui/OptionSheet';
@@ -79,6 +84,20 @@ const ICON_SOURCE_OPTIONS: SheetOption<IconSource>[] = [
   { value: 'iconpack', label: 'Icon packs', description: 'From the icon packs you choose' },
 ];
 
+/** Reloads Leaf (in release builds too), after asking. Settings and cards are saved, so nothing is lost. */
+function confirmRestart() {
+  Alert.alert('Restart Leaf?', 'Leaf closes and opens again. Your setup stays as it is.', [
+    { text: 'Cancel', style: 'cancel' },
+    {
+      text: 'Restart',
+      // A fresh process (frees everything); a JS reload on builds from before that existed.
+      onPress: () => {
+        if (!restartApp()) void reloadAppAsync('Restart from Settings').catch(() => {});
+      },
+    },
+  ]);
+}
+
 export default function SettingsScreen() {
   const blurEnabled = useUiStore((state) => state.blurEnabled);
   const setBlurEnabled = useUiStore((state) => state.setBlurEnabled);
@@ -100,6 +119,10 @@ export default function SettingsScreen() {
   const hapticStrength = useUiStore((state) => state.hapticStrength);
   const showPinnedInRoot = useUiStore((state) => state.showPinnedInRoot);
   const pinnedStripOnRoot = useUiStore((state) => state.pinnedStripOnRoot);
+  const searchHiddenApps = useUiStore((state) => state.searchHiddenApps);
+  const ownLiveUpdates = useUiStore((state) => state.ownLiveUpdates);
+  const searchHiddenShortcuts = useUiStore((state) => state.searchHiddenShortcuts);
+  const closeAnimation = useUiStore((state) => state.closeAnimation);
   const setPinnedStripOnRoot = useUiStore((state) => state.setPinnedStripOnRoot);
   const setShowPinnedInRoot = useUiStore((state) => state.setShowPinnedInRoot);
   const drawerVertical = useUiStore((state) => state.drawerVertical);
@@ -257,6 +280,15 @@ export default function SettingsScreen() {
             value={blurEnabled}
             onValueChange={setBlurEnabled}
           />
+          <Row
+            variant="toggle"
+            icon={<Minimize2 size={18} color={colors.textMuted} />}
+            label="Close animation"
+            description="Coming home, the app shrinks back into its tile · off: Android's own animation, and the tile gives a little bounce"
+            keywords="launch return home transition app closing"
+            value={closeAnimation}
+            onValueChange={(on) => useUiStore.getState().setCloseAnimation(on)}
+          />
 
           <Row
             variant="nav"
@@ -315,6 +347,15 @@ export default function SettingsScreen() {
             keywords="pinned strip live root top"
             value={pinnedStripOnRoot}
             onValueChange={setPinnedStripOnRoot}
+          />
+          <Row
+            variant="toggle"
+            icon={<BellRing size={18} color={colors.textMuted} />}
+            label="Live notifications for running cards"
+            description="A running timer or stopwatch, a flight in the air and live games show in your notifications (Live Updates on Android 16)"
+            keywords="live update notification ongoing timer flight sports"
+            value={ownLiveUpdates}
+            onValueChange={(on) => useUiStore.getState().setOwnLiveUpdates(on)}
           />
           <Row
             variant="toggle"
@@ -381,13 +422,31 @@ export default function SettingsScreen() {
             value={hiddenCount === 0 ? 'None' : String(hiddenCount)}
             onPress={() => setSheet('hidden')}
           />
+          <Row
+            variant="toggle"
+            icon={<Search size={18} color={colors.textMuted} />}
+            label="Find hidden apps in search"
+            description="They stay out of Tiles and the Drawer, but searching by name still finds them"
+            keywords="hidden search show"
+            value={searchHiddenApps}
+            onValueChange={(on) => useUiStore.getState().setSearchHiddenApps(on)}
+          />
+          <Row
+            variant="toggle"
+            icon={<Search size={18} color={colors.textMuted} />}
+            label="Find hidden apps’ shortcuts"
+            description="Search shows their shortcuts (a new chat, an incognito tab) even when the apps don’t show"
+            keywords="hidden search shortcuts"
+            value={searchHiddenShortcuts}
+            onValueChange={(on) => useUiStore.getState().setSearchHiddenShortcuts(on)}
+          />
 
           <Row variant="header" label="Access" />
           <Row
             variant="nav"
             icon={<Timer size={18} color={usageAccessGranted ? colors.accent : colors.textMuted} />}
             label="Usage access"
-            description="Shows today’s time per drawer and app"
+            keywords="usage screen time"
             value={usageAccessGranted ? 'Granted' : 'Grant'}
             onPress={openUsageAccessSettings}
           />
@@ -395,9 +454,18 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<BellRing size={18} color={notificationAccessGranted ? colors.accent : colors.textMuted} />}
             label="Notification access"
-            description="Accent dots and dashes for unread notifications"
+            keywords="notifications badges dots"
             value={notificationAccessGranted ? 'Granted' : 'Grant'}
             onPress={openNotificationAccessSettings}
+          />
+
+          <Row variant="header" label="Leaf" />
+          <Row
+            variant="nav"
+            icon={<RotateCcw size={18} color={colors.textMuted} />}
+            label="Restart Leaf"
+            keywords="restart reload refresh"
+            onPress={confirmRestart}
           />
         </ScrollView>
       </SettingsSearchContext.Provider>

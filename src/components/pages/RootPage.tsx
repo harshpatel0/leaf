@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Keyboard, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -83,17 +83,22 @@ export function RootPage() {
       <KeyboardAwareScrollView
         ref={scrollRef}
         bottomOffset={CHIPS_HEIGHT + 24}
+        // Under the sticky pinned strip, cards clip at its edge instead of sliding beneath it.
+        style={stripSpace ? { marginTop: insets.top + stripSpace } : undefined}
         onScrollBeginDrag={() => {
           userScrolled.current = true;
         }}
         onContentSizeChange={() => {
+          // Typing in a card (a note, a task): the keyboard-aware scroll keeps the caret in
+          // view — jumping to the end as the text grows would fight it every keystroke.
+          if (Keyboard.isVisible() || TextInput.State.currentlyFocusedInput()) return;
           if (!userScrolled.current) scrollRef.current?.scrollToEnd({ animated: false });
         }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 12 + stripSpace, paddingBottom: chipsBottom + CHIPS_HEIGHT + 14 },
+          { paddingTop: stripSpace ? 4 : insets.top + 12, paddingBottom: chipsBottom + CHIPS_HEIGHT + 14 },
         ]}
       >
         {cards.length === 0 ? (

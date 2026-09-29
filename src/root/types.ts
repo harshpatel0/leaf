@@ -13,6 +13,8 @@ export interface WidgetBodyProps {
   update: (patch: Record<string, unknown>) => void;
   /** Collapse / expand the card — for widgets that draw their own title (Media). */
   toggleExpanded: () => void;
+  /** Give the card the whole screen (News opens a story this way). A no-op when already full screen. */
+  openFullscreen?: () => void;
 }
 
 export interface WidgetSettingsProps {
@@ -42,6 +44,8 @@ export interface WidgetDefinition {
    * (a live timer with controls, a real Android widget).
    */
   Pinned?: ComponentType<{ card: RootCard; update: (patch: Record<string, unknown>) => void }>;
+  /** The card's full screen was closed (e.g. News leaves the story it was showing). */
+  onFullscreenClose?: (card: RootCard, update: (patch: Record<string, unknown>) => void) => void;
   /** Clean-up when the card is deleted (e.g. release an Android widget id). */
   onRemove?: (card: RootCard) => void;
   /** Hidden from the chip row and Add widget list (added some other way). */

@@ -30,6 +30,7 @@ import {
   type FlightData,
 } from '@/root/widgets/flight/checkin';
 import { FlightMap, MAP_ATTRIBUTION } from '@/root/widgets/flight/FlightMap';
+import { PlaneGlyph } from '@/ui/PlaneGlyph';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
@@ -84,6 +85,9 @@ function useFlightPolling(card: RootCard, update: (patch: Record<string, unknown
     const errorAfter = Math.max(90_000, base * ERROR_AFTER_MISSES);
     let delay = base;
     let lastOk = Date.now();
+    /** No answer yet since this flight was typed / the card woke: keep trying every few seconds. */
+    let answered = false;
+    let quickTries = 0;
 
     // A timeout chain, not an interval: each look waits for the last, and the
     // gap stretches when the service asks us to slow down.
@@ -98,6 +102,7 @@ function useFlightPolling(card: RootCard, update: (patch: Record<string, unknown
         if (cancelled) return;
         const at = Date.now();
         lastOk = at;
+        answered = true;
         delay = Math.max(base, Math.round(delay / 2));
         setLive({ query: raw, aircraft, at });
         setError(null);
@@ -105,20 +110,26 @@ function useFlightPolling(card: RootCard, update: (patch: Record<string, unknown
         const needRoute = !!aircraft?.callsign && (newCallsign || !saved.route);
         const appeared = (aircraft === null) !== (saved.aircraft === null) || saved.aircraft === undefined;
         const stale = !saved.checkedAt || at - saved.checkedAt >= SAVE_MS;
-        if (!needRoute && !appeared && !stale) return;
-        const route = needRoute ? await fetchRoute(aircraft!.callsign as string).catch(() => null) : saved.route ?? null;
-        if (cancelled) return;
-        // Checked in and spotted airborne from here first: hand over to tracking.
-        if (isWaiting(saved) && isAirborne(aircraft)) markDeparted(cardRef.current, aircraft as Aircraft, route);
-        else updateRef.current({ aircraft, route, checkedAt: at });
+        if (needRoute || appeared || stale) {
+          const route = needRoute ? await fetchRoute(aircraft!.callsign as string).catch(() => null) : saved.route ?? null;
+          if (cancelled) return;
+          // Checked in and spotted airborne from here first: hand over to tracking.
+          if (isWaiting(saved) && isAirborne(aircraft)) markDeparted(cardRef.current, aircraft as Aircraft, route);
+          else updateRef.current({ aircraft, route, checkedAt: at });
+        }
       } catch (e) {
         if (cancelled) return;
         // Slowed down (or a blip): back off quietly; keep showing the last fix.
         if (e instanceof RateLimitedError) delay = Math.min(base * 4, delay * 2);
         if (Date.now() - lastOk > errorAfter) setError('Couldn’t reach flight tracking');
-      } finally {
-        schedule(delay);
+        // Nothing to show yet: don't make them wait a whole poll for the first fix.
+        if (!answered && quickTries < 6) {
+          quickTries += 1;
+          schedule(3000 * quickTries);
+          return;
+        }
       }
+      schedule(delay);
     };
 
     const saved = cardRef.current.data as FlightData;
@@ -332,7 +343,7 @@ function RouteBar({ fraction }: { fraction: number }) {
         <View style={[styles.trackFill, { width: `${fraction * 100}%`, backgroundColor: colors.accent }]} />
       </View>
       <View style={[styles.plane, { left: Math.max(0, fraction * width - 11) }]}>
-        <Plane size={22} color={colors.accent} fill={colors.accent} style={styles.planeIcon} />
+        <PlaneGlyph size={22} color={colors.accent} heading={90} />
       </View>
     </View>
   );
@@ -605,9 +616,6 @@ const styles = StyleSheet.create({
   plane: {
     position: 'absolute',
     top: 1,
-  },
-  planeIcon: {
-    transform: [{ rotate: '45deg' }],
   },
   cities: {
     flexDirection: 'row',

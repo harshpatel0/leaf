@@ -37,6 +37,9 @@ class IconpackModule : Module() {
   /** packageName -> (ComponentKey -> drawableName), parsed once per icon pack per process. */
   private val appFilterCache = mutableMapOf<String, Map<String, String>>()
 
+  /** packageName -> (app package -> drawableName): any of the app's activities the pack themes. */
+  private val packageFallbackCache = mutableMapOf<String, Map<String, String>>()
+
   override fun definition() = ModuleDefinition {
     Name("IconpackModule")
 
@@ -77,10 +80,7 @@ class IconpackModule : Module() {
       val result = mutableMapOf<String, String>()
       for (app in apps) {
         val packageName = app["packageName"] as? String ?: continue
-        val activityName = app["activityName"] as? String
-          ?: packageManager.getLaunchIntentForPackage(packageName)?.component?.className
-          ?: continue
-        val drawableName = map["$packageName/$activityName"] ?: continue
+        val drawableName = drawableFor(iconPackPackage, map, packageName, app["activityName"] as? String) ?: continue
 
         val file = File(dir, "${packageName}__$drawableName.png")
         if (!file.exists()) {
@@ -98,8 +98,19 @@ class IconpackModule : Module() {
       result
     }
 
+    // How many of the given apps this pack has an icon for — cheap (no drawing), for "themes 82%".
+    AsyncFunction("coverage") { iconPackPackage: String, apps: List<Map<String, Any?>> ->
+      val map = getAppFilterMap(iconPackPackage)
+      if (map.isEmpty()) return@AsyncFunction emptyList<String>()
+      apps.mapNotNull { app ->
+        val packageName = app["packageName"] as? String ?: return@mapNotNull null
+        if (drawableFor(iconPackPackage, map, packageName, app["activityName"] as? String) != null) packageName else null
+      }
+    }
+
     Function("clearCache") {
       appFilterCache.clear()
+      packageFallbackCache.clear()
       File(context.filesDir, ICON_DIR).deleteRecursively()
     }
   }
@@ -140,6 +151,22 @@ class IconpackModule : Module() {
 
     appFilterCache[iconPackPackage] = map
     return map
+  }
+
+  /**
+   * The pack's drawable for an app: its exact launch activity first, else any
+   * activity of the same app the pack lists (apps rename their launch activity
+   * across versions; packs lag behind).
+   */
+  private fun drawableFor(iconPackPackage: String, map: Map<String, String>, packageName: String, activityName: String?): String? {
+    val activity = activityName ?: packageManager.getLaunchIntentForPackage(packageName)?.component?.className
+    if (activity != null) map["$packageName/$activity"]?.let { return it }
+    val fallback = packageFallbackCache.getOrPut(iconPackPackage) {
+      val byPackage = mutableMapOf<String, String>()
+      for ((key, drawable) in map) byPackage.putIfAbsent(key.substringBefore('/'), drawable)
+      byPackage
+    }
+    return fallback[packageName]
   }
 
   /** appfilter.xml commonly ships as an xml resource, occasionally as a raw resource. */

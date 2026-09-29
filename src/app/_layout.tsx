@@ -21,6 +21,7 @@ import { startLiveSync } from '@/data/liveStore';
 import { useAppSheetStore } from '@/data/appSheetStore';
 import { useUiStore } from '@/data/uiStore';
 import { startUsageSync } from '@/data/usageStore';
+import { startDragResetSync } from '@/drag/dragActions';
 import { DragLayer } from '@/drag/DragLayer';
 import { CloseAnimation } from '@/launch/CloseAnimation';
 import { startLaunchReturnSync } from '@/launch/launchStore';
@@ -28,6 +29,8 @@ import { useColors } from '@/hooks/useColors';
 import { startNotificationBadgeSync } from '@/hooks/usePackagesWithNotifications';
 import { PortalHost } from '@/ui/Portal';
 import { startFlightCheckinSync } from '@/root/widgets/flight/checkin';
+import { startOwnLiveUpdates } from '@/live/ownLiveUpdates';
+import { startShortcutPinSync } from '@/data/shortcutTiles';
 import { startHapticsSync } from '@/utils/haptics';
 
 // Hold the native splash until the first real frame has laid out, so the user
@@ -61,7 +64,10 @@ export default function RootLayout() {
     startHapticsSync();
     startLiveSync();
     startFlightCheckinSync();
+    startOwnLiveUpdates();
+    startShortcutPinSync();
     startLaunchReturnSync(() => Dimensions.get('window'));
+    startDragResetSync();
     return startUsageSync();
   }, []);
 
@@ -106,7 +112,7 @@ export default function RootLayout() {
               <PortalHost />
               {/* A dragged tile and its drop zones, above sheets and the bar. */}
               <DragLayer />
-              {/* Coming home: the app collapses back into its tile or the Leaf. */}
+              {/* Coming home: the app collapses back into its tile or the Leaf (Settings → Close animation). */}
               <CloseAnimation />
             </BlurTargetContext.Provider>
           </View>

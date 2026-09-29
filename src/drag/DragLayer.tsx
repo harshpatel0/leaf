@@ -4,7 +4,8 @@ import Animated, { FadeIn, FadeOut, useAnimatedStyle } from 'react-native-reanim
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BOTTOM_BAR_SPACE, PAGE_GUTTER } from '@/consts/layout';
-import { isAppPinned, usePinnedStore } from '@/data/pinnedStore';
+import { folderOf, isAppPinned, isShortcutKey, shelfKey, usePinnedStore } from '@/data/pinnedStore';
+import { isFolderKey } from '@/data/shelfUiStore';
 import { DEFAULT_TILE_SETTINGS, findDrawerOf, useTilesStore } from '@/data/tilesStore';
 import { dragX, dragY, registerDropTarget, useDragStore, type DragItem } from '@/drag/dragStore';
 import { useColors } from '@/hooks/useColors';
@@ -28,7 +29,17 @@ export function DragLayer() {
 function ActiveDrag({ drag }: { drag: DragItem }) {
   const insets = useSafeAreaInsets();
   const hover = useDragStore((state) => state.hover);
-  const pinned = usePinnedStore((state) => isAppPinned(state.items, drag.pkg));
+  // On the shelf already — an app, a shortcut tile or a folder there (or inside a folder):
+  // no "Pin to Tiles" (it would also sit over the shelf and block rearranging it).
+  const pinned = usePinnedStore(
+    (state) =>
+      drag.source.kind === 'pinned' ||
+      isAppPinned(state.items, drag.pkg) ||
+      state.items.some((item) => shelfKey(item) === drag.pkg) ||
+      !!folderOf(state.items, drag.pkg),
+  );
+  // Shortcuts and folders aren't apps: nothing to uninstall.
+  const isApp = !isShortcutKey(drag.pkg) && !isFolderKey(drag.pkg);
   const inDrawer = useTilesStore((state) => findDrawerOf(state.drawers, drag.pkg) !== null);
   const style = useTilesStore((state) => state.tileSettings[drag.pkg]?.style ?? DEFAULT_TILE_SETTINGS.style);
 
@@ -39,7 +50,7 @@ function ActiveDrag({ drag }: { drag: DragItem }) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={[styles.top, { top: insets.top + 8 }]}>
-        <Zone id="zone:uninstall" label="Uninstall" danger active={hover === 'zone:uninstall'} icon={Trash2} />
+        {isApp ? <Zone id="zone:uninstall" label="Uninstall" danger active={hover === 'zone:uninstall'} icon={Trash2} /> : null}
         {inDrawer ? <Zone id="zone:remove" label="Remove from drawer" active={hover === 'zone:remove'} icon={FolderMinus} /> : null}
         {pinned ? <Zone id="zone:unpin" label="Unpin" active={hover === 'zone:unpin'} icon={PinOff} /> : null}
       </Animated.View>

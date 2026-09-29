@@ -1,6 +1,6 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
-import type { AppsModuleEvents, ExportedWallpaper, NativeApp } from './AppsModule.types';
+import type { AppsModuleEvents, ExportedWallpaper, LiveUpdateSpec, NativeApp } from './AppsModule.types';
 
 declare class AppsModule extends NativeModule<AppsModuleEvents> {
   /** Every launchable activity, label-sorted. Renders missing icons to disk first. */
@@ -17,6 +17,13 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   launch(packageName: string, activityName: string | null): boolean;
   /** Starts it growing out of the rect (window pixels) — the launcher open animation. */
   launchFrom(packageName: string, activityName: string | null, x: number, y: number, w: number, h: number): boolean;
+  /** Ends Leaf's process and starts a fresh one. */
+  restartApp(): void;
+  /** Posts (or updates) Leaf's live notification for a card, tagged by its id. */
+  postLiveUpdate(tag: string, spec: LiveUpdateSpec): void;
+  cancelLiveUpdate(tag: string): void;
+  /** Cancels every live notification whose tag isn't in `keep`. */
+  cancelLiveUpdatesExcept(keep: string[]): void;
   /** Whether the system currently draws cross-window blur (Android 12+, not in battery saver). */
   isWallpaperBlurSupported(): boolean;
   /** Blur the wallpaper behind the launcher window; 0 disables. Resolves true if blur is now active. */

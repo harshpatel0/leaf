@@ -10,9 +10,13 @@ import { ArrowLeft, ArrowRight, CalendarDays, Check } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { PageId } from '@/consts/pages';
+import { useRootStore, type RootCard } from '@/data/rootStore';
+import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
+import { PinnedLine } from '@/root/PinnedLine';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { PressableSurface, Surface } from '@/ui/Surface';
@@ -52,6 +56,44 @@ interface DayEvent {
 }
 
 /**
+ * All-day events are stored as UTC midnight to midnight: read in Perth
+ * (UTC+8) the 28th's would run 08:00 on the 28th to 08:00 on the 29th and
+ * show on both days. They're dates, not times, so take the UTC date as the
+ * local date.
+ */
+function localDay(value: string | Date): number {
+  const d = new Date(value);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime();
+}
+
+function toDayEvent(event: ExpoCalendarEvent): DayEvent {
+  const allDay = !!event.allDay;
+  return {
+    id: event.id,
+    title: event.title || '(No title)',
+    start: allDay ? localDay(event.startDate) : new Date(event.startDate).getTime(),
+    end: allDay ? localDay(event.endDate) : new Date(event.endDate).getTime(),
+    allDay,
+    location: event.location,
+    event,
+  };
+}
+
+/**
+ * The same event often sits in several calendars (a public holiday in each
+ * account's holiday calendar, an invite in two accounts): show it once.
+ */
+function dedupe(events: DayEvent[]): DayEvent[] {
+  const seen = new Set<string>();
+  return events.filter((e) => {
+    const key = `${e.title.trim().toLowerCase()}|${e.start}|${e.end}|${e.allDay ? 1 : 0}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
  * Calendar: the selected day big ("Monday / October 12") with an accent count
  * of its events, a week strip to pick a day (← → for other weeks), and that
  * day's events — tap one to open it in your calendar app. Reads the phone's
@@ -86,18 +128,12 @@ function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
     if (calendars.length === 0) return setEvents([]);
     const list = await listEvents(calendars, new Date(weekStart), new Date(weekStart + 7 * DAY_MS));
     setEvents(
-      list
-        .map((event) => ({
-          id: event.id,
-          title: event.title || '(No title)',
-          start: new Date(event.startDate).getTime(),
-          end: new Date(event.endDate).getTime(),
-          allDay: !!event.allDay,
-          location: event.location,
-          event,
-        }))
-        .filter((e) => !(hideAllDay && e.allDay))
-        .sort((a, b) => a.start - b.start),
+      dedupe(
+        list
+          .map(toDayEvent)
+          .filter((e) => !(hideAllDay && e.allDay))
+          .sort((a, b) => a.start - b.start),
+      ),
     );
   }, [weekStart, hiddenKey, hideAllDay]);
 
@@ -270,6 +306,86 @@ function CalendarSettings({ card, update }: WidgetSettingsProps) {
   );
 }
 
+/** How far ahead the pinned line looks for what's next. */
+const PINNED_LOOKAHEAD_MS = 7 * DAY_MS;
+
+function formatIn(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return `in ${minutes}min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `in ${h}h ${m}min` : `in ${h}h`;
+}
+
+/** "now · until 15:00", "in 25min · 14:30", "tomorrow 09:00", "Thu 09:00". */
+function describeWhen(e: DayEvent, now: number): string {
+  if (e.start <= now) return `now · until ${formatClock(e.end)}`;
+  const today = startOfDay(now);
+  if (e.start < today + DAY_MS) {
+    return e.start - now <= 3 * 60 * 60_000 ? `${formatIn(e.start - now)} · ${formatClock(e.start)}` : formatClock(e.start);
+  }
+  if (e.start < today + 2 * DAY_MS) return `tomorrow ${formatClock(e.start)}`;
+  return `${WEEKDAYS[new Date(e.start).getDay()].slice(0, 3)} ${formatClock(e.start)}`;
+}
+
+/**
+ * Pinned: what's on now, or what's next in the coming week — "Standup: in
+ * 25min · 14:30". All-day events are skipped (they'd always be "now"). Tap
+ * it to open the event in your calendar app.
+ */
+function CalendarPinned({ card }: { card: RootCard }) {
+  const data = card.data as CalendarData;
+  const now = useNow();
+  const [next, setNext] = useState<DayEvent | null | undefined>(undefined);
+  const hiddenKey = (data.hiddenCalendarIds ?? []).join(',');
+
+  // Looked up again each minute (useNow), so it moves on as events end.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (!(await getCalendarPermissions()).granted) return !cancelled && setNext(null);
+        const hidden = new Set(hiddenKey.split(','));
+        const calendars = (await getCalendars()).filter((c) => c.isVisible !== false && !hidden.has(c.id));
+        if (calendars.length === 0) return !cancelled && setNext(null);
+        const list = await listEvents(calendars, new Date(now), new Date(now + PINNED_LOOKAHEAD_MS));
+        const upcoming = dedupe(
+          list
+            .filter((event) => !event.allDay)
+            .map(toDayEvent)
+            .filter((e) => e.end > now)
+            .sort((a, b) => a.start - b.start),
+        );
+        if (!cancelled) setNext(upcoming[0] ?? null);
+      } catch {
+        if (!cancelled) setNext(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [now, hiddenKey]);
+
+  const openCard = () => {
+    useRootStore.getState().setFocusCard(card.id);
+    useUiStore.getState().setCurrentPage(PageId.Root);
+  };
+
+  if (!next) {
+    return <PinnedLine name="Calendar" info={next === undefined ? '…' : 'Nothing coming up this week'} fraction={null} onPress={openCard} />;
+  }
+  const ongoing = next.start <= now;
+  return (
+    <PinnedLine
+      name={next.title}
+      info={describeWhen(next, now)}
+      // On now: the bottom edge shows how far through it is.
+      fraction={ongoing ? (now - next.start) / Math.max(1, next.end - next.start) : null}
+      onPress={() => void next.event.openInCalendar().catch(openCard)}
+    />
+  );
+}
+
 export const calendarWidget: WidgetDefinition = {
   type: 'calendar',
   name: 'Calendar',
@@ -281,6 +397,7 @@ export const calendarWidget: WidgetDefinition = {
   },
   Body: CalendarBody,
   Settings: CalendarSettings,
+  Pinned: CalendarPinned,
   summary: () => {
     const d = new Date();
     return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;

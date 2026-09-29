@@ -1,5 +1,5 @@
 import { Pin } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
@@ -30,11 +30,17 @@ const CASCADE_MAX_DELAY_MS = 300;
 /** Wraps the `index`th tile of an opening drawer: it rises and fades in, staggered. */
 export function CascadeIn({ index, children }: { index: number; children: React.ReactNode }) {
   const p = useSharedValue(0);
+  /**
+   * Arrived: a plain style from here on. The tile starts invisible, and if the
+   * animation is lost (Leaf sent to the background mid-way) it would stay that
+   * way — gone, its space still held — so its end state never rests on it.
+   */
+  const [rested, setRested] = useState(false);
   useEffect(() => {
-    p.value = withDelay(
-      Math.min(CASCADE_MAX_DELAY_MS, index * CASCADE_STEP_MS),
-      withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }),
-    );
+    const delay = Math.min(CASCADE_MAX_DELAY_MS, index * CASCADE_STEP_MS);
+    p.value = withDelay(delay, withTiming(1, { duration: CASCADE_MS, easing: Easing.out(Easing.cubic) }));
+    const timer = setTimeout(() => setRested(true), delay + CASCADE_MS + 60);
+    return () => clearTimeout(timer);
     // Once, on mount — a reorder (new index) shouldn't replay it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p]);
@@ -42,8 +48,10 @@ export function CascadeIn({ index, children }: { index: number; children: React.
     opacity: p.value,
     transform: [{ translateY: (1 - p.value) * 10 }, { scale: 0.94 + p.value * 0.06 }],
   }));
-  return <Animated.View style={style}>{children}</Animated.View>;
+  return <Animated.View style={rested ? styles.rested : style}>{children}</Animated.View>;
 }
+
+const CASCADE_MS = 220;
 
 /** Grows in from nothing along its width when it mounts (the notification dash). */
 export function GrowInX({ style }: { style: StyleProp<ViewStyle> }) {
@@ -118,6 +126,10 @@ export function EdgePulse({ at, inset }: { at: number | null | undefined; inset:
 }
 
 const styles = StyleSheet.create({
+  rested: {
+    opacity: 1,
+    transform: [{ translateY: 0 }, { scale: 1 }],
+  },
   ghostWrap: {
     position: 'absolute',
     left: 24,

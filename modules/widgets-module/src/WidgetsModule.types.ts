@@ -18,5 +18,7 @@ export interface AndroidWidgetProvider {
 
 export interface AppWidgetViewProps {
   widgetId: number;
+  /** Still loading when Leaf comes back to the front: make it again, and ask the widget to update. */
+  autoReload?: boolean;
   style?: import('react-native').StyleProp<import('react-native').ViewStyle>;
 }

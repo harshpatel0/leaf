@@ -1,4 +1,14 @@
-import { BASE_PALETTE_BY_THEME, inkFor, pageBackground, TILE_FILLS, type ColorPalette, type SurfaceStyle, type ThemeId } from '@/consts/colors';
+import {
+  BASE_PALETTE_BY_THEME,
+  inkFor,
+  pageBackground,
+  SEE_THROUGH_GLASS_TILES,
+  TILE_FILLS,
+  type ColorPalette,
+  type SurfaceStyle,
+  type ThemeId,
+} from '@/consts/colors';
+import { useBackgroundStore } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
 
 /**
@@ -8,13 +18,18 @@ import { useUiStore } from '@/data/uiStore';
  */
 const cache = new Map<string, ColorPalette>();
 
-export function paletteFor(theme: ThemeId, surfaceStyle: SurfaceStyle, accent: string): ColorPalette {
-  const key = `${theme}|${surfaceStyle}|${accent}`;
+/**
+ * `seeThrough`: the background is the system wallpaper itself (nothing to
+ * blur), so Glass tiles get a firm tint to keep their text readable.
+ */
+export function paletteFor(theme: ThemeId, surfaceStyle: SurfaceStyle, accent: string, seeThrough = false): ColorPalette {
+  const key = `${theme}|${surfaceStyle}|${accent}|${seeThrough ? 1 : 0}`;
   let palette = cache.get(key);
   if (!palette) {
+    const tinted = seeThrough && surfaceStyle === 'glass' ? SEE_THROUGH_GLASS_TILES[theme] : undefined;
     palette = {
       ...BASE_PALETTE_BY_THEME[theme],
-      ...TILE_FILLS[theme][surfaceStyle],
+      ...(tinted ?? TILE_FILLS[theme][surfaceStyle]),
       background: pageBackground(theme, surfaceStyle),
       accent,
       accentInk: inkFor(accent),
@@ -26,6 +41,12 @@ export function paletteFor(theme: ThemeId, surfaceStyle: SurfaceStyle, accent: s
 
 /** The active palette: theme base + user accent + Classic/Glass tile fills. */
 export function useColors(): ColorPalette {
+  const seeThrough = useSeeThrough();
   // Returns the cached object, so it only re-renders when the palette really changes.
-  return useUiStore((state) => paletteFor(state.theme, state.surfaceStyle, state.accent));
+  return useUiStore((state) => paletteFor(state.theme, state.surfaceStyle, state.accent, seeThrough));
+}
+
+/** The background is See-through: the system wallpaper shows behind Leaf, unblurrable. */
+export function useSeeThrough(): boolean {
+  return useBackgroundStore((state) => state.source === 'none');
 }

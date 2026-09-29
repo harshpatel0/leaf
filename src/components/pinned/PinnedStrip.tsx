@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { hasPinnedCardRenderer, renderPinnedCard } from '@/components/pinned/registry';
-import { LIVE_CARD_ID, usePinnedStore } from '@/data/pinnedStore';
+import { isShelfItem, LIVE_CARD_ID, usePinnedStore, type PinnedFolder, type PinnedShortcut } from '@/data/pinnedStore';
 import { useUiStore } from '@/data/uiStore';
+import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 
 /** Each card's share of the tray pull while folding (the rest is the stagger between cards). */
 const FOLD_SPAN = 0.5;
@@ -39,6 +41,60 @@ export function PinnedWidgets({ fold }: { fold?: SharedValue<number> }) {
           {renderPinnedCard(entry.cardId, entry.key)}
         </FoldItem>
       ))}
+    </View>
+  );
+}
+
+/** Frost hidden off the top of the screen (its top corners never show). */
+const VEIL_BLEED = 28;
+/** How far the veil's lit edge peeks below the status bar. */
+const VEIL_PEEK = 10;
+const GLOW_HEIGHT = 32;
+
+/**
+ * Pinned cards tucked away while the pinned-tiles tray is up: they fold up
+ * into a frosted veil that sits just under the status bar, only its glowing
+ * lower edge showing — "they're up there", mirroring the tray at the bottom.
+ * `progress` is the tray (0–1); `reachUp` is how far the strip sits below the
+ * top of the screen.
+ */
+export function TuckVeil({ progress, reachUp = 0, children }: { progress: SharedValue<number>; reachUp?: number; children: React.ReactNode }) {
+  // The blur runs only while the tray is at least part-way up.
+  const [live, setLive] = useState(false);
+  useAnimatedReaction(
+    () => progress.value > 0.01,
+    (now, before) => {
+      if (now !== before) runOnJS(setLive)(now);
+    },
+  );
+  const veilStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    // Slides down out of the top edge as the tray comes up.
+    transform: [{ translateY: (1 - progress.value) * -(reachUp + VEIL_PEEK) }],
+  }));
+
+  return (
+    <View pointerEvents={live ? 'none' : 'box-none'}>
+      {children}
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.veil, { top: -(reachUp + VEIL_BLEED), height: VEIL_BLEED + reachUp + VEIL_PEEK - 8 }, veilStyle]}
+      >
+        <BlurActiveContext.Provider value={live}>
+          <SurfaceFill material="card" borderRadius={28} />
+        </BlurActiveContext.Provider>
+        <View style={styles.glow}>
+          <Svg width="100%" height={GLOW_HEIGHT}>
+            <Defs>
+              <LinearGradient id="tuckGlow" x1="0" y1="1" x2="0" y2="0">
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.14} />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height={GLOW_HEIGHT} fill="url(#tuckGlow)" />
+          </Svg>
+        </View>
+      </Animated.View>
     </View>
   );
 }
@@ -88,22 +144,55 @@ function FoldItem({
 }
 
 /**
- * Pinned apps as a row of tiles — at the bottom of Tiles, just above the bar.
- * `renderApp` comes from Tiles so they share the drawer grid's sizing.
+ * The bottom shelf: pinned apps, app shortcuts and folders as a row of tiles —
+ * at the bottom of Tiles, just above the bar. The renderers come from Tiles so
+ * they share the drawer grid's sizing.
  */
-export function PinnedApps({ renderApp }: { renderApp: (packageName: string) => React.ReactNode }) {
+export function PinnedApps({
+  renderApp,
+  renderShortcut,
+  renderFolder,
+}: {
+  renderApp: (packageName: string) => React.ReactNode;
+  renderShortcut: (item: PinnedShortcut) => React.ReactNode;
+  renderFolder: (item: PinnedFolder) => React.ReactNode;
+}) {
   const items = usePinnedStore((state) => state.items);
-  const apps = items.filter((item) => item.kind === 'app');
-  if (apps.length === 0) return null;
+  const shelf = items.filter(isShelfItem);
+  if (shelf.length === 0) return null;
 
   return (
     <View style={styles.apps}>
-      {apps.map((item) => (item.kind === 'app' ? <View key={item.id}>{renderApp(item.packageName)}</View> : null))}
+      {shelf.map((item) => (
+        <View key={item.id}>
+          {item.kind === 'app'
+            ? renderApp(item.packageName)
+            : item.kind === 'shortcut'
+              ? renderShortcut(item)
+              : item.kind === 'folder'
+                ? renderFolder(item)
+                : null}
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  veil: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    borderRadius: 28,
+    overflow: 'hidden',
+  },
+  glow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: GLOW_HEIGHT,
+  },
   fold: {
     overflow: 'hidden',
   },

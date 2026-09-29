@@ -3,6 +3,8 @@ import { create } from 'zustand';
 export interface SheetApp {
   packageName: string;
   label: string;
+  /** Set when the sheet is for one of the app's shortcuts made a tile (not the app itself). */
+  shortcut?: { shortcutId: string; iconUri: string | null };
 }
 
 interface AppSheetState {

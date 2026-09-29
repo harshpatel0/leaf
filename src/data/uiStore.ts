@@ -40,6 +40,14 @@ interface UiState {
   hidePinnedTiles: boolean;
   /** The pinned strip (live items + pinned cards) also sits at the top of Root. */
   pinnedStripOnRoot: boolean;
+  /** Search finds hidden apps too (they stay out of Tiles and the Drawer). */
+  searchHiddenApps: boolean;
+  /** Running cards (timer, stopwatch, flight, live game) show as ongoing notifications. */
+  ownLiveUpdates: boolean;
+  /** Search finds shortcuts of hidden apps ("new incognito tab") without the apps themselves. */
+  searchHiddenShortcuts: boolean;
+  /** Coming home: Leaf's own close (the app shrinking into its tile) on top of Android's. Off: just a landing bounce. */
+  closeAnimation: boolean;
   /** Finished the first-run setup (onboarding). */
   onboarded: boolean;
 
@@ -61,6 +69,10 @@ interface UiState {
   setHidePinnedTiles: (hidePinnedTiles: boolean) => void;
   setOnboarded: (onboarded: boolean) => void;
   setPinnedStripOnRoot: (pinnedStripOnRoot: boolean) => void;
+  setSearchHiddenApps: (searchHiddenApps: boolean) => void;
+  setOwnLiveUpdates: (ownLiveUpdates: boolean) => void;
+  setSearchHiddenShortcuts: (searchHiddenShortcuts: boolean) => void;
+  setCloseAnimation: (closeAnimation: boolean) => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -84,6 +96,10 @@ export const useUiStore = create<UiState>()(
       hidePinnedTiles: true,
       onboarded: false,
       pinnedStripOnRoot: true,
+      searchHiddenApps: false,
+      ownLiveUpdates: true,
+      searchHiddenShortcuts: false,
+      closeAnimation: true,
 
       setCurrentPage: (currentPage) => set({ currentPage }),
       setIsSearching: (isSearching) => set({ isSearching }),
@@ -105,6 +121,10 @@ export const useUiStore = create<UiState>()(
       setHidePinnedTiles: (hidePinnedTiles) => set({ hidePinnedTiles }),
       setOnboarded: (onboarded) => set({ onboarded }),
       setPinnedStripOnRoot: (pinnedStripOnRoot) => set({ pinnedStripOnRoot }),
+      setSearchHiddenApps: (searchHiddenApps) => set({ searchHiddenApps }),
+      setOwnLiveUpdates: (ownLiveUpdates) => set({ ownLiveUpdates }),
+      setSearchHiddenShortcuts: (searchHiddenShortcuts) => set({ searchHiddenShortcuts }),
+      setCloseAnimation: (closeAnimation) => set({ closeAnimation }),
       unhideFromLive: (packageName) =>
         set((state) => ({ liveHiddenPackages: state.liveHiddenPackages.filter((pkg) => pkg !== packageName) })),
     }),
@@ -135,6 +155,10 @@ export const useUiStore = create<UiState>()(
         hidePinnedTiles: state.hidePinnedTiles,
         onboarded: state.onboarded,
         pinnedStripOnRoot: state.pinnedStripOnRoot,
+        searchHiddenApps: state.searchHiddenApps,
+        ownLiveUpdates: state.ownLiveUpdates,
+        searchHiddenShortcuts: state.searchHiddenShortcuts,
+        closeAnimation: state.closeAnimation,
       }),
     },
   ),

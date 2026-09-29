@@ -3,10 +3,10 @@ import { useEffect } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PinnedWidgets } from '@/components/pinned/PinnedStrip';
+import { PinnedWidgets, TuckVeil } from '@/components/pinned/PinnedStrip';
 import { PAGE_GUTTER } from '@/consts/layout';
 import { trayProgress, useStickyStripStore } from '@/data/pinnedStripStore';
-import { usePinnedStore } from '@/data/pinnedStore';
+import { isShelfItem, usePinnedStore } from '@/data/pinnedStore';
 import { useUiStore } from '@/data/uiStore';
 
 /** Gap between the strip and the page content under it. */
@@ -23,7 +23,7 @@ export function StickyPinnedStrip() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const hidePinnedTiles = useUiStore((state) => state.hidePinnedTiles);
-  const hasPinnedApps = usePinnedStore((state) => state.items.some((item) => item.kind === 'app'));
+  const hasPinnedApps = usePinnedStore((state) => state.items.some(isShelfItem));
   const show = sticky && pathname === '/';
 
   // Hidden: pages stop leaving room for it.
@@ -38,12 +38,22 @@ export function StickyPinnedStrip() {
       pointerEvents="box-none"
       style={[styles.strip, { top: insets.top + GAP }]}
       onLayout={(e: LayoutChangeEvent) => {
+        // Folding under the tray changes its height every frame: pages leave room for its
+        // resting size only, rather than re-laying out all three pages per frame.
+        if (trayProgress.value > 0) return;
         const h = e.nativeEvent.layout.height;
-        useStickyStripStore.setState({ height: h > 0 ? h + GAP : 0 });
+        const height = h > 0 ? h + GAP : 0;
+        if (useStickyStripStore.getState().height !== height) useStickyStripStore.setState({ height });
       }}
     >
-      {/* Still folds away card by card as the pinned-tiles tray comes up. */}
-      <PinnedWidgets fold={hidePinnedTiles && hasPinnedApps ? trayProgress : undefined} />
+      {/* As the pinned-tiles tray comes up, the cards fold up into a frosted veil under the status bar. */}
+      {hidePinnedTiles && hasPinnedApps ? (
+        <TuckVeil progress={trayProgress} reachUp={insets.top + GAP}>
+          <PinnedWidgets fold={trayProgress} />
+        </TuckVeil>
+      ) : (
+        <PinnedWidgets />
+      )}
     </View>
   );
 }

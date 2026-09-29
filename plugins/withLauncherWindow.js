@@ -4,8 +4,11 @@ const { withAndroidManifest, withAndroidStyles, AndroidConfig } = require('expo/
  * Makes MainActivity behave like a home screen:
  * - the window is transparent and shows the system wallpaper behind it, so the
  *   Light/Dark themes can tint the user's wallpaper instead of painting over it;
- * - singleTask + stateNotNeeded so pressing Home returns to the one existing
- *   instance instead of stacking new ones.
+ * - singleInstance + stateNotNeeded: there is only ever one Leaf window.
+ *   singleTask wasn't enough — Android keeps a home app in its own "home"
+ *   task, and anything that opened Leaf the ordinary way (a notification tap,
+ *   a restart, another app) got a second full copy in a normal task: every
+ *   tap handled twice, twice the memory, everything slower.
  */
 function withLauncherWindow(config) {
   config = withAndroidStyles(config, (mod) => {
@@ -26,7 +29,7 @@ function withLauncherWindow(config) {
 
   config = withAndroidManifest(config, (mod) => {
     const activity = AndroidConfig.Manifest.getMainActivityOrThrow(mod.modResults);
-    activity.$['android:launchMode'] = 'singleTask';
+    activity.$['android:launchMode'] = 'singleInstance';
     activity.$['android:stateNotNeeded'] = 'true';
     activity.$['android:clearTaskOnLaunch'] = 'true';
     activity.$['android:resizeableActivity'] = 'true';

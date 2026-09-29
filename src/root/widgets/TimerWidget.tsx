@@ -1,6 +1,6 @@
 import { Hourglass, Minus, Pause, Play, Plus, RotateCcw } from 'lucide-react-native';
-import { useEffect, useRef } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -38,6 +38,9 @@ function formatCountdown(ms: number): string {
   const s = total % 60;
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
+
+/** Longest a timer can be set to. */
+const MAX_MS = 24 * 3_600_000;
 
 /** The timer's state and actions — shared by the card and its live pin on Tiles. */
 function useTimer(card: RootCard, update: (patch: Record<string, unknown>) => void) {
@@ -93,9 +96,8 @@ function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
 
   const setDuration = (ms: number) => {
     haptics.tick();
-    update({ durationMs: Math.max(60_000, Math.min(24 * 3_600_000, ms)) });
+    update({ durationMs: Math.max(1000, Math.min(MAX_MS, ms)) });
   };
-
   const idle = !running && !paused;
   const showControls = expanded || fullscreen;
 
@@ -105,9 +107,14 @@ function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
       {fullscreen ? null : <EdgePulse at={data.finishedAt} inset={{ x: 20, bottom: 18 }} />}
       <View style={styles.top}>
         <View style={styles.headerCol}>{header}</View>
-        <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accent : colors.text, fontFamily: fonts.bold }]}>
-          {formatCountdown(left)}
-        </Text>
+        {showControls && idle ? (
+          // Idle and open: the time is three number fields — hours, minutes, seconds.
+          <DurationFields ms={duration} large={fullscreen} onChange={(ms) => update({ durationMs: ms })} />
+        ) : (
+          <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accent : colors.text, fontFamily: fonts.bold }]}>
+            {formatCountdown(left)}
+          </Text>
+        )}
       </View>
 
       {showControls && idle ? (
@@ -160,6 +167,62 @@ function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
           </RoundButton>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+const FIELDS = [
+  { key: 'h', label: 'h', max: 23 },
+  { key: 'm', label: 'm', max: 59 },
+  { key: 's', label: 's', max: 59 },
+] as const;
+
+function splitMs(ms: number): [number, number, number] {
+  const total = Math.round(ms / 1000);
+  return [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60];
+}
+
+/**
+ * The timer's length as hours / minutes / seconds, each its own number field
+ * (0–23, 0–59, 0–59). Changes apply as you type; an all-zero time is ignored.
+ */
+function DurationFields({ ms, large, onChange }: { ms: number; large: boolean; onChange: (ms: number) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const parts = splitMs(ms);
+  /** What's in each field while it's being edited (it may be empty or one digit). */
+  const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
+
+  const set = (index: number, text: string) => {
+    const digits = text.replace(/\D/g, '').slice(0, 2);
+    setEditing({ index, text: digits });
+    const next = [...parts] as [number, number, number];
+    next[index] = Math.min(FIELDS[index].max, Number(digits || '0'));
+    const total = ((next[0] * 60 + next[1]) * 60 + next[2]) * 1000;
+    if (total > 0) onChange(total);
+  };
+
+  return (
+    <View style={styles.fields}>
+      {FIELDS.map((field, index) => (
+        <View key={field.key} style={styles.fieldRow}>
+          {index > 0 ? <Text style={[styles.colon, large && styles.colonFull, { color: colors.textFaint, fontFamily: fonts.bold }]}>:</Text> : null}
+          <View style={styles.field}>
+            <TextInput
+              value={editing?.index === index ? editing.text : pad(parts[index])}
+              onChangeText={(text) => set(index, text)}
+              onFocus={() => setEditing({ index, text: pad(parts[index]) })}
+              onBlur={() => setEditing(null)}
+              keyboardType="number-pad"
+              maxLength={2}
+              selectTextOnFocus
+              selectionColor={colors.accent}
+              style={[styles.clock, styles.fieldInput, large && styles.clockFull, { color: colors.text, fontFamily: fonts.bold }]}
+            />
+            <Text style={[styles.fieldLabel, { color: colors.textFaint, fontFamily: fonts.medium }]}>{field.label}</Text>
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
@@ -220,6 +283,33 @@ const styles = StyleSheet.create({
     fontSize: 40,
     letterSpacing: -1,
     fontVariant: ['tabular-nums'],
+  },
+  fields: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  fieldRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  field: {
+    alignItems: 'center',
+  },
+  fieldInput: {
+    minWidth: 44,
+    textAlign: 'center',
+    padding: 0,
+  },
+  fieldLabel: {
+    fontSize: 11,
+    marginTop: -2,
+  },
+  colon: {
+    fontSize: 30,
+    marginHorizontal: 1,
+  },
+  colonFull: {
+    fontSize: 48,
   },
   clockFull: {
     fontSize: 64,

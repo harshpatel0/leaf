@@ -1,75 +1,83 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { useUiStore } from '@/data/uiStore';
 import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 
-const DURATION_MS = 380;
-const SHINE_HEIGHT = 56;
+/** Frost coming over the card. */
+const APPEAR_MS = 300;
+/** And clearing off it. */
+const CLEAR_MS = 150;
+const GLOW_HEIGHT = 32;
 
 /**
- * Plays over a card each time it expands or collapses. Expanding, a frosted
- * veil (the card's own surface) slides down and fades, revealing the new
- * content top to bottom; collapsing, it sweeps up. In Focus, a faint white
- * shine glows along the bottom edge as it opens and the top edge as it closes.
+ * Plays once over a card each time it expands or collapses — the same frost
+ * and glowing edge the pinned cards tuck into: the veil slides down from the
+ * top, its lit lower edge leading, then clears quickly to show the new
+ * content. Always from the top, opening or closing (from the bottom, a
+ * collapse read as the card closing upwards). Nothing stays behind.
  *
- * `run` bumps on every toggle; `expanding` is the direction.
+ * `run` bumps on every toggle.
  */
-export function ExpandVeil({ run, expanding }: { run: number; expanding: boolean }) {
-  const theme = useUiStore((state) => state.theme);
-  const progress = useSharedValue(1);
-  const [height, setHeight] = useState(0);
+export function ExpandVeil({ run }: { run: number; expanding?: boolean }) {
+  /** 0 → 1 as it comes over, then back to 0 as it clears. */
+  const cover = useSharedValue(0);
+  /** 0 → 1 while it comes over, for the slide. */
+  const travel = useSharedValue(1);
   const h = useSharedValue(0);
-  // The veil's blur runs only while it plays; idle, it's invisible and paused.
+  // The veil (and its blur) exists only while it plays.
   const [doneRun, setDoneRun] = useState(run);
   const playing = run !== doneRun;
 
   useEffect(() => {
     if (run === 0) return;
-    progress.value = 0;
-    progress.value = withTiming(1, { duration: DURATION_MS, easing: Easing.bezier(0.2, 0, 0, 1) }, (finished) => {
-      if (finished) runOnJS(setDoneRun)(run);
-    });
-  }, [run, progress]);
+    const ease = Easing.bezier(0.2, 0, 0, 1);
+    travel.value = 0;
+    travel.value = withTiming(1, { duration: APPEAR_MS, easing: ease });
+    cover.value = 0;
+    cover.value = withSequence(
+      withTiming(1, { duration: APPEAR_MS, easing: ease }),
+      withTiming(0, { duration: CLEAR_MS, easing: Easing.in(Easing.quad) }, (finished) => {
+        if (finished) runOnJS(setDoneRun)(run);
+      }),
+    );
+  }, [run, cover, travel]);
 
   const veilStyle = useAnimatedStyle(() => {
-    const p = progress.value;
-    const travel = interpolate(p, [0, 1], [0, h.value]);
-    return {
-      opacity: interpolate(p, [0, 0.15, 1], [0.95, 0.85, 0]),
-      transform: [{ translateY: expanding ? travel : -travel }],
-    };
+    // Comes in from a third of the card away, so it reads as sliding over, not just fading.
+    const from = h.value * 0.35;
+    const offset = interpolate(travel.value, [0, 1], [-from, 0]);
+    // Never quite opaque: the card stays faintly visible under the frost.
+    return { opacity: cover.value * 0.8, transform: [{ translateY: offset }] };
   });
-
-  const shineStyle = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 0.35, 1], [0, 1, 0]) }));
 
   return (
     <View
       pointerEvents="none"
       style={StyleSheet.absoluteFill}
       onLayout={(e: LayoutChangeEvent) => {
-        setHeight(e.nativeEvent.layout.height);
         h.value = e.nativeEvent.layout.height;
       }}
     >
-      <Animated.View style={[StyleSheet.absoluteFill, veilStyle]}>
-        <BlurActiveContext.Provider value={playing}>
-          <SurfaceFill material="card" />
-        </BlurActiveContext.Provider>
-      </Animated.View>
-      {theme === 'focus' && height > 0 ? (
-        <Animated.View style={[styles.shine, expanding ? styles.bottom : styles.top, shineStyle]}>
-          <Svg width="100%" height={SHINE_HEIGHT}>
-            <Defs>
-              <LinearGradient id="shine" x1="0" y1={expanding ? '1' : '0'} x2="0" y2={expanding ? '0' : '1'}>
-                <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.22} />
-                <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100%" height={SHINE_HEIGHT} fill="url(#shine)" />
-          </Svg>
+      {playing ? (
+        // Drawn once into a GPU texture, then only faded and slid — not re-rendered every frame.
+        <Animated.View style={[StyleSheet.absoluteFill, veilStyle]} renderToHardwareTextureAndroid needsOffscreenAlphaCompositing>
+          <BlurActiveContext.Provider value={playing}>
+            <SurfaceFill material="card" />
+          </BlurActiveContext.Provider>
+          {/* The lit edge leads, along the bottom as it comes down. */}
+          <View style={[styles.glow, styles.bottom]}>
+            <Svg width="100%" height={GLOW_HEIGHT}>
+              <Defs>
+                <LinearGradient id="veilGlow" x1="0" y1="1" x2="0" y2="0">
+                  <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.16} />
+                  <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height={GLOW_HEIGHT} fill="url(#veilGlow)" />
+            </Svg>
+          </View>
         </Animated.View>
       ) : null}
     </View>
@@ -77,14 +85,11 @@ export function ExpandVeil({ run, expanding }: { run: number; expanding: boolean
 }
 
 const styles = StyleSheet.create({
-  shine: {
+  glow: {
     position: 'absolute',
     left: 0,
     right: 0,
-    height: SHINE_HEIGHT,
-  },
-  top: {
-    top: 0,
+    height: GLOW_HEIGHT,
   },
   bottom: {
     bottom: 0,

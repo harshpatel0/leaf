@@ -19,7 +19,8 @@ async function ensureChannel(): Promise<void> {
     name: 'Timers',
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 400, 200, 400],
-    sound: 'default',
+    // No `sound`: the channel then uses the phone's default notification sound
+    // ('default' here is read as a custom sound file named "default", which doesn't exist).
   });
   channelReady = true;
 }
@@ -28,8 +29,18 @@ async function ensureChannel(): Promise<void> {
 async function ensurePermission(): Promise<boolean> {
   const current = await Notifications.getPermissionsAsync();
   if (current.granted) return true;
+  if (!current.canAskAgain) return false;
   const asked = await Notifications.requestPermissionsAsync();
   return asked.granted;
+}
+
+/** The same, for Leaf's own live notifications. Never throws. */
+export async function ensureNotificationPermission(): Promise<boolean> {
+  try {
+    return await ensurePermission();
+  } catch {
+    return false;
+  }
 }
 
 /**

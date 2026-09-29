@@ -27,3 +27,22 @@ export interface ExportedWallpaper {
   /** System wallpaper id, or -1 if the system wouldn't say. */
   id: number;
 }
+
+/** One of Leaf's own live notifications (a running timer, a flight in the air). */
+export interface LiveUpdateSpec {
+  kind: 'timer' | 'stopwatch' | 'flight' | 'sports';
+  title: string;
+  text?: string;
+  subText?: string;
+  /** Status-bar chip on Android 16+ ("4:32", "2h 10m"). */
+  chip?: string;
+  /** Epoch ms for a system-ticked clock: counts down to it with `countDown`, else up from it. */
+  chronoBase?: number;
+  countDown?: boolean;
+  /** 0–1 progress bar. */
+  progress?: number;
+  /** Epoch ms after which it removes itself. */
+  timeoutAt?: number;
+  /** ARGB accent, as a number. */
+  color?: number;
+}

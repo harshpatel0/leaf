@@ -64,8 +64,14 @@ export function startLiveSync(): void {
   if (started) return;
   started = true;
   void refreshAll();
-  onNotificationsChanged(() => void refreshLive());
-  onMediaChanged(() => void refreshMedia());
+  // In the background nothing's on screen to update (coming back refreshes it all):
+  // a cast or a download ticking away mustn't keep re-rendering Leaf while it's away.
+  onNotificationsChanged(() => {
+    if (AppState.currentState === 'active') void refreshLive();
+  });
+  onMediaChanged(() => {
+    if (AppState.currentState === 'active') void refreshMedia();
+  });
   AppState.addEventListener('change', (state) => {
     if (state === 'active') void refreshAll();
   });

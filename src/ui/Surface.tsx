@@ -10,10 +10,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { CARD_FILLS, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
+import { CARD_FILLS, SEE_THROUGH_CARD, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 import { useBlurTarget } from '@/context/BlurTargetContext';
 import { useUiStore } from '@/data/uiStore';
-import { paletteFor } from '@/hooks/useColors';
+import { paletteFor, useSeeThrough } from '@/hooks/useColors';
 
 export type { SurfaceMaterial };
 
@@ -47,18 +47,21 @@ function paintFor(
   surfaceStyle: SurfaceStyle,
   accent: string,
   canFrost: boolean,
+  seeThrough: boolean,
 ): Paint {
-  const key = `${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}`;
+  const key = `${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}|${seeThrough ? 1 : 0}`;
   const cached = paintCache.get(key);
   if (cached) return cached;
-  const colors = paletteFor(theme, surfaceStyle, accent);
+  const colors = paletteFor(theme, surfaceStyle, accent, seeThrough);
   let paint: Paint;
   switch (material) {
     case 'card': {
       const fill = CARD_FILLS[theme][surfaceStyle];
       const blur = fill.blurTint !== null && canFrost;
+      // See-through: nothing to blur, so a firm tint keeps text on it readable.
+      const seeThroughTint = seeThrough ? SEE_THROUGH_CARD[theme] : undefined;
       paint = {
-        color: blur ? fill.tint : fill.fallback,
+        color: blur ? fill.tint : (seeThroughTint ?? fill.fallback),
         blurTint: blur ? fill.blurTint : null,
         border: fill.border,
         pressedOverlay: pressed ? colors.glassHairline : undefined,
@@ -94,8 +97,9 @@ function usePaint(material: SurfaceMaterial, pressed: boolean): Paint {
   // Frost only what's drawn on top — the background picture itself stays sharp.
   // Needs a Leaf-drawn background to blur (Android can't blur the system wallpaper).
   const hasBlurTarget = useBlurTarget() !== null;
+  const seeThrough = useSeeThrough();
   return useUiStore((state) =>
-    paintFor(material, pressed, state.theme, state.surfaceStyle, state.accent, state.blurEnabled && hasBlurTarget),
+    paintFor(material, pressed, state.theme, state.surfaceStyle, state.accent, state.blurEnabled && hasBlurTarget, seeThrough),
   );
 }
 

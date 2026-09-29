@@ -8,7 +8,8 @@ import { useIconPackStore } from '@/data/iconPackStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { listIconPacks, type IconPackSummary } from '@/native/iconpack';
+import { useInstalledAppsStore } from '@/data/installedAppsStore';
+import { iconPackCoverage, listIconPacks, type IconPackSummary } from '@/native/iconpack';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface } from '@/ui/Surface';
 
@@ -24,6 +25,9 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
   const colors = useColors();
   const fonts = useFontFamily();
   const [packs, setPacks] = useState<IconPackSummary[] | null>(null);
+  /** Pack → the installed apps it has icons for. */
+  const [covered, setCovered] = useState<Map<string, Set<string>>>(new Map());
+  const apps = useInstalledAppsStore((state) => state.apps);
 
   useEffect(() => {
     if (!visible) return;
@@ -36,10 +40,43 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
     };
   }, [visible]);
 
+  useEffect(() => {
+    if (!visible || !packs || packs.length === 0) return;
+    let cancelled = false;
+    const targets = apps.map((app) => ({ packageName: app.packageName, activityName: app.activityName }));
+    void Promise.all(
+      packs.map(async (pack) => [pack.packageName, await iconPackCoverage(pack.packageName, targets).catch(() => null)] as const),
+    ).then((results) => {
+      if (cancelled) return;
+      const next = new Map<string, Set<string>>();
+      for (const [pkg, list] of results) if (list) next.set(pkg, new Set(list));
+      setCovered(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, packs, apps]);
+
   const byPackage = useMemo(() => new Map((packs ?? []).map((pack) => [pack.packageName, pack])), [packs]);
   // Selected packs that are still installed, in priority order; then the rest A–Z.
   const selected = selectedPacks.map((pkg) => byPackage.get(pkg)).filter((p): p is IconPackSummary => !!p);
   const others = (packs ?? []).filter((pack) => !selectedPacks.includes(pack.packageName));
+
+  const total = apps.length;
+  const percent = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
+  // Down the priority list: what each selected pack adds that the ones above don't.
+  const themedSoFar = new Set<string>();
+  const adds = selected.map((pack) => {
+    let added = 0;
+    for (const pkg of covered.get(pack.packageName) ?? []) {
+      if (!themedSoFar.has(pkg)) {
+        themedSoFar.add(pkg);
+        added += 1;
+      }
+    }
+    return added;
+  });
+  const knowsCoverage = covered.size > 0;
 
   const toggle = (pkg: string) => {
     const adding = !selectedPacks.includes(pkg);
@@ -51,8 +88,15 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
     <Sheet visible={visible} onClose={onClose} title="Icon packs">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          Pick one or more. Where packs overlap, the higher one wins; apps no pack covers keep their own icon.
+          Pick one or more — they stack in order. Each app takes its icon from the highest pack that has one (raise a pack with ↑); packs lower down fill in the rest, and apps none cover keep their own icon.
         </Text>
+
+        {knowsCoverage && selected.length > 0 ? (
+          <Text style={[styles.total, { color: colors.text, fontFamily: fonts.semibold }]}>
+            {`Your packs theme ${percent(themedSoFar.size)}% of your apps`}
+            <Text style={{ color: colors.textFaint, fontFamily: fonts.regular }}>{`  ${themedSoFar.size} of ${total}`}</Text>
+          </Text>
+        ) : null}
 
         {packs === null ? (
           <ActivityIndicator color={colors.textMuted} style={styles.loading} />
@@ -77,6 +121,8 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
                 key={pack.packageName}
                 pack={pack}
                 rank={index + 1}
+                coverage={covered.has(pack.packageName) ? percent(covered.get(pack.packageName)?.size ?? 0) : undefined}
+                adds={index > 0 && knowsCoverage ? adds[index] : undefined}
                 onToggle={() => toggle(pack.packageName)}
                 onRaise={index > 0 ? () => movePackUp(pack.packageName) : undefined}
               />
@@ -85,7 +131,12 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
             ) : null}
             {others.map((pack) => (
-              <PackRow key={pack.packageName} pack={pack} onToggle={() => toggle(pack.packageName)} />
+              <PackRow
+                key={pack.packageName}
+                pack={pack}
+                coverage={covered.has(pack.packageName) ? percent(covered.get(pack.packageName)?.size ?? 0) : undefined}
+                onToggle={() => toggle(pack.packageName)}
+              />
             ))}
           </>
         )}
@@ -104,12 +155,18 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
 function PackRow({
   pack,
   rank,
+  coverage,
+  adds,
   onToggle,
   onRaise,
 }: {
   pack: IconPackSummary;
   /** 1-based priority when selected. */
   rank?: number;
+  /** Percent of installed apps it has icons for. */
+  coverage?: number;
+  /** Below the first pick: apps it themes that the packs above it don't. */
+  adds?: number;
   onToggle: () => void;
   onRaise?: () => void;
 }) {
@@ -129,8 +186,13 @@ function PackRow({
           {pack.name}
         </Text>
         <Text style={[styles.sub, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
-          {pack.iconCount > 0 ? `${pack.iconCount.toLocaleString()} icons` : 'Couldn’t read this pack'}
-          {isSelected ? ` · priority ${rank}` : ''}
+          {pack.iconCount > 0
+            ? coverage !== undefined
+              ? `Themes ${coverage}% of your apps`
+              : `${pack.iconCount.toLocaleString()} icons`
+            : 'Couldn’t read this pack'}
+          {isSelected ? ` · #${rank}` : ''}
+          {adds !== undefined ? ` · fills in ${adds}` : ''}
         </Text>
       </View>
       {onRaise ? (
@@ -227,6 +289,11 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     marginVertical: 8,
     marginHorizontal: 12,
+  },
+  total: {
+    fontSize: 15,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
   },
   resolving: {
     flexDirection: 'row',

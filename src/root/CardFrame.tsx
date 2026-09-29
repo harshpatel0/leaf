@@ -1,23 +1,25 @@
 import { ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Settings, Trash2, X } from 'lucide-react-native';
-import { memo, useCallback, useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { usePagerGesture } from '@/context/PagerGestureContext';
 import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
+import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { CardGestureContext } from '@/root/CardGestureContext';
+import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
 import { WIDGETS } from '@/root/registry';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import { Portal } from '@/ui/Portal';
-import { PressableSurface, Surface } from '@/ui/Surface';
+import { PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
 import { formatStamp } from '@/utils/formatTime';
 import { PinGhost, Shake } from '@/ui/micro';
 import { haptics } from '@/utils/haptics';
@@ -31,6 +33,12 @@ const ACTION_ROW = 40;
 /** The shortest a row of actions may get before another column is added instead. */
 const MIN_ACTION_ROW = 32;
 const STAMP_SPACE = 22;
+/** Deleting: the frost washes over, the card slides off, then its space closes. */
+const REMOVE_VEIL_MS = 200;
+const REMOVE_SLIDE_MS = 280;
+const REMOVE_CLOSE_MS = 220;
+/** Expanding / collapsing a card: its height, and the arrow turning. */
+const BODY_TIMING = { duration: 320, easing: Easing.bezier(0.2, 0, 0, 1) };
 /** Holding a card this long opens its actions. */
 const CARD_HOLD_MS = 420;
 
@@ -76,9 +84,11 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   const openWidth = useSharedValue(actionsWidth);
   useEffect(() => {
     openWidth.value = actionsWidth;
-    // Already open and the card changed height: slide to the new width.
-    if (offset.value > 0) offset.value = withTiming(actionsWidth, { duration: 160 });
-  }, [actionsWidth, openWidth, offset]);
+    // Open and the card changed height: slide to the new width. Not while closing —
+    // tapping Settings closes the actions and changes the card's height at once, and
+    // chasing the new width then slid them back out with nothing to close them.
+    if (isOpen && offset.value > 0) offset.value = withTiming(actionsWidth, { duration: 160 });
+  }, [actionsWidth, openWidth, offset, isOpen]);
 
   const close = useCallback(() => {
     offset.value = withTiming(0, { duration: 160 });
@@ -122,8 +132,25 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     });
   const cardGesture = Gesture.Race(swipe, hold);
 
+  // --- deleting: blur over, slide off to the right, then the gap closes ---
+  const { width: screenWidth } = useWindowDimensions();
+  const [removing, setRemoving] = useState(false);
+  /** 1 while it's on its way out (hides the actions). */
+  const leaving = useSharedValue(0);
+  /** The frost washing over it as it goes. */
+  const removeVeil = useSharedValue(0);
+  /** The whole card's height, collapsed after it's gone (-1: natural). */
+  const wrapHeight = useSharedValue(-1);
+  const wrapMeasured = useSharedValue(0);
+  const wrapStyle = useAnimatedStyle(() =>
+    wrapHeight.value === -1 ? { height: 'auto', opacity: 1 } : { height: wrapHeight.value, opacity: 0 },
+  );
+  const removeVeilStyle = useAnimatedStyle(() => ({ opacity: removeVeil.value }));
+
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
-  const actionsStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, offset.value / openWidth.value) }));
+  const actionsStyle = useAnimatedStyle(() => ({
+    opacity: leaving.value ? 0 : Math.min(1, offset.value / openWidth.value),
+  }));
 
   const togglePin = () => {
     const target = { kind: 'card', cardId: card.id } as const;
@@ -141,6 +168,22 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       setConfirmDelete(true);
       return;
     }
+    haptics.confirm();
+    setRemoving(true);
+    setIsOpen(false);
+    leaving.value = 1;
+    removeVeil.value = withTiming(1, { duration: REMOVE_VEIL_MS });
+    offset.value = withTiming(screenWidth + 40, { duration: REMOVE_SLIDE_MS, easing: Easing.in(Easing.cubic) }, (finished) => {
+      if (!finished) return;
+      // Gone: close the gap so the cards below move up, then really delete it.
+      wrapHeight.value = wrapMeasured.value;
+      wrapHeight.value = withTiming(0, { duration: REMOVE_CLOSE_MS, easing: Easing.bezier(0.2, 0, 0, 1) }, (closed) => {
+        if (closed) runOnJS(finishRemove)();
+      });
+    });
+  };
+
+  const finishRemove = () => {
     usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id });
     def.onRemove?.(card);
     removeCard(card.id);
@@ -150,12 +193,89 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   const expanded = !card.collapsed;
   // Each expand / collapse replays the veil (and the Focus shine) over the card.
   const [veilRun, setVeilRun] = useState(0);
+
+  // --- The body's height, animated between collapsed and expanded so the cards around it move. ---
+  // Once measured, the content is laid out on its own (absolutely) and the body's height is
+  // always explicit: the content's measured height when settled, the animated one while
+  // resizing. Letting it size itself mid-change gave one frame at the wrong size (the bounce),
+  // and clamped the measurement to the old height. Decisions live in plain refs: reading
+  // shared values back on the JS side can be stale.
+  /** The content's measured height. */
+  const contentHeight = useSharedValue(0);
+  /** Animated height while resizing; -1 when settled. */
+  const animHeight = useSharedValue(-1);
+  /** Measured at least once (until then it sizes itself, like any view). */
+  const measuredOnce = useSharedValue(false);
+  const [measured, setMeasured] = useState(false);
+  const lastHeight = useRef(0);
+  const resizing = useRef(false);
+  const waitingForLayout = useRef(false);
+  const resizeGeneration = useRef(0);
+
+  const finishResize = useCallback((g: number) => {
+    if (g === resizeGeneration.current) resizing.current = false;
+  }, []);
+  const resizeTo = useCallback(
+    (h: number, g: number) => {
+      animHeight.value = withTiming(h, BODY_TIMING, (finished) => {
+        if (!finished) return;
+        animHeight.value = -1;
+        runOnJS(finishResize)(g);
+      });
+    },
+    [animHeight, finishResize],
+  );
+  const bodyStyle = useAnimatedStyle(() => {
+    if (animHeight.value !== -1) return { height: animHeight.value };
+    return { height: measuredOnce.value ? contentHeight.value : 'auto' };
+  });
+  const onBodyLayout = (e: LayoutChangeEvent) => {
+    const h = e.nativeEvent.layout.height;
+    if (h <= 0) return;
+    const changed = h !== lastHeight.current;
+    lastHeight.current = h;
+    contentHeight.value = h;
+    if (!measured) {
+      measuredOnce.value = true;
+      setMeasured(true);
+    }
+    if (waitingForLayout.current) {
+      waitingForLayout.current = false;
+      resizeTo(h, resizeGeneration.current);
+    } else if (resizing.current && changed) {
+      // Still resizing and the content moved again (data arrived): aim there instead.
+      resizeTo(h, resizeGeneration.current);
+    }
+  };
+
+  // The arrow turns from → to ↓ as it opens (and back).
+  const turn = useSharedValue(expanded ? 1 : 0);
+  useEffect(() => {
+    turn.value = withTiming(expanded ? 1 : 0, BODY_TIMING);
+  }, [expanded, turn]);
+  const arrowStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 90}deg` }] }));
+
   const toggleExpanded = () => {
     haptics.tick();
     setVeilRun((n) => n + 1);
+    // Hold the current height; the content's new layout then sets where it goes.
+    if (measured && lastHeight.current > 0) {
+      resizeGeneration.current += 1;
+      const g = resizeGeneration.current;
+      // Mid-resize it's already animating from where it is; otherwise start from the settled height.
+      if (!resizing.current) animHeight.value = lastHeight.current;
+      resizing.current = true;
+      waitingForLayout.current = true;
+      // Same height either way (no new layout comes): let go.
+      setTimeout(() => {
+        if (g !== resizeGeneration.current || !waitingForLayout.current) return;
+        waitingForLayout.current = false;
+        resizing.current = false;
+        animHeight.value = -1;
+      }, 400);
+    }
     setCollapsed(card.id, expanded);
   };
-  const Arrow = expanded ? ArrowDown : ArrowRight;
   const title = def.title(card);
 
   const actions: { key: string; onPress: () => void; icon: React.ReactNode }[] = [
@@ -195,12 +315,20 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
         {title}
       </Text>
-      <Arrow size={24} color={colors.text} strokeWidth={2.6} />
+      <Animated.View style={arrowStyle}>
+        <ArrowRight size={24} color={colors.text} strokeWidth={2.6} />
+      </Animated.View>
     </Pressable>
   );
 
   return (
-    <View style={styles.wrap}>
+    <Animated.View
+      style={[styles.wrap, wrapStyle]}
+      pointerEvents={removing ? 'none' : 'auto'}
+      onLayout={(e: LayoutChangeEvent) => {
+        if (wrapHeight.value === -1) wrapMeasured.value = e.nativeEvent.layout.height;
+      }}
+    >
       <Animated.View style={[styles.actions, { width: actionsWidth }, actionsStyle]} pointerEvents={isOpen ? 'auto' : 'none'}>
         {chunk(actions, rows).map((column, c) => (
           <View key={c} style={[styles.actionColumn, { width: columnWidth }]}>
@@ -219,8 +347,12 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
             material="card"
             radius={22}
             style={styles.card}
-            onLayout={(e: LayoutChangeEvent) => setCardHeight(e.nativeEvent.layout.height)}
+            // Past the height where all four actions fit in one column, the exact height doesn't
+            // matter — capped, so a card animating open doesn't re-render every frame.
+            onLayout={(e: LayoutChangeEvent) => setCardHeight(Math.min(ACTION_COUNT * ACTION_ROW, Math.round(e.nativeEvent.layout.height)))}
           >
+            <Animated.View style={bodyStyle}>
+            <View style={measured ? styles.bodyFree : undefined} onLayout={onBodyLayout}>
             <CardGestureContext.Provider value={swipe}>
               {showSettings ? (
                 <CardSettings
@@ -239,12 +371,20 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
                   header={header}
                   update={update}
                   toggleExpanded={toggleExpanded}
+                  openFullscreen={() => setFullscreen(true)}
                 />
               )}
             </CardGestureContext.Provider>
+            </View>
+            </Animated.View>
             <ExpandVeil run={veilRun} expanding={expanded} />
             {/* While open, a tap anywhere on the card closes it instead of reaching the widget. */}
             {isOpen ? <Pressable style={StyleSheet.absoluteFill} onPress={close} /> : null}
+            {removing ? (
+              <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, removeVeilStyle]}>
+                <SurfaceFill material="card" />
+              </Animated.View>
+            ) : null}
           </Surface>
           <Text style={[styles.stamp, { color: confirmDelete ? colors.danger : colors.onPageFaint, fontFamily: fonts.regular }]}>
             {confirmDelete ? 'Tap the bin again to delete' : formatStamp(card.updatedAt, now)}
@@ -253,7 +393,14 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       </GestureDetector>
 
       {ghostRun > 0 ? <PinGhost key={ghostRun} title={title} onDone={endGhost} /> : null}
-      <FullscreenCard card={card} visible={fullscreen} onClose={() => setFullscreen(false)} />
+      <FullscreenCard
+        card={card}
+        visible={fullscreen}
+        onClose={() => {
+          setFullscreen(false);
+          def.onFullscreenClose?.(card, update);
+        }}
+      />
       <FullscreenShell visible={settingsFull} onClose={() => setSettingsFull(false)} showClose={false}>
         <CardSettings
           card={card}
@@ -267,7 +414,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
           }}
         />
       </FullscreenShell>
-    </View>
+    </Animated.View>
   );
 });
 
@@ -346,8 +493,29 @@ function CardSettings({
         </SmallButton>
       </SettingRow>
 
+      {LIVE_CARD_TYPES.has(card.type) ? <LiveNotifyRow card={card} update={update} /> : null}
+
       {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} /> : null}
     </View>
+  );
+}
+
+/**
+ * Whether this card posts a live notification while it's running (a timer,
+ * a flight in the air). On unless turned off here; the Settings switch
+ * (Root → Live notifications) turns them all off.
+ */
+function LiveNotifyRow({ card, update }: { card: RootCard; update: (patch: Record<string, unknown>) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const allOn = useUiStore((state) => state.ownLiveUpdates);
+  const on = (card.data as { liveNotify?: boolean }).liveNotify !== false;
+  return (
+    <SettingRow label={allOn ? 'Live notification' : 'Live notification · off in Settings'}>
+      <SmallButton selected={on} onPress={() => update({ liveNotify: !on })}>
+        <Text style={[styles.toggleLabel, { color: on ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{on ? 'On' : 'Off'}</Text>
+      </SmallButton>
+    </SettingRow>
   );
 }
 
@@ -490,6 +658,15 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  bodyFree: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+  },
+  toggleLabel: {
+    fontSize: 13,
   },
   fullBar: {
     flexDirection: 'row',

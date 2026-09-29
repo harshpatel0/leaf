@@ -9,6 +9,7 @@ import { useRootStore } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useNow } from '@/hooks/useNow';
 import { mediaCommand, openNotification, type NativeMediaSession } from '@/native/notifications';
 import { usePlaybackPosition } from '@/root/live/MediaPlayer';
 import { PinnedLine } from '@/root/PinnedLine';
@@ -44,6 +45,8 @@ function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
   const card = useRootStore((state) => state.cards.find((c) => c.id === cardId));
   const colors = useColors();
   const fonts = useFontFamily();
+  // Summaries read the clock (world time, "lands 14:20", "3m left"): redraw each minute.
+  useNow();
   if (!card) return null;
   const def = WIDGETS[card.type];
 

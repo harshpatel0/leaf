@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -38,15 +38,29 @@ export function Pager({ pages }: PagerProps) {
 
   const translateX = useSharedValue(-currentPage * width);
   const startX = useSharedValue(0);
-  // While pages are sliding, the neighbours are on screen too and keep their blur;
-  // at rest only the current page blurs (see BlurActiveContext).
-  const [moving, setMoving] = useState(false);
-  const settle = useCallback((finished?: boolean) => {
-    if (finished) setMoving(false);
-  }, []);
+  /**
+   * The page the row last came to rest on (or is being dragged from). Blur runs
+   * on it and its neighbours: whatever a swipe can bring on screen is already
+   * blurring, so nothing turns on mid-slide, and the far page is turned off
+   * (or on) only once the slide has settled.
+   */
+  const [restPage, setRestPage] = useState<number>(currentPage);
 
   const commitPage = useCallback(
     (page: PageId) => {
+      setCurrentPage(page);
+    },
+    [setCurrentPage],
+  );
+  /**
+   * The page a swipe already sent its own spring to. The page change then
+   * mustn't start another: that restarted the slide from standstill, throwing
+   * away the flick's speed — every swipe felt heavy.
+   */
+  const swipedTo = useRef<number | null>(null);
+  const commitSwipe = useCallback(
+    (page: PageId) => {
+      swipedTo.current = page;
       setCurrentPage(page);
     },
     [setCurrentPage],
@@ -61,7 +75,8 @@ export function Pager({ pages }: PagerProps) {
         .failOffsetY([-10, 10])
         .onStart(() => {
           startX.value = translateX.value;
-          runOnJS(setMoving)(true);
+          // Grabbed mid-slide: it rests (for blur) wherever it's grabbed.
+          runOnJS(setRestPage)(Math.round(-translateX.value / width));
         })
         .onUpdate((event) => {
           // One page per swipe: the drag can't travel past the neighbouring page.
@@ -82,11 +97,11 @@ export function Pager({ pages }: PagerProps) {
           targetPage = Math.min(PAGE_ORDER.length - 1, Math.max(0, targetPage));
 
           translateX.value = withSpring(-targetPage * pageWidth, SPRING_CONFIG, (finished) => {
-            runOnJS(settle)(finished);
+            if (finished) runOnJS(setRestPage)(targetPage);
           });
-          runOnJS(commitPage)(targetPage as PageId);
+          runOnJS(commitSwipe)(targetPage as PageId);
         }),
-    [commitPage, settle, startX, translateX, width],
+    [commitSwipe, startX, translateX, width],
   );
 
   // Lets anything outside the gesture (e.g. Leaf's "add to tiles" jumping to Drawer)
@@ -94,12 +109,20 @@ export function Pager({ pages }: PagerProps) {
   // it commits the same target, so this is a harmless no-op redundant spring then.
   useEffect(() => {
     const target = -currentPage * width;
-    if (translateX.value === target) return;
-    setMoving(true);
+    // A swipe already springing there (with its own speed): leave it be.
+    if (swipedTo.current === currentPage) {
+      swipedTo.current = null;
+      return;
+    }
+    swipedTo.current = null;
+    if (translateX.value === target) {
+      setRestPage(currentPage);
+      return;
+    }
     translateX.value = withSpring(target, SPRING_CONFIG, (finished) => {
-      runOnJS(settle)(finished);
+      if (finished) runOnJS(setRestPage)(currentPage);
     });
-  }, [currentPage, translateX, width, settle]);
+  }, [currentPage, translateX, width]);
 
   const pageProgress = useDerivedValue(() => -translateX.value / width);
 
@@ -117,7 +140,11 @@ export function Pager({ pages }: PagerProps) {
             <Animated.View style={[styles.row, { width: width * PAGE_ORDER.length }, rowStyle]}>
               {PAGE_ORDER.map((pageId) => (
                 <View key={pageId} style={{ width }}>
-                  <BlurActiveContext.Provider value={pageId === currentPage || (moving && Math.abs(pageId - currentPage) <= 1)}>
+                  {/* Neighbours stay on even at rest: turning their blur on as a swipe began
+                      restarted every blur on the incoming page in the swipe's first frames (a
+                      stutter), and a swipe racing the last one's settle could switch it off
+                      while still on screen (a card losing its background). */}
+                  <BlurActiveContext.Provider value={Math.abs(pageId - restPage) <= 1}>
                     {pages[pageId]}
                   </BlurActiveContext.Provider>
                 </View>
