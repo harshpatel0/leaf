@@ -170,7 +170,7 @@ function FlightBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
   const data = card.data as FlightData;
   const colors = useColors();
   const fonts = useFontFamily();
-  const page = useUiStore((state) => state.currentPage);
+  const page = useUiStore((state) => state.settledPage);
   const theme = useUiStore((state) => state.theme);
   const appActive = useAppActive();
   const open = expanded || fullscreen;

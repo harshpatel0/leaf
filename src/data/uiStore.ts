@@ -15,6 +15,12 @@ export type Theme = ThemeId;
 
 interface UiState {
   currentPage: PageId;
+  /**
+   * The page the pager last came to rest on. `currentPage` changes the moment a
+   * swipe is let go; work that starts or stops with a page (polling, clocks,
+   * marquees) follows this instead, so it never lands mid-slide. Not persisted.
+   */
+  settledPage: PageId;
   isSearching: boolean;
   blurEnabled: boolean;
   /** Whether Canopy is currently set as the device's default launcher. Device state — never persisted. */
@@ -52,6 +58,7 @@ interface UiState {
   onboarded: boolean;
 
   setCurrentPage: (page: PageId) => void;
+  setSettledPage: (page: PageId) => void;
   setIsSearching: (isSearching: boolean) => void;
   setBlurEnabled: (enabled: boolean) => void;
   setIsHomeApp: (isHomeApp: boolean) => void;
@@ -79,6 +86,7 @@ export const useUiStore = create<UiState>()(
   persist(
     (set) => ({
       currentPage: DEFAULT_PAGE,
+      settledPage: DEFAULT_PAGE,
       isSearching: false,
       blurEnabled: true,
       isHomeApp: false,
@@ -99,9 +107,11 @@ export const useUiStore = create<UiState>()(
       searchHiddenApps: false,
       ownLiveUpdates: true,
       searchHiddenShortcuts: false,
-      closeAnimation: true,
+      // Off by default: with gesture navigation Android always plays its own close, and both at once fight.
+      closeAnimation: false,
 
       setCurrentPage: (currentPage) => set({ currentPage }),
+      setSettledPage: (settledPage) => set({ settledPage }),
       setIsSearching: (isSearching) => set({ isSearching }),
       setBlurEnabled: (blurEnabled) => set({ blurEnabled }),
       setIsHomeApp: (isHomeApp) => set({ isHomeApp }),

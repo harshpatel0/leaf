@@ -45,6 +45,15 @@ export function Pager({ pages }: PagerProps) {
    * (or on) only once the slide has settled.
    */
   const [restPage, setRestPage] = useState<number>(currentPage);
+  const setSettledPage = useUiStore((state) => state.setSettledPage);
+  /** Came to rest on `page`: blur follows, and so does page-bound work (see settledPage). */
+  const settle = useCallback(
+    (page: number) => {
+      setRestPage(page);
+      setSettledPage(page as PageId);
+    },
+    [setSettledPage],
+  );
 
   const commitPage = useCallback(
     (page: PageId) => {
@@ -97,11 +106,11 @@ export function Pager({ pages }: PagerProps) {
           targetPage = Math.min(PAGE_ORDER.length - 1, Math.max(0, targetPage));
 
           translateX.value = withSpring(-targetPage * pageWidth, SPRING_CONFIG, (finished) => {
-            if (finished) runOnJS(setRestPage)(targetPage);
+            if (finished) runOnJS(settle)(targetPage);
           });
           runOnJS(commitSwipe)(targetPage as PageId);
         }),
-    [commitSwipe, startX, translateX, width],
+    [commitSwipe, settle, startX, translateX, width],
   );
 
   // Lets anything outside the gesture (e.g. Leaf's "add to tiles" jumping to Drawer)
@@ -116,13 +125,13 @@ export function Pager({ pages }: PagerProps) {
     }
     swipedTo.current = null;
     if (translateX.value === target) {
-      setRestPage(currentPage);
+      settle(currentPage);
       return;
     }
     translateX.value = withSpring(target, SPRING_CONFIG, (finished) => {
-      if (finished) runOnJS(setRestPage)(currentPage);
+      if (finished) runOnJS(settle)(currentPage);
     });
-  }, [currentPage, translateX, width]);
+  }, [currentPage, translateX, width, settle]);
 
   const pageProgress = useDerivedValue(() => -translateX.value / width);
 

@@ -37,7 +37,7 @@ function StocksBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
   const symbols = data.symbols ?? DEFAULT_SYMBOLS;
   const colors = useColors();
   const fonts = useFontFamily();
-  const onRoot = useUiStore((state) => state.currentPage === PageId.Root);
+  const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   const appActive = useAppActive();
   const [error, setError] = useState<string | null>(null);
   const updateRef = useRef(update);

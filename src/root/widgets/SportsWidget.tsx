@@ -51,7 +51,7 @@ function SportsBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
   const league = leagueOf(data);
   const colors = useColors();
   const fonts = useFontFamily();
-  const onRoot = useUiStore((state) => state.currentPage === PageId.Root);
+  const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   const appActive = useAppActive();
   const [error, setError] = useState<string | null>(null);
   const updateRef = useRef(update);

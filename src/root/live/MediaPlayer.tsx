@@ -59,7 +59,7 @@ export function MediaPlayer({
   };
   const Arrow = expanded ? ArrowDown : ArrowRight;
   const { artist, recommended } = cleanArtist(session.artist);
-  const onRoot = useUiStore((state) => state.currentPage === PageId.Root);
+  const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
 
   return (
     <View style={styles.gap}>
