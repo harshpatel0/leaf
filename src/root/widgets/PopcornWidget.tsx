@@ -562,7 +562,9 @@ function DetailView({
   const shown: TitleHit & Partial<TitleDetails> = details ?? hit;
 
   // --- seasons: the one you're on when watching, else season 1 ---
-  const [seasonShown, setSeasonShown] = useState(saved?.progress?.season ?? 1);
+  const [picked, setPicked] = useState(saved?.progress?.season ?? 1);
+  // Full screen, any season (the picker); in the card, just the one you're on.
+  const seasonShown = fullscreen ? picked : (saved?.progress?.season ?? 1);
   /** Seasons of a title that isn't saved (nowhere else to keep them). */
   const [localSeasons, setLocalSeasons] = useState<Record<number, SeasonInfo>>({});
   const seasonCount = details?.type === 'tv' ? details.seasons.length : 0;
@@ -609,7 +611,7 @@ function DetailView({
     haptics.tick();
     const progress = stepEpisode(watching, delta);
     onSave({ ...watching, progress, touchedAt: now });
-    setSeasonShown(progress.season);
+    setPicked(progress.season);
   };
 
   const runtime = details ? runtimeLabel(details) : null;
@@ -724,24 +726,29 @@ function DetailView({
 
       {seasonCount > 0 ? (
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.textFaint, fontFamily: fonts.bold }]}>SEASONS</Text>
-          <ChipScroll contentContainerStyle={styles.seasonChips}>
-            {Array.from({ length: seasonCount }, (_, i) => i + 1).map((n) => {
-              const on = n === seasonShown;
-              return (
-                <SmallButton key={n} selected={on} onPress={() => setSeasonShown(n)}>
-                  <Text style={[styles.tabText, { color: on ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{`S${n}`}</Text>
-                </SmallButton>
-              );
-            })}
-          </ChipScroll>
+          <Text style={[styles.sectionTitle, { color: colors.textFaint, fontFamily: fonts.bold }]}>
+            {fullscreen ? 'SEASONS' : `SEASON ${seasonShown}`}
+          </Text>
+          {/* Every season to pick from — full screen only; the card sticks to the one you're on. */}
+          {fullscreen ? (
+            <ChipScroll contentContainerStyle={styles.seasonChips}>
+              {Array.from({ length: seasonCount }, (_, i) => i + 1).map((n) => {
+                const on = n === seasonShown;
+                return (
+                  <SmallButton key={n} selected={on} onPress={() => setPicked(n)}>
+                    <Text style={[styles.tabText, { color: on ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{`S${n}`}</Text>
+                  </SmallButton>
+                );
+              })}
+            </ChipScroll>
+          ) : null}
           {season ? (
             <>
               <Text style={[styles.meta, { color: colors.textMuted, fontFamily: fonts.medium }]}>
                 {[season.name, season.airDate.slice(0, 4), `${season.episodes.length} episodes`].filter(Boolean).join(' · ')}
               </Text>
               {season.overview ? (
-                <Text style={[styles.synopsis, { color: colors.text, fontFamily: fonts.regular }]} numberOfLines={fullscreen ? undefined : 6}>
+                <Text style={[styles.synopsis, { color: colors.text, fontFamily: fonts.regular }]} numberOfLines={fullscreen ? undefined : 3}>
                   {season.overview}
                 </Text>
               ) : null}
@@ -770,9 +777,11 @@ function DetailView({
                   </Pressable>
                 );
               })}
-              {!fullscreen && allEpisodes.length > episodes.length && openFullscreen ? (
+              {!fullscreen && (allEpisodes.length > episodes.length || seasonCount > 1) && openFullscreen ? (
                 <Pressable onPress={openFullscreen} hitSlop={6} style={({ pressed }) => [styles.allEpisodes, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}>
-                  <Text style={[styles.meta, { color: colors.accent, fontFamily: fonts.semibold }]}>{`All ${allEpisodes.length} episodes · full screen`}</Text>
+                  <Text style={[styles.meta, { color: colors.accent, fontFamily: fonts.semibold }]}>
+                    {seasonCount > 1 ? `All ${seasonCount} seasons and every episode · full screen` : `All ${allEpisodes.length} episodes · full screen`}
+                  </Text>
                 </Pressable>
               ) : null}
               <Text style={[styles.hintSmall, { color: colors.textFaint, fontFamily: fonts.regular }]}>Tap the episode you’re on.</Text>
