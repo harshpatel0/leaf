@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { PressableSurface } from '@/ui/Surface';
+import { PressableSurface, Surface } from '@/ui/Surface';
 
 /** One labelled line inside a card's settings: label left, controls right. Shared with widgets. */
 export function SettingRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -42,7 +43,60 @@ export function SmallButton({
 }
 
 
+/** A text setting (a key, an address), saved when you leave the field or press done. Shared with widgets. */
+export function TextSetting({
+  label,
+  value,
+  placeholder,
+  onSave,
+  secret = false,
+  width = 180,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onSave: (value: string) => void;
+  secret?: boolean;
+  width?: number;
+}) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [text, setText] = useState(value);
+  const save = () => {
+    const next = text.trim();
+    if (next !== value) onSave(next);
+  };
+  return (
+    <SettingRow label={label}>
+      <Surface material="inset" radius={17} style={[styles.field, { width }]}>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          onBlur={save}
+          onSubmitEditing={save}
+          returnKeyType="done"
+          placeholder={placeholder}
+          placeholderTextColor={colors.textFaint}
+          secureTextEntry={secret}
+          autoCapitalize="none"
+          autoCorrect={false}
+          style={[styles.fieldInput, { color: colors.text, fontFamily: fonts.medium }]}
+        />
+      </Surface>
+    </SettingRow>
+  );
+}
+
 const styles = StyleSheet.create({
+  field: {
+    height: 34,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  fieldInput: {
+    fontSize: 14,
+    paddingVertical: 0,
+  },
   settingRow: {
     flexDirection: 'row',
     alignItems: 'center',

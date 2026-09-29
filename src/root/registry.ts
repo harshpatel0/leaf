@@ -11,6 +11,7 @@ import { newsWidget } from '@/root/widgets/NewsWidget';
 import { sportsWidget } from '@/root/widgets/SportsWidget';
 import { stocksWidget } from '@/root/widgets/StocksWidget';
 import { notesWidget } from '@/root/widgets/NotesWidget';
+import { popcornWidget } from '@/root/widgets/PopcornWidget';
 import { googleWidget, youtubeWidget } from '@/root/widgets/QuickSearchWidget';
 import { stopwatchWidget } from '@/root/widgets/StopwatchWidget';
 import { timerWidget } from '@/root/widgets/TimerWidget';
@@ -35,6 +36,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   calendar: calendarWidget,
   news: newsWidget,
   commute: commuteWidget,
+  popcorn: popcornWidget,
   stocks: stocksWidget,
   sports: sportsWidget,
   android: androidWidget,
@@ -46,6 +48,7 @@ export const WIDGET_ORDER: WidgetType[] = [
   'calendar',
   'media',
   'news',
+  'popcorn',
   'stocks',
   'sports',
   'notes',

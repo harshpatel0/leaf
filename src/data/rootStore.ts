@@ -23,6 +23,8 @@ export type WidgetType =
   | 'news'
   /** Trains (live) and buses (timetable) from your stops — Transperth. */
   | 'commute'
+  /** Movies, TV and anime from TMDB: lookups, watchlist, watching, watched. */
+  | 'popcorn'
   /** A real Android home-screen widget, hosted in a card. */
   | 'android';
 
