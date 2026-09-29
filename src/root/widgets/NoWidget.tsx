@@ -87,9 +87,12 @@ function NoBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps)
     <View style={styles.gap}>
       {header}
       <View style={styles.quote}>
-        <Surface material="accent" radius={10} style={styles.badge}>
-          <Text style={[styles.badgeText, { color: colors.accentInk, fontFamily: fonts.heavy }]}>NO.</Text>
-        </Surface>
+        {/* Collapsed, it's just the no itself; the badge and buttons come with opening it. */}
+        {open ? (
+          <Surface material="accent" radius={10} style={styles.badge}>
+            <Text style={[styles.badgeText, { color: colors.accentInk, fontFamily: fonts.heavy }]}>NO.</Text>
+          </Surface>
+        ) : null}
         {reason ? (
           <Text style={[fullscreen ? styles.reasonLarge : styles.reason, { color: colors.text, fontFamily: fonts.semibold }]}>{reason}</Text>
         ) : loading ? (
@@ -98,6 +101,7 @@ function NoBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps)
       </View>
       {error ? <Text style={[styles.note, { color: colors.danger, fontFamily: fonts.regular }]}>{error}</Text> : null}
 
+      {open ? (
       <View style={styles.actions}>
         <SmallButton selected onPress={() => void another()} disabled={loading}>
           <View style={styles.buttonRow}>
@@ -135,6 +139,7 @@ function NoBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps)
           <Heart size={15} color={isSaved ? colors.accentInk : colors.text} fill={isSaved ? colors.accentInk : 'transparent'} />
         </SmallButton>
       </View>
+      ) : null}
 
       {open && saved.length > 0 ? (
         <View style={styles.saved}>
