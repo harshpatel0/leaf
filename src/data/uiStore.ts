@@ -1,0 +1,129 @@
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+import { mmkvStorage } from '@/data/storage';
+import { DEFAULT_PAGE, PageId } from '@/consts/pages';
+import type { FontFamilyId } from '@/consts/fonts';
+import { DEFAULT_ACCENT, type SurfaceStyle, type ThemeId } from '@/consts/colors';
+
+export type IconSource = 'system' | 'lineart' | 'iconpack';
+
+/** Where drawers sit on Tiles: vertical band × horizontal alignment. */
+export type DrawerVertical = 'top' | 'middle' | 'bottom';
+export type DrawerHorizontal = 'left' | 'center' | 'right';
+export type Theme = ThemeId;
+
+interface UiState {
+  currentPage: PageId;
+  isSearching: boolean;
+  blurEnabled: boolean;
+  /** Whether Canopy is currently set as the device's default launcher. Device state — never persisted. */
+  isHomeApp: boolean;
+  iconSource: IconSource;
+  fontFamily: FontFamilyId;
+  theme: Theme;
+  /** Hex accent color — Ratio lime by default. */
+  accent: string;
+  /** Classic (flat, Ratio v2/v3) or Glass (frosted, Ratio v4+) tiles and cards. */
+  surfaceStyle: SurfaceStyle;
+  /** Global haptic strength, 0 (off) to 1. Subtle by default. */
+  hapticStrength: number;
+  /** Whether cards pinned to Tiles also stay in the Root feed. */
+  showPinnedInRoot: boolean;
+  /** Live notifications and what's playing show at the top of Tiles automatically. */
+  autoPinLive: boolean;
+  /** Apps whose notifications / media never appear on the Live card. */
+  liveHiddenPackages: string[];
+  drawerVertical: DrawerVertical;
+  drawerHorizontal: DrawerHorizontal;
+  /** Pinned tiles wait below the screen until a gentle swipe up on Tiles. */
+  hidePinnedTiles: boolean;
+
+  setCurrentPage: (page: PageId) => void;
+  setIsSearching: (isSearching: boolean) => void;
+  setBlurEnabled: (enabled: boolean) => void;
+  setIsHomeApp: (isHomeApp: boolean) => void;
+  setIconSource: (source: IconSource) => void;
+  setFontFamily: (fontFamily: FontFamilyId) => void;
+  setTheme: (theme: Theme) => void;
+  setAccent: (accent: string) => void;
+  setSurfaceStyle: (surfaceStyle: SurfaceStyle) => void;
+  setHapticStrength: (hapticStrength: number) => void;
+  setShowPinnedInRoot: (showPinnedInRoot: boolean) => void;
+  setAutoPinLive: (autoPinLive: boolean) => void;
+  hideFromLive: (packageName: string) => void;
+  unhideFromLive: (packageName: string) => void;
+  setDrawerPosition: (vertical: DrawerVertical, horizontal: DrawerHorizontal) => void;
+  setHidePinnedTiles: (hidePinnedTiles: boolean) => void;
+}
+
+export const useUiStore = create<UiState>()(
+  persist(
+    (set) => ({
+      currentPage: DEFAULT_PAGE,
+      isSearching: false,
+      blurEnabled: true,
+      isHomeApp: false,
+      iconSource: 'system',
+      fontFamily: 'jost',
+      theme: 'dark',
+      accent: DEFAULT_ACCENT,
+      surfaceStyle: 'classic',
+      hapticStrength: 0.4,
+      showPinnedInRoot: true,
+      autoPinLive: true,
+      liveHiddenPackages: [],
+      drawerVertical: 'bottom',
+      drawerHorizontal: 'left',
+      hidePinnedTiles: true,
+
+      setCurrentPage: (currentPage) => set({ currentPage }),
+      setIsSearching: (isSearching) => set({ isSearching }),
+      setBlurEnabled: (blurEnabled) => set({ blurEnabled }),
+      setIsHomeApp: (isHomeApp) => set({ isHomeApp }),
+      setIconSource: (iconSource) => set({ iconSource }),
+      setFontFamily: (fontFamily) => set({ fontFamily }),
+      setTheme: (theme) => set({ theme }),
+      setAccent: (accent) => set({ accent }),
+      setSurfaceStyle: (surfaceStyle) => set({ surfaceStyle }),
+      setHapticStrength: (hapticStrength) => set({ hapticStrength: Math.min(1, Math.max(0, hapticStrength)) }),
+      setShowPinnedInRoot: (showPinnedInRoot) => set({ showPinnedInRoot }),
+      setAutoPinLive: (autoPinLive) => set({ autoPinLive }),
+      hideFromLive: (packageName) =>
+        set((state) =>
+          state.liveHiddenPackages.includes(packageName) ? state : { liveHiddenPackages: [...state.liveHiddenPackages, packageName] },
+        ),
+      setDrawerPosition: (drawerVertical, drawerHorizontal) => set({ drawerVertical, drawerHorizontal }),
+      setHidePinnedTiles: (hidePinnedTiles) => set({ hidePinnedTiles }),
+      unhideFromLive: (packageName) =>
+        set((state) => ({ liveHiddenPackages: state.liveHiddenPackages.filter((pkg) => pkg !== packageName) })),
+    }),
+    {
+      name: 'canopy.ui',
+      version: 1,
+      // v1: pinned tiles tuck away by default.
+      migrate: (persisted, version) => {
+        const state = persisted as Partial<UiState>;
+        return version < 1 ? { ...state, hidePinnedTiles: true } : state;
+      },
+      storage: createJSONStorage(() => mmkvStorage),
+      // currentPage isn't persisted: a launcher always reopens on Tiles, not wherever it was left.
+      // isHomeApp and isSearching are runtime/device state, not user preference.
+      partialize: (state) => ({
+        blurEnabled: state.blurEnabled,
+        iconSource: state.iconSource,
+        fontFamily: state.fontFamily,
+        theme: state.theme,
+        accent: state.accent,
+        surfaceStyle: state.surfaceStyle,
+        hapticStrength: state.hapticStrength,
+        showPinnedInRoot: state.showPinnedInRoot,
+        autoPinLive: state.autoPinLive,
+        liveHiddenPackages: state.liveHiddenPackages,
+        drawerVertical: state.drawerVertical,
+        drawerHorizontal: state.drawerHorizontal,
+        hidePinnedTiles: state.hidePinnedTiles,
+      }),
+    },
+  ),
+);

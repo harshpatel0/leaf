@@ -1,0 +1,291 @@
+package expo.modules.appsmodule
+
+import android.Manifest
+import android.app.ActivityOptions
+import android.app.WallpaperManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.os.UserHandle
+import android.provider.Settings
+import android.view.WindowManager
+import androidx.core.content.ContextCompat
+import androidx.core.os.bundleOf
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
+import java.io.FileOutputStream
+
+/** Rendered icon edge length. Tiles top out around 56dp, so 192px covers xxxhdpi. */
+private const val ICON_SIZE_PX = 192
+private const val ICON_DIR = "canopy-icons"
+private const val WALLPAPER_DIR = "canopy-wallpaper"
+/** Longest edge of the exported wallpaper — plenty for a blurred full-screen background. */
+private const val WALLPAPER_MAX_EDGE = 1600
+
+/**
+ * The launcher's app source of truth. Icons are rendered once to PNG files on
+ * disk and handed to JS as `file://` URIs, so the JS side never holds base64
+ * blobs — keeps the persisted app list tiny and startup fast, and lets
+ * expo-image memory/disk-cache them like any other image.
+ */
+class AppsModule : Module() {
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  private val launcherApps: LauncherApps
+    get() = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+
+  private var packageCallback: LauncherApps.Callback? = null
+
+  override fun definition() = ModuleDefinition {
+    Name("AppsModule")
+
+    Events("onPackagesChanged")
+
+    OnCreate {
+      val callback = object : LauncherApps.Callback() {
+        override fun onPackageAdded(packageName: String, user: UserHandle) = emit(packageName, "added")
+        override fun onPackageRemoved(packageName: String, user: UserHandle) = emit(packageName, "removed")
+        override fun onPackageChanged(packageName: String, user: UserHandle) = emit(packageName, "changed")
+        override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) =
+          packageNames.forEach { emit(it, "added") }
+        override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) =
+          packageNames.forEach { emit(it, "removed") }
+      }
+      launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
+      packageCallback = callback
+    }
+
+    OnDestroy {
+      packageCallback?.let { launcherApps.unregisterCallback(it) }
+      packageCallback = null
+    }
+
+    // Every launchable activity for the current user, label-sorted. Renders any
+    // icon not yet on disk, so only the very first call (or an app update) pays for it.
+    AsyncFunction("getApps") {
+      val activities = launcherApps.getActivityList(null, Process.myUserHandle())
+      val iconDir = File(context.filesDir, ICON_DIR).apply { mkdirs() }
+      val liveIconFiles = mutableSetOf<String>()
+
+      val apps = activities.map { activity ->
+        val iconFile = iconFileFor(iconDir, activity)
+        liveIconFiles += iconFile.name
+        if (!iconFile.exists()) renderIcon(activity, iconFile)
+
+        val appInfo = activity.applicationInfo
+        mapOf(
+          "packageName" to activity.componentName.packageName,
+          "activityName" to activity.componentName.className,
+          "label" to activity.label.toString(),
+          "iconUri" to if (iconFile.exists()) "file://${iconFile.absolutePath}" else null,
+          "isSystem" to ((appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0),
+          "firstInstallTime" to activity.firstInstallTime.toDouble(),
+          "category" to categoryOf(appInfo),
+        )
+      }
+
+      // Drop icons for uninstalled/updated apps so the cache doesn't grow forever.
+      iconDir.listFiles()?.forEach { if (it.name !in liveIconFiles) it.delete() }
+
+      apps.sortedBy { (it["label"] as String).lowercase() }
+    }
+
+    // Whether the system will currently draw cross-window blur (off in battery
+    // saver, with "reduce transparency", or on devices that can't afford it).
+    Function("isWallpaperBlurSupported") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@Function false
+      context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
+    }
+
+    // Blurs the wallpaper behind Canopy using the compositor's window background
+    // blur — no wallpaper pixels ever reach the app, so no storage/wallpaper
+    // permission is needed. The window only turns translucent here (after the
+    // splash), keeping the launch theme opaque. radiusPx 0 turns it off.
+    AsyncFunction("setWallpaperBlur") { radiusPx: Int ->
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@AsyncFunction false
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      val supported = activity.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
+      activity.runOnUiThread {
+        if (radiusPx > 0 && supported) activity.setTranslucent(true)
+        activity.window.setBackgroundBlurRadius(if (supported) radiusPx else 0)
+      }
+      supported && radiusPx > 0
+    }
+
+    // Reading the system wallpaper needs All-files access on Android 11+
+    // (READ_EXTERNAL_STORAGE before that). Canopy only asks when the user picks
+    // "System wallpaper" as its background.
+    Function("hasAllFilesAccess") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+      } else {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+      }
+    }
+
+    // Opens the system screen where the user can grant it. The result is read
+    // back with hasAllFilesAccess when Canopy returns to the foreground.
+    Function("requestAllFilesAccess") {
+      val packageUri = Uri.parse("package:${context.packageName}")
+      val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri)
+      } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+      }
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      try {
+        context.startActivity(intent)
+      } catch (e: Exception) {
+        context.startActivity(
+          Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+      }
+    }
+
+    // Copies the current system wallpaper to a JPEG in app storage so Canopy can
+    // draw (and blur) it itself. Keyed by wallpaper id: unchanged wallpaper = no
+    // work. Returns null if it can't be read (no access, or a live wallpaper).
+    AsyncFunction("exportSystemWallpaper") {
+      val manager = WallpaperManager.getInstance(context)
+      val id = try {
+        manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+      } catch (e: Exception) {
+        -1
+      }
+      val dir = File(context.filesDir, WALLPAPER_DIR).apply { mkdirs() }
+      val name = if (id >= 0) "system_$id.jpg" else "system_${System.currentTimeMillis()}.jpg"
+      val target = File(dir, name)
+
+      if (id < 0 || !target.exists()) {
+        val drawable = try {
+          manager.drawable
+        } catch (e: Exception) {
+          null
+        } ?: return@AsyncFunction null
+        val bitmap = drawableToBitmap(drawable) ?: return@AsyncFunction null
+        FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        bitmap.recycle()
+      }
+      dir.listFiles()?.forEach { if (it.name != name) it.delete() }
+
+      mapOf("uri" to "file://${target.absolutePath}", "id" to id)
+    }
+
+    Function("launch") { packageName: String, activityName: String? ->
+      val user = Process.myUserHandle()
+      if (activityName != null) {
+        launcherApps.startMainActivity(ComponentName(packageName, activityName), user, null, null)
+        return@Function true
+      }
+      val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return@Function false
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+      context.startActivity(intent)
+      true
+    }
+
+    // Like `launch`, but the app grows out of the tile at (x, y, w, h) — window
+    // pixels — the scale-up launchers use.
+    Function("launchFrom") { packageName: String, activityName: String?, x: Double, y: Double, w: Double, h: Double ->
+      val user = Process.myUserHandle()
+      val bounds = Rect(x.toInt(), y.toInt(), (x + w).toInt(), (y + h).toInt())
+      val decor = appContext.currentActivity?.window?.decorView
+      val options = decor?.let {
+        ActivityOptions.makeScaleUpAnimation(it, bounds.left, bounds.top, bounds.width(), bounds.height()).toBundle()
+      }
+      if (activityName != null) {
+        launcherApps.startMainActivity(ComponentName(packageName, activityName), user, bounds, options)
+        return@Function true
+      }
+      val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return@Function false
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+      intent.sourceBounds = bounds
+      context.startActivity(intent, options)
+      true
+    }
+  }
+
+  private fun emit(packageName: String, change: String) {
+    sendEvent("onPackagesChanged", bundleOf("packageName" to packageName, "change" to change))
+  }
+
+  /** Update time is in the name so an app update produces a new URI and busts expo-image's cache. */
+  private fun iconFileFor(dir: File, activity: LauncherActivityInfo): File {
+    val component = activity.componentName
+    val updated = try {
+      context.packageManager.getPackageInfo(component.packageName, 0).lastUpdateTime
+    } catch (e: Exception) {
+      0L
+    }
+    val safeName = "${component.packageName}__${component.className}".replace(Regex("[^A-Za-z0-9._]"), "_")
+    return File(dir, "${safeName}__$updated.png")
+  }
+
+  /**
+   * The category the app declares in its manifest (Android 8+), as a stable
+   * string. Games also count via the legacy isGame flag. Null when undeclared.
+   */
+  @Suppress("DEPRECATION")
+  private fun categoryOf(info: ApplicationInfo): String? {
+    if ((info.flags and ApplicationInfo.FLAG_IS_GAME) != 0) return "game"
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+    return when (info.category) {
+      ApplicationInfo.CATEGORY_GAME -> "game"
+      ApplicationInfo.CATEGORY_AUDIO -> "audio"
+      ApplicationInfo.CATEGORY_VIDEO -> "video"
+      ApplicationInfo.CATEGORY_IMAGE -> "image"
+      ApplicationInfo.CATEGORY_SOCIAL -> "social"
+      ApplicationInfo.CATEGORY_NEWS -> "news"
+      ApplicationInfo.CATEGORY_MAPS -> "maps"
+      ApplicationInfo.CATEGORY_PRODUCTIVITY -> "productivity"
+      else -> null
+    }
+  }
+
+  /** The wallpaper as a bitmap no larger than WALLPAPER_MAX_EDGE on its long side. */
+  private fun drawableToBitmap(drawable: Drawable): Bitmap? {
+    val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: return null
+    val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: return null
+    val scale = minOf(1f, WALLPAPER_MAX_EDGE.toFloat() / maxOf(width, height))
+    val outW = (width * scale).toInt().coerceAtLeast(1)
+    val outH = (height * scale).toInt().coerceAtLeast(1)
+    if (drawable is BitmapDrawable && drawable.bitmap != null) {
+      return Bitmap.createScaledBitmap(drawable.bitmap, outW, outH, true)
+    }
+    val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+    drawable.setBounds(0, 0, outW, outH)
+    drawable.draw(Canvas(bitmap))
+    return bitmap
+  }
+
+  private fun renderIcon(activity: LauncherActivityInfo, target: File) {
+    try {
+      val drawable = activity.getIcon(0) ?: return
+      val bitmap = Bitmap.createBitmap(ICON_SIZE_PX, ICON_SIZE_PX, Bitmap.Config.ARGB_8888)
+      val canvas = Canvas(bitmap)
+      drawable.setBounds(0, 0, ICON_SIZE_PX, ICON_SIZE_PX)
+      drawable.draw(canvas)
+      FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+      bitmap.recycle()
+    } catch (e: Exception) {
+      target.delete()
+    }
+  }
+}

@@ -1,0 +1,168 @@
+import { useEffect, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { Portal } from '@/ui/Portal';
+import { SurfaceFill } from '@/ui/Surface';
+
+interface SheetProps {
+  visible: boolean;
+  onClose: () => void;
+  title?: string;
+  children: React.ReactNode;
+}
+
+const OPEN_MS = 220;
+const DISMISS_DRAG = 90;
+
+/**
+ * Ratio-style bottom sheet: dimmed backdrop, rounded panel sliding up from the
+ * bottom, grab handle, big centered bold title. Drag the handle down, tap the
+ * backdrop or go back to dismiss. Rides up above the keyboard. Rendered through
+ * the Portal (not RN Modal) so it sees keyboard insets and Canopy's blur target.
+ */
+export function Sheet({ visible, onClose, title, children }: SheetProps) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+
+  // Stay mounted through the closing animation.
+  const [mounted, setMounted] = useState(visible);
+  const progress = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  // Negative while the keyboard is up (its height, animated with it).
+  const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      dragY.value = 0;
+      progress.value = withTiming(1, { duration: OPEN_MS });
+    } else if (mounted) {
+      progress.value = withTiming(0, { duration: OPEN_MS }, (finished) => {
+        if (finished) runOnJS(setMounted)(false);
+      });
+    }
+  }, [visible, mounted, progress, dragY]);
+
+  // Back gesture / button closes the sheet instead of leaving the screen.
+  useEffect(() => {
+    if (!visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onClose]);
+
+  const drag = Gesture.Pan()
+    .onUpdate((e) => {
+      dragY.value = Math.max(0, e.translationY);
+    })
+    .onEnd((e) => {
+      if (dragY.value > DISMISS_DRAG || e.velocityY > 800) {
+        runOnJS(onClose)();
+      } else {
+        dragY.value = withTiming(0, { duration: 150 });
+      }
+    });
+
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const maxHeight = screenHeight * 0.88;
+  const panelStyle = useAnimatedStyle(() => {
+    const lift = Math.max(0, -keyboardHeight.value);
+    return {
+      bottom: lift,
+      maxHeight: maxHeight - lift,
+      transform: [{ translateY: (1 - progress.value) * screenHeight * 0.6 + dragY.value }],
+    };
+  });
+
+  if (!mounted) return null;
+
+  return (
+    <Portal>
+      <View style={StyleSheet.absoluteFill}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim }, backdropStyle]}>
+          <Pressable style={styles.fill} onPress={onClose} />
+        </Animated.View>
+        <Animated.View
+          style={[
+            styles.panel,
+            { paddingBottom: insets.bottom + 16 },
+            panelStyle,
+          ]}
+        >
+          <SurfaceFill material="sheet" />
+          <GestureDetector gesture={drag}>
+            <View style={styles.handleZone}>
+              <View style={[styles.handle, { backgroundColor: colors.textFaint }]} />
+              {title ? (
+                <Text style={[styles.title, { color: colors.text, fontFamily: fonts.bold }]}>{title}</Text>
+              ) : null}
+            </View>
+          </GestureDetector>
+          {children}
+        </Animated.View>
+      </View>
+    </Portal>
+  );
+}
+
+/** Ratio's radio: a ring, filled in the middle when selected. */
+export function Radio({ selected }: { selected: boolean }) {
+  const colors = useColors();
+  return (
+    <View style={[styles.radio, { borderColor: selected ? colors.text : colors.textFaint }]}>
+      {selected ? <View style={[styles.radioDot, { backgroundColor: colors.text }]} /> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
+  panel: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: 'hidden',
+  },
+  handleZone: {
+    alignItems: 'center',
+    paddingTop: 10,
+    paddingBottom: 12,
+  },
+  handle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    marginBottom: 16,
+  },
+  title: {
+    fontSize: 24,
+  },
+  radio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+});

@@ -1,0 +1,120 @@
+import { BlurTargetView } from 'expo-blur';
+import { Image } from 'expo-image';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { Stack } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
+import { Dimensions, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { AppActionsSheet } from '@/components/AppActionsSheet';
+import { BottomBar } from '@/components/BottomBar';
+import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
+import { BlurTargetContext } from '@/context/BlurTargetContext';
+import { startBackgroundSync, useBackgroundUri } from '@/data/backgroundStore';
+import { startIconPackSync } from '@/data/iconPackStore';
+import { startInstalledAppsSync } from '@/data/installedAppsStore';
+import { startLiveSync } from '@/data/liveStore';
+import { useAppSheetStore } from '@/data/appSheetStore';
+import { useUiStore } from '@/data/uiStore';
+import { startUsageSync } from '@/data/usageStore';
+import { DragLayer } from '@/drag/DragLayer';
+import { CloseAnimation } from '@/launch/CloseAnimation';
+import { startLaunchReturnSync } from '@/launch/launchStore';
+import { useColors } from '@/hooks/useColors';
+import { startNotificationBadgeSync } from '@/hooks/usePackagesWithNotifications';
+import { PortalHost } from '@/ui/Portal';
+import { startFlightCheckinSync } from '@/root/widgets/flight/checkin';
+import { startHapticsSync } from '@/utils/haptics';
+
+// Hold the native splash until the first real frame has laid out, so the user
+// goes straight from splash to a populated home screen with no blank flash.
+void SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ duration: 150, fade: true });
+
+/**
+ * Nothing async gates the first render: fonts are embedded at build time
+ * (expo-font plugin in app.json), and every store hydrates synchronously from
+ * MMKV. The app list re-syncs from native in the background after first paint.
+ */
+export default function RootLayout() {
+  const colors = useColors();
+  const theme = useUiStore((state) => state.theme);
+  const backgroundUri = useBackgroundUri();
+  const blurTargetRef = useRef<View>(null);
+  const sheetApp = useAppSheetStore((state) => state.app);
+  const closeSheet = useAppSheetStore((state) => state.close);
+
+  // Light/Dark with a Canopy background: we draw the picture ourselves (sharp),
+  // which is what lets the surfaces on top frost it — Android can't blur the
+  // system wallpaper for apps.
+  const drawsPicture = THEME_SHOWS_WALLPAPER[theme] && backgroundUri !== null;
+
+  useEffect(() => {
+    startInstalledAppsSync();
+    startNotificationBadgeSync();
+    startIconPackSync();
+    startBackgroundSync();
+    startHapticsSync();
+    startLiveSync();
+    startFlightCheckinSync();
+    startLaunchReturnSync(() => Dimensions.get('window'));
+    return startUsageSync();
+  }, []);
+
+  const onFirstLayout = useCallback(() => SplashScreen.hide(), []);
+
+  return (
+    <GestureHandlerRootView style={styles.fill}>
+      <KeyboardProvider>
+        <SafeAreaProvider>
+          <View
+            style={[styles.fill, { backgroundColor: drawsPicture ? colors.backgroundSolid : colors.background }]}
+            onLayout={onFirstLayout}
+          >
+            {drawsPicture ? (
+              <BlurTargetView ref={blurTargetRef} style={StyleSheet.absoluteFill}>
+                <Image
+                  source={{ uri: backgroundUri }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  transition={0}
+                />
+                {/* Classic tints the picture; Glass leaves it as is (its page background is transparent). */}
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
+              </BlurTargetView>
+            ) : null}
+
+            <BlurTargetContext.Provider value={drawsPicture ? blurTargetRef : null}>
+              {/* Light's pages show your picture, so status icons stay white there; only Sun is white. */}
+              <StatusBar style={theme === 'sun' ? 'dark' : 'light'} />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  animation: 'none',
+                  contentStyle: { backgroundColor: 'transparent' },
+                }}
+              />
+              <BottomBar />
+              {/* One app sheet for every page (long-press a tile). */}
+              <AppActionsSheet app={sheetApp} onClose={closeSheet} />
+              <PortalHost />
+              {/* A dragged tile and its drop zones, above sheets and the bar. */}
+              <DragLayer />
+              {/* Coming home: the app collapses back into its tile or the Leaf. */}
+              <CloseAnimation />
+            </BlurTargetContext.Provider>
+          </View>
+        </SafeAreaProvider>
+      </KeyboardProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
+});

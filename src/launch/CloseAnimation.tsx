@@ -1,0 +1,81 @@
+import { Image } from 'expo-image';
+import { useEffect } from 'react';
+import { StyleSheet, useWindowDimensions } from 'react-native';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+
+import { bounce } from '@/launch/bounce';
+import { useLaunchStore } from '@/launch/launchStore';
+import { haptics } from '@/utils/haptics';
+import { useColors } from '@/hooks/useColors';
+
+const DURATION_MS = 380;
+const START_RADIUS = 34;
+const TILE_RADIUS = 14;
+
+/**
+ * Coming home from an app: a card with the app's icon shrinks from the whole
+ * screen into its tile — or into the Leaf when its tile isn't on screen (it
+ * was opened from Root, the Drawer page or search, or its drawer is closed).
+ */
+export function CloseAnimation() {
+  const closing = useLaunchStore((state) => state.closing);
+  if (!closing) return null;
+  return <Collapse key={`${closing.pkg}-${closing.target.x}-${closing.target.y}`} />;
+}
+
+function Collapse() {
+  const closing = useLaunchStore((state) => state.closing)!;
+  const { width, height } = useWindowDimensions();
+  const colors = useColors();
+  const progress = useSharedValue(0);
+  const { target, intoLeaf, iconUri } = closing;
+  const endRadius = intoLeaf ? Math.min(target.w, target.h) / 2 : TILE_RADIUS;
+
+  useEffect(() => {
+    const done = () => {
+      useLaunchStore.setState({ closing: null });
+      bounce(intoLeaf ? 'leaf' : `app:${closing.pkg}`);
+      haptics.tick();
+    };
+    progress.value = withTiming(1, { duration: DURATION_MS, easing: Easing.bezier(0.2, 0, 0, 1) }, (finished) => {
+      if (finished) runOnJS(done)();
+    });
+  }, [progress, intoLeaf, closing.pkg]);
+
+  const cardStyle = useAnimatedStyle(() => {
+    const p = progress.value;
+    return {
+      left: interpolate(p, [0, 1], [0, target.x]),
+      top: interpolate(p, [0, 1], [0, target.y]),
+      width: interpolate(p, [0, 1], [width, target.w]),
+      height: interpolate(p, [0, 1], [height, target.h]),
+      borderRadius: interpolate(p, [0, 1], [START_RADIUS, endRadius]),
+      // Solid while it travels; melts into the tile / Leaf at the end.
+      opacity: interpolate(p, [0, 0.7, 1], [1, 1, 0]),
+    };
+  });
+
+  const iconStyle = useAnimatedStyle(() => {
+    const size = interpolate(progress.value, [0, 1], [96, Math.min(target.w, target.h) * (intoLeaf ? 0.7 : 0.44)]);
+    return { width: size, height: size };
+  });
+
+  return (
+    <Animated.View pointerEvents="none" style={[styles.card, { backgroundColor: colors.surfaceElevated }, cardStyle]}>
+      {iconUri ? (
+        <Animated.View style={iconStyle}>
+          <Image source={{ uri: iconUri }} style={StyleSheet.absoluteFill} contentFit="contain" transition={0} />
+        </Animated.View>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    position: 'absolute',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

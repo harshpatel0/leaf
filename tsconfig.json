@@ -1,6 +1,39 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
-  }
+    "strict": true,
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "iconpack-module": [
+        "./modules/iconpack-module"
+      ],
+      "lineart-module": [
+        "./modules/lineart-module"
+      ],
+      "shortcuts-module": [
+        "./modules/shortcuts-module"
+      ],
+      "usage-stats-module": [
+        "./modules/usage-stats-module"
+      ],
+      "notifications-module": [
+        "./modules/notifications-module"
+      ],
+      "apps-module": [
+        "./modules/apps-module"
+      ],
+      "haptics-module": [
+        "./modules/haptics-module"
+      ],
+      "widgets-module": [
+        "./modules/widgets-module"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ]
 }

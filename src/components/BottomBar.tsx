@@ -1,0 +1,323 @@
+import { router, usePathname } from 'expo-router';
+import { Leaf as LeafGlyph, Plus, SlidersHorizontal, X } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  interpolateColor,
+  runOnJS,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { useBounceStyle } from '@/launch/bounce';
+import { registerLeaf } from '@/launch/launchStore';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { SearchOverlay } from '@/components/SearchOverlay';
+import { THEME_LABEL, THEME_ORDER } from '@/consts/colors';
+import { PageId } from '@/consts/pages';
+import { THEME_ICON } from '@/consts/themeIcons';
+import { useSettingsSearchStore } from '@/context/SettingsSearchContext';
+import { useRootSheetStore } from '@/data/rootStore';
+import { useTilesSheetStore } from '@/data/tilesSheetStore';
+import { useUiStore } from '@/data/uiStore';
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { SurfaceFill } from '@/ui/Surface';
+import { haptics } from '@/utils/haptics';
+
+const BAR_HEIGHT = 54;
+const BAR_SIDE = 14;
+const BAR_BOTTOM_GAP = 10;
+const LEAF_SIZE = 40;
+const LEAF_INSET = (BAR_HEIGHT - LEAF_SIZE) / 2;
+
+const ITEM_SIZE = 50;
+const ITEM_GAP = 14;
+const MENU_GAP = 22;
+
+type IconComponent = React.ComponentType<{ size: number; color: string }>;
+
+interface LeafMenuItem {
+  key: string;
+  label: string;
+  Icon: IconComponent;
+  onSelect: () => void;
+}
+
+/**
+ * Ratio's persistent bottom bar: a search pill (~90%) with the Leaf button at
+ * its right end. Tap = search (a live filter while in Settings). Hold anywhere
+ * on the bar = the Leaf menu: the screen dims and a right-aligned list of
+ * label + circle actions grows upward; slide to one (it lights up in the
+ * accent) and release to run it.
+ */
+export function BottomBar() {
+  const pathname = usePathname();
+  const isSettings = pathname === '/settings';
+  const currentPage = useUiStore((state) => state.currentPage);
+  const theme = useUiStore((state) => state.theme);
+  const setTheme = useUiStore((state) => state.setTheme);
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const insets = useSafeAreaInsets();
+
+  const settingsQuery = useSettingsSearchStore((state) => state.query);
+  const setSettingsQuery = useSettingsSearchStore((state) => state.setQuery);
+
+  const [rootHeight, setRootHeight] = useState(0);
+  const [searchVisible, setSearchVisible] = useState(false);
+
+  // items[0] sits closest to the bar; the list grows upward from there.
+  const items: LeafMenuItem[] = useMemo(() => {
+    const list: LeafMenuItem[] = [];
+
+    if (isSettings) {
+      list.push({ key: 'close-settings', label: 'Close settings', Icon: X, onSelect: () => router.back() });
+    } else if (currentPage === PageId.Root) {
+      list.push({ key: 'root-settings', label: 'Root settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
+      list.push({
+        key: 'add-widget',
+        label: 'Add widget',
+        Icon: Plus,
+        onSelect: () => useRootSheetStore.getState().setAddWidgetOpen(true),
+      });
+    } else if (currentPage === PageId.Tiles) {
+      list.push({ key: 'tiles-settings', label: 'Tiles settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
+      list.push({ key: 'new-drawer', label: 'New drawer', Icon: Plus, onSelect: () => useTilesSheetStore.getState().openEditor(null) });
+    } else {
+      list.push({ key: 'settings', label: 'Settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
+    }
+
+    // Every theme except the one already active, like Ratio.
+    for (const themeId of [...THEME_ORDER].reverse()) {
+      if (themeId === theme) continue;
+      list.push({ key: `theme-${themeId}`, label: THEME_LABEL[themeId], Icon: THEME_ICON[themeId], onSelect: () => setTheme(themeId) });
+    }
+    return list;
+  }, [isSettings, currentPage, theme, setTheme]);
+
+  const openProgress = useSharedValue(0);
+  const activeIndex = useSharedValue(-1);
+
+  const triggerItem = useCallback((index: number) => items[index]?.onSelect(), [items]);
+  const openSearch = useCallback(() => setSearchVisible(true), []);
+  // Subtle: a faint tick passing over items, a light click when the menu opens.
+  const tick = useCallback(() => haptics.tick(), []);
+  const thud = useCallback(() => haptics.confirm(), []);
+
+  // Distance from the root's bottom edge to the bottom of the menu's first item.
+  const menuBottom = insets.bottom + BAR_BOTTOM_GAP + BAR_HEIGHT + MENU_GAP;
+  const itemCount = items.length;
+
+  const gesture = useMemo(() => {
+    const hold = Gesture.Pan()
+      .activateAfterLongPress(260)
+      .onStart(() => {
+        openProgress.value = withTiming(1, { duration: 140 });
+        runOnJS(thud)();
+      })
+      .onUpdate((event) => {
+        // Hit-test by row band: each item owns its circle's height plus half the gap either side.
+        const yFromMenuBottom = rootHeight - event.absoluteY - menuBottom;
+        let found = -1;
+        if (yFromMenuBottom >= -MENU_GAP / 2) {
+          const slot = Math.floor((yFromMenuBottom + ITEM_GAP / 2) / (ITEM_SIZE + ITEM_GAP));
+          if (slot >= 0 && slot < itemCount) found = slot;
+        }
+        if (found !== activeIndex.value) {
+          activeIndex.value = found;
+          if (found >= 0) runOnJS(tick)();
+        }
+      })
+      .onEnd(() => {
+        if (activeIndex.value >= 0) runOnJS(triggerItem)(activeIndex.value);
+      })
+      .onFinalize(() => {
+        openProgress.value = withTiming(0, { duration: 160 });
+        activeIndex.value = -1;
+      });
+
+    const tap = Gesture.Tap().onEnd(() => {
+      if (!isSettings) runOnJS(openSearch)();
+    });
+
+    return Gesture.Exclusive(hold, tap);
+  }, [activeIndex, openProgress, rootHeight, menuBottom, itemCount, isSettings, openSearch, thud, tick, triggerItem]);
+
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: openProgress.value }));
+  const menuStyle = useAnimatedStyle(() => ({
+    opacity: openProgress.value,
+    transform: [{ translateY: (1 - openProgress.value) * 16 }],
+  }));
+  const leafBounce = useBounceStyle('leaf');
+  const leafStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - openProgress.value * 0.1 }] }));
+
+  const isLightTheme = theme === 'light' || theme === 'sun';
+  const placeholder = isSettings
+    ? 'Search settings'
+    : currentPage === PageId.Root
+      ? 'Tap to type a command'
+      : 'Tap to search for apps';
+
+  return (
+    <View
+      pointerEvents="box-none"
+      style={StyleSheet.absoluteFill}
+      onLayout={(e: LayoutChangeEvent) => setRootHeight(e.nativeEvent.layout.height)}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: isLightTheme ? 'rgba(255,255,255,0.88)' : 'rgba(0,0,0,0.8)' },
+          scrimStyle,
+        ]}
+      />
+
+      <Animated.View pointerEvents="none" style={[styles.menu, { bottom: menuBottom, right: BAR_SIDE + LEAF_INSET + (LEAF_SIZE - ITEM_SIZE) / 2 }, menuStyle]}>
+        {items.map((item, index) => (
+          <LeafMenuRow key={item.key} item={item} index={index} activeIndex={activeIndex} isLightTheme={isLightTheme} />
+        ))}
+      </Animated.View>
+
+      <GestureDetector gesture={gesture}>
+        <View
+          style={[
+            styles.bar,
+            {
+              bottom: insets.bottom + BAR_BOTTOM_GAP,
+            },
+          ]}
+        >
+          <SurfaceFill material="card" borderRadius={BAR_HEIGHT / 2} />
+          {isSettings ? (
+            <TextInput
+              value={settingsQuery}
+              onChangeText={setSettingsQuery}
+              placeholder={placeholder}
+              placeholderTextColor={colors.textFaint}
+              style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
+            />
+          ) : (
+            <Text style={[styles.placeholder, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
+              {placeholder}
+            </Text>
+          )}
+          {/* Apps with no tile on screen collapse back into the Leaf, which dips as they land. */}
+          <Animated.View ref={registerLeaf} collapsable={false} style={leafBounce}>
+            <Animated.View style={[styles.leaf, { backgroundColor: isLightTheme ? '#111111' : '#FFFFFF' }, leafStyle]}>
+              <LeafGlyph size={19} color={isLightTheme ? '#FFFFFF' : '#111111'} strokeWidth={2.2} />
+            </Animated.View>
+          </Animated.View>
+        </View>
+      </GestureDetector>
+
+      <SearchOverlay visible={searchVisible} onClose={() => setSearchVisible(false)} />
+    </View>
+  );
+}
+
+function LeafMenuRow({
+  item,
+  index,
+  activeIndex,
+  isLightTheme,
+}: {
+  item: LeafMenuItem;
+  index: number;
+  activeIndex: SharedValue<number>;
+  isLightTheme: boolean;
+}) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const idleCircle = isLightTheme ? '#E4E4E4' : '#FFFFFF';
+  const idleLabel = colors.text;
+  const { accent, accentInk } = colors;
+
+  const active = useDerivedValue(() => withTiming(activeIndex.value === index ? 1 : 0, { duration: 100 }));
+
+  const circleStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(active.value, [0, 1], [idleCircle, accent]),
+    transform: [{ scale: 1 + active.value * 0.12 }],
+  }));
+  const labelStyle = useAnimatedStyle(() => ({
+    color: activeIndex.value === index ? accent : idleLabel,
+  }));
+  const activeIconStyle = useAnimatedStyle(() => ({ opacity: active.value }));
+  // The row under your finger leans out a touch toward it.
+  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -active.value * 6 }] }));
+
+  const { Icon } = item;
+  return (
+    <Animated.View style={[styles.menuRow, rowStyle]}>
+      <Animated.Text style={[styles.menuLabel, { fontFamily: fonts.semibold }, labelStyle]}>{item.label}</Animated.Text>
+      <Animated.View style={[styles.menuCircle, circleStyle]}>
+        <Icon size={21} color="#111111" />
+        <Animated.View style={[StyleSheet.absoluteFill, styles.center, activeIconStyle]}>
+          <Icon size={21} color={accentInk} />
+        </Animated.View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    position: 'absolute',
+    left: BAR_SIDE,
+    right: BAR_SIDE,
+    height: BAR_HEIGHT,
+    borderRadius: BAR_HEIGHT / 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 22,
+    paddingRight: LEAF_INSET,
+  },
+  placeholder: {
+    flex: 1,
+    fontSize: 15,
+  },
+  input: {
+    flex: 1,
+    fontSize: 15,
+    paddingVertical: 0,
+  },
+  leaf: {
+    width: LEAF_SIZE,
+    height: LEAF_SIZE,
+    borderRadius: LEAF_SIZE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menu: {
+    position: 'absolute',
+    alignItems: 'flex-end',
+    // column-reverse so items[0] renders nearest the bar, matching the hit-test math.
+    flexDirection: 'column-reverse',
+    gap: ITEM_GAP,
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    height: ITEM_SIZE,
+  },
+  menuLabel: {
+    fontSize: 17,
+  },
+  menuCircle: {
+    width: ITEM_SIZE,
+    height: ITEM_SIZE,
+    borderRadius: ITEM_SIZE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  center: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

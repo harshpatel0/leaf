@@ -1,0 +1,512 @@
+import { ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Settings, Trash2, X } from 'lucide-react-native';
+import { memo, useCallback, useEffect, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { usePagerGesture } from '@/context/PagerGestureContext';
+import { usePinnedStore } from '@/data/pinnedStore';
+import { useRootStore, type RootCard } from '@/data/rootStore';
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { useNow } from '@/hooks/useNow';
+import { CardGestureContext } from '@/root/CardGestureContext';
+import { ExpandVeil } from '@/root/ExpandVeil';
+import { WIDGETS } from '@/root/registry';
+import { SettingRow, SmallButton } from '@/root/settingsParts';
+import { Portal } from '@/ui/Portal';
+import { PressableSurface, Surface } from '@/ui/Surface';
+import { formatStamp } from '@/utils/formatTime';
+import { PinGhost, Shake } from '@/ui/micro';
+import { haptics } from '@/utils/haptics';
+
+const ACTION_COUNT = 4;
+/** One column of actions (the card is tall enough for all four). */
+const SINGLE_COLUMN_WIDTH = 60;
+/** Each column when they wrap into several. */
+const COLUMN_WIDTH = 46;
+const ACTION_ROW = 40;
+/** The shortest a row of actions may get before another column is added instead. */
+const MIN_ACTION_ROW = 32;
+const STAMP_SPACE = 22;
+/** Holding a card this long opens its actions. */
+const CARD_HOLD_MS = 420;
+
+/**
+ * Ratio's Root card: surface panel, big heavy title with →/↓ to collapse or
+ * expand, widget body, and a faint "20:50, 25min ago" stamp beneath.
+ *
+ * Swipe right anywhere on the card (not on its interactive parts) — or hold
+ * it — for its actions down its left side: pin, full screen, settings,
+ * delete. They fit the card's height as it is now: one column when there's
+ * room, wrapping into more columns for a short (collapsed) card. Rightward, because leftward is how you page back to Tiles. Settings
+ * open inside the card itself; full screen gives the widget the whole display.
+ */
+export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
+  const def = WIDGETS[card.type];
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const now = useNow();
+  const pagerGesture = usePagerGesture();
+  const { setCollapsed, updateCardData, removeCard } = useRootStore.getState();
+  const isPinned = usePinnedStore((state) => state.items.some((item) => item.kind === 'card' && item.cardId === card.id));
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [ghostRun, setGhostRun] = useState(0);
+  const [shakeRun, setShakeRun] = useState(0);
+  const endGhost = useCallback(() => setGhostRun(0), []);
+  const [isOpen, setIsOpen] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [settingsFull, setSettingsFull] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+
+  const offset = useSharedValue(0);
+  const start = useSharedValue(0);
+
+  // Fit the actions to the card's current height: as many rows as fit, then more columns.
+  const [cardHeight, setCardHeight] = useState(0);
+  // Even layouts only: one column of four, a 2×2 grid, or (very short) one row of four.
+  const fit = cardHeight > 0 ? Math.floor(cardHeight / MIN_ACTION_ROW) : ACTION_COUNT;
+  const rows = fit >= ACTION_COUNT ? ACTION_COUNT : fit >= 2 ? 2 : 1;
+  const columns = Math.ceil(ACTION_COUNT / rows);
+  const rowHeight = cardHeight > 0 ? Math.min(ACTION_ROW, cardHeight / rows) : ACTION_ROW;
+  const columnWidth = columns === 1 ? SINGLE_COLUMN_WIDTH : COLUMN_WIDTH;
+  const actionsWidth = columns * columnWidth;
+  const openWidth = useSharedValue(actionsWidth);
+  useEffect(() => {
+    openWidth.value = actionsWidth;
+    // Already open and the card changed height: slide to the new width.
+    if (offset.value > 0) offset.value = withTiming(actionsWidth, { duration: 160 });
+  }, [actionsWidth, openWidth, offset]);
+
+  const close = useCallback(() => {
+    offset.value = withTiming(0, { duration: 160 });
+    setConfirmDelete(false);
+    setIsOpen(false);
+  }, [offset]);
+
+  const onOpened = useCallback((open: boolean) => {
+    setIsOpen(open);
+    // A slight ping as the actions come out.
+    if (open) haptics.tick();
+    else setConfirmDelete(false);
+  }, []);
+
+  let swipe = Gesture.Pan()
+    .failOffsetY([-12, 12])
+    .onStart(() => {
+      start.value = offset.value;
+    })
+    .onUpdate((e) => {
+      offset.value = Math.min(openWidth.value + 16, Math.max(0, start.value + e.translationX));
+    })
+    .onEnd(() => {
+      const open = offset.value > openWidth.value * 0.55;
+      offset.value = withTiming(open ? openWidth.value : 0, { duration: 160 });
+      runOnJS(onOpened)(open);
+    });
+  // Closed: only a rightward swipe opens it, so a leftward one still pages to
+  // Tiles. Open: either direction drags it (left closes it).
+  swipe = isOpen ? swipe.activeOffsetX([-12, 12]) : swipe.activeOffsetX(12).failOffsetX(-12);
+  if (pagerGesture) swipe = swipe.blocksExternalGesture(pagerGesture);
+
+  // Or hold the card: Android's edge-swipe back gesture can get in the way of
+  // swiping, so a long-press opens the same actions.
+  const hold = Gesture.LongPress()
+    .minDuration(CARD_HOLD_MS)
+    .enabled(!isOpen)
+    .onStart(() => {
+      offset.value = withTiming(openWidth.value, { duration: 160 });
+      runOnJS(onOpened)(true);
+    });
+  const cardGesture = Gesture.Race(swipe, hold);
+
+  const cardStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+  const actionsStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, offset.value / openWidth.value) }));
+
+  const togglePin = () => {
+    const target = { kind: 'card', cardId: card.id } as const;
+    const store = usePinnedStore.getState();
+    // Pinning: a little ghost of it flies off toward Tiles.
+    if (!isPinned) setGhostRun((n) => n + 1);
+    if (isPinned) store.unpinTarget(target);
+    else store.pin(target);
+    close();
+  };
+
+  const remove = () => {
+    if (!confirmDelete) {
+      setShakeRun((n) => n + 1);
+      setConfirmDelete(true);
+      return;
+    }
+    usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id });
+    def.onRemove?.(card);
+    removeCard(card.id);
+  };
+
+  const update = (patch: Record<string, unknown>) => updateCardData(card.id, patch);
+  const expanded = !card.collapsed;
+  // Each expand / collapse replays the veil (and the Focus shine) over the card.
+  const [veilRun, setVeilRun] = useState(0);
+  const toggleExpanded = () => {
+    haptics.tick();
+    setVeilRun((n) => n + 1);
+    setCollapsed(card.id, expanded);
+  };
+  const Arrow = expanded ? ArrowDown : ArrowRight;
+  const title = def.title(card);
+
+  const actions: { key: string; onPress: () => void; icon: React.ReactNode }[] = [
+    {
+      key: 'pin',
+      onPress: togglePin,
+      icon: isPinned ? <PinOff size={21} color={colors.accent} /> : <Pin size={21} color={colors.onPage} />,
+    },
+    {
+      key: 'fullscreen',
+      onPress: () => {
+        close();
+        setFullscreen(true);
+      },
+      icon: <Maximize2 size={21} color={colors.onPage} />,
+    },
+    {
+      key: 'settings',
+      onPress: () => {
+        close();
+        setShowSettings(true);
+      },
+      icon: <Settings size={21} color={colors.onPage} />,
+    },
+    {
+      key: 'delete',
+      onPress: remove,
+      icon: (
+        <Shake run={shakeRun}>
+          <Trash2 size={21} color={confirmDelete ? colors.danger : colors.onPage} />
+        </Shake>
+      ),
+    },
+  ];
+  const header = (
+    <Pressable onPress={toggleExpanded} hitSlop={6} style={styles.header}>
+      <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
+        {title}
+      </Text>
+      <Arrow size={24} color={colors.text} strokeWidth={2.6} />
+    </Pressable>
+  );
+
+  return (
+    <View style={styles.wrap}>
+      <Animated.View style={[styles.actions, { width: actionsWidth }, actionsStyle]} pointerEvents={isOpen ? 'auto' : 'none'}>
+        {chunk(actions, rows).map((column, c) => (
+          <View key={c} style={[styles.actionColumn, { width: columnWidth }]}>
+            {column.map((action) => (
+              <ActionIcon key={action.key} onPress={action.onPress} height={rowHeight} width={columnWidth}>
+                {action.icon}
+              </ActionIcon>
+            ))}
+          </View>
+        ))}
+      </Animated.View>
+
+      <GestureDetector gesture={cardGesture}>
+        <Animated.View style={cardStyle}>
+          <Surface
+            material="card"
+            radius={22}
+            style={styles.card}
+            onLayout={(e: LayoutChangeEvent) => setCardHeight(e.nativeEvent.layout.height)}
+          >
+            <CardGestureContext.Provider value={swipe}>
+              {showSettings ? (
+                <CardSettings
+                  card={card}
+                  title={title}
+                  update={update}
+                  expanded={false}
+                  onToggleExpanded={() => setSettingsFull(true)}
+                  onDone={() => setShowSettings(false)}
+                />
+              ) : (
+                <def.Body
+                  card={card}
+                  expanded={expanded}
+                  fullscreen={false}
+                  header={header}
+                  update={update}
+                  toggleExpanded={toggleExpanded}
+                />
+              )}
+            </CardGestureContext.Provider>
+            <ExpandVeil run={veilRun} expanding={expanded} />
+            {/* While open, a tap anywhere on the card closes it instead of reaching the widget. */}
+            {isOpen ? <Pressable style={StyleSheet.absoluteFill} onPress={close} /> : null}
+          </Surface>
+          <Text style={[styles.stamp, { color: confirmDelete ? colors.danger : colors.onPageFaint, fontFamily: fonts.regular }]}>
+            {confirmDelete ? 'Tap the bin again to delete' : formatStamp(card.updatedAt, now)}
+          </Text>
+        </Animated.View>
+      </GestureDetector>
+
+      {ghostRun > 0 ? <PinGhost key={ghostRun} title={title} onDone={endGhost} /> : null}
+      <FullscreenCard card={card} visible={fullscreen} onClose={() => setFullscreen(false)} />
+      <FullscreenShell visible={settingsFull} onClose={() => setSettingsFull(false)} showClose={false}>
+        <CardSettings
+          card={card}
+          title={title}
+          update={update}
+          expanded
+          onToggleExpanded={() => setSettingsFull(false)}
+          onDone={() => {
+            setSettingsFull(false);
+            setShowSettings(false);
+          }}
+        />
+      </FullscreenShell>
+    </View>
+  );
+});
+
+/** Splits the actions into columns of `rows` each (filled top to bottom, then the next column). */
+function chunk<T>(items: T[], rows: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += rows) out.push(items.slice(i, i + rows));
+  return out;
+}
+
+function ActionIcon({
+  children,
+  onPress,
+  height,
+  width,
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  height: number;
+  width: number;
+}) {
+  return (
+    <Pressable onPress={onPress} hitSlop={2} style={[styles.action, { height, width }]}>
+      {children}
+    </Pressable>
+  );
+}
+
+/**
+ * The card's own settings, shown in place of its content: position, then
+ * whatever the widget adds. ⤢ opens them out to the whole screen for widgets
+ * with a lot to set (cities, calendars, feeds).
+ */
+function CardSettings({
+  card,
+  title,
+  update,
+  expanded,
+  onToggleExpanded,
+  onDone,
+}: {
+  card: RootCard;
+  title: string;
+  update: (patch: Record<string, unknown>) => void;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+  onDone: () => void;
+}) {
+  const def = WIDGETS[card.type];
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const index = useRootStore((state) => state.cards.findIndex((c) => c.id === card.id));
+  const count = useRootStore((state) => state.cards.length);
+  const moveCard = useRootStore((state) => state.moveCard);
+
+  return (
+    <View style={styles.settings}>
+      <View style={styles.settingsHeader}>
+        <Text style={[expanded ? styles.fullTitle : styles.title, styles.settingsTitle, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
+          {title}
+        </Text>
+        <PressableSurface material="inset" radius={17} onPress={onToggleExpanded} hitSlop={8} style={styles.done}>
+          {expanded ? <Minimize2 size={17} color={colors.text} /> : <Maximize2 size={17} color={colors.text} />}
+        </PressableSurface>
+        <PressableSurface material="accent" radius={17} onPress={onDone} hitSlop={8} style={styles.done}>
+          <Check size={18} color={colors.accentInk} strokeWidth={2.6} />
+        </PressableSurface>
+      </View>
+
+      <SettingRow label="Position">
+        <SmallButton disabled={index <= 0} onPress={() => moveCard(card.id, -1)}>
+          <ArrowUp size={16} color={colors.text} />
+        </SmallButton>
+        <SmallButton disabled={index >= count - 1} onPress={() => moveCard(card.id, 1)}>
+          <ArrowDown size={16} color={colors.text} />
+        </SmallButton>
+      </SettingRow>
+
+      {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} /> : null}
+    </View>
+  );
+}
+
+/** The widget given the whole screen, always expanded. */
+function FullscreenCard({ card, visible, onClose }: { card: RootCard; visible: boolean; onClose: () => void }) {
+  const def = WIDGETS[card.type];
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const updateCardData = useRootStore((state) => state.updateCardData);
+
+  const header = (
+    <Text style={[styles.fullTitle, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
+      {def.title(card)}
+    </Text>
+  );
+
+  return (
+    <FullscreenShell visible={visible} onClose={onClose}>
+      <def.Body
+        card={card}
+        expanded
+        fullscreen
+        header={header}
+        update={(patch) => updateCardData(card.id, patch)}
+        toggleExpanded={() => {}}
+      />
+    </FullscreenShell>
+  );
+}
+
+/** A whole-screen page over everything, closed by ✕ or back. */
+function FullscreenShell({
+  visible,
+  onClose,
+  showClose = true,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  showClose?: boolean;
+  children: React.ReactNode;
+}) {
+  const colors = useColors();
+
+  useEffect(() => {
+    if (!visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onClose]);
+
+  if (!visible) return null;
+
+  return (
+    // Portal, not Modal: same window, so the keyboard and blur target reach it.
+    <Portal>
+      <SafeAreaView style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>
+        {showClose ? (
+          <View style={styles.fullBar}>
+            <PressableSurface material="inset" radius={17} onPress={onClose} hitSlop={10} style={styles.done}>
+              <X size={18} color={colors.text} />
+            </PressableSurface>
+          </View>
+        ) : null}
+        <KeyboardAwareScrollView
+          bottomOffset={24}
+          contentContainerStyle={[styles.fullContent, !showClose && styles.fullContentTop]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </KeyboardAwareScrollView>
+      </SafeAreaView>
+    </Portal>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
+  wrap: {
+    marginBottom: 4,
+  },
+  // Same height as the card (the stamp sits below it).
+  actions: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: STAMP_SPACE,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  actionColumn: {
+    justifyContent: 'center',
+  },
+  action: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  card: {
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+  },
+  title: {
+    flexShrink: 1,
+    fontSize: 26,
+    letterSpacing: -0.3,
+    includeFontPadding: false,
+  },
+  stamp: {
+    fontSize: 10.5,
+    textAlign: 'right',
+    paddingRight: 20,
+    paddingTop: 5,
+    paddingBottom: 6,
+  },
+  settings: {
+    gap: 4,
+  },
+  settingsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingBottom: 8,
+  },
+  settingsTitle: {
+    flex: 1,
+  },
+  done: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullBar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
+  fullTitle: {
+    fontSize: 34,
+    letterSpacing: -0.4,
+  },
+  fullContent: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 32,
+  },
+  fullContentTop: {
+    paddingTop: 16,
+  },
+});

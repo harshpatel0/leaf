@@ -1,0 +1,186 @@
+package expo.modules.iconpackmodule
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Resources
+import android.content.res.XmlResourceParser
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import org.xmlpull.v1.XmlPullParser
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Actions icon-pack apps register an activity for so they can be discovered by a
+ * launcher. ADW's action is the de-facto standard most packs support for
+ * compatibility; Nova's is a common secondary target.
+ */
+private val ICON_PACK_ACTIONS = listOf("org.adw.launcher.THEMES", "com.novalauncher.THEME")
+
+private const val ICON_SIZE_PX = 192
+private const val ICON_DIR = "canopy-iconpacks"
+
+private data class IconPackEntry(val packageName: String, val label: String)
+
+class IconpackModule : Module() {
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  private val packageManager: PackageManager
+    get() = context.packageManager
+
+  /** packageName -> (ComponentKey -> drawableName), parsed once per icon pack per process. */
+  private val appFilterCache = mutableMapOf<String, Map<String, String>>()
+
+  override fun definition() = ModuleDefinition {
+    Name("IconpackModule")
+
+    AsyncFunction("listIconPacks") {
+      val previewDir = File(context.filesDir, "$ICON_DIR/_previews").apply { mkdirs() }
+      discoverIconPacks().map { pack ->
+        val preview = File(previewDir, "${pack.packageName}__${lastUpdate(pack.packageName)}.png")
+        if (!preview.exists()) {
+          try {
+            writePng(packageManager.getApplicationIcon(pack.packageName), preview)
+          } catch (e: Exception) {
+            preview.delete()
+          }
+        }
+        mapOf(
+          "packageName" to pack.packageName,
+          "name" to pack.label,
+          "previewIconUri" to if (preview.exists()) "file://${preview.absolutePath}" else null,
+          "iconCount" to getAppFilterMap(pack.packageName).size,
+        )
+      }
+    }
+
+    // Renders this pack's icon for every given app (that the pack covers) to disk
+    // in one pass and returns packageName -> file:// URI. Already-rendered icons
+    // are reused, so re-resolving after an app install only draws the new ones.
+    AsyncFunction("resolveIcons") { iconPackPackage: String, apps: List<Map<String, Any?>> ->
+      val map = getAppFilterMap(iconPackPackage)
+      if (map.isEmpty()) return@AsyncFunction emptyMap<String, String>()
+
+      val resources = try {
+        packageManager.getResourcesForApplication(iconPackPackage)
+      } catch (e: Exception) {
+        return@AsyncFunction emptyMap<String, String>()
+      }
+      val dir = File(context.filesDir, "$ICON_DIR/$iconPackPackage/${lastUpdate(iconPackPackage)}").apply { mkdirs() }
+
+      val result = mutableMapOf<String, String>()
+      for (app in apps) {
+        val packageName = app["packageName"] as? String ?: continue
+        val activityName = app["activityName"] as? String
+          ?: packageManager.getLaunchIntentForPackage(packageName)?.component?.className
+          ?: continue
+        val drawableName = map["$packageName/$activityName"] ?: continue
+
+        val file = File(dir, "${packageName}__$drawableName.png")
+        if (!file.exists()) {
+          val resId = resources.getIdentifier(drawableName, "drawable", iconPackPackage)
+          if (resId == 0) continue
+          try {
+            writePng(resources.getDrawable(resId, null), file)
+          } catch (e: Exception) {
+            file.delete()
+            continue
+          }
+        }
+        result[packageName] = "file://${file.absolutePath}"
+      }
+      result
+    }
+
+    Function("clearCache") {
+      appFilterCache.clear()
+      File(context.filesDir, ICON_DIR).deleteRecursively()
+    }
+  }
+
+  /** Requires the <queries> in this module's manifest on Android 11+, or packs are invisible. */
+  private fun discoverIconPacks(): List<IconPackEntry> {
+    val found = LinkedHashMap<String, IconPackEntry>()
+    for (action in ICON_PACK_ACTIONS) {
+      val resolved = packageManager.queryIntentActivities(Intent(action), PackageManager.GET_META_DATA)
+      for (info in resolved) {
+        val pkg = info.activityInfo.packageName
+        if (!found.containsKey(pkg)) {
+          val label = info.activityInfo.applicationInfo.loadLabel(packageManager).toString()
+          found[pkg] = IconPackEntry(pkg, label)
+        }
+      }
+    }
+    return found.values.sortedBy { it.label.lowercase() }
+  }
+
+  /** Pack version in cache paths, so updating a pack re-renders its icons. */
+  private fun lastUpdate(packageName: String): Long =
+    try {
+      packageManager.getPackageInfo(packageName, 0).lastUpdateTime
+    } catch (e: Exception) {
+      0L
+    }
+
+  private fun getAppFilterMap(iconPackPackage: String): Map<String, String> {
+    appFilterCache[iconPackPackage]?.let { return it }
+
+    val map = try {
+      val resources = packageManager.getResourcesForApplication(iconPackPackage)
+      openAppFilterParser(resources, iconPackPackage)?.let(::parseAppFilter) ?: emptyMap()
+    } catch (e: Exception) {
+      emptyMap()
+    }
+
+    appFilterCache[iconPackPackage] = map
+    return map
+  }
+
+  /** appfilter.xml commonly ships as an xml resource, occasionally as a raw resource. */
+  private fun openAppFilterParser(resources: Resources, iconPackPackage: String): XmlResourceParser? {
+    val xmlId = resources.getIdentifier("appfilter", "xml", iconPackPackage)
+    if (xmlId != 0) return resources.getXml(xmlId)
+
+    val rawId = resources.getIdentifier("appfilter", "raw", iconPackPackage)
+    if (rawId != 0) return resources.getXml(rawId)
+
+    return null
+  }
+
+  private fun parseAppFilter(parser: XmlResourceParser): Map<String, String> {
+    val map = mutableMapOf<String, String>()
+    var eventType = parser.eventType
+    while (eventType != XmlPullParser.END_DOCUMENT) {
+      if (eventType == XmlPullParser.START_TAG && parser.name == "item") {
+        val component = parser.getAttributeValue(null, "component")
+        val drawable = parser.getAttributeValue(null, "drawable")
+        if (component != null && drawable != null) {
+          componentKey(component)?.let { key -> map[key] = drawable }
+        }
+      }
+      eventType = parser.next()
+    }
+    return map
+  }
+
+  /** "ComponentInfo{pkg/cls}" (appfilter's format) -> "pkg/cls" (our lookup key). */
+  private fun componentKey(componentInfo: String): String? {
+    val inner = componentInfo.removePrefix("ComponentInfo{").removeSuffix("}")
+    return if (inner == componentInfo) null else inner
+  }
+
+  private fun writePng(drawable: Drawable, target: File) {
+    val bitmap = Bitmap.createBitmap(ICON_SIZE_PX, ICON_SIZE_PX, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    drawable.setBounds(0, 0, ICON_SIZE_PX, ICON_SIZE_PX)
+    drawable.draw(canvas)
+    FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    bitmap.recycle()
+  }
+}

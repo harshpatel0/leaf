@@ -1,0 +1,301 @@
+export interface ColorPalette {
+  /** Page background. Translucent in Light/Dark so the system wallpaper shows through. */
+  background: string;
+  /** Opaque stand-in for `background` where something must fully cover (sheets, splash). */
+  backgroundSolid: string;
+  surface: string;
+  surfaceElevated: string;
+  border: string;
+  borderStrong: string;
+
+  /** App tile / widget card fill for the active surface style (Classic or Glass). */
+  tile: string;
+  tilePressed: string;
+  /** Glass gets a hairline highlight edge; Classic has none. */
+  tileBorder: string;
+  /** A "Highlight" tile: noticeably brighter than a normal tile. */
+  tileBright: string;
+
+  /** Text on a surface (tile, card, sheet, bar). */
+  text: string;
+  textMuted: string;
+  textFaint: string;
+
+  /**
+   * Text drawn straight onto the page, over the background picture — drawer
+   * names, letters, stamps. White (with a soft shadow) in Light and Dark,
+   * because the page shows your photo, not a light fill; plain ink in Focus/Sun.
+   */
+  onPage: string;
+  onPageMuted: string;
+  onPageFaint: string;
+  /** textShadowColor for on-page text; transparent where there's no picture. */
+  onPageShadow: string;
+
+  /** User-chosen accent (Ratio lime by default). */
+  accent: string;
+  /** Text/icon color that reads on top of `accent`. */
+  accentInk: string;
+  danger: string;
+
+  overlayScrim: string;
+  glassHairline: string;
+}
+
+/** A theme's palette minus the user-driven bits (accent, surface style). */
+export type BasePalette = Omit<ColorPalette, 'accent' | 'accentInk' | 'tile' | 'tilePressed' | 'tileBorder' | 'tileBright'>;
+
+export type SurfaceStyle = 'classic' | 'glass';
+
+export const SURFACE_STYLE_LABEL: Record<SurfaceStyle, string> = {
+  classic: 'Classic',
+  glass: 'Glass',
+};
+
+interface TileFills {
+  tile: string;
+  tilePressed: string;
+  tileBorder: string;
+  tileBright: string;
+}
+
+const DARK_BASE: BasePalette = {
+  background: 'rgba(0, 0, 0, 0.62)',
+  backgroundSolid: '#0A0A0A',
+  surface: '#161616',
+  surfaceElevated: '#1F1F1F',
+  border: 'rgba(255, 255, 255, 0.08)',
+  borderStrong: 'rgba(255, 255, 255, 0.16)',
+
+  text: '#F5F5F5',
+  textMuted: 'rgba(255, 255, 255, 0.6)',
+  textFaint: 'rgba(255, 255, 255, 0.35)',
+
+  onPage: '#FFFFFF',
+  onPageMuted: 'rgba(255, 255, 255, 0.78)',
+  onPageFaint: 'rgba(255, 255, 255, 0.58)',
+  onPageShadow: 'rgba(0, 0, 0, 0.45)',
+
+  danger: '#FF4D4D',
+
+  overlayScrim: 'rgba(0, 0, 0, 0.5)',
+  glassHairline: 'rgba(255, 255, 255, 0.06)',
+};
+
+const LIGHT_BASE: BasePalette = {
+  // Classic's lighter tint — kept subtle so white on-page text still reads.
+  background: 'rgba(255, 255, 255, 0.22)',
+  backgroundSolid: '#F4F4F2',
+  surface: '#FFFFFF',
+  surfaceElevated: '#EAEAE7',
+  border: 'rgba(0, 0, 0, 0.08)',
+  borderStrong: 'rgba(0, 0, 0, 0.16)',
+
+  text: '#141414',
+  textMuted: 'rgba(0, 0, 0, 0.6)',
+  textFaint: 'rgba(0, 0, 0, 0.38)',
+
+  onPage: '#FFFFFF',
+  onPageMuted: 'rgba(255, 255, 255, 0.78)',
+  onPageFaint: 'rgba(255, 255, 255, 0.58)',
+  onPageShadow: 'rgba(0, 0, 0, 0.45)',
+
+  danger: '#D23B3B',
+
+  overlayScrim: 'rgba(0, 0, 0, 0.25)',
+  glassHairline: 'rgba(0, 0, 0, 0.05)',
+};
+
+/** Pure black — no wallpaper, no elevation contrast; everything reads as one void. */
+const FOCUS_BASE: BasePalette = {
+  background: '#000000',
+  backgroundSolid: '#000000',
+  surface: '#000000',
+  surfaceElevated: '#0D0D0D',
+  border: 'rgba(255, 255, 255, 0.06)',
+  borderStrong: 'rgba(255, 255, 255, 0.12)',
+
+  text: '#E8E8E8',
+  textMuted: 'rgba(255, 255, 255, 0.45)',
+  textFaint: 'rgba(255, 255, 255, 0.22)',
+
+  onPage: '#E8E8E8',
+  onPageMuted: 'rgba(255, 255, 255, 0.45)',
+  onPageFaint: 'rgba(255, 255, 255, 0.22)',
+  onPageShadow: 'transparent',
+
+  danger: '#FF4D4D',
+
+  overlayScrim: 'rgba(0, 0, 0, 0.6)',
+  glassHairline: 'rgba(255, 255, 255, 0.04)',
+};
+
+/** Pure white — the light counterpart to Focus. */
+const SUN_BASE: BasePalette = {
+  background: '#FFFFFF',
+  backgroundSolid: '#FFFFFF',
+  surface: '#FFFFFF',
+  surfaceElevated: '#F2F2F2',
+  border: 'rgba(0, 0, 0, 0.06)',
+  borderStrong: 'rgba(0, 0, 0, 0.12)',
+
+  text: '#0A0A0A',
+  textMuted: 'rgba(0, 0, 0, 0.5)',
+  textFaint: 'rgba(0, 0, 0, 0.28)',
+
+  onPage: '#0A0A0A',
+  onPageMuted: 'rgba(0, 0, 0, 0.5)',
+  onPageFaint: 'rgba(0, 0, 0, 0.28)',
+  onPageShadow: 'transparent',
+
+  danger: '#D23B3B',
+
+  overlayScrim: 'rgba(0, 0, 0, 0.15)',
+  glassHairline: 'rgba(0, 0, 0, 0.03)',
+};
+
+export type ThemeId = 'light' | 'dark' | 'focus' | 'sun';
+
+export const THEME_ORDER: ThemeId[] = ['light', 'dark', 'focus', 'sun'];
+
+export const THEME_LABEL: Record<ThemeId, string> = {
+  light: 'Light',
+  dark: 'Dark',
+  focus: 'Focus',
+  sun: 'Sun',
+};
+
+export const BASE_PALETTE_BY_THEME: Record<ThemeId, BasePalette> = {
+  dark: DARK_BASE,
+  light: LIGHT_BASE,
+  focus: FOCUS_BASE,
+  sun: SUN_BASE,
+};
+
+/** Whether the theme shows the system wallpaper behind Canopy. */
+export const THEME_SHOWS_WALLPAPER: Record<ThemeId, boolean> = {
+  dark: true,
+  light: true,
+  focus: false,
+  sun: false,
+};
+
+/**
+ * Classic = Ratio v2/v3's flat opaque tiles. Glass = v4+'s frosted look: a
+ * translucent fill plus a hairline highlight, reading as glass over the wallpaper.
+ */
+export const TILE_FILLS: Record<ThemeId, Record<SurfaceStyle, TileFills>> = {
+  dark: {
+    classic: { tile: '#1C1C1C', tilePressed: '#2A2A2A', tileBorder: 'transparent', tileBright: '#4A4A4A' },
+    glass: {
+      tile: 'rgba(255, 255, 255, 0.09)',
+      tilePressed: 'rgba(255, 255, 255, 0.16)',
+      tileBorder: 'rgba(255, 255, 255, 0.10)',
+      tileBright: 'rgba(255, 255, 255, 0.30)',
+    },
+  },
+  light: {
+    classic: { tile: '#FFFFFF', tilePressed: '#EDEDEA', tileBorder: 'transparent', tileBright: '#FFFFFF' },
+    glass: {
+      tile: 'rgba(255, 255, 255, 0.55)',
+      tilePressed: 'rgba(255, 255, 255, 0.75)',
+      tileBorder: 'rgba(255, 255, 255, 0.7)',
+      tileBright: 'rgba(255, 255, 255, 0.92)',
+    },
+  },
+  focus: {
+    classic: { tile: '#111111', tilePressed: '#1C1C1C', tileBorder: 'transparent', tileBright: '#3A3A3A' },
+    glass: {
+      tile: 'rgba(255, 255, 255, 0.06)',
+      tilePressed: 'rgba(255, 255, 255, 0.12)',
+      tileBorder: 'rgba(255, 255, 255, 0.08)',
+      tileBright: 'rgba(255, 255, 255, 0.24)',
+    },
+  },
+  sun: {
+    classic: { tile: '#F1F1F1', tilePressed: '#E4E4E4', tileBorder: 'transparent', tileBright: '#FFFFFF' },
+    glass: {
+      tile: 'rgba(0, 0, 0, 0.04)',
+      tilePressed: 'rgba(0, 0, 0, 0.08)',
+      tileBorder: 'rgba(0, 0, 0, 0.06)',
+      tileBright: 'rgba(255, 255, 255, 1)',
+    },
+  },
+};
+
+/**
+ * What the base `Surface` paints, by material:
+ * - `card`: Root widgets, pinned strips, the bottom bar. Follows the theme —
+ *   Dark/Light blur Canopy's background under a black/white tint; Focus is fully
+ *   black, Sun fully off-white.
+ * - `tile`: app tiles. Follows the Classic/Glass setting — Classic is flat and
+ *   solid, Glass translucent. Never live-blurred (too many on screen).
+ * - `sheet`: bottom sheets and modals. Opaque.
+ * - `inset`: fields, buttons and rows sitting on another surface.
+ * - `accent`: filled with the accent (Highlight tiles, selected controls).
+ */
+export type SurfaceMaterial = 'card' | 'tile' | 'sheet' | 'inset' | 'accent';
+
+export interface CardFill {
+  /** expo-blur tint when there's something to blur; null = never blurred. */
+  blurTint: 'dark' | 'light' | 'default' | null;
+  /** Tint laid over the blur. */
+  tint: string;
+  /** The whole fill when not blurring (blur off, or nothing to blur — e.g. the system wallpaper). */
+  fallback: string;
+  border: string;
+}
+
+const FOCUS_CARD: CardFill = { blurTint: null, tint: '#000000', fallback: '#000000', border: 'rgba(255, 255, 255, 0.10)' };
+const SUN_CARD: CardFill = { blurTint: null, tint: '#F4F4F2', fallback: '#F4F4F2', border: 'transparent' };
+
+/**
+ * Card fills by theme and surface style. Classic tints firmly (black / white);
+ * Glass (Ratio 4) is just the blur with a faint tint and a light edge — and in
+ * Glass the page itself has no tint over the picture (see `pageBackground`).
+ */
+export const CARD_FILLS: Record<ThemeId, Record<SurfaceStyle, CardFill>> = {
+  dark: {
+    classic: { blurTint: 'dark', tint: 'rgba(0, 0, 0, 0.35)', fallback: 'rgba(0, 0, 0, 0.45)', border: 'rgba(255, 255, 255, 0.07)' },
+    glass: { blurTint: 'default', tint: 'rgba(0, 0, 0, 0.14)', fallback: 'rgba(0, 0, 0, 0.3)', border: 'rgba(255, 255, 255, 0.12)' },
+  },
+  light: {
+    classic: { blurTint: 'light', tint: 'rgba(255, 255, 255, 0.45)', fallback: 'rgba(255, 255, 255, 0.62)', border: 'rgba(255, 255, 255, 0.55)' },
+    glass: { blurTint: 'default', tint: 'rgba(255, 255, 255, 0.18)', fallback: 'rgba(255, 255, 255, 0.4)', border: 'rgba(255, 255, 255, 0.5)' },
+  },
+  focus: { classic: FOCUS_CARD, glass: FOCUS_CARD },
+  sun: { classic: SUN_CARD, glass: SUN_CARD },
+};
+
+/** The page's tint over the background picture: Classic tints it, Glass leaves the picture untouched. */
+export function pageBackground(theme: ThemeId, style: SurfaceStyle): string {
+  if (THEME_SHOWS_WALLPAPER[theme] && style === 'glass') return 'transparent';
+  return BASE_PALETTE_BY_THEME[theme].background;
+}
+
+/** Ratio's signature lime. */
+export const DEFAULT_ACCENT = '#E4FF3A';
+
+export const ACCENT_PRESETS: { name: string; value: string }[] = [
+  { name: 'Lime', value: DEFAULT_ACCENT },
+  { name: 'Amber', value: '#FFB930' },
+  { name: 'Coral', value: '#FF6B5A' },
+  { name: 'Rose', value: '#FF7EB6' },
+  { name: 'Lilac', value: '#B79CFF' },
+  { name: 'Sky', value: '#5EC8FF' },
+  { name: 'Mint', value: '#5CF2B0' },
+  { name: 'White', value: '#F5F5F5' },
+];
+
+/** Black or white, whichever reads better on `hex` (WCAG relative luminance). */
+export function inkFor(hex: string): string {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!match) return '#000000';
+  const n = parseInt(match[1], 16);
+  const channel = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+  return luminance > 0.4 ? '#0A0A0A' : '#FFFFFF';
+}

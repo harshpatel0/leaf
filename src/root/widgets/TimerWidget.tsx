@@ -1,0 +1,252 @@
+import { Hourglass, Minus, Pause, Play, Plus, RotateCcw } from 'lucide-react-native';
+import { useEffect, useRef } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import type { RootCard } from '@/data/rootStore';
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { useNowSeconds } from '@/hooks/useNow';
+import { PinnedLine, PinnedPlayPause } from '@/root/PinnedLine';
+import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
+import { ChipScroll } from '@/ui/ChipScroll';
+import { PressableSurface } from '@/ui/Surface';
+import { haptics } from '@/utils/haptics';
+import { EdgePulse } from '@/ui/micro';
+import { cancelTimerAlarm, scheduleTimerAlarm } from '@/utils/timerAlarm';
+
+interface TimerData {
+  /** The length it starts from. */
+  durationMs?: number;
+  /** Running: when it hits zero. */
+  endsAt?: number | null;
+  /** Paused: what was left. */
+  remainingMs?: number | null;
+  /** Scheduled system alert, so it rings even when Canopy is closed. */
+  alarmId?: string | null;
+  /** When it last hit 0:00 on screen — the card's edge pulses once. */
+  finishedAt?: number | null;
+}
+
+const DEFAULT_MS = 5 * 60_000;
+const PRESET_MINUTES = [1, 3, 5, 10, 15, 30, 60];
+const pad = (n: number) => String(n).padStart(2, '0');
+
+function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/** The timer's state and actions — shared by the card and its live pin on Tiles. */
+function useTimer(card: RootCard, update: (patch: Record<string, unknown>) => void) {
+  const data = card.data as TimerData;
+  const duration = data.durationMs ?? DEFAULT_MS;
+  const running = typeof data.endsAt === 'number';
+  const paused = !running && typeof data.remainingMs === 'number';
+  const now = useNowSeconds(running);
+  const left = running ? (data.endsAt as number) - now : paused ? (data.remainingMs as number) : duration;
+  const finishedRef = useRef(false);
+
+  // Hit zero while on screen: a firm tap and back to the start.
+  useEffect(() => {
+    if (!running || left > 0 || finishedRef.current) return;
+    finishedRef.current = true;
+    haptics.confirm();
+    update({ endsAt: null, remainingMs: null, alarmId: null, finishedAt: Date.now() });
+  }, [running, left, update]);
+
+  const start = async () => {
+    finishedRef.current = false;
+    haptics.select();
+    const endsAt = Date.now() + (paused ? (data.remainingMs as number) : duration);
+    update({ endsAt, remainingMs: null });
+    const alarmId = await scheduleTimerAlarm(endsAt, 'Timer');
+    update({ alarmId });
+  };
+
+  const pause = () => {
+    haptics.select();
+    void cancelTimerAlarm(data.alarmId);
+    update({ endsAt: null, remainingMs: Math.max(0, (data.endsAt as number) - Date.now()), alarmId: null });
+  };
+
+  const reset = () => {
+    haptics.select();
+    void cancelTimerAlarm(data.alarmId);
+    update({ endsAt: null, remainingMs: null, alarmId: null });
+  };
+
+  return { data, duration, running, paused, left, start, pause, reset };
+}
+
+/**
+ * Countdown timer: pick a length (presets or ±1 min), start, pause, reset.
+ * The "time's up" alert is scheduled with Android, so it goes off even if
+ * Canopy isn't open.
+ */
+function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const { data, duration, running, paused, left, start, pause, reset } = useTimer(card, update);
+
+  const setDuration = (ms: number) => {
+    haptics.tick();
+    update({ durationMs: Math.max(60_000, Math.min(24 * 3_600_000, ms)) });
+  };
+
+  const idle = !running && !paused;
+  const showControls = expanded || fullscreen;
+
+  return (
+    <View style={styles.gap}>
+      {/* Time's up: one accent pulse along the card's bottom edge. */}
+      {fullscreen ? null : <EdgePulse at={data.finishedAt} inset={{ x: 20, bottom: 18 }} />}
+      <View style={styles.top}>
+        <View style={styles.headerCol}>{header}</View>
+        <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accent : colors.text, fontFamily: fonts.bold }]}>
+          {formatCountdown(left)}
+        </Text>
+      </View>
+
+      {showControls && idle ? (
+        <>
+          <ChipScroll contentContainerStyle={styles.presets}>
+            {PRESET_MINUTES.map((minutes) => {
+              const selected = duration === minutes * 60_000;
+              return (
+                <PressableSurface
+                  key={minutes}
+                  material={selected ? 'accent' : 'inset'}
+                  radius={16}
+                  style={styles.preset}
+                  onPress={() => setDuration(minutes * 60_000)}
+                >
+                  <Text style={[styles.presetLabel, { color: selected ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
+                    {minutes < 60 ? `${minutes} min` : '1 h'}
+                  </Text>
+                </PressableSurface>
+              );
+            })}
+          </ChipScroll>
+          <View style={styles.row}>
+            <RoundButton onPress={() => setDuration(duration - 60_000)}>
+              <Minus size={20} color={colors.text} />
+            </RoundButton>
+            <RoundButton onPress={() => setDuration(duration + 60_000)}>
+              <Plus size={20} color={colors.text} />
+            </RoundButton>
+            <View style={styles.fill} />
+            <RoundButton accent onPress={() => void start()}>
+              <Play size={22} color={colors.accentInk} fill={colors.accentInk} strokeWidth={0} />
+            </RoundButton>
+          </View>
+        </>
+      ) : null}
+
+      {showControls && !idle ? (
+        <View style={styles.row}>
+          <RoundButton onPress={reset}>
+            <RotateCcw size={20} color={colors.text} />
+          </RoundButton>
+          <View style={styles.fill} />
+          <RoundButton accent onPress={running ? pause : () => void start()}>
+            {running ? (
+              <Pause size={22} color={colors.accentInk} fill={colors.accentInk} strokeWidth={0} />
+            ) : (
+              <Play size={22} color={colors.accentInk} fill={colors.accentInk} strokeWidth={0} />
+            )}
+          </RoundButton>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function RoundButton({ children, onPress, accent }: { children: React.ReactNode; onPress: () => void; accent?: boolean }) {
+  return (
+    <PressableSurface material={accent ? 'accent' : 'inset'} radius={24} style={styles.round} onPress={onPress}>
+      {children}
+    </PressableSurface>
+  );
+}
+
+/** Pinned to Tiles: "Timer: 04:32" counting down live, play / pause, and the edge draining as it runs. */
+function TimerPinned({ card, update }: { card: RootCard; update: (patch: Record<string, unknown>) => void }) {
+  const colors = useColors();
+  const { duration, running, paused, left, start, pause } = useTimer(card, update);
+  const total = paused || running ? Math.max(duration, left) : duration;
+  return (
+    <PinnedLine
+      name="Timer"
+      info={`${formatCountdown(left)}${paused ? ' · paused' : ''}`}
+      infoColor={running ? colors.accent : undefined}
+      fraction={running || paused ? Math.max(0, left) / total : null}
+      onPress={running ? pause : () => void start()}
+      trailing={<PinnedPlayPause playing={running} onPress={running ? pause : () => void start()} />}
+    />
+  );
+}
+
+export const timerWidget: WidgetDefinition = {
+  type: 'timer',
+  name: 'Timer',
+  Icon: Hourglass,
+  title: () => 'Timer',
+  Body: TimerBody,
+  Pinned: TimerPinned,
+  summary: (card: RootCard) => {
+    const data = card.data as TimerData;
+    if (typeof data.endsAt === 'number') return `${formatCountdown(data.endsAt - Date.now())} left`;
+    if (typeof data.remainingMs === 'number') return `Paused · ${formatCountdown(data.remainingMs)}`;
+    return formatCountdown(data.durationMs ?? DEFAULT_MS);
+  },
+};
+
+const styles = StyleSheet.create({
+  gap: {
+    gap: 14,
+  },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  headerCol: {
+    flex: 1,
+  },
+  clock: {
+    fontSize: 40,
+    letterSpacing: -1,
+    fontVariant: ['tabular-nums'],
+  },
+  clockFull: {
+    fontSize: 64,
+  },
+  presets: {
+    gap: 8,
+  },
+  preset: {
+    height: 32,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  presetLabel: {
+    fontSize: 13,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  fill: {
+    flex: 1,
+  },
+  round: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

@@ -1,0 +1,205 @@
+import { Flag, Pause, Play, RotateCcw, Timer } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
+
+import type { RootCard } from '@/data/rootStore';
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { useFrameClock } from '@/hooks/useFrameClock';
+import { PinnedLine, PinnedPlayPause } from '@/root/PinnedLine';
+import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
+import { PressableSurface } from '@/ui/Surface';
+import { haptics } from '@/utils/haptics';
+
+interface StopwatchData {
+  /** Running since (wall clock); null when stopped. */
+  startedAt?: number | null;
+  /** Time banked before the current run. */
+  accumulatedMs?: number;
+  /** Lap split times (total elapsed at each lap), oldest first. */
+  laps?: number[];
+}
+
+const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+
+function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms));
+  const h = Math.floor(total / 3_600_000);
+  const m = Math.floor((total % 3_600_000) / 60_000);
+  const s = Math.floor((total % 60_000) / 1000);
+  const cs = Math.floor((total % 1000) / 10);
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}.${pad(cs)}`;
+}
+
+/**
+ * Stopwatch with laps. It keeps running while Canopy is closed — only the
+ * start time is stored, so the count is always right when you come back.
+ */
+function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+  const data = card.data as StopwatchData;
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const running = typeof data.startedAt === 'number';
+  const frame = useFrameClock(running);
+  const banked = data.accumulatedMs ?? 0;
+  const elapsed = banked + (running && frame > 0 ? frame - (data.startedAt as number) : 0);
+  const laps = data.laps ?? [];
+
+  const toggle = () => {
+    haptics.select();
+    if (running) update({ startedAt: null, accumulatedMs: banked + (Date.now() - (data.startedAt as number)) });
+    else update({ startedAt: Date.now() });
+  };
+
+  const lapOrReset = () => {
+    haptics.tick();
+    if (running) update({ laps: [...laps, banked + (Date.now() - (data.startedAt as number))] });
+    else update({ startedAt: null, accumulatedMs: 0, laps: [] });
+  };
+
+  const showControls = expanded || fullscreen;
+  const visibleLaps = fullscreen ? laps : laps.slice(-4);
+
+  return (
+    <View style={styles.gap}>
+      <View style={styles.top}>
+        <View style={styles.headerCol}>{header}</View>
+        <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accent : colors.text, fontFamily: fonts.bold }]}>
+          {formatElapsed(elapsed)}
+        </Text>
+      </View>
+
+      {showControls ? (
+        <View style={styles.row}>
+          <PressableSurface
+            material="inset"
+            radius={24}
+            style={[styles.round, !running && elapsed === 0 && styles.disabled]}
+            disabled={!running && elapsed === 0}
+            onPress={lapOrReset}
+          >
+            {running ? <Flag size={20} color={colors.text} /> : <RotateCcw size={20} color={colors.text} />}
+          </PressableSurface>
+          <View style={styles.fill} />
+          <PressableSurface material="accent" radius={24} style={styles.round} onPress={toggle}>
+            {running ? (
+              <Pause size={22} color={colors.accentInk} fill={colors.accentInk} strokeWidth={0} />
+            ) : (
+              <Play size={22} color={colors.accentInk} fill={colors.accentInk} strokeWidth={0} />
+            )}
+          </PressableSurface>
+        </View>
+      ) : null}
+
+      {showControls && visibleLaps.length > 0 ? (
+        <View style={styles.laps}>
+          {[...visibleLaps].reverse().map((split, i) => {
+            const index = laps.length - i;
+            const previous = laps[index - 2] ?? 0;
+            return (
+              <View key={index} style={[styles.lap, { borderTopColor: colors.border }]}>
+                <Text style={[styles.lapLabel, { color: colors.textFaint, fontFamily: fonts.medium }]}>Lap {index}</Text>
+                <Text style={[styles.lapValue, { color: colors.textMuted, fontFamily: fonts.medium }]}>+{formatElapsed(split - previous)}</Text>
+                <Text style={[styles.lapValue, { color: colors.text, fontFamily: fonts.semibold }]}>{formatElapsed(split)}</Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Pinned to Tiles: "Stopwatch: 01:23.45" ticking live, with play / pause. */
+function StopwatchPinned({ card, update }: { card: RootCard; update: (patch: Record<string, unknown>) => void }) {
+  const colors = useColors();
+  const data = card.data as StopwatchData;
+  const running = typeof data.startedAt === 'number';
+  const frame = useFrameClock(running);
+  const banked = data.accumulatedMs ?? 0;
+  const elapsed = banked + (running && frame > 0 ? frame - (data.startedAt as number) : 0);
+  const toggle = () => {
+    if (running) update({ startedAt: null, accumulatedMs: banked + (Date.now() - (data.startedAt as number)) });
+    else update({ startedAt: Date.now() });
+  };
+  return (
+    <PinnedLine
+      name="Stopwatch"
+      info={formatElapsed(elapsed)}
+      infoColor={running ? colors.accent : undefined}
+      fraction={null}
+      onPress={toggle}
+      trailing={<PinnedPlayPause playing={running} onPress={toggle} />}
+    />
+  );
+}
+
+export const stopwatchWidget: WidgetDefinition = {
+  type: 'stopwatch',
+  name: 'Stopwatch',
+  Icon: Timer,
+  title: () => 'Stopwatch',
+  Body: StopwatchBody,
+  Pinned: StopwatchPinned,
+  summary: (card: RootCard) => {
+    const data = card.data as StopwatchData;
+    const banked = data.accumulatedMs ?? 0;
+    if (typeof data.startedAt === 'number') return `Running · ${formatElapsed(banked + Date.now() - data.startedAt)}`;
+    return banked > 0 ? `Stopped · ${formatElapsed(banked)}` : 'Ready';
+  },
+};
+
+const styles = StyleSheet.create({
+  gap: {
+    gap: 14,
+  },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  headerCol: {
+    flex: 1,
+  },
+  clock: {
+    fontSize: 36,
+    letterSpacing: -1,
+    fontVariant: ['tabular-nums'],
+  },
+  clockFull: {
+    fontSize: 60,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  fill: {
+    flex: 1,
+  },
+  round: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  disabled: {
+    opacity: 0.35,
+  },
+  laps: {
+    gap: 0,
+  },
+  lap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  lapLabel: {
+    flex: 1,
+    fontSize: 13,
+  },
+  lapValue: {
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+  },
+});

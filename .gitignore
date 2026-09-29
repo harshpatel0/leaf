@@ -39,3 +39,11 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Local Expo module build output (Gradle)
+modules/*/android/build/
+modules/*/android/.gradle/
+modules/*/android/.cxx/
+
+# Claude Code local state
+.claude/scheduled_tasks.lock

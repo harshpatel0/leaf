@@ -1,0 +1,70 @@
+export interface NativeActiveNotification {
+  packageName: string;
+  title: string | null;
+  text: string | null;
+  subText: string | null;
+  postTime: number;
+  isOngoing: boolean;
+  category: string | null;
+  progress: number | null;
+  progressMax: number | null;
+  progressIndeterminate: boolean;
+  /** Provisional Android 16 "Live Updates" extras — see CanopyNotificationListenerService.kt. */
+  liveUpdateExtras: Record<string, string>;
+}
+
+/** An ongoing notification with a live signal — what the Live card shows. */
+export interface NativeLiveNotification {
+  key: string;
+  packageName: string;
+  appLabel: string;
+  title: string | null;
+  text: string | null;
+  subText: string | null;
+  postTime: number;
+  /** Notification "when" — the chronometer base for timers. */
+  when: number;
+  usesChronometer: boolean;
+  chronometerCountDown: boolean;
+  category: string | null;
+  /** Promoted as an Android 16 live update. */
+  isPromoted: boolean;
+  progress: number | null;
+  progressMax: number | null;
+  progressIndeterminate: boolean;
+  /** Android 16 ProgressStyle segments (e.g. a delivery's stages); null otherwise. */
+  segments: { length: number; color: number }[] | null;
+  /** `file://` PNG of the notification's large icon, if any. */
+  iconUri: string | null;
+  /** Tappable actions (reply actions are left out). */
+  actions: { index: number; title: string }[];
+}
+
+export type MediaPlaybackState = 'playing' | 'paused' | 'buffering' | 'stopped' | 'none';
+
+export interface NativeMediaSession {
+  key: string;
+  packageName: string;
+  appLabel: string;
+  title: string;
+  artist: string | null;
+  album: string | null;
+  /** `file://` JPEG of the artwork, if the app provides it. */
+  artUri: string | null;
+  durationMs: number | null;
+  /** Position at `capturedAt` (wall-clock ms); extrapolate with `speed` while playing. */
+  positionMs: number;
+  capturedAt: number;
+  speed: number;
+  state: MediaPlaybackState;
+  canPrevious: boolean;
+  canNext: boolean;
+  canSeek: boolean;
+}
+
+export type MediaCommand = 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'seek' | 'open';
+
+export type NotificationsModuleEvents = {
+  onNotificationsChanged: () => void;
+  onMediaChanged: () => void;
+};

@@ -1,25 +1,108 @@
 {
   "expo": {
-    "name": "launcher",
-    "slug": "launcher",
+    "name": "Canopy",
+    "slug": "canopy",
+    "scheme": "canopy",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "package": "com.canopy.launcher",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#161616",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "MAIN",
+          "category": [
+            "LAUNCHER",
+            "HOME",
+            "DEFAULT"
+          ]
+        }
+      ],
+      "permissions": [
+        "android.permission.MANAGE_EXTERNAL_STORAGE",
+        "android.permission.VIBRATE",
+        "android.permission.USE_EXACT_ALARM",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/jost/400Regular/Jost_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/jost/500Medium/Jost_500Medium.ttf",
+            "./node_modules/@expo-google-fonts/jost/600SemiBold/Jost_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/jost/700Bold/Jost_700Bold.ttf",
+            "./node_modules/@expo-google-fonts/jost/800ExtraBold/Jost_800ExtraBold.ttf",
+            "./node_modules/@expo-google-fonts/space-grotesk/400Regular/SpaceGrotesk_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/space-grotesk/500Medium/SpaceGrotesk_500Medium.ttf",
+            "./node_modules/@expo-google-fonts/space-grotesk/600SemiBold/SpaceGrotesk_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/space-grotesk/700Bold/SpaceGrotesk_700Bold.ttf",
+            "./node_modules/@expo-google-fonts/fira-code/400Regular/FiraCode_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/fira-code/500Medium/FiraCode_500Medium.ttf",
+            "./node_modules/@expo-google-fonts/fira-code/600SemiBold/FiraCode_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/fira-code/700Bold/FiraCode_700Bold.ttf",
+            "./node_modules/@expo-google-fonts/plus-jakarta-sans/400Regular/PlusJakartaSans_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/plus-jakarta-sans/500Medium/PlusJakartaSans_500Medium.ttf",
+            "./node_modules/@expo-google-fonts/plus-jakarta-sans/600SemiBold/PlusJakartaSans_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/plus-jakarta-sans/700Bold/PlusJakartaSans_700Bold.ttf",
+            "./node_modules/@expo-google-fonts/plus-jakarta-sans/800ExtraBold/PlusJakartaSans_800ExtraBold.ttf",
+            "./node_modules/@expo-google-fonts/lexend/400Regular/Lexend_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/lexend/500Medium/Lexend_500Medium.ttf",
+            "./node_modules/@expo-google-fonts/lexend/600SemiBold/Lexend_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/lexend/700Bold/Lexend_700Bold.ttf",
+            "./node_modules/@expo-google-fonts/lexend/800ExtraBold/Lexend_800ExtraBold.ttf",
+            "./assets/fonts/GlacialIndifference-Regular.ttf",
+            "./assets/fonts/GlacialIndifference-Bold.ttf"
+          ]
+        }
+      ],
+      "expo-image",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#000000",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 88,
+          "resizeMode": "contain"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false,
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-notifications",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Canopy shows your events on Root."
+        }
+      ],
+      "./plugins/withLauncherWindow"
+    ]
   }
 }

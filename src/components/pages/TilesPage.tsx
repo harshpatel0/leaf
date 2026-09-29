@@ -1,0 +1,676 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BackHandler,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
+import { Plus } from 'lucide-react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  interpolate,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { PinnedApps, PinnedWidgets } from '@/components/pinned/PinnedStrip';
+import { AppPickerSheet } from '@/components/tiles/AppPickerSheet';
+import { DrawerEditorSheet } from '@/components/tiles/DrawerEditorSheet';
+import { DEFAULT_DRAWER_ICON, DRAWER_ICONS } from '@/consts/drawerIcons';
+import { BOTTOM_BAR_SPACE, PAGE_GUTTER } from '@/consts/layout';
+import { useHiddenAppsStore } from '@/data/hiddenAppsStore';
+import { usePinnedStore } from '@/data/pinnedStore';
+import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
+import { useTilesSheetStore } from '@/data/tilesSheetStore';
+import { DEFAULT_TILE_SETTINGS, useTilesStore, type Drawer } from '@/data/tilesStore';
+import { useUiStore, type DrawerHorizontal } from '@/data/uiStore';
+import { registerDropTarget, useDragStore, type DragSource } from '@/drag/dragStore';
+import { useAppDragGesture } from '@/drag/useAppDragGesture';
+import { useBounceStyle } from '@/launch/bounce';
+import { registerAppTile } from '@/launch/launchStore';
+import { useAppUsageMinutes, useTotalUsageMinutes } from '@/data/usageStore';
+import { useAppActions } from '@/hooks/useAppActions';
+import { useAppShortcuts } from '@/hooks/useAppShortcuts';
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { usePageTextShadow } from '@/hooks/usePageTextShadow';
+import { useAnyHasNotification, useHasNotification } from '@/hooks/usePackagesWithNotifications';
+import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
+import { launchShortcut } from '@/native/shortcuts';
+import { AppTile, TILE_HEIGHT_RATIO, type TileChip } from '@/ui/AppTile';
+import { SurfaceFill } from '@/ui/Surface';
+import { formatDurationMinutes } from '@/utils/formatDuration';
+import { CascadeIn, GrowInX } from '@/ui/micro';
+import { haptics } from '@/utils/haptics';
+
+const COLUMNS = 5;
+const CELL_PAD = 4;
+/** Swipe-down held this long (without lifting) peeks every drawer open. */
+const HOLD_MS = 420;
+const MIN_SWIPE_DISTANCE = 40;
+const LAYOUT = LinearTransition.duration(200);
+const PINNED_SOURCE: DragSource = { kind: 'pinned' };
+/** A gentle swipe: this far up brings the tucked-away pinned tiles fully up. */
+const TRAY_REVEAL = 140;
+/** Past this share of the way (or a flick), letting go finishes opening / closing. */
+const TRAY_COMMIT = 0.35;
+const TRAY_FLICK = 500;
+/** Frosted room above the tray's tiles. */
+const TRAY_TOP_ROOM = 28;
+
+/**
+ * Tiles — the home page. Pinned widgets at the top; drawers as big heavy names
+ * in the lower-middle of the screen; pinned apps beneath them, above the bar. Tap a name to open it inline as a 5-column grid
+ * of tiles. Swipe down to close everything (again to restore); swipe down and
+ * hold to peek every drawer until you let go.
+ */
+export function TilesPage() {
+  const drawers = useTilesStore((state) => state.drawers);
+  const openDrawerIds = useTilesStore((state) => state.openDrawerIds);
+  const apps = useInstalledAppsStore((state) => state.apps);
+  const hidden = useHiddenAppsStore((state) => state.hiddenAppPackages);
+  const openEditor = useTilesSheetStore((state) => state.openEditor);
+  const drawerVertical = useUiStore((state) => state.drawerVertical);
+  const drawerHorizontal = useUiStore((state) => state.drawerHorizontal);
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const insets = useSafeAreaInsets();
+  const shadow = usePageTextShadow();
+  const { width } = useWindowDimensions();
+  // A tile held or dragged: the page holds still and its own swipes stand aside.
+  const holding = useDragStore((state) => state.holding || state.drag !== null);
+
+  // --- tucked-away pinned tiles (Settings → Tuck pinned tiles away) ---
+  const hidePinnedTiles = useUiStore((state) => state.hidePinnedTiles);
+  const hasPinnedApps = usePinnedStore((state) => state.items.some((item) => item.kind === 'app'));
+  const trayMode = hidePinnedTiles && hasPinnedApps;
+  /** 0 = tucked below the screen, 1 = up. Follows the finger mid-swipe. */
+  const tray = useSharedValue(0);
+  const [trayOpen, setTrayOpen] = useState(false);
+  const trayOpenRef = useRef(false);
+  const trayModeRef = useRef(trayMode);
+  const [trayHeight, setTrayHeight] = useState(0);
+
+  const setTray = useCallback(
+    (open: boolean) => {
+      tray.value = withTiming(open ? 1 : 0, { duration: 240 });
+      if (open !== trayOpenRef.current) haptics.tick();
+      trayOpenRef.current = open;
+      setTrayOpen(open);
+    },
+    [tray],
+  );
+
+  useEffect(() => {
+    trayModeRef.current = trayMode;
+    if (!trayMode && trayOpenRef.current) setTray(false);
+  }, [trayMode, setTray]);
+
+  // Back tucks them away again.
+  useEffect(() => {
+    if (!trayOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setTray(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [trayOpen, setTray]);
+
+  const cell = (width - 2 * (PAGE_GUTTER - CELL_PAD)) / COLUMNS;
+
+  /** Launchable, visible apps by package — drawers skip anything uninstalled or hidden. */
+  const appsByPackage = useMemo(() => {
+    const hiddenSet = new Set(hidden);
+    return new Map(apps.filter((app) => !hiddenSet.has(app.packageName)).map((app) => [app.packageName, app]));
+  }, [apps, hidden]);
+
+  // --- scroll: bring a just-opened drawer into view ---
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollY = useRef(0);
+  const viewportH = useRef(0);
+  const contentH = useRef(0);
+  const sectionY = useRef(new Map<string, number>());
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollY.current = e.nativeEvent.contentOffset.y;
+  }, []);
+
+  const toggle = useCallback(
+    (id: string) => {
+      const opening = !useTilesStore.getState().openDrawerIds.includes(id);
+      useTilesStore.getState().toggleDrawer(id);
+      if (!opening) return;
+      // After the grid lays out, scroll so the drawer's header sits near the top.
+      // A no-op while everything still fits on screen (nothing to scroll).
+      setTimeout(() => {
+        const y = sectionY.current.get(id);
+        if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - insets.top - 12), animated: true });
+      }, 220);
+    },
+    [insets.top],
+  );
+
+  // --- swipe down: collapse/restore; swipe down and hold: peek all ---
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peekSnapshot = useRef<string[] | null>(null);
+  const startedAtTop = useRef(true);
+  /** This swipe drives the pinned-tiles tray (up to reveal, down to tuck away). */
+  const drivingTray = useRef(false);
+  const directionDecided = useRef(false);
+
+  const clearHold = useCallback(() => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  }, []);
+
+  const swipe = useMemo(() => {
+    const native = Gesture.Native();
+    const pan = Gesture.Pan()
+      .runOnJS(true)
+      .activeOffsetY([-15, 15])
+      .failOffsetX([-20, 20])
+      .simultaneousWithExternalGesture(native)
+      .onStart(() => {
+        // Which way it's going isn't known yet at activation (translation
+        // reads 0 here) — the first movement decides, in onUpdate.
+        directionDecided.current = false;
+        drivingTray.current = false;
+        startedAtTop.current = false;
+      })
+      .onUpdate((e) => {
+        if (!directionDecided.current) {
+          if (e.translationY === 0) return;
+          directionDecided.current = true;
+          const dragState = useDragStore.getState();
+          if (dragState.holding || dragState.drag) return;
+          const up = e.translationY < 0;
+          const atBottom = scrollY.current + viewportH.current >= contentH.current - 2;
+          // Up from the bottom of the page brings the tray up; down while it's up tucks it away.
+          drivingTray.current = trayModeRef.current && (up ? !trayOpenRef.current && atBottom : trayOpenRef.current);
+          if (!drivingTray.current && !up) {
+            // Down: collapse / restore drawers on release, or hold to peek them all.
+            startedAtTop.current = scrollY.current <= 1;
+            if (startedAtTop.current) {
+              holdTimer.current = setTimeout(() => {
+                holdTimer.current = null;
+                peekSnapshot.current = useTilesStore.getState().openDrawerIds;
+                useTilesStore.getState().peekAllDrawers();
+                haptics.select();
+              }, HOLD_MS);
+            }
+          }
+        }
+        if (!drivingTray.current) return;
+        const moved = -e.translationY / TRAY_REVEAL;
+        tray.value = Math.min(1, Math.max(0, (trayOpenRef.current ? 1 : 0) + moved));
+      })
+      .onEnd((e) => {
+        clearHold();
+        if (drivingTray.current) {
+          drivingTray.current = false;
+          const opening = !trayOpenRef.current;
+          const share = opening ? tray.value : 1 - tray.value;
+          const flick = opening ? e.velocityY < -TRAY_FLICK : e.velocityY > TRAY_FLICK;
+          const done = share > TRAY_COMMIT || flick;
+          setTray(opening ? done : !done);
+          return;
+        }
+        if (peekSnapshot.current) {
+          useTilesStore.getState().endPeekAllDrawers(peekSnapshot.current);
+          peekSnapshot.current = null;
+        } else if (startedAtTop.current && e.translationY > MIN_SWIPE_DISTANCE) {
+          useTilesStore.getState().collapseOrRestoreDrawers();
+        }
+      })
+      .onFinalize(() => {
+        clearHold();
+        // Cancelled mid-drag: settle back where it was.
+        if (drivingTray.current) {
+          drivingTray.current = false;
+          setTray(trayOpenRef.current);
+        }
+        if (peekSnapshot.current) {
+          useTilesStore.getState().endPeekAllDrawers(peekSnapshot.current);
+          peekSnapshot.current = null;
+        }
+      });
+    return { native, pan };
+  }, [clearHold, setTray, tray]);
+
+  const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
+  // Drawers move up by the tray's height, into the space the widgets left.
+  const trayRoomStyle = useAnimatedStyle(() => ({ height: tray.value * (trayHeight + 8) }));
+  // A blur rises from the bottom, fading in behind the tiles.
+  const veilStyle = useAnimatedStyle(() => ({
+    opacity: tray.value,
+    transform: [{ translateY: interpolate(tray.value, [0, 1], [60, 0]) }],
+  }));
+  // Tucked below the screen (behind the bar) until swiped up.
+  const trayStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(tray.value, [0, 0.4, 1], [0, 0.8, 1]),
+    transform: [{ translateY: (1 - tray.value) * (trayHeight + trayBottom) }],
+  }));
+  const handleStyle = useAnimatedStyle(() => ({ opacity: 1 - tray.value }));
+
+  const renderPinnedApp = useCallback(
+    (packageName: string) => {
+      const app = appsByPackage.get(packageName);
+      return app ? <TileCell app={app} cell={cell} source={PINNED_SOURCE} targetId={`pinned:${packageName}`} /> : null;
+    },
+    [appsByPackage, cell],
+  );
+
+  const isEmpty = drawers.length === 0;
+
+  return (
+    <View style={styles.container}>
+      <GestureDetector gesture={swipe.pan}>
+        <View style={styles.container}>
+          <GestureDetector gesture={swipe.native}>
+            <ScrollView
+              ref={scrollRef}
+              onScroll={onScroll}
+              scrollEnabled={!holding}
+              onLayout={(e: LayoutChangeEvent) => {
+                viewportH.current = e.nativeEvent.layout.height;
+              }}
+              onContentSizeChange={(_w, h) => {
+                contentH.current = h;
+              }}
+              scrollEventThrottle={32}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={[
+                styles.content,
+                {
+                  paddingTop: insets.top + 8,
+                  paddingBottom: insets.bottom + BOTTOM_BAR_SPACE + 36,
+                  paddingHorizontal: PAGE_GUTTER - CELL_PAD,
+                },
+              ]}
+            >
+              {/* Pinned widgets always sit at the top of the screen. */}
+              {/* With the tray tucking pinned tiles away, pulling it up folds these away card by card. */}
+              <View pointerEvents={trayOpen ? 'none' : 'auto'}>
+                <PinnedWidgets fold={trayMode ? tray : undefined} />
+              </View>
+              {/* Drawer position (Settings): spacers above / below place the drawers top, middle or bottom. */}
+              {drawerVertical !== 'top' ? <View style={styles.spacer} /> : null}
+              {isEmpty ? (
+                <View style={styles.empty}>
+                  <Text style={[styles.emptyTitle, shadow, { color: colors.onPage, fontFamily: fonts.heavy }]}>No drawers yet</Text>
+                  <Text style={[styles.emptyText, shadow, { color: colors.onPageMuted, fontFamily: fonts.regular }]}>
+                    Drawers group your apps. Make one here, or hold Leaf and pick New drawer.
+                  </Text>
+                  <Pressable
+                    onPress={() => openEditor(null)}
+                    style={({ pressed }) => [styles.emptyButton, { backgroundColor: colors.text, opacity: pressed ? 0.85 : 1 }]}
+                  >
+                    <Plus size={18} color={colors.backgroundSolid} />
+                    <Text style={[styles.emptyButtonLabel, { color: colors.backgroundSolid, fontFamily: fonts.semibold }]}>
+                      New drawer
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : (
+                drawers.map((drawer) => (
+                  <Animated.View
+                    key={drawer.id}
+                    layout={LAYOUT}
+                    onLayout={(e: LayoutChangeEvent) => sectionY.current.set(drawer.id, e.nativeEvent.layout.y)}
+                  >
+                    <DrawerSection
+                      drawer={drawer}
+                      isOpen={openDrawerIds.includes(drawer.id)}
+                      appsByPackage={appsByPackage}
+                      cell={cell}
+                      onToggle={toggle}
+                      onEdit={openEditor}
+                      align={drawerHorizontal}
+                    />
+                  </Animated.View>
+                ))
+              )}
+              {drawerVertical !== 'bottom' ? <View style={styles.spacer} /> : null}
+              {/* Pinned apps sit at the bottom, just above the bar — unless tucked away. */}
+              {trayMode ? <Animated.View style={trayRoomStyle} /> : (
+                <View style={styles.pinned}>
+                  <PinnedApps renderApp={renderPinnedApp} />
+                </View>
+              )}
+            </ScrollView>
+          </GestureDetector>
+
+          {trayMode ? (
+            <>
+              <Animated.View
+                pointerEvents="none"
+                // Reaches well above the tiles, so they sit inside the frost with room on top.
+                style={[styles.veil, { height: trayHeight + trayBottom + 28 + TRAY_TOP_ROOM }, veilStyle]}
+              >
+                <SurfaceFill material="card" borderRadius={28} />
+              </Animated.View>
+              <Animated.View
+                style={[styles.tray, { bottom: trayBottom, paddingHorizontal: PAGE_GUTTER - CELL_PAD }, trayStyle]}
+                pointerEvents={trayOpen ? 'box-none' : 'none'}
+                onLayout={(e: LayoutChangeEvent) => setTrayHeight(e.nativeEvent.layout.height)}
+              >
+                <PinnedApps renderApp={renderPinnedApp} />
+              </Animated.View>
+              {/* A faint hint that something waits below. */}
+              <Animated.View pointerEvents="none" style={[styles.trayHandle, { bottom: trayBottom - 2, backgroundColor: colors.onPageFaint }, handleStyle]} />
+            </>
+          ) : null}
+        </View>
+      </GestureDetector>
+
+      <DrawerEditorSheet />
+      <AppPickerSheet />
+    </View>
+  );
+}
+
+const DrawerSection = memo(function DrawerSection({
+  drawer,
+  isOpen,
+  appsByPackage,
+  cell,
+  onToggle,
+  onEdit,
+  align,
+}: {
+  drawer: Drawer;
+  isOpen: boolean;
+  appsByPackage: Map<string, InstalledApp>;
+  cell: number;
+  onToggle: (id: string) => void;
+  onEdit: (id: string) => void;
+  /** Where drawer names line up (Settings → Drawer position). */
+  align: DrawerHorizontal;
+}) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const openPicker = useTilesSheetStore((state) => state.openPicker);
+  const shadow = usePageTextShadow();
+  const minutes = useTotalUsageMinutes(drawer.packageNames);
+  const hasNotification = useAnyHasNotification(drawer.packageNames);
+  const Glyph = DRAWER_ICONS[drawer.iconKey] ?? DRAWER_ICONS[DEFAULT_DRAWER_ICON];
+  // A tile dragged over this drawer (its name, or anywhere in it).
+  const targeted = useDragStore(
+    (state) => state.hover === `drawer:${drawer.id}` || state.hover === `add:${drawer.id}` || !!state.hover?.startsWith(`cell:${drawer.id}:`),
+  );
+  const addTargeted = useDragStore((state) => state.hover === `add:${drawer.id}`);
+
+  const members = useMemo(
+    () => drawer.packageNames.map((pkg) => appsByPackage.get(pkg)).filter((app): app is InstalledApp => !!app),
+    [drawer.packageNames, appsByPackage],
+  );
+
+  const usage = formatDurationMinutes(minutes);
+  const source = useMemo(() => ({ kind: 'drawer', drawerId: drawer.id }) as const, [drawer.id]);
+
+  return (
+    // The whole drawer (name and grid) is a drop target: dropped here, a tile joins it.
+    <View ref={(view) => registerDropTarget(`drawer:${drawer.id}`, view, 0)} collapsable={false}>
+      <Pressable
+        onPress={() => onToggle(drawer.id)}
+        onLongPress={() => onEdit(drawer.id)}
+        delayLongPress={380}
+        style={[styles.header, align !== 'left' && { alignSelf: align === 'center' ? 'center' : 'flex-end' }]}
+      >
+        <View style={styles.glyph}>
+          {/* Open (or targeted by a drag) drawers light their glyph in the accent. */}
+          <Glyph size={17} color={isOpen || targeted ? colors.accent : colors.onPageMuted} strokeWidth={2.2} />
+        </View>
+        <Text style={[styles.name, shadow, { color: targeted ? colors.accent : colors.onPage, fontFamily: fonts.heavy }]} numberOfLines={1}>
+          {drawer.name}
+        </Text>
+        {hasNotification ? <GrowInX style={[styles.dash, { backgroundColor: colors.accent }]} /> : null}
+        {/* Left-aligned: usage sits at the far right. Centred / right: it follows the name. */}
+        {align === 'left' ? <View style={styles.headerFill} /> : null}
+        {usage ? (
+          <Text style={[styles.usage, shadow, { color: colors.onPageFaint, fontFamily: fonts.medium }]}>{usage}</Text>
+        ) : null}
+      </Pressable>
+
+      {isOpen ? (
+        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(100)} style={styles.grid}>
+          {members.map((app, index) => (
+            <CascadeIn key={app.packageName} index={index}>
+              <TileCell app={app} cell={cell} source={source} targetId={`cell:${drawer.id}:${app.packageName}`} />
+            </CascadeIn>
+          ))}
+          <View style={{ width: cell, padding: CELL_PAD }} ref={(view) => registerDropTarget(`add:${drawer.id}`, view, 1)} collapsable={false}>
+            <Pressable
+              onPress={() => openPicker(drawer.id)}
+              style={({ pressed }) => [
+                styles.addTile,
+                {
+                  height: (cell - 2 * CELL_PAD) * TILE_HEIGHT_RATIO,
+                  borderColor: addTargeted ? colors.accent : colors.borderStrong,
+                },
+                pressed && { backgroundColor: colors.tilePressed },
+              ]}
+            >
+              <Plus size={20} color={addTargeted ? colors.accent : colors.onPageFaint} />
+            </Pressable>
+          </View>
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+});
+
+/**
+ * One app tile in a drawer or the pinned row. Tap to open; hold for its sheet;
+ * hold and move to drag it (see useAppDragGesture). While a tile is dragged
+ * over this one, it's outlined in the accent: letting go puts the dragged one
+ * here.
+ */
+const TileCell = memo(function TileCell({
+  app,
+  cell,
+  source,
+  targetId,
+}: {
+  app: InstalledApp;
+  cell: number;
+  source: DragSource;
+  /** Drop-target id: `cell:<drawer>:<pkg>` or `pinned:<pkg>`. */
+  targetId: string;
+}) {
+  const colors = useColors();
+  const settings = useTilesStore((state) => state.tileSettings[app.packageName] ?? DEFAULT_TILE_SETTINGS);
+  const iconUri = useResolvedAppIcon(app.packageName, app.iconUri);
+  const hasNotification = useHasNotification(app.packageName);
+  const minutes = useAppUsageMinutes(app.packageName);
+  const { launchApp } = useAppActions(app.packageName);
+  const shortcuts = useAppShortcuts(settings.wide ? app.packageName : null);
+  const lifted = useDragStore((state) => state.drag?.pkg === app.packageName);
+  const targeted = useDragStore((state) => state.hover === targetId && state.drag?.pkg !== app.packageName);
+  const bounceStyle = useBounceStyle(`app:${app.packageName}`);
+  // The tile's view: dropped on (drag), launched from (open animation), collapsed into (close animation).
+  const viewRef = useRef<View | null>(null);
+  const setView = useCallback(
+    (view: View | null) => {
+      registerDropTarget(targetId, view, 1);
+      registerAppTile(app.packageName, view, viewRef.current);
+      viewRef.current = view;
+    },
+    [targetId, app.packageName],
+  );
+
+  const chips = useMemo<TileChip[] | undefined>(
+    () =>
+      settings.wide
+        ? shortcuts
+            .filter((s) => s.isEnabled)
+            .slice(0, 2)
+            .map((s) => ({
+              key: s.id,
+              label: s.shortLabel,
+              onPress: () => void launchShortcut(app.packageName, s.id),
+            }))
+        : undefined,
+    [settings.wide, shortcuts, app.packageName],
+  );
+
+  const width = settings.wide ? cell * 2 : cell;
+  const tileHeight = (cell - 2 * CELL_PAD) * TILE_HEIGHT_RATIO;
+  const gesture = useAppDragGesture({
+    pkg: app.packageName,
+    label: app.label,
+    iconUri,
+    source,
+    width: width - 2 * CELL_PAD,
+    height: tileHeight,
+    inset: CELL_PAD,
+  });
+
+  return (
+    <GestureDetector gesture={gesture}>
+      {/* A real native view (not flattened): the gesture attaches to it and it's measured as a drop target. */}
+      <Animated.View ref={setView} collapsable={false} style={[{ width, padding: CELL_PAD }, lifted && styles.lifted, bounceStyle]}>
+        <AppTile
+          label={app.label}
+          iconUri={iconUri}
+          caption={formatDurationMinutes(minutes) || undefined}
+          hasNotification={hasNotification}
+          onPress={() => launchApp(viewRef.current, iconUri)}
+          tileStyle={settings.style}
+          seed={app.packageName}
+          size={tileHeight}
+          wide={settings.wide}
+          chips={chips}
+        />
+        {targeted ? <View pointerEvents="none" style={[styles.dropTarget, { borderColor: colors.accent }]} /> : null}
+      </Animated.View>
+    </GestureDetector>
+  );
+});
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  content: {
+    flexGrow: 1,
+  },
+  spacer: {
+    flex: 1,
+    minHeight: 12,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 54,
+    paddingHorizontal: 12,
+    borderRadius: 27,
+  },
+  glyph: {
+    width: 30,
+  },
+  name: {
+    flexShrink: 1,
+    fontSize: 30,
+    letterSpacing: -0.4,
+    includeFontPadding: false,
+  },
+  dash: {
+    width: 20,
+    height: 5,
+    borderRadius: 3,
+    marginLeft: 12,
+    marginTop: 4,
+  },
+  headerFill: {
+    flex: 1,
+  },
+  usage: {
+    fontSize: 12,
+    marginLeft: 8,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingVertical: 4,
+    marginTop: 6,
+    marginBottom: 10,
+  },
+  pinned: {
+    marginTop: 8,
+  },
+  widgets: {
+    overflow: 'hidden',
+  },
+  veil: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: -28,
+  },
+  tray: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+  },
+  trayHandle: {
+    position: 'absolute',
+    alignSelf: 'center',
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+  },
+  lifted: {
+    opacity: 0.3,
+  },
+  dropTarget: {
+    position: 'absolute',
+    top: CELL_PAD - 2,
+    left: CELL_PAD - 2,
+    right: CELL_PAD - 2,
+    bottom: CELL_PAD - 2,
+    borderRadius: 16,
+    borderWidth: 2,
+  },
+  addTile: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  empty: {
+    paddingHorizontal: 12,
+    gap: 10,
+    alignItems: 'flex-start',
+  },
+  emptyTitle: {
+    fontSize: 30,
+  },
+  emptyText: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  emptyButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 46,
+    paddingHorizontal: 20,
+    borderRadius: 23,
+    marginTop: 6,
+  },
+  emptyButtonLabel: {
+    fontSize: 15,
+  },
+});

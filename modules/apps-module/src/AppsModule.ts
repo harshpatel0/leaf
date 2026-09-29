@@ -1,0 +1,24 @@
+import { NativeModule, requireNativeModule } from 'expo';
+
+import type { AppsModuleEvents, ExportedWallpaper, NativeApp } from './AppsModule.types';
+
+declare class AppsModule extends NativeModule<AppsModuleEvents> {
+  /** Every launchable activity, label-sorted. Renders missing icons to disk first. */
+  getApps(): Promise<NativeApp[]>;
+  /** Whether Canopy may read the system wallpaper (All-files access on Android 11+). */
+  hasAllFilesAccess(): boolean;
+  /** Opens the system screen to grant All-files access. */
+  requestAllFilesAccess(): void;
+  /** Copies the system wallpaper to a JPEG; null if unreadable (no access, or a live wallpaper). */
+  exportSystemWallpaper(): Promise<ExportedWallpaper | null>;
+  /** Starts the app's main activity. Returns false if the package has no launch intent. */
+  launch(packageName: string, activityName: string | null): boolean;
+  /** Starts it growing out of the rect (window pixels) — the launcher open animation. */
+  launchFrom(packageName: string, activityName: string | null, x: number, y: number, w: number, h: number): boolean;
+  /** Whether the system currently draws cross-window blur (Android 12+, not in battery saver). */
+  isWallpaperBlurSupported(): boolean;
+  /** Blur the wallpaper behind the launcher window; 0 disables. Resolves true if blur is now active. */
+  setWallpaperBlur(radiusPx: number): Promise<boolean>;
+}
+
+export default requireNativeModule<AppsModule>('AppsModule');

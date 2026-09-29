@@ -1,0 +1,155 @@
+import { File, Paths } from 'expo-file-system';
+import * as ImagePicker from 'expo-image-picker';
+import { AppState } from 'react-native';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+import { presetFullUrl, type PresetBackground } from '@/consts/backgrounds';
+import { mmkvStorage } from '@/data/storage';
+import { exportSystemWallpaper, hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
+
+/**
+ * What Canopy draws behind everything in Light/Dark:
+ * - `system`: your own wallpaper, copied from the system (needs All-files access).
+ * - `photo`: a picture you chose, copied into Canopy's storage.
+ * - `none`: nothing — the system wallpaper shows through the window, but Android
+ *   won't let apps blur it, so surfaces fall back to plain tints.
+ * Only what Canopy draws itself can be blurred.
+ */
+export type BackgroundSource = 'none' | 'system' | 'photo';
+
+interface BackgroundState {
+  source: BackgroundSource;
+  /** Copy of the chosen photo (yours or a built-in one) in Canopy's documents. */
+  photoUri: string | null;
+  /** Which built-in background `photoUri` is, if it is one. */
+  presetId: string | null;
+  /** Built-in background currently downloading. Session only. */
+  downloadingId: string | null;
+  /** Latest export of the system wallpaper. */
+  systemUri: string | null;
+  /** Asked for All-files access and waiting for the user to come back from Settings. */
+  awaitingAccess: boolean;
+
+  setSource: (source: BackgroundSource) => void;
+  /** Opens the photo picker; resolves true if a photo was chosen and applied. */
+  pickPhoto: () => Promise<boolean>;
+  /** Downloads a built-in background (once) and uses it. Resolves false on failure. */
+  choosePreset: (preset: PresetBackground) => Promise<boolean>;
+  /** Switch to the system wallpaper — asks for access first if needed. */
+  switchToSystemWallpaper: () => Promise<void>;
+  refreshSystemWallpaper: () => Promise<boolean>;
+}
+
+export const useBackgroundStore = create<BackgroundState>()(
+  persist(
+    (set, get) => ({
+      source: 'none',
+      photoUri: null,
+      presetId: null,
+      downloadingId: null,
+      systemUri: null,
+      awaitingAccess: false,
+
+      setSource: (source) => set({ source }),
+
+      pickPhoto: async () => {
+        const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
+        if (result.canceled || !result.assets[0]) return false;
+        // Copy it in, so the background survives the original being moved or deleted.
+        const target = new File(Paths.document, `canopy-background-${Date.now()}.jpg`);
+        new File(result.assets[0].uri).copy(target);
+        replacePhoto(target.uri, null);
+        return true;
+      },
+
+      choosePreset: async (preset) => {
+        set({ downloadingId: preset.id });
+        try {
+          const target = new File(Paths.document, `canopy-background-preset-${preset.id}.jpg`);
+          if (!target.exists) await File.downloadFileAsync(presetFullUrl(preset), target);
+          replacePhoto(target.uri, preset.id);
+          return true;
+        } catch {
+          return false;
+        } finally {
+          set({ downloadingId: null });
+        }
+      },
+
+      switchToSystemWallpaper: async () => {
+        if (!hasAllFilesAccess()) {
+          set({ awaitingAccess: true });
+          requestAllFilesAccess();
+          return;
+        }
+        if (await get().refreshSystemWallpaper()) set({ source: 'system' });
+      },
+
+      refreshSystemWallpaper: async () => {
+        if (!hasAllFilesAccess()) return false;
+        const exported = await exportSystemWallpaper().catch(() => null);
+        if (!exported) return false;
+        if (exported.uri !== get().systemUri) set({ systemUri: exported.uri });
+        return true;
+      },
+    }),
+    {
+      name: 'canopy.background',
+      storage: createJSONStorage(() => mmkvStorage),
+      partialize: (state) => ({
+        source: state.source,
+        photoUri: state.photoUri,
+        presetId: state.presetId,
+        systemUri: state.systemUri,
+      }),
+    },
+  ),
+);
+
+/** Switch to a new photo file and delete the one it replaces. */
+function replacePhoto(uri: string, presetId: string | null): void {
+  const previous = useBackgroundStore.getState().photoUri;
+  useBackgroundStore.setState({ source: 'photo', photoUri: uri, presetId });
+  if (previous && previous !== uri) {
+    try {
+      new File(previous).delete();
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
+/** The picture to draw, if any. */
+export function useBackgroundUri(): string | null {
+  return useBackgroundStore((state) =>
+    state.source === 'photo' ? state.photoUri : state.source === 'system' ? state.systemUri : null,
+  );
+}
+
+let started = false;
+
+/**
+ * On every return to the foreground: finish a pending "use system wallpaper"
+ * once access was granted, and pick up a changed system wallpaper (cheap — the
+ * export is skipped when the wallpaper id hasn't changed).
+ */
+export function startBackgroundSync(): void {
+  if (started) return;
+  started = true;
+
+  const check = async () => {
+    const { source, awaitingAccess, refreshSystemWallpaper } = useBackgroundStore.getState();
+    if (awaitingAccess) {
+      useBackgroundStore.setState({ awaitingAccess: false });
+      if (await refreshSystemWallpaper()) useBackgroundStore.setState({ source: 'system' });
+    } else if (source === 'system') {
+      await refreshSystemWallpaper();
+    }
+  };
+
+  void check();
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void check();
+  });
+}

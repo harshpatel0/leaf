@@ -1,0 +1,243 @@
+import { Image } from 'expo-image';
+import { ArrowDown, ArrowRight, Pause, Play, SkipBack, SkipForward } from 'lucide-react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+
+import { usePagerGesture } from '@/context/PagerGestureContext';
+import { PageId } from '@/consts/pages';
+import { useUiStore } from '@/data/uiStore';
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { useNowSeconds } from '@/hooks/useNow';
+import { mediaCommand, type NativeMediaSession } from '@/native/notifications';
+import { useCardGesture } from '@/root/CardGestureContext';
+import { Marquee } from '@/ui/Marquee';
+import { haptics } from '@/utils/haptics';
+
+/** Where playback is now — extrapolated from the last report while playing, ticking each second. */
+export function usePlaybackPosition(session: NativeMediaSession): number {
+  const playing = session.state === 'playing';
+  const now = useNowSeconds(playing);
+
+  const elapsed = playing ? Math.max(0, now - session.capturedAt) * session.speed : 0;
+  const position = session.positionMs + elapsed;
+  return session.durationMs ? Math.min(session.durationMs, position) : position;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+function formatMs(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+/**
+ * Ratio's media card body: the track title with →/↓ (tap to collapse / expand,
+ * like every card) on the same line as prev / play-pause / next, play-pause in
+ * the accent; the artist beneath. Expanded adds artwork and "On Spotify" (tap
+ * to open the app). A seek bar you can drag sits at the bottom.
+ */
+export function MediaPlayer({
+  session,
+  expanded,
+  onToggleExpanded,
+}: {
+  session: NativeMediaSession;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+}) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const playing = session.state === 'playing' || session.state === 'buffering';
+  const send = (command: 'toggle' | 'next' | 'previous' | 'open') => {
+    haptics.select();
+    void mediaCommand(session.key, command);
+  };
+  const Arrow = expanded ? ArrowDown : ArrowRight;
+  const onRoot = useUiStore((state) => state.currentPage === PageId.Root);
+
+  return (
+    <View style={styles.gap}>
+      <View>
+        {/* Title and controls share one row, so they line up. */}
+        <View style={styles.top}>
+          <Pressable onPress={onToggleExpanded} style={styles.titleRow} hitSlop={6}>
+            {/* A long title scrolls once each time you swipe to Root, then rests. */}
+            <Marquee text={session.title} active={onRoot} style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]} />
+            <Arrow size={22} color={colors.text} strokeWidth={2.6} />
+          </Pressable>
+
+          <View style={styles.controls}>
+            <Pressable onPress={() => send('previous')} disabled={!session.canPrevious} hitSlop={10}>
+              <SkipBack size={24} color={session.canPrevious ? colors.text : colors.textFaint} strokeWidth={2.2} />
+            </Pressable>
+            <Pressable onPress={() => send('toggle')} hitSlop={10}>
+              {playing ? (
+                <Pause size={30} color={colors.accent} fill={colors.accent} strokeWidth={0} />
+              ) : (
+                <Play size={30} color={colors.accent} fill={colors.accent} strokeWidth={0} />
+              )}
+            </Pressable>
+            <Pressable onPress={() => send('next')} disabled={!session.canNext} hitSlop={10}>
+              <SkipForward size={24} color={session.canNext ? colors.text : colors.textFaint} strokeWidth={2.2} />
+            </Pressable>
+          </View>
+        </View>
+        {session.artist ? (
+          <Text style={[styles.artist, { color: colors.textFaint, fontFamily: fonts.semibold }]} numberOfLines={1}>
+            {session.artist}
+          </Text>
+        ) : null}
+      </View>
+
+      {expanded ? (
+        <Pressable onPress={() => send('open')} style={styles.meta}>
+          {session.artUri ? (
+            <Image source={{ uri: session.artUri }} style={styles.art} contentFit="cover" transition={150} />
+          ) : null}
+          <View style={styles.metaText}>
+            {session.album ? (
+              <Text style={[styles.album, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+                {session.album}
+              </Text>
+            ) : null}
+            <Text style={[styles.onApp, { color: colors.text, fontFamily: fonts.semibold }]}>On {session.appLabel}</Text>
+          </View>
+        </Pressable>
+      ) : null}
+      {session.durationMs ? <SeekBar session={session} /> : null}
+    </View>
+  );
+}
+
+/** Thin progress line with the position in the accent; drag or tap to seek (when the app allows it). */
+function SeekBar({ session }: { session: NativeMediaSession }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const pagerGesture = usePagerGesture();
+  const cardGesture = useCardGesture();
+  const position = usePlaybackPosition(session);
+  const [width, setWidth] = useState(0);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const duration = session.durationMs ?? 1;
+  const shown = scrub ?? position;
+  const fraction = Math.min(1, Math.max(0, shown / duration));
+
+  const toMs = (x: number) => Math.min(duration, Math.max(0, (x / Math.max(1, width)) * duration));
+
+  let pan = Gesture.Pan()
+    .runOnJS(true)
+    .enabled(session.canSeek)
+    .activeOffsetX([-6, 6])
+    .failOffsetY([-14, 14])
+    .onBegin((e) => setScrub(toMs(e.x)))
+    .onUpdate((e) => setScrub(toMs(e.x)))
+    .onEnd((e) => {
+      haptics.tick();
+      void mediaCommand(session.key, 'seek', toMs(e.x));
+    })
+    .onFinalize(() => setScrub(null));
+  if (pagerGesture) pan = pan.blocksExternalGesture(pagerGesture);
+  if (cardGesture) pan = pan.blocksExternalGesture(cardGesture);
+
+  return (
+    <View style={styles.seekWrap}>
+      <GestureDetector gesture={pan}>
+        <View style={styles.seekHit} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+          <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>
+            <View style={[styles.fill, { width: `${fraction * 100}%`, backgroundColor: colors.accent }]} />
+          </View>
+          <View style={[styles.knob, { left: Math.max(0, fraction * width - 6), backgroundColor: colors.accent }]} />
+        </View>
+      </GestureDetector>
+      <View style={styles.times}>
+        <Text style={[styles.time, { color: colors.textFaint, fontFamily: fonts.medium }]}>{formatMs(shown)}</Text>
+        <Text style={[styles.time, { color: colors.textFaint, fontFamily: fonts.medium }]}>{formatMs(duration)}</Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  gap: {
+    gap: 12,
+  },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  titleRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  title: {
+    flexShrink: 1,
+    fontSize: 26,
+    letterSpacing: -0.3,
+    includeFontPadding: false,
+  },
+  artist: {
+    fontSize: 16,
+    marginTop: 4,
+  },
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 22,
+  },
+  meta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  art: {
+    width: 64,
+    height: 64,
+    borderRadius: 12,
+  },
+  metaText: {
+    flex: 1,
+    gap: 4,
+  },
+  album: {
+    fontSize: 14,
+  },
+  onApp: {
+    fontSize: 14,
+  },
+  seekWrap: {
+    gap: 4,
+  },
+  seekHit: {
+    height: 24,
+    justifyContent: 'center',
+  },
+  track: {
+    height: 3,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  fill: {
+    height: 3,
+  },
+  knob: {
+    position: 'absolute',
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    top: 6,
+  },
+  times: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  time: {
+    fontSize: 11,
+  },
+});
