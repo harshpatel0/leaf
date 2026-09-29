@@ -1,4 +1,5 @@
 import { BlurView } from 'expo-blur';
+import { createContext, useContext } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -9,10 +10,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { CARD_FILLS, type SurfaceMaterial } from '@/consts/colors';
+import { CARD_FILLS, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 import { useBlurTarget } from '@/context/BlurTargetContext';
 import { useUiStore } from '@/data/uiStore';
-import { useColors } from '@/hooks/useColors';
+import { paletteFor } from '@/hooks/useColors';
 
 export type { SurfaceMaterial };
 
@@ -28,44 +29,74 @@ interface Paint {
   pressedOverlay?: string;
 }
 
-/** Resolves a material to paint for the current theme, tile style, blur setting and press state. */
-function usePaint(material: SurfaceMaterial, pressed: boolean): Paint {
-  const colors = useColors();
-  const theme = useUiStore((state) => state.theme);
-  const surfaceStyle = useUiStore((state) => state.surfaceStyle);
-  const blurEnabled = useUiStore((state) => state.blurEnabled);
-  const hasBlurTarget = useBlurTarget() !== null;
-  // Frost only what's drawn on top — the background picture itself stays sharp.
-  // Needs a Canopy-drawn background to blur (Android can't blur the system wallpaper).
-  const canFrost = blurEnabled && hasBlurTarget;
+/**
+ * Whether live blur runs here. Off-screen pages (and hidden veils) turn it
+ * off: a blur view otherwise re-blurs the background on every frame whether
+ * or not it's visible. The blur view stays mounted, so turning it back on is
+ * instant. Default on (sheets, overlays, anything not on a page).
+ */
+export const BlurActiveContext = createContext(true);
 
+const paintCache = new Map<string, Paint>();
+
+/** Material → paint for a theme, style, accent and whether frosting is possible. Cached: every tile shares a few objects. */
+function paintFor(
+  material: SurfaceMaterial,
+  pressed: boolean,
+  theme: ThemeId,
+  surfaceStyle: SurfaceStyle,
+  accent: string,
+  canFrost: boolean,
+): Paint {
+  const key = `${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}`;
+  const cached = paintCache.get(key);
+  if (cached) return cached;
+  const colors = paletteFor(theme, surfaceStyle, accent);
+  let paint: Paint;
   switch (material) {
     case 'card': {
       const fill = CARD_FILLS[theme][surfaceStyle];
       const blur = fill.blurTint !== null && canFrost;
-      return {
+      paint = {
         color: blur ? fill.tint : fill.fallback,
         blurTint: blur ? fill.blurTint : null,
         border: fill.border,
         pressedOverlay: pressed ? colors.glassHairline : undefined,
       };
+      break;
     }
     case 'tile':
       // Never a live blur: grids put dozens of tiles on screen and each blur view
       // re-blurs the background every frame. Glass tiles are translucent instead.
-      return { color: pressed ? colors.tilePressed : colors.tile, blurTint: null, border: colors.tileBorder };
+      paint = { color: pressed ? colors.tilePressed : colors.tile, blurTint: null, border: colors.tileBorder };
+      break;
     case 'sheet':
-      return { color: colors.surface, blurTint: null, border: 'transparent' };
+      paint = { color: colors.surface, blurTint: null, border: 'transparent' };
+      break;
     case 'inset':
-      return { color: pressed ? colors.tilePressed : colors.surfaceElevated, blurTint: null, border: 'transparent' };
+      paint = { color: pressed ? colors.tilePressed : colors.surfaceElevated, blurTint: null, border: 'transparent' };
+      break;
     case 'accent':
-      return {
+      paint = {
         color: colors.accent,
         blurTint: null,
         border: 'transparent',
         pressedOverlay: pressed ? PRESSED_ON_ACCENT : undefined,
       };
+      break;
   }
+  paintCache.set(key, paint);
+  return paint;
+}
+
+/** Resolves a material to paint for the current theme, tile style, blur setting and press state — one store subscription. */
+function usePaint(material: SurfaceMaterial, pressed: boolean): Paint {
+  // Frost only what's drawn on top — the background picture itself stays sharp.
+  // Needs a Leaf-drawn background to blur (Android can't blur the system wallpaper).
+  const hasBlurTarget = useBlurTarget() !== null;
+  return useUiStore((state) =>
+    paintFor(material, pressed, state.theme, state.surfaceStyle, state.accent, state.blurEnabled && hasBlurTarget),
+  );
 }
 
 /**
@@ -88,6 +119,7 @@ export function SurfaceFill({
 }) {
   const paint = usePaint(material, pressed);
   const blurTarget = useBlurTarget();
+  const blurActive = useContext(BlurActiveContext);
   const shape = { borderRadius, overflow: 'hidden' as const };
 
   return (
@@ -97,7 +129,8 @@ export function SurfaceFill({
           style={StyleSheet.absoluteFill}
           tint={paint.blurTint}
           intensity={60}
-          blurMethod="dimezisBlurViewSdk31Plus"
+          // 'none' pauses it (off-screen / hidden) without unmounting.
+          blurMethod={blurActive ? 'dimezisBlurViewSdk31Plus' : 'none'}
           blurTarget={blurTarget}
         />
       ) : null}

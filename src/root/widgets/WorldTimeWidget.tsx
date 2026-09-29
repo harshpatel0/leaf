@@ -16,7 +16,7 @@ interface WorldTimeData {
 }
 
 /** City → IANA time zone. Search matches the city or the country. */
-const CITIES: { city: string; country: string; zone: string }[] = [
+export const CITIES: { city: string; country: string; zone: string }[] = [
   { city: 'Perth', country: 'Australia', zone: 'Australia/Perth' },
   { city: 'Sydney', country: 'Australia', zone: 'Australia/Sydney' },
   { city: 'Melbourne', country: 'Australia', zone: 'Australia/Melbourne' },
@@ -80,14 +80,14 @@ const CITIES: { city: string; country: string; zone: string }[] = [
   { city: 'Honolulu', country: 'United States', zone: 'Pacific/Honolulu' },
 ];
 
-const DEFAULT_ZONES = ['Europe/London', 'America/New_York', 'Asia/Tokyo'];
+export const DEFAULT_ZONES = ['Europe/London', 'America/New_York', 'Asia/Tokyo'];
 
-function cityFor(zone: string): string {
+export function cityFor(zone: string): string {
   return CITIES.find((c) => c.zone === zone)?.city ?? zone.split('/').pop()?.replace(/_/g, ' ') ?? zone;
 }
 
 /** Wall-clock parts in a zone, via the device's time zone data. */
-function partsIn(zone: string, at: number): { hour: number; minute: number; dayKey: number } {
+export function partsIn(zone: string, at: number): { hour: number; minute: number; dayKey: number } {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: zone,
     year: 'numeric',
@@ -102,7 +102,7 @@ function partsIn(zone: string, at: number): { hour: number; minute: number; dayK
 }
 
 /** Offset of a zone from local time, in minutes. */
-function offsetMinutes(zone: string, at: number): number {
+export function offsetMinutes(zone: string, at: number): number {
   const there = partsIn(zone, at);
   const local = new Date(at);
   const localDay = local.getFullYear() * 10000 + (local.getMonth() + 1) * 100 + local.getDate();
@@ -112,7 +112,7 @@ function offsetMinutes(zone: string, at: number): number {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-function describeOffset(minutes: number): string {
+export function describeOffset(minutes: number): string {
   if (minutes === 0) return 'Same time';
   const sign = minutes > 0 ? '+' : '−';
   const abs = Math.abs(minutes);

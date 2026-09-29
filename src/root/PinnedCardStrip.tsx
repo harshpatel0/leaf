@@ -14,6 +14,7 @@ import { usePlaybackPosition } from '@/root/live/MediaPlayer';
 import { PinnedLine } from '@/root/PinnedLine';
 import { WIDGETS } from '@/root/registry';
 import { Surface } from '@/ui/Surface';
+import { mediaLine } from '@/utils/mediaArtist';
 import { haptics } from '@/utils/haptics';
 
 /**
@@ -115,7 +116,7 @@ function PinnedMediaStrip({ session }: { session: NativeMediaSession }) {
   return (
     <LiveLine
       app={session.appLabel}
-      info={session.artist ? `${session.title} · ${session.artist}` : session.title}
+      info={mediaLine(session.title, session.artist)}
       fraction={session.durationMs ? position / session.durationMs : null}
       onPress={() => void mediaCommand(session.key, 'open')}
       trailing={

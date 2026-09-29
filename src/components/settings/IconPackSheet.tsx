@@ -59,7 +59,7 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
         ) : packs.length === 0 ? (
           <View style={styles.empty}>
             <Text style={[styles.emptyText, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-              No icon packs installed. Canopy reads packs made for Nova, ADW and most other launchers.
+              No icon packs installed. Leaf reads packs made for Nova, ADW and most other launchers.
             </Text>
             <Pressable
               onPress={() => void Linking.openURL('market://search?q=icon%20pack&c=apps')}

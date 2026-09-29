@@ -1,12 +1,13 @@
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { Check, ImagePlus, Layers, Smartphone } from 'lucide-react-native';
+import { Check, ImagePlus, Layers, Lock, Smartphone } from 'lucide-react-native';
+import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import {
   PRESET_BACKGROUNDS,
   presetPageUrl,
-  presetPreviewUrl,
+  presetPreview,
   UNSPLASH_URL,
   type BackgroundTone,
   type PresetBackground,
@@ -14,6 +15,7 @@ import {
 import { useBackgroundStore, type BackgroundSource } from '@/data/backgroundStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { setSystemWallpaper, type WallpaperScreen } from '@/native/apps';
 import { Radio, Sheet } from '@/ui/Sheet';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
@@ -27,6 +29,17 @@ const SIDE = 20;
  * the Dark / Light carousels. Only what Canopy draws itself can be blurred.
  */
 export function BackgroundSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Background">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <BackgroundPicker />
+      </ScrollView>
+    </Sheet>
+  );
+}
+
+/** The choices and both carousels — shared by the sheet and onboarding. Applies live. */
+export function BackgroundPicker() {
   const source = useBackgroundStore((state) => state.source);
   const presetId = useBackgroundStore((state) => state.presetId);
   const { setSource, switchToSystemWallpaper, pickPhoto } = useBackgroundStore.getState();
@@ -34,8 +47,8 @@ export function BackgroundSheet({ visible, onClose }: { visible: boolean; onClos
   const fonts = useFontFamily();
 
   const options: { value: BackgroundSource | 'pick'; label: string; description: string; Icon: typeof Layers }[] = [
-    { value: 'none', label: 'See-through', description: 'The system wallpaper behind Canopy · can’t be blurred', Icon: Layers },
-    { value: 'system', label: 'System wallpaper', description: 'Your wallpaper, drawn by Canopy so it can blur · needs All-files access', Icon: Smartphone },
+    { value: 'none', label: 'See-through', description: 'The system wallpaper behind Leaf · can’t be blurred', Icon: Layers },
+    { value: 'system', label: 'System wallpaper', description: 'Your wallpaper, drawn by Leaf so it can blur · needs All-files access', Icon: Smartphone },
     { value: 'pick', label: 'Your photo', description: 'Pick any picture from your gallery', Icon: ImagePlus },
   ];
 
@@ -43,8 +56,7 @@ export function BackgroundSheet({ visible, onClose }: { visible: boolean; onClos
     value === 'pick' ? source === 'photo' && presetId === null : value === source;
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Background">
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+    <View style={styles.body}>
         <View style={styles.options}>
           {options.map(({ value, label, description, Icon }) => (
             <PressableSurface
@@ -69,6 +81,10 @@ export function BackgroundSheet({ visible, onClose }: { visible: boolean; onClos
           ))}
         </View>
 
+        {source === 'photo' ? <SetAsWallpaper /> : null}
+
+        <Carousel tone="mine" title="My Collection" />
+        <Carousel tone="color" title="Colour" />
         <Carousel tone="dark" title="Dark" />
         <Carousel tone="light" title="Light" />
 
@@ -79,8 +95,59 @@ export function BackgroundSheet({ visible, onClose }: { visible: boolean; onClos
           </Text>
           , used under the Unsplash License.
         </Text>
-      </ScrollView>
-    </Sheet>
+    </View>
+  );
+}
+
+/**
+ * The Leaf background you're using, set as the phone's own wallpaper too — the
+ * home screen (behind other apps) and / or the lock screen.
+ */
+function SetAsWallpaper() {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const photoUri = useBackgroundStore((state) => state.photoUri);
+  const [done, setDone] = useState<WallpaperScreen | null>(null);
+  const [busy, setBusy] = useState<WallpaperScreen | null>(null);
+  if (!photoUri) return null;
+
+  const apply = async (which: WallpaperScreen) => {
+    haptics.select();
+    setBusy(which);
+    let ok = false;
+    try {
+      ok = await setSystemWallpaper(photoUri, which);
+    } catch {
+      ok = false;
+    }
+    setBusy(null);
+    if (ok) {
+      haptics.confirm();
+      setDone(which);
+    }
+  };
+
+  const button = (which: WallpaperScreen, label: string, Icon: typeof Smartphone) => (
+    <PressableSurface key={which} material="inset" radius={16} style={styles.wallButton} onPress={() => void apply(which)} disabled={busy !== null}>
+      {busy === which ? (
+        <ActivityIndicator color={colors.textMuted} />
+      ) : done === which ? (
+        <Check size={17} color={colors.accent} strokeWidth={3} />
+      ) : (
+        <Icon size={17} color={colors.textMuted} />
+      )}
+      <Text style={[styles.wallLabel, { color: colors.text, fontFamily: fonts.medium }]}>{label}</Text>
+    </PressableSurface>
+  );
+
+  return (
+    <View style={styles.wallpaper}>
+      <Text style={[styles.section, { color: colors.textMuted, fontFamily: fonts.semibold }]}>Use as phone wallpaper</Text>
+      <View style={styles.wallRow}>
+        {button('home', 'Set as background', Smartphone)}
+        {button('lock', 'Set as lock screen', Lock)}
+      </View>
+    </View>
   );
 }
 
@@ -128,7 +195,7 @@ function PresetCard({ preset, width }: { preset: PresetBackground; width: number
     >
       <View style={[styles.preview, { backgroundColor: colors.surface }]}>
         <Image
-          source={{ uri: presetPreviewUrl(preset) }}
+          source={presetPreview(preset)}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           cachePolicy="memory-disk"
@@ -150,17 +217,28 @@ function PresetCard({ preset, width }: { preset: PresetBackground; width: number
           {preset.title}
         </Text>
         <Text style={[styles.byline, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-          By <Text style={{ color: colors.text, fontFamily: fonts.bold }}>{preset.photographer}</Text> on{' '}
-          <Text style={{ color: colors.text, fontFamily: fonts.bold }}>Unsplash</Text>
+          By <Text style={{ color: colors.text, fontFamily: fonts.bold }}>{preset.photographer}</Text>
+          {preset.source === 'unsplash' ? (
+            <>
+              {' '}on <Text style={{ color: colors.text, fontFamily: fonts.bold }}>Unsplash</Text>
+            </>
+          ) : null}
         </Text>
-        <Text
-          style={[styles.link, { color: colors.textFaint, fontFamily: fonts.regular }]}
-          numberOfLines={1}
-          onPress={() => void Linking.openURL(presetPageUrl(preset))}
-          suppressHighlighting
-        >
-          {`unsplash.com/photos/${preset.id}`}
-        </Text>
+        {preset.source === 'bundled' ? (
+          <Text style={[styles.link, styles.caption, { color: colors.textFaint, fontFamily: fonts.regular }]}>{preset.caption}</Text>
+        ) : (
+          <Text
+            style={[styles.link, { color: colors.textFaint, fontFamily: fonts.regular }]}
+            numberOfLines={1}
+            onPress={() => {
+              const url = presetPageUrl(preset);
+              if (url) void Linking.openURL(url);
+            }}
+            suppressHighlighting
+          >
+            {`unsplash.com/photos/${preset.id}`}
+          </Text>
+        )}
       </View>
     </PressableSurface>
   );
@@ -257,6 +335,30 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontStyle: 'italic',
     textDecorationLine: 'underline',
+  },
+  caption: {
+    fontStyle: 'normal',
+    textDecorationLine: 'none',
+  },
+  wallpaper: {
+    gap: 10,
+  },
+  wallRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: SIDE - 4,
+  },
+  wallButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 48,
+    paddingHorizontal: 10,
+  },
+  wallLabel: {
+    fontSize: 13,
   },
   credit: {
     fontSize: 11,

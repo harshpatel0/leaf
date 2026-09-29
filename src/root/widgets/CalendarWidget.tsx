@@ -129,7 +129,7 @@ function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           <Text style={[styles.grantLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>Show my calendar</Text>
         </PressableSurface>
         <Text style={[styles.note, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          Canopy reads your calendars on the phone to show your events. Nothing is sent anywhere.
+          Leaf reads your calendars on the phone to show your events. Nothing is sent anywhere.
         </Text>
       </View>
     );

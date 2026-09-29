@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { useUiStore } from '@/data/uiStore';
-import { SurfaceFill } from '@/ui/Surface';
+import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 
 const DURATION_MS = 380;
 const SHINE_HEIGHT = 56;
@@ -22,11 +22,16 @@ export function ExpandVeil({ run, expanding }: { run: number; expanding: boolean
   const progress = useSharedValue(1);
   const [height, setHeight] = useState(0);
   const h = useSharedValue(0);
+  // The veil's blur runs only while it plays; idle, it's invisible and paused.
+  const [doneRun, setDoneRun] = useState(run);
+  const playing = run !== doneRun;
 
   useEffect(() => {
     if (run === 0) return;
     progress.value = 0;
-    progress.value = withTiming(1, { duration: DURATION_MS, easing: Easing.bezier(0.2, 0, 0, 1) });
+    progress.value = withTiming(1, { duration: DURATION_MS, easing: Easing.bezier(0.2, 0, 0, 1) }, (finished) => {
+      if (finished) runOnJS(setDoneRun)(run);
+    });
   }, [run, progress]);
 
   const veilStyle = useAnimatedStyle(() => {
@@ -50,7 +55,9 @@ export function ExpandVeil({ run, expanding }: { run: number; expanding: boolean
       }}
     >
       <Animated.View style={[StyleSheet.absoluteFill, veilStyle]}>
-        <SurfaceFill material="card" />
+        <BlurActiveContext.Provider value={playing}>
+          <SurfaceFill material="card" />
+        </BlurActiveContext.Provider>
       </Animated.View>
       {theme === 'focus' && height > 0 ? (
         <Animated.View style={[styles.shine, expanding ? styles.bottom : styles.top, shineStyle]}>

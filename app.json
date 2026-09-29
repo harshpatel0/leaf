@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Canopy",
-    "slug": "canopy",
-    "scheme": "canopy",
+    "name": "Leaf",
+    "slug": "leaf",
+    "scheme": "leaf",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -11,7 +11,7 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.canopy.launcher",
+      "package": "com.harshpatel.leaf",
       "adaptiveIcon": {
         "backgroundColor": "#161616",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -102,7 +102,11 @@
           "calendarPermission": "Canopy shows your events on Root."
         }
       ],
-      "./plugins/withLauncherWindow"
-    ]
+      "./plugins/withLauncherWindow",
+      "expo-asset"
+    ],
+    "experiments": {
+      "reactCompiler": true
+    }
   }
 }

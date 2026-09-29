@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Set a Leaf background as the phone's home / lock screen wallpaper (normal permission, no prompt). -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- A launcher must see every launchable app; LauncherApps alone is filtered by package visibility on 11+. -->
     <queries>
         <intent>

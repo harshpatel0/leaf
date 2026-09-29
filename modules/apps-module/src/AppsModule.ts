@@ -11,6 +11,8 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   requestAllFilesAccess(): void;
   /** Copies the system wallpaper to a JPEG; null if unreadable (no access, or a live wallpaper). */
   exportSystemWallpaper(): Promise<ExportedWallpaper | null>;
+  /** Sets the picture at `uri` (file://) as the phone's home and/or lock screen wallpaper. */
+  setWallpaper(uri: string, which: 'home' | 'lock' | 'both'): Promise<boolean>;
   /** Starts the app's main activity. Returns false if the package has no launch intent. */
   launch(packageName: string, activityName: string | null): boolean;
   /** Starts it growing out of the rect (window pixels) — the launcher open animation. */

@@ -14,10 +14,9 @@ import {
 import { Plus } from 'lucide-react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  FadeIn,
-  FadeOut,
+  Easing,
   interpolate,
-  LinearTransition,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -49,9 +48,10 @@ import { useAnyHasNotification, useHasNotification } from '@/hooks/usePackagesWi
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { launchShortcut } from '@/native/shortcuts';
 import { AppTile, TILE_HEIGHT_RATIO, type TileChip } from '@/ui/AppTile';
-import { SurfaceFill } from '@/ui/Surface';
+import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 import { formatDurationMinutes } from '@/utils/formatDuration';
 import { CascadeIn, GrowInX } from '@/ui/micro';
+import { trayProgress, useStickyStripSpace } from '@/data/pinnedStripStore';
 import { haptics } from '@/utils/haptics';
 
 const COLUMNS = 5;
@@ -59,7 +59,6 @@ const CELL_PAD = 4;
 /** Swipe-down held this long (without lifting) peeks every drawer open. */
 const HOLD_MS = 420;
 const MIN_SWIPE_DISTANCE = 40;
-const LAYOUT = LinearTransition.duration(200);
 const PINNED_SOURCE: DragSource = { kind: 'pinned' };
 /** A gentle swipe: this far up brings the tucked-away pinned tiles fully up. */
 const TRAY_REVEAL = 140;
@@ -93,18 +92,31 @@ export function TilesPage() {
 
   // --- tucked-away pinned tiles (Settings → Tuck pinned tiles away) ---
   const hidePinnedTiles = useUiStore((state) => state.hidePinnedTiles);
+  const stickyStrip = useUiStore((state) => state.pinnedStripOnRoot);
+  const stickySpace = useStickyStripSpace();
   const hasPinnedApps = usePinnedStore((state) => state.items.some((item) => item.kind === 'app'));
   const trayMode = hidePinnedTiles && hasPinnedApps;
   /** 0 = tucked below the screen, 1 = up. Follows the finger mid-swipe. */
-  const tray = useSharedValue(0);
+  // Shared, so the sticky pinned strip (drawn over every page) can fold with it too.
+  const tray = trayProgress;
   const [trayOpen, setTrayOpen] = useState(false);
+  /** The tray's blur runs only while it's up or moving. */
+  const [veilLive, setVeilLive] = useState(false);
+  const veilLiveRef = useRef(false);
+  useEffect(() => {
+    veilLiveRef.current = veilLive;
+  }, [veilLive]);
   const trayOpenRef = useRef(false);
   const trayModeRef = useRef(trayMode);
   const [trayHeight, setTrayHeight] = useState(0);
 
   const setTray = useCallback(
     (open: boolean) => {
-      tray.value = withTiming(open ? 1 : 0, { duration: 240 });
+      tray.value = withTiming(open ? 1 : 0, { duration: 240 }, (finished) => {
+        // Fully tucked away: the veil's blur can rest.
+        if (finished && !open) runOnJS(setVeilLive)(false);
+      });
+      if (open) setVeilLive(true);
       if (open !== trayOpenRef.current) haptics.tick();
       trayOpenRef.current = open;
       setTrayOpen(open);
@@ -211,6 +223,10 @@ export function TilesPage() {
           }
         }
         if (!drivingTray.current) return;
+        if (!veilLiveRef.current) {
+          veilLiveRef.current = true;
+          setVeilLive(true);
+        }
         const moved = -e.translationY / TRAY_REVEAL;
         tray.value = Math.min(1, Math.max(0, (trayOpenRef.current ? 1 : 0) + moved));
       })
@@ -299,10 +315,15 @@ export function TilesPage() {
               ]}
             >
               {/* Pinned widgets always sit at the top of the screen. */}
-              {/* With the tray tucking pinned tiles away, pulling it up folds these away card by card. */}
-              <View pointerEvents={trayOpen ? 'none' : 'auto'}>
-                <PinnedWidgets fold={trayMode ? tray : undefined} />
-              </View>
+              {/* With the tray tucking pinned tiles away, pulling it up folds these away card by card.
+                  Sticky (Settings): the strip is drawn over every page instead, so here it just leaves room. */}
+              {stickyStrip ? (
+                <View style={{ height: stickySpace }} />
+              ) : (
+                <View pointerEvents={trayOpen ? 'none' : 'auto'}>
+                  <PinnedWidgets fold={trayMode ? tray : undefined} />
+                </View>
+              )}
               {/* Drawer position (Settings): spacers above / below place the drawers top, middle or bottom. */}
               {drawerVertical !== 'top' ? <View style={styles.spacer} /> : null}
               {isEmpty ? (
@@ -325,7 +346,6 @@ export function TilesPage() {
                 drawers.map((drawer) => (
                   <Animated.View
                     key={drawer.id}
-                    layout={LAYOUT}
                     onLayout={(e: LayoutChangeEvent) => sectionY.current.set(drawer.id, e.nativeEvent.layout.y)}
                   >
                     <DrawerSection
@@ -357,7 +377,9 @@ export function TilesPage() {
                 // Reaches well above the tiles, so they sit inside the frost with room on top.
                 style={[styles.veil, { height: trayHeight + trayBottom + 28 + TRAY_TOP_ROOM }, veilStyle]}
               >
-                <SurfaceFill material="card" borderRadius={28} />
+                <BlurActiveContext.Provider value={veilLive}>
+                  <SurfaceFill material="card" borderRadius={28} />
+                </BlurActiveContext.Provider>
               </Animated.View>
               <Animated.View
                 style={[styles.tray, { bottom: trayBottom, paddingHorizontal: PAGE_GUTTER - CELL_PAD }, trayStyle]}
@@ -414,6 +436,10 @@ const DrawerSection = memo(function DrawerSection({
     () => drawer.packageNames.map((pkg) => appsByPackage.get(pkg)).filter((app): app is InstalledApp => !!app),
     [drawer.packageNames, appsByPackage],
   );
+  // Big drawers open in batches: the first tiles mount at once, the rest over
+  // the next few frames (same-size stand-ins hold their places meanwhile).
+  const mounted = useProgressiveCount(members.length, isOpen);
+  const wideSet = useTilesStore((state) => state.tileSettings);
 
   const usage = formatDurationMinutes(minutes);
   const source = useMemo(() => ({ kind: 'drawer', drawerId: drawer.id }) as const, [drawer.id]);
@@ -442,13 +468,20 @@ const DrawerSection = memo(function DrawerSection({
         ) : null}
       </Pressable>
 
-      {isOpen ? (
-        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(100)} style={styles.grid}>
-          {members.map((app, index) => (
-            <CascadeIn key={app.packageName} index={index}>
-              <TileCell app={app} cell={cell} source={source} targetId={`cell:${drawer.id}:${app.packageName}`} />
-            </CascadeIn>
-          ))}
+      <Collapse open={isOpen}>
+        <View style={styles.grid}>
+          {members.map((app, index) =>
+            index < mounted ? (
+              <CascadeIn key={app.packageName} index={index}>
+                <TileCell app={app} cell={cell} source={source} targetId={`cell:${drawer.id}:${app.packageName}`} />
+              </CascadeIn>
+            ) : (
+              <View
+                key={app.packageName}
+                style={{ width: wideSet[app.packageName]?.wide ? cell * 2 : cell, height: (cell - 2 * CELL_PAD) * TILE_HEIGHT_RATIO + 2 * CELL_PAD }}
+              />
+            ),
+          )}
           <View style={{ width: cell, padding: CELL_PAD }} ref={(view) => registerDropTarget(`add:${drawer.id}`, view, 1)} collapsable={false}>
             <Pressable
               onPress={() => openPicker(drawer.id)}
@@ -464,11 +497,115 @@ const DrawerSection = memo(function DrawerSection({
               <Plus size={20} color={addTargeted ? colors.accent : colors.onPageFaint} />
             </Pressable>
           </View>
-        </Animated.View>
-      ) : null}
+        </View>
+      </Collapse>
     </View>
   );
 });
+
+const COLLAPSE_MS = 240;
+
+/**
+ * A drawer's grid opening and closing: its height grows from nothing to the
+ * grid's own height (and back), so the drawers below move with it frame by
+ * frame — no gap, no overlap. Content fades with it; closed, it unmounts.
+ */
+function Collapse({ open, children }: { open: boolean; children: React.ReactNode }) {
+  const [present, setPresent] = useState(open);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setPresent(true);
+  }
+  /** -1 = natural height (settled open); otherwise the animated height. */
+  const height = useSharedValue(open ? -1 : 0);
+  /** The grid's natural height, measured. */
+  const content = useSharedValue(0);
+  /** Opened, waiting for the grid's first layout to know how tall to grow. */
+  const pending = useSharedValue(false);
+
+  useEffect(() => {
+    const timing = { duration: COLLAPSE_MS, easing: Easing.bezier(0.2, 0, 0, 1) };
+    if (open) {
+      if (height.value === -1) return;
+      // Re-opened mid-close: the grid is still there — grow from where it is.
+      if (content.value > 0 && height.value > 0) {
+        height.value = withTiming(content.value, timing, (finished) => {
+          if (finished) height.value = -1;
+        });
+      } else {
+        height.value = 0;
+        pending.value = true;
+      }
+      return;
+    }
+    const from = height.value === -1 ? content.value : height.value;
+    height.value = from;
+    height.value = withTiming(0, timing, (finished) => {
+      if (finished) runOnJS(setPresent)(false);
+    });
+  }, [open, height, content, pending]);
+
+  const style = useAnimatedStyle(() => {
+    if (height.value === -1) return { height: 'auto', opacity: 1 };
+    const share = content.value > 0 ? height.value / content.value : 0;
+    return { height: height.value, opacity: Math.min(1, share * 1.4) };
+  });
+
+  if (!present) return null;
+  return (
+    <Animated.View style={[styles.collapse, style]}>
+      <View
+        onLayout={(e: LayoutChangeEvent) => {
+          const h = e.nativeEvent.layout.height;
+          content.value = h;
+          if (pending.value) {
+            pending.value = false;
+            height.value = withTiming(h, { duration: COLLAPSE_MS, easing: Easing.bezier(0.2, 0, 0, 1) }, (finished) => {
+              if (finished) height.value = -1;
+            });
+          }
+        }}
+      >
+        {children}
+      </View>
+    </Animated.View>
+  );
+}
+
+/** Tiles mounted at once when a drawer opens, then per frame after that. */
+const FIRST_BATCH = 10;
+const NEXT_BATCH = 10;
+
+/** How many of `total` to mount: grows batch by batch, a frame apart, while `active`. */
+function useProgressiveCount(total: number, active: boolean): number {
+  const [count, setCount] = useState(() => (active ? Math.min(total, FIRST_BATCH) : 0));
+  const countRef = useRef(count);
+  const wasActive = useRef(active);
+  useEffect(() => {
+    countRef.current = count;
+  }, [count]);
+  useEffect(() => {
+    const freshOpen = active && !wasActive.current;
+    wasActive.current = active;
+    // Closing: keep what's mounted so the grid folds away intact.
+    if (!active) return;
+    // A fresh open batches again from the start; already open and the list just changed
+    // (an app added or dropped in): carry on, never unmount tiles that are showing.
+    let shown = freshOpen ? Math.min(total, FIRST_BATCH) : Math.min(total, Math.max(FIRST_BATCH, countRef.current));
+    setCount(shown);
+    let frame = 0;
+    const step = () => {
+      if (shown >= total) return;
+      shown = Math.min(total, shown + NEXT_BATCH);
+      setCount(shown);
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [total, active]);
+  return count;
+}
 
 /**
  * One app tile in a drawer or the pinned row. Tap to open; hold for its sheet;
@@ -598,6 +735,9 @@ const styles = StyleSheet.create({
   usage: {
     fontSize: 12,
     marginLeft: 8,
+  },
+  collapse: {
+    overflow: 'hidden',
   },
   grid: {
     flexDirection: 'row',

@@ -6,6 +6,8 @@ import { mmkvStorage } from '@/data/storage';
 /** Canopy's own Root widgets. (The Live Notification card isn't one — it appears on its own.) */
 export type WidgetType =
   | 'weather'
+  | 'stocks'
+  | 'sports'
   | 'notes'
   | 'todo'
   | 'google'
@@ -42,6 +44,8 @@ interface RootState {
   removeCard: (id: string) => void;
   moveCard: (id: string, delta: -1 | 1) => void;
   setCollapsed: (id: string, collapsed: boolean) => void;
+  /** Close (or open) every card at once — the Leaf menu's Close all. */
+  setAllCollapsed: (collapsed: boolean) => void;
   /** Shallow-merge into the card's data and bump its stamp. */
   updateCardData: (id: string, patch: Record<string, unknown>) => void;
   setFocusCard: (id: string | null) => void;
@@ -76,6 +80,9 @@ export const useRootStore = create<RootState>()(
           [cards[from], cards[to]] = [cards[to], cards[from]];
           return { cards };
         }),
+
+      setAllCollapsed: (collapsed) =>
+        set((state) => ({ cards: state.cards.map((card) => (card.collapsed === collapsed ? card : { ...card, collapsed })) })),
 
       setCollapsed: (id, collapsed) =>
         set((state) => ({ cards: state.cards.map((card) => (card.id === id ? { ...card, collapsed } : card)) })),

@@ -6,11 +6,10 @@ import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Sheet } from '@/ui/Sheet';
+import { haptics } from '@/utils/haptics';
 
 /** Accent picker: a 4-column grid of named swatches. Picking applies live and closes. */
 export function AccentSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const accent = useUiStore((state) => state.accent);
-  const setAccent = useUiStore((state) => state.setAccent);
   const colors = useColors();
   const fonts = useFontFamily();
 
@@ -19,6 +18,19 @@ export function AccentSheet({ visible, onClose }: { visible: boolean; onClose: (
       <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
         Used only for notifications, what’s selected, Highlight and Marker tiles, and “now” in charts.
       </Text>
+      <AccentGrid onPicked={onClose} />
+    </Sheet>
+  );
+}
+
+/** The swatches themselves — shared by the sheet and onboarding. Applies live. */
+export function AccentGrid({ onPicked }: { onPicked?: () => void }) {
+  const accent = useUiStore((state) => state.accent);
+  const setAccent = useUiStore((state) => state.setAccent);
+  const colors = useColors();
+  const fonts = useFontFamily();
+
+  return (
       <View style={styles.grid}>
         {ACCENT_PRESETS.map((preset) => {
           const swatch = preset.value;
@@ -28,8 +40,9 @@ export function AccentSheet({ visible, onClose }: { visible: boolean; onClose: (
               key={preset.value}
               accessibilityLabel={preset.name}
               onPress={() => {
+                haptics.select();
                 setAccent(preset.value);
-                onClose();
+                onPicked?.();
               }}
               style={styles.cell}
             >
@@ -45,7 +58,6 @@ export function AccentSheet({ visible, onClose }: { visible: boolean; onClose: (
           );
         })}
       </View>
-    </Sheet>
   );
 }
 

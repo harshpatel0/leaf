@@ -1,3 +1,4 @@
+import { Asset } from 'expo-asset';
 import { File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { AppState } from 'react-native';
@@ -67,7 +68,16 @@ export const useBackgroundStore = create<BackgroundState>()(
         set({ downloadingId: preset.id });
         try {
           const target = new File(Paths.document, `canopy-background-preset-${preset.id}.jpg`);
-          if (!target.exists) await File.downloadFileAsync(presetFullUrl(preset), target);
+          if (!target.exists) {
+            if (preset.source === 'bundled') {
+              // Shipped with the app: resolve the bundled picture to a file, then copy it in.
+              const asset = await Asset.fromModule(preset.image).downloadAsync();
+              if (!asset.localUri) return false;
+              new File(asset.localUri).copy(target);
+            } else {
+              await File.downloadFileAsync(presetFullUrl(preset), target);
+            }
+          }
           replacePhoto(target.uri, preset.id);
           return true;
         } catch {

@@ -5,6 +5,7 @@ import { useCurrentMedia, useLiveStore } from '@/data/liveStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { MediaPlayer } from '@/root/live/MediaPlayer';
+import { mediaLine } from '@/utils/mediaArtist';
 import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
 
 /**
@@ -41,7 +42,7 @@ export const mediaWidget: WidgetDefinition = {
   Body: MediaBody,
   summary: () => {
     const session = useLiveStore.getState().media[0];
-    return session ? `${session.title}${session.artist ? ` · ${session.artist}` : ''}` : 'Nothing playing';
+    return session ? mediaLine(session.title, session.artist) : 'Nothing playing';
   },
 };
 

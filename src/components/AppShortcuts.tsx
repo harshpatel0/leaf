@@ -35,7 +35,7 @@ export function AppShortcuts({ packageName, onLaunched }: { packageName: string;
   if (!isHost) {
     return (
       <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-        Set Canopy as your home app to see this app’s shortcuts.
+        Set Leaf as your home app to see this app’s shortcuts.
       </Text>
     );
   }

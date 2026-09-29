@@ -59,9 +59,10 @@ export function planCategories(apps: InstalledApp[], drawers: Drawer[], includeS
  * Creates any missing preset drawers (matched by name, so it reuses yours) and
  * fills them. Returns how many apps were placed.
  */
-export function applyCategories(plan: CategorisePlan): number {
+export function applyCategories(plan: CategorisePlan, only?: ReadonlySet<DrawerCategory>): number {
   let placed = 0;
   for (const preset of CATEGORY_PRESETS) {
+    if (only && !only.has(preset.id)) continue;
     const apps = plan.byCategory[preset.id];
     if (apps.length === 0) continue;
     const store = useTilesStore.getState();

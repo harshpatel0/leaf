@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
-import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PAGE_GUTTER } from '@/consts/layout';
@@ -18,6 +17,7 @@ import { LiveCard } from '@/root/live/LiveCard';
 import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import '@/root/PinnedCardStrip';
 import { ChipScroll } from '@/ui/ChipScroll';
+import { useStickyStripSpace } from '@/data/pinnedStripStore';
 import { PressableSurface } from '@/ui/Surface';
 
 /** Space the bottom bar takes above the nav inset (its 54 height + 10 gap). */
@@ -34,6 +34,8 @@ export function RootPage() {
   const allCards = useRootStore((state) => state.cards);
   const pinnedItems = usePinnedStore((state) => state.items);
   const showPinnedInRoot = useUiStore((state) => state.showPinnedInRoot);
+  // The sticky pinned strip (Settings) sits over the top: the feed starts beneath it.
+  const stripSpace = useStickyStripSpace();
   // Cards pinned to Tiles can live only there, if the user prefers.
   const cards = useMemo(() => {
     if (showPinnedInRoot) return allCards;
@@ -91,7 +93,7 @@ export function RootPage() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 12, paddingBottom: chipsBottom + CHIPS_HEIGHT + 14 },
+          { paddingTop: insets.top + 12 + stripSpace, paddingBottom: chipsBottom + CHIPS_HEIGHT + 14 },
         ]}
       >
         {cards.length === 0 ? (
@@ -103,13 +105,11 @@ export function RootPage() {
           </View>
         ) : (
           cards.map((card) => (
-            <Animated.View
-              key={card.id}
-              layout={LinearTransition.duration(200)}
-              onLayout={(e: LayoutChangeEvent) => cardY.current.set(card.id, e.nativeEvent.layout.y)}
-            >
+            // No layout transition here: it could leave a card drawn where it used to be
+            // (on top of the Live card) when something above changed size.
+            <View key={card.id} onLayout={(e: LayoutChangeEvent) => cardY.current.set(card.id, e.nativeEvent.layout.y)}>
               <CardFrame card={card} />
-            </Animated.View>
+            </View>
           ))
         )}
         {/* Live notifications / media: appear on their own, nearest the thumb. */}

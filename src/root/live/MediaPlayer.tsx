@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { ArrowDown, ArrowRight, Pause, Play, SkipBack, SkipForward } from 'lucide-react-native';
+import { ArrowDown, ArrowRight, Pause, Play, SkipBack, SkipForward, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -13,6 +13,7 @@ import { useNowSeconds } from '@/hooks/useNow';
 import { mediaCommand, type NativeMediaSession } from '@/native/notifications';
 import { useCardGesture } from '@/root/CardGestureContext';
 import { Marquee } from '@/ui/Marquee';
+import { cleanArtist } from '@/utils/mediaArtist';
 import { haptics } from '@/utils/haptics';
 
 /** Where playback is now — extrapolated from the last report while playing, ticking each second. */
@@ -57,6 +58,7 @@ export function MediaPlayer({
     void mediaCommand(session.key, command);
   };
   const Arrow = expanded ? ArrowDown : ArrowRight;
+  const { artist, recommended } = cleanArtist(session.artist);
   const onRoot = useUiStore((state) => state.currentPage === PageId.Root);
 
   return (
@@ -86,10 +88,16 @@ export function MediaPlayer({
             </Pressable>
           </View>
         </View>
-        {session.artist ? (
-          <Text style={[styles.artist, { color: colors.textFaint, fontFamily: fonts.semibold }]} numberOfLines={1}>
-            {session.artist}
-          </Text>
+        {/* A recommendation label from the app isn't an artist — a sparkle says it instead. */}
+        {artist || recommended ? (
+          <View style={styles.artistRow}>
+            {artist ? (
+              <Text style={[styles.artist, styles.artistText, { color: colors.textFaint, fontFamily: fonts.semibold }]} numberOfLines={1}>
+                {artist}
+              </Text>
+            ) : null}
+            {recommended ? <Sparkles size={15} color={colors.accent} style={styles.sparkle} /> : null}
+          </View>
         ) : null}
       </View>
 
@@ -181,6 +189,17 @@ const styles = StyleSheet.create({
     fontSize: 26,
     letterSpacing: -0.3,
     includeFontPadding: false,
+  },
+  artistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  artistText: {
+    flexShrink: 1,
+  },
+  sparkle: {
+    marginTop: 4,
   },
   artist: {
     fontSize: 16,

@@ -1,8 +1,11 @@
+import { Redirect } from 'expo-router';
+
 import { Pager } from '@/components/Pager';
 import { DrawerPage } from '@/components/pages/DrawerPage';
 import { RootPage } from '@/components/pages/RootPage';
 import { TilesPage } from '@/components/pages/TilesPage';
 import { PageId } from '@/consts/pages';
+import { useUiStore } from '@/data/uiStore';
 
 /**
  * The only route. Root/Tiles/Drawer aren't separate navigable screens — they're
@@ -10,6 +13,9 @@ import { PageId } from '@/consts/pages';
  * cross the Drawer/Tiles boundary mid-gesture.
  */
 export default function HomeScreen() {
+  const onboarded = useUiStore((state) => state.onboarded);
+  // First run: set things up before landing home.
+  if (!onboarded) return <Redirect href="/onboarding" />;
   return (
     <Pager
       pages={{

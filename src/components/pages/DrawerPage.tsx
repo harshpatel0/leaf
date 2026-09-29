@@ -16,6 +16,7 @@ import { useHasNotification } from '@/hooks/usePackagesWithNotifications';
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { useVisibleApps } from '@/hooks/useVisibleApps';
 import { AppTile, AppTileSkeleton, TILE_HEIGHT_RATIO } from '@/ui/AppTile';
+import { useStickyStripSpace } from '@/data/pinnedStripStore';
 import { SurfaceFill } from '@/ui/Surface';
 
 const NUM_COLUMNS = 5;
@@ -42,6 +43,7 @@ export function DrawerPage() {
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlashListRef<DrawerRow>>(null);
   const { width } = useWindowDimensions();
+  const stripSpace = useStickyStripSpace();
   const tileWidth = (width - 2 * (PAGE_GUTTER - CELL_PAD) - RAIL_WIDTH) / NUM_COLUMNS - 2 * CELL_PAD;
   // Held or dragging: the list holds still.
   const holding = useDragStore((state) => state.holding || state.drag !== null);
@@ -116,7 +118,7 @@ export function DrawerPage() {
           if (row.type === 'header') layout.span = NUM_COLUMNS;
         }}
         contentContainerStyle={{
-          paddingTop: insets.top + 8,
+          paddingTop: insets.top + 8 + stripSpace,
           paddingBottom: insets.bottom + BOTTOM_BAR_SPACE,
           paddingLeft: PAGE_GUTTER - CELL_PAD,
           paddingRight: PAGE_GUTTER - CELL_PAD + RAIL_WIDTH,

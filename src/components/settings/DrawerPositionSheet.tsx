@@ -17,6 +17,15 @@ export const DRAWER_POSITION_LABEL = (v: DrawerVertical, h: DrawerHorizontal) =>
  * bottom by left / centre / right. Pinned tiles always stay at the bottom.
  */
 export function DrawerPositionSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Drawer position">
+      <DrawerPositionGrid />
+    </Sheet>
+  );
+}
+
+/** The 3 × 3 of little phones — shared by the sheet and onboarding. Applies live. */
+export function DrawerPositionGrid() {
   const vertical = useUiStore((state) => state.drawerVertical);
   const horizontal = useUiStore((state) => state.drawerHorizontal);
   const setPosition = useUiStore((state) => state.setDrawerPosition);
@@ -24,7 +33,6 @@ export function DrawerPositionSheet({ visible, onClose }: { visible: boolean; on
   const fonts = useFontFamily();
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Drawer position">
       <View style={styles.grid}>
         {VERTICAL.map((v) => (
           <View key={v} style={styles.row}>
@@ -61,7 +69,6 @@ export function DrawerPositionSheet({ visible, onClose }: { visible: boolean; on
           {DRAWER_POSITION_LABEL(vertical, horizontal)} · pinned tiles stay at the bottom, pinned widgets at the top
         </Text>
       </View>
-    </Sheet>
   );
 }
 

@@ -53,5 +53,8 @@ function retainSeconds(): () => void {
 
 export function useNowSeconds(active: boolean): number {
   useEffect(() => (active ? retainSeconds() : undefined), [active]);
-  return useSecondStore((state) => state.now);
+  // Inactive callers don't listen at all — otherwise a paused timer would still
+  // re-render every second while something else (a playing track) keeps the clock going.
+  // Callers only read the time while active.
+  return useSecondStore((state) => (active ? state.now : 0));
 }

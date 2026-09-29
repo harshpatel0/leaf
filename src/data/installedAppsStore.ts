@@ -1,3 +1,4 @@
+import * as Application from 'expo-application';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
@@ -36,8 +37,8 @@ export const useInstalledAppsStore = create<InstalledAppsState>()(
           const nativeApps = await getApps();
           set({
             apps: nativeApps
-              // Canopy is the launcher — it never lists itself.
-              .filter((app) => app.packageName !== 'com.canopy.launcher')
+              // Leaf is the launcher — it never lists itself.
+              .filter((app) => app.packageName !== Application.applicationId)
               .map((app) => ({
                 packageName: app.packageName,
                 activityName: app.activityName,

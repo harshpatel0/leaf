@@ -1,7 +1,7 @@
 import { router, usePathname } from 'expo-router';
-import { Leaf as LeafGlyph, Plus, SlidersHorizontal, X } from 'lucide-react-native';
+import { ChevronsDownUp, ChevronsUpDown, Leaf as LeafGlyph, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   interpolateColor,
@@ -21,12 +21,14 @@ import { THEME_LABEL, THEME_ORDER } from '@/consts/colors';
 import { PageId } from '@/consts/pages';
 import { THEME_ICON } from '@/consts/themeIcons';
 import { useSettingsSearchStore } from '@/context/SettingsSearchContext';
-import { useRootSheetStore } from '@/data/rootStore';
+import { usePinnedStore } from '@/data/pinnedStore';
+import { useRootSheetStore, useRootStore } from '@/data/rootStore';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { SurfaceFill } from '@/ui/Surface';
+import { WIDGETS } from '@/root/registry';
 import { haptics } from '@/utils/haptics';
 
 const BAR_HEIGHT = 54;
@@ -55,9 +57,31 @@ interface LeafMenuItem {
  * label + circle actions grows upward; slide to one (it lights up in the
  * accent) and release to run it.
  */
+/** Every card off Root (their pins and Android widgets too) — after a confirm, since it can't be undone. */
+function confirmClearRoot() {
+  Alert.alert('Clear Root?', 'Every card on Root is removed, along with its pin. This can’t be undone.', [
+    { text: 'Cancel', style: 'cancel' },
+    {
+      text: 'Clear',
+      style: 'destructive',
+      onPress: () => {
+        const { cards, removeCard } = useRootStore.getState();
+        const pins = usePinnedStore.getState();
+        for (const card of cards) {
+          pins.unpinTarget({ kind: 'card', cardId: card.id });
+          WIDGETS[card.type].onRemove?.(card);
+          removeCard(card.id);
+        }
+        haptics.confirm();
+      },
+    },
+  ]);
+}
+
 export function BottomBar() {
   const pathname = usePathname();
   const isSettings = pathname === '/settings';
+  const isOnboarding = pathname === '/onboarding';
   const currentPage = useUiStore((state) => state.currentPage);
   const theme = useUiStore((state) => state.theme);
   const setTheme = useUiStore((state) => state.setTheme);
@@ -72,12 +96,25 @@ export function BottomBar() {
   const [searchVisible, setSearchVisible] = useState(false);
 
   // items[0] sits closest to the bar; the list grows upward from there.
+  const hasCards = useRootStore((state) => state.cards.length > 0);
+  const anyOpen = useRootStore((state) => state.cards.some((card) => !card.collapsed));
+  const anyClosed = useRootStore((state) => state.cards.some((card) => card.collapsed));
   const items: LeafMenuItem[] = useMemo(() => {
     const list: LeafMenuItem[] = [];
 
     if (isSettings) {
       list.push({ key: 'close-settings', label: 'Close settings', Icon: X, onSelect: () => router.back() });
     } else if (currentPage === PageId.Root) {
+      // Nearest the thumb: fold every card away, open them all, or start over.
+      if (anyOpen) {
+        list.push({ key: 'close-all', label: 'Close all', Icon: ChevronsDownUp, onSelect: () => useRootStore.getState().setAllCollapsed(true) });
+      }
+      if (anyClosed) {
+        list.push({ key: 'open-all', label: 'Open all', Icon: ChevronsUpDown, onSelect: () => useRootStore.getState().setAllCollapsed(false) });
+      }
+      if (hasCards) {
+        list.push({ key: 'clear-root', label: 'Clear Root', Icon: Trash2, onSelect: confirmClearRoot });
+      }
       list.push({ key: 'root-settings', label: 'Root settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
       list.push({
         key: 'add-widget',
@@ -98,7 +135,7 @@ export function BottomBar() {
       list.push({ key: `theme-${themeId}`, label: THEME_LABEL[themeId], Icon: THEME_ICON[themeId], onSelect: () => setTheme(themeId) });
     }
     return list;
-  }, [isSettings, currentPage, theme, setTheme]);
+  }, [isSettings, currentPage, theme, setTheme, hasCards, anyOpen, anyClosed]);
 
   const openProgress = useSharedValue(0);
   const activeIndex = useSharedValue(-1);
@@ -162,6 +199,9 @@ export function BottomBar() {
     : currentPage === PageId.Root
       ? 'Tap to type a command'
       : 'Tap to search for apps';
+
+  // First-run setup has its own buttons.
+  if (isOnboarding) return null;
 
   return (
     <View

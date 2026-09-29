@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -13,6 +13,7 @@ import { PageId, PAGE_ORDER } from '@/consts/pages';
 import { PagerGestureContext } from '@/context/PagerGestureContext';
 import { PagerNavContext } from '@/context/PagerNavContext';
 import { useUiStore } from '@/data/uiStore';
+import { BlurActiveContext } from '@/ui/Surface';
 
 // Slightly under-damped: pages land with a tiny overshoot and settle.
 const SPRING_CONFIG = { damping: 24, stiffness: 260, mass: 0.9 };
@@ -37,6 +38,12 @@ export function Pager({ pages }: PagerProps) {
 
   const translateX = useSharedValue(-currentPage * width);
   const startX = useSharedValue(0);
+  // While pages are sliding, the neighbours are on screen too and keep their blur;
+  // at rest only the current page blurs (see BlurActiveContext).
+  const [moving, setMoving] = useState(false);
+  const settle = useCallback((finished?: boolean) => {
+    if (finished) setMoving(false);
+  }, []);
 
   const commitPage = useCallback(
     (page: PageId) => {
@@ -54,6 +61,7 @@ export function Pager({ pages }: PagerProps) {
         .failOffsetY([-10, 10])
         .onStart(() => {
           startX.value = translateX.value;
+          runOnJS(setMoving)(true);
         })
         .onUpdate((event) => {
           // One page per swipe: the drag can't travel past the neighbouring page.
@@ -73,18 +81,25 @@ export function Pager({ pages }: PagerProps) {
           targetPage = Math.min(startPage + 1, Math.max(startPage - 1, targetPage));
           targetPage = Math.min(PAGE_ORDER.length - 1, Math.max(0, targetPage));
 
-          translateX.value = withSpring(-targetPage * pageWidth, SPRING_CONFIG);
+          translateX.value = withSpring(-targetPage * pageWidth, SPRING_CONFIG, (finished) => {
+            runOnJS(settle)(finished);
+          });
           runOnJS(commitPage)(targetPage as PageId);
         }),
-    [commitPage, startX, translateX, width],
+    [commitPage, settle, startX, translateX, width],
   );
 
   // Lets anything outside the gesture (e.g. Leaf's "add to tiles" jumping to Drawer)
   // move the pager by writing to uiStore — the gesture path also lands here since
   // it commits the same target, so this is a harmless no-op redundant spring then.
   useEffect(() => {
-    translateX.value = withSpring(-currentPage * width, SPRING_CONFIG);
-  }, [currentPage, translateX, width]);
+    const target = -currentPage * width;
+    if (translateX.value === target) return;
+    setMoving(true);
+    translateX.value = withSpring(target, SPRING_CONFIG, (finished) => {
+      runOnJS(settle)(finished);
+    });
+  }, [currentPage, translateX, width, settle]);
 
   const pageProgress = useDerivedValue(() => -translateX.value / width);
 
@@ -102,7 +117,9 @@ export function Pager({ pages }: PagerProps) {
             <Animated.View style={[styles.row, { width: width * PAGE_ORDER.length }, rowStyle]}>
               {PAGE_ORDER.map((pageId) => (
                 <View key={pageId} style={{ width }}>
-                  {pages[pageId]}
+                  <BlurActiveContext.Provider value={pageId === currentPage || (moving && Math.abs(pageId - currentPage) <= 1)}>
+                    {pages[pageId]}
+                  </BlurActiveContext.Provider>
                 </View>
               ))}
             </Animated.View>

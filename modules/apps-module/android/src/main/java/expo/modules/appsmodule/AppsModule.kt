@@ -30,6 +30,7 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 
 /** Rendered icon edge length. Tiles top out around 56dp, so 192px covers xxxhdpi. */
@@ -56,6 +57,11 @@ class AppsModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("AppsModule")
+
+    // Run at the display's highest refresh rate (120 Hz where available).
+    // Android keeps apps at 60 unless they ask; re-asked each time Leaf comes
+    // to the front, since the window can be recreated.
+    OnActivityEntersForeground { requestMaxRefreshRate() }
 
     Events("onPackagesChanged")
 
@@ -201,6 +207,18 @@ class AppsModule : Module() {
       true
     }
 
+    // Sets a picture (a file:// URI) as the phone's wallpaper: "home", "lock" or "both".
+    AsyncFunction("setWallpaper") { uri: String, which: String ->
+      val path = Uri.parse(uri).path ?: return@AsyncFunction false
+      val flags = when (which) {
+        "home" -> WallpaperManager.FLAG_SYSTEM
+        "lock" -> WallpaperManager.FLAG_LOCK
+        else -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+      }
+      FileInputStream(File(path)).use { WallpaperManager.getInstance(context).setStream(it, null, true, flags) }
+      true
+    }
+
     // Like `launch`, but the app grows out of the tile at (x, y, w, h) — window
     // pixels — the scale-up launchers use.
     Function("launchFrom") { packageName: String, activityName: String?, x: Double, y: Double, w: Double, h: Double ->
@@ -219,6 +237,28 @@ class AppsModule : Module() {
       intent.sourceBounds = bounds
       context.startActivity(intent, options)
       true
+    }
+  }
+
+  private fun requestMaxRefreshRate() {
+    val activity = appContext.currentActivity ?: return
+    activity.runOnUiThread {
+      val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        activity.display
+      } else {
+        @Suppress("DEPRECATION")
+        activity.windowManager.defaultDisplay
+      } ?: return@runOnUiThread
+      val current = display.mode
+      // Fastest mode at the same resolution (never trade resolution for speed).
+      val best = display.supportedModes
+        .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+        .maxByOrNull { it.refreshRate } ?: return@runOnUiThread
+      val params = activity.window.attributes
+      if (params.preferredDisplayModeId == best.modeId) return@runOnUiThread
+      params.preferredDisplayModeId = best.modeId
+      params.preferredRefreshRate = best.refreshRate
+      activity.window.attributes = params
     }
   }
 

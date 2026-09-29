@@ -51,6 +51,13 @@ export function exportSystemWallpaper(): Promise<ExportedWallpaper | null> {
   return AppsModule.exportSystemWallpaper();
 }
 
+export type WallpaperScreen = 'home' | 'lock' | 'both';
+
+/** Sets a picture (file:// URI) as the phone's own wallpaper. */
+export function setSystemWallpaper(uri: string, which: WallpaperScreen): Promise<boolean> {
+  return AppsModule.setWallpaper(uri, which);
+}
+
 /** Fires on install / uninstall / update / enable-disable. Returns an unsubscribe fn. */
 export function onPackagesChanged(listener: (event: PackagesChangedEvent) => void): () => void {
   const subscription = AppsModule.addListener('onPackagesChanged', listener);

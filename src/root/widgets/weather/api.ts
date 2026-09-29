@@ -10,6 +10,8 @@ export interface Place {
   country?: string;
   latitude: number;
   longitude: number;
+  /** IANA time zone, e.g. "Africa/Nairobi". */
+  timezone?: string;
 }
 
 export interface Forecast {
@@ -29,7 +31,7 @@ export async function searchPlaces(query: string): Promise<Place[]> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Geocoding failed (${res.status})`);
   const json = (await res.json()) as {
-    results?: { name: string; admin1?: string; country?: string; latitude: number; longitude: number }[];
+    results?: { name: string; admin1?: string; country?: string; latitude: number; longitude: number; timezone?: string }[];
   };
   return (json.results ?? []).map((r) => ({
     name: r.name,
@@ -37,6 +39,7 @@ export async function searchPlaces(query: string): Promise<Place[]> {
     country: r.country,
     latitude: r.latitude,
     longitude: r.longitude,
+    timezone: r.timezone,
   }));
 }
 

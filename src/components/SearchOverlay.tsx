@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { Plus, Search, X } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { CornerDownLeft, Plus, Search, X } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -16,9 +16,11 @@ import { usePageTextShadow } from '@/hooks/usePageTextShadow';
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { useVisibleApps } from '@/hooks/useVisibleApps';
 import { launchShortcut, type NativeShortcut } from '@/native/shortcuts';
+import { parseCommand, type Command } from '@/root/commands';
 import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { Portal } from '@/ui/Portal';
-import { Surface, SurfaceFill } from '@/ui/Surface';
+import { haptics } from '@/utils/haptics';
+import { PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
 
 interface SearchOverlayProps {
   visible: boolean;
@@ -49,6 +51,14 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
   const fonts = useFontFamily();
   const inputRef = useRef<TextInput>(null);
   const [query, setQuery] = useState('');
+  // On Root the search is also a command line ("weather perth", "timer 5m", "2*2"…).
+  const command = useMemo(() => (mode === 'widgets' ? parseCommand(query) : null), [mode, query]);
+  const runCommand = useCallback(() => {
+    if (!command) return;
+    haptics.confirm();
+    void command.run();
+    onClose();
+  }, [command, onClose]);
 
   // Frosted backdrop in Glass reads as the page, so use on-page (white) text there.
   const frosted = surfaceStyle === 'glass';
@@ -80,9 +90,10 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
               ref={inputRef}
               value={query}
               onChangeText={setQuery}
-              placeholder={mode === 'widgets' ? 'Search widgets' : 'Search apps'}
+              placeholder={mode === 'widgets' ? 'Widgets, or a command — timer 5m' : 'Search apps'}
               placeholderTextColor={colors.textFaint}
-              returnKeyType="search"
+              returnKeyType={command ? 'go' : 'search'}
+              onSubmitEditing={runCommand}
               style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
             />
           </Surface>
@@ -92,7 +103,10 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
         </View>
 
         {mode === 'widgets' ? (
-          <WidgetResults query={query} onDone={onClose} ink={ink} faint={faint} />
+          <>
+            {command ? <CommandRow command={command} onRun={runCommand} /> : null}
+            <WidgetResults query={command ? '' : query} hideEmpty={!!command} onDone={onClose} ink={ink} faint={faint} />
+          </>
         ) : (
           <AppResults query={query} onDone={onClose} ink={ink} faint={faint} />
         )}
@@ -220,7 +234,40 @@ function AppRow({ app, onDone, ink }: { app: InstalledApp; onDone: () => void; i
   );
 }
 
-function WidgetResults({ query, onDone, ink, faint }: { query: string; onDone: () => void; ink: string; faint: string }) {
+/** The command's answer / action, top and centre in the accent: tap (or Enter) runs it. */
+function CommandRow({ command, onRun }: { command: Command; onRun: () => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const def = WIDGETS[command.type];
+  return (
+    <PressableSurface material="accent" radius={22} style={styles.command} onPress={onRun}>
+      <def.Icon size={20} color={colors.accentInk} />
+      <View style={styles.rowText}>
+        <Text style={[styles.commandTitle, { color: colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={2}>
+          {command.title}
+        </Text>
+        <Text style={[styles.rowSub, { color: colors.accentInk, fontFamily: fonts.regular, opacity: 0.75 }]} numberOfLines={1}>
+          {command.sub}
+        </Text>
+      </View>
+      <CornerDownLeft size={18} color={colors.accentInk} />
+    </PressableSurface>
+  );
+}
+
+function WidgetResults({
+  query,
+  hideEmpty,
+  onDone,
+  ink,
+  faint,
+}: {
+  query: string;
+  hideEmpty?: boolean;
+  onDone: () => void;
+  ink: string;
+  faint: string;
+}) {
   const cards = useRootStore((state) => state.cards);
   const colors = useColors();
   const fonts = useFontFamily();
@@ -250,6 +297,7 @@ function WidgetResults({ query, onDone, ink, faint }: { query: string; onDone: (
     onDone();
   };
 
+  if (hideEmpty) return null;
   if (results.length === 0) {
     return <Text style={[styles.empty, shadow, { color: faint, fontFamily: fonts.regular }]}>No widgets match “{query.trim()}”</Text>;
   }
@@ -286,6 +334,19 @@ function WidgetResults({ query, onDone, ink, faint }: { query: string; onDone: (
 const styles = StyleSheet.create({
   fill: {
     flex: 1,
+  },
+  command: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginHorizontal: 14,
+    marginTop: 12,
+    marginBottom: 4,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
+  commandTitle: {
+    fontSize: 17,
   },
   bar: {
     flexDirection: 'row',

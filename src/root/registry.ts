@@ -7,6 +7,8 @@ import { converterWidget } from '@/root/widgets/ConverterWidget';
 import { flightWidget } from '@/root/widgets/FlightWidget';
 import { mediaWidget } from '@/root/widgets/MediaWidget';
 import { newsWidget } from '@/root/widgets/NewsWidget';
+import { sportsWidget } from '@/root/widgets/SportsWidget';
+import { stocksWidget } from '@/root/widgets/StocksWidget';
 import { notesWidget } from '@/root/widgets/NotesWidget';
 import { googleWidget, youtubeWidget } from '@/root/widgets/QuickSearchWidget';
 import { stopwatchWidget } from '@/root/widgets/StopwatchWidget';
@@ -31,6 +33,8 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   worldtime: worldTimeWidget,
   calendar: calendarWidget,
   news: newsWidget,
+  stocks: stocksWidget,
+  sports: sportsWidget,
   android: androidWidget,
 };
 
@@ -40,6 +44,8 @@ export const WIDGET_ORDER: WidgetType[] = [
   'calendar',
   'media',
   'news',
+  'stocks',
+  'sports',
   'notes',
   'todo',
   'timer',

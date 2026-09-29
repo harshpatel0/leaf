@@ -51,7 +51,7 @@ function formatLeft(ms: number): string {
 }
 
 /** A fresh start for a new flight number / mode. */
-function resetFor(query: string, mode: Mode): Record<string, unknown> {
+export function resetFor(query: string, mode: Mode): Record<string, unknown> {
   return { query, mode, departedAt: null, routeTried: false, aircraft: undefined, route: undefined, checkedAt: undefined };
 }
 
@@ -314,7 +314,7 @@ function CheckinBody({
       <Text style={[styles.status, { color: colors.text, fontFamily: fonts.semibold }]}>{status}</Text>
       {open ? (
         <Text style={[styles.note, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          Canopy keeps checking while it’s running and lets you know when it’s up.
+          Leaf keeps checking while it’s running and lets you know when it’s up.
           {data.checkedAt ? ` Last looked ${formatAgoShort(now - data.checkedAt)}.` : ''}
         </Text>
       ) : null}

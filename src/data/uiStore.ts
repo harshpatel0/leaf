@@ -38,6 +38,10 @@ interface UiState {
   drawerHorizontal: DrawerHorizontal;
   /** Pinned tiles wait below the screen until a gentle swipe up on Tiles. */
   hidePinnedTiles: boolean;
+  /** The pinned strip (live items + pinned cards) also sits at the top of Root. */
+  pinnedStripOnRoot: boolean;
+  /** Finished the first-run setup (onboarding). */
+  onboarded: boolean;
 
   setCurrentPage: (page: PageId) => void;
   setIsSearching: (isSearching: boolean) => void;
@@ -55,6 +59,8 @@ interface UiState {
   unhideFromLive: (packageName: string) => void;
   setDrawerPosition: (vertical: DrawerVertical, horizontal: DrawerHorizontal) => void;
   setHidePinnedTiles: (hidePinnedTiles: boolean) => void;
+  setOnboarded: (onboarded: boolean) => void;
+  setPinnedStripOnRoot: (pinnedStripOnRoot: boolean) => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -76,6 +82,8 @@ export const useUiStore = create<UiState>()(
       drawerVertical: 'bottom',
       drawerHorizontal: 'left',
       hidePinnedTiles: true,
+      onboarded: false,
+      pinnedStripOnRoot: true,
 
       setCurrentPage: (currentPage) => set({ currentPage }),
       setIsSearching: (isSearching) => set({ isSearching }),
@@ -95,6 +103,8 @@ export const useUiStore = create<UiState>()(
         ),
       setDrawerPosition: (drawerVertical, drawerHorizontal) => set({ drawerVertical, drawerHorizontal }),
       setHidePinnedTiles: (hidePinnedTiles) => set({ hidePinnedTiles }),
+      setOnboarded: (onboarded) => set({ onboarded }),
+      setPinnedStripOnRoot: (pinnedStripOnRoot) => set({ pinnedStripOnRoot }),
       unhideFromLive: (packageName) =>
         set((state) => ({ liveHiddenPackages: state.liveHiddenPackages.filter((pkg) => pkg !== packageName) })),
     }),
@@ -123,6 +133,8 @@ export const useUiStore = create<UiState>()(
         drawerVertical: state.drawerVertical,
         drawerHorizontal: state.drawerHorizontal,
         hidePinnedTiles: state.hidePinnedTiles,
+        onboarded: state.onboarded,
+        pinnedStripOnRoot: state.pinnedStripOnRoot,
       }),
     },
   ),

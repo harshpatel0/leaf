@@ -99,6 +99,8 @@ export default function SettingsScreen() {
   const presetId = useBackgroundStore((state) => state.presetId);
   const hapticStrength = useUiStore((state) => state.hapticStrength);
   const showPinnedInRoot = useUiStore((state) => state.showPinnedInRoot);
+  const pinnedStripOnRoot = useUiStore((state) => state.pinnedStripOnRoot);
+  const setPinnedStripOnRoot = useUiStore((state) => state.setPinnedStripOnRoot);
   const setShowPinnedInRoot = useUiStore((state) => state.setShowPinnedInRoot);
   const drawerVertical = useUiStore((state) => state.drawerVertical);
   const drawerHorizontal = useUiStore((state) => state.drawerHorizontal);
@@ -206,7 +208,7 @@ export default function SettingsScreen() {
           <Row
             variant="nav"
             icon={<Home size={18} color={isHomeApp ? colors.accent : colors.textMuted} />}
-            label={isHomeApp ? 'Canopy is your home app' : 'Set Canopy as home app'}
+            label={isHomeApp ? 'Leaf is your home app' : 'Set Leaf as home app'}
             keywords="default launcher"
             value={isHomeApp ? 'Active' : undefined}
             onPress={requestDefaultLauncher}
@@ -251,7 +253,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Sparkles size={18} color={colors.textMuted} />}
             label="Frosted surfaces"
-            description="Bar, tiles and widgets blur the background behind them · needs a Canopy background"
+            description="Bar, tiles and widgets blur the background behind them · needs a Leaf background"
             value={blurEnabled}
             onValueChange={setBlurEnabled}
           />
@@ -270,7 +272,7 @@ export default function SettingsScreen() {
               variant="nav"
               icon={<Wallpaper size={18} color={colors.textMuted} />}
               label="Change wallpaper"
-              description="Opens Android's wallpaper picker · Canopy updates when you're back"
+              description="Opens Android's wallpaper picker · Leaf updates when you're back"
               keywords="system wallpaper"
               onPress={() => void IntentLauncher.startActivityAsync('android.intent.action.SET_WALLPAPER').catch(() => {})}
             />
@@ -308,8 +310,17 @@ export default function SettingsScreen() {
           <Row
             variant="toggle"
             icon={<Pin size={18} color={colors.textMuted} />}
+            label="Keep pinned cards on screen"
+            description="The pinned strip stays at the top of every page, like the search bar · off: it lives on Tiles"
+            keywords="pinned strip live root top"
+            value={pinnedStripOnRoot}
+            onValueChange={setPinnedStripOnRoot}
+          />
+          <Row
+            variant="toggle"
+            icon={<Pin size={18} color={colors.textMuted} />}
             label="Show pinned widgets in Root"
-            description="Off: widgets pinned to Tiles live only there"
+            description="As full cards in the feed · off: pinned ones live only in the strip"
             value={showPinnedInRoot}
             onValueChange={setShowPinnedInRoot}
           />

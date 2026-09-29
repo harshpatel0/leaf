@@ -11,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppActionsSheet } from '@/components/AppActionsSheet';
 import { BottomBar } from '@/components/BottomBar';
+import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
 import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { BlurTargetContext } from '@/context/BlurTargetContext';
 import { startBackgroundSync, useBackgroundUri } from '@/data/backgroundStore';
@@ -97,6 +98,8 @@ export default function RootLayout() {
                   contentStyle: { backgroundColor: 'transparent' },
                 }}
               />
+              {/* Pinned cards held at the top of every page (when set to keep them on screen). */}
+              <StickyPinnedStrip />
               <BottomBar />
               {/* One app sheet for every page (long-press a tile). */}
               <AppActionsSheet app={sheetApp} onClose={closeSheet} />
