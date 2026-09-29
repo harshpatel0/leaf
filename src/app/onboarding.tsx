@@ -1,0 +1,585 @@
+import * as Application from 'expo-application';
+import * as IntentLauncher from 'expo-intent-launcher';
+import { router } from 'expo-router';
+import { ArrowLeft, Bell, Check, ChevronsUp, Clock, Home, Leaf as LeafGlyph } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RNLauncherKitHelper } from 'react-native-launcher-kit';
+import Animated, { Easing, FadeOut, Keyframe, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { AccentGrid } from '@/components/settings/AccentSheet';
+import { BackgroundPicker } from '@/components/settings/BackgroundSheet';
+import { DrawerPositionGrid } from '@/components/settings/DrawerPositionSheet';
+import { CATEGORY_PRESETS, type DrawerCategory } from '@/consts/appCategories';
+import { DRAWER_ICONS } from '@/consts/drawerIcons';
+import { FONT_FAMILY_LABEL, FONT_FAMILY_ORDER, FONT_WEIGHTS } from '@/consts/fonts';
+import { useTilesStore } from '@/data/tilesStore';
+import { useUiStore } from '@/data/uiStore';
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { useVisibleApps } from '@/hooks/useVisibleApps';
+import { hasNotificationAccess } from '@/native/notifications';
+import { hasUsageAccess } from '@/native/usageStats';
+import { PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
+import { applyCategories, planCategories } from '@/utils/categorize';
+import { haptics } from '@/utils/haptics';
+
+const APP_NAME = 'Leaf';
+
+type StepId = 'hey' | 'background' | 'accent' | 'font' | 'drawers' | 'position' | 'permissions' | 'thanks';
+const STEPS: StepId[] = ['hey', 'background', 'accent', 'font', 'drawers', 'position', 'permissions', 'thanks'];
+
+/** Each step slides in from the side it's coming from. */
+const enterFrom = (dir: 1 | -1) =>
+  new Keyframe({
+    0: { opacity: 0, transform: [{ translateX: dir * 40 }] },
+    100: { opacity: 1, transform: [{ translateX: 0 }], easing: Easing.out(Easing.cubic) },
+  }).duration(280);
+
+/**
+ * First-run setup: hello, then the look (background, accent, font), the
+ * drawers (preset categories or "I'll make my own"), where they sit and
+ * whether pinned tiles tuck away, the permissions and home-app switch — and
+ * home. Every choice applies live (the background shows through behind), and
+ * all of it lives in Settings afterwards.
+ */
+export default function Onboarding() {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [index, setIndex] = useState(0);
+  const [dir, setDir] = useState<1 | -1>(1);
+  const [categories, setCategories] = useState<Set<DrawerCategory> | 'mine'>(() => new Set(CATEGORY_PRESETS.map((p) => p.id)));
+  const step = STEPS[index];
+  const apps = useVisibleApps();
+
+  const go = useCallback(
+    (by: 1 | -1) => {
+      const next = index + by;
+      if (next < 0 || next >= STEPS.length) return;
+      // Leaving the drawer step: make the chosen drawers (once — reuses any by name).
+      if (step === 'drawers' && by === 1 && categories !== 'mine' && categories.size > 0) {
+        applyCategories(planCategories(apps, useTilesStore.getState().drawers, false), categories);
+      }
+      haptics.tick();
+      setDir(by);
+      setIndex(next);
+    },
+    [index, step, categories, apps],
+  );
+
+  // Back steps back, until the first step.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (index === 0) return false;
+      go(-1);
+      return true;
+    });
+    return () => sub.remove();
+  }, [index, go]);
+
+  const finish = () => {
+    haptics.confirm();
+    useUiStore.getState().setOnboarded(true);
+    router.replace('/');
+  };
+
+  const last = index === STEPS.length - 1;
+
+  return (
+    <View style={styles.fill}>
+      {/* Frosted over whatever background you pick, so each choice shows through. */}
+      <SurfaceFill material="card" />
+      <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
+        <Progress index={index} />
+
+        <Animated.View key={step} entering={enterFrom(dir)} exiting={FadeOut.duration(120)} style={styles.fill}>
+          <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+            {step === 'hey' ? <Hey /> : null}
+            {step === 'background' ? (
+              <Step title="Pick a background" sub="It sits behind everything. Change it any time in Settings.">
+                <View style={styles.bleed}>
+                  <BackgroundPicker />
+                </View>
+              </Step>
+            ) : null}
+            {step === 'accent' ? (
+              <Step title="Choose your colour" sub="Used sparingly — what’s selected, notifications, Marker tiles.">
+                <AccentGrid />
+              </Step>
+            ) : null}
+            {step === 'font' ? (
+              <Step title="And a font" sub="For everything, from drawer names to cards.">
+                <FontList />
+              </Step>
+            ) : null}
+            {step === 'drawers' ? (
+              <Step title="Set up drawers" sub="Drawers group your apps on the home screen. Start with some, or build your own.">
+                <DrawerChoices value={categories} onChange={setCategories} />
+              </Step>
+            ) : null}
+            {step === 'position' ? (
+              <Step title="Where do they go?" sub="Pick where your drawers sit on the home screen.">
+                <DrawerPositionGrid />
+                <TuckToggle />
+              </Step>
+            ) : null}
+            {step === 'permissions' ? (
+              <Step title="A few permissions" sub="Each one switches on a feature. Skip any you don’t want.">
+                <Permissions />
+              </Step>
+            ) : null}
+            {step === 'thanks' ? <Thanks /> : null}
+          </ScrollView>
+        </Animated.View>
+
+        <View style={styles.footer}>
+          {index > 0 && !last ? (
+            <Pressable onPress={() => go(-1)} hitSlop={12} style={styles.back}>
+              <ArrowLeft size={18} color={colors.textMuted} />
+              <Text style={[styles.backLabel, { color: colors.textMuted, fontFamily: fonts.medium }]}>Back</Text>
+            </Pressable>
+          ) : (
+            <View />
+          )}
+          <PressableSurface material="accent" radius={26} style={styles.next} onPress={last ? finish : () => go(1)}>
+            <Text style={[styles.nextLabel, { color: colors.accentInk, fontFamily: fonts.bold }]}>
+              {step === 'hey' ? 'Let’s go' : last ? 'Take me home' : step === 'permissions' ? 'Done' : 'Next'}
+            </Text>
+          </PressableSurface>
+        </View>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+/** A dash per step; the current one stretches out in the accent. */
+function Progress({ index }: { index: number }) {
+  return (
+    <View style={styles.progress}>
+      {STEPS.map((id, i) => (
+        <ProgressDash key={id} state={i < index ? 'done' : i === index ? 'now' : 'todo'} />
+      ))}
+    </View>
+  );
+}
+
+function ProgressDash({ state }: { state: 'done' | 'now' | 'todo' }) {
+  const colors = useColors();
+  const style = useAnimatedStyle(() => ({
+    width: withTiming(state === 'now' ? 28 : 8, { duration: 240 }),
+    backgroundColor: state === 'todo' ? colors.borderStrong : colors.accent,
+    opacity: withTiming(state === 'done' ? 0.5 : 1, { duration: 240 }),
+  }));
+  return <Animated.View style={[styles.dash, style]} />;
+}
+
+function Step({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <View style={styles.step}>
+      <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]}>{title}</Text>
+      <Text style={[styles.sub, { color: colors.textMuted, fontFamily: fonts.regular }]}>{sub}</Text>
+      <View style={styles.stepBody}>{children}</View>
+    </View>
+  );
+}
+
+function Hey() {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <View style={styles.hero}>
+      <View style={[styles.leaf, { backgroundColor: colors.text }]}>
+        <LeafGlyph size={34} color={colors.backgroundSolid} strokeWidth={2.2} />
+      </View>
+      <Text style={[styles.heroTitle, { color: colors.text, fontFamily: fonts.heavy }]}>Hey.</Text>
+      <Text style={[styles.heroSub, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+        Welcome to {APP_NAME}. Let’s make it yours — it only takes a minute, and everything can be changed later.
+      </Text>
+    </View>
+  );
+}
+
+function FontList() {
+  const current = useUiStore((state) => state.fontFamily);
+  const setFont = useUiStore((state) => state.setFontFamily);
+  const colors = useColors();
+  return (
+    <View style={styles.list}>
+      {FONT_FAMILY_ORDER.map((id) => {
+        const selected = id === current;
+        return (
+          <PressableSurface
+            key={id}
+            material={selected ? 'accent' : 'inset'}
+            radius={18}
+            style={styles.fontRow}
+            onPress={() => {
+              haptics.select();
+              setFont(id);
+            }}
+          >
+            <Text style={[styles.fontSample, { color: selected ? colors.accentInk : colors.text, fontFamily: FONT_WEIGHTS[id].heavy }]}>
+              Aa
+            </Text>
+            <Text style={[styles.fontName, { color: selected ? colors.accentInk : colors.text, fontFamily: FONT_WEIGHTS[id].medium }]}>
+              {FONT_FAMILY_LABEL[id]}
+            </Text>
+            {selected ? <Check size={18} color={colors.accentInk} strokeWidth={3} /> : null}
+          </PressableSurface>
+        );
+      })}
+    </View>
+  );
+}
+
+function DrawerChoices({
+  value,
+  onChange,
+}: {
+  value: Set<DrawerCategory> | 'mine';
+  onChange: (value: Set<DrawerCategory> | 'mine') => void;
+}) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const apps = useVisibleApps();
+  const drawers = useTilesStore((state) => state.drawers);
+  const plan = useMemo(() => planCategories(apps, drawers, false), [apps, drawers]);
+  const mine = value === 'mine';
+
+  const toggle = (id: DrawerCategory) => {
+    haptics.tick();
+    const next = new Set(mine ? [] : value);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    onChange(next);
+  };
+
+  return (
+    <View style={styles.list}>
+      {CATEGORY_PRESETS.map((preset) => {
+        const on = !mine && value.has(preset.id);
+        const count = plan.byCategory[preset.id].length;
+        const Glyph = DRAWER_ICONS[preset.iconKey];
+        return (
+          <PressableSurface key={preset.id} material="inset" radius={18} style={styles.choice} onPress={() => toggle(preset.id)}>
+            <Glyph size={20} color={on ? colors.accent : colors.textMuted} />
+            <View style={styles.choiceText}>
+              <Text style={[styles.choiceName, { color: colors.text, fontFamily: fonts.semibold }]}>{preset.name}</Text>
+              <Text style={[styles.choiceSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+                {count === 0 ? 'No apps yet' : `${count} app${count === 1 ? '' : 's'}`}
+              </Text>
+            </View>
+            <Tick on={on} />
+          </PressableSurface>
+        );
+      })}
+      <PressableSurface
+        material={mine ? 'accent' : 'inset'}
+        radius={18}
+        style={styles.choice}
+        onPress={() => {
+          haptics.select();
+          onChange(mine ? new Set(CATEGORY_PRESETS.map((p) => p.id)) : 'mine');
+        }}
+      >
+        <View style={styles.choiceText}>
+          <Text style={[styles.choiceName, { color: mine ? colors.accentInk : colors.text, fontFamily: fonts.semibold }]}>
+            I’ll make them myself
+          </Text>
+          <Text style={[styles.choiceSub, { color: mine ? colors.accentInk : colors.textFaint, fontFamily: fonts.regular }]}>
+            Start empty — hold the Leaf and pick New drawer
+          </Text>
+        </View>
+        <Tick on={mine} onAccent />
+      </PressableSurface>
+    </View>
+  );
+}
+
+function Tick({ on, onAccent }: { on: boolean; onAccent?: boolean }) {
+  const colors = useColors();
+  const fill = onAccent ? colors.accentInk : colors.accent;
+  const ink = onAccent ? colors.accent : colors.accentInk;
+  return (
+    <View style={[styles.tick, on ? { backgroundColor: fill, borderColor: fill } : { borderColor: colors.textFaint }]}>
+      {on ? <Check size={14} color={ink} strokeWidth={3} /> : null}
+    </View>
+  );
+}
+
+function TuckToggle() {
+  const on = useUiStore((state) => state.hidePinnedTiles);
+  const setOn = useUiStore((state) => state.setHidePinnedTiles);
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <PressableSurface
+      material="inset"
+      radius={18}
+      style={styles.choice}
+      onPress={() => {
+        haptics.select();
+        setOn(!on);
+      }}
+    >
+      <ChevronsUp size={20} color={on ? colors.accent : colors.textMuted} />
+      <View style={styles.choiceText}>
+        <Text style={[styles.choiceName, { color: colors.text, fontFamily: fonts.semibold }]}>Tuck pinned apps away</Text>
+        <Text style={[styles.choiceSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+          They wait below the screen — a gentle swipe up brings them out
+        </Text>
+      </View>
+      <Tick on={on} />
+    </PressableSurface>
+  );
+}
+
+/** Usage access, notification access and the home-app switch — each shows ✓ once granted. */
+function Permissions() {
+  const isHome = useUiStore((state) => state.isHomeApp);
+  const [usage, setUsage] = useState(false);
+  const [notifications, setNotifications] = useState(false);
+
+  const refresh = useCallback(() => {
+    hasUsageAccess().then(setUsage).catch(() => {});
+    hasNotificationAccess().then(setNotifications).catch(() => {});
+    RNLauncherKitHelper.getDefaultLauncherPackageName()
+      .then((pkg) => useUiStore.getState().setIsHomeApp(pkg === Application.applicationId))
+      .catch(() => {});
+  }, []);
+
+  // Granted in Android's settings, then back here: re-check.
+  useEffect(() => {
+    refresh();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => sub.remove();
+  }, [refresh]);
+
+  return (
+    <View style={styles.list}>
+      <PermissionRow
+        Icon={Clock}
+        title="Usage access"
+        sub="Shows how long you’ve spent in each app and drawer"
+        granted={usage}
+        onPress={() => void IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.USAGE_ACCESS_SETTINGS)}
+      />
+      <PermissionRow
+        Icon={Bell}
+        title="Notification access"
+        sub="Notification dots, live updates and the media player"
+        granted={notifications}
+        onPress={() => void IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.NOTIFICATION_LISTENER_SETTINGS)}
+      />
+      <PermissionRow
+        Icon={Home}
+        title={`Make ${APP_NAME} your home screen`}
+        sub="So the home button brings you here"
+        granted={isHome}
+        onPress={() => void RNLauncherKitHelper.requestDefaultLauncher().finally(refresh)}
+        highlight
+      />
+    </View>
+  );
+}
+
+function PermissionRow({
+  Icon,
+  title,
+  sub,
+  granted,
+  onPress,
+  highlight,
+}: {
+  Icon: typeof Clock;
+  title: string;
+  sub: string;
+  granted: boolean;
+  onPress: () => void;
+  highlight?: boolean;
+}) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const accent = highlight && !granted;
+  return (
+    <PressableSurface
+      material={accent ? 'accent' : 'inset'}
+      radius={18}
+      style={styles.choice}
+      disabled={granted}
+      onPress={() => {
+        haptics.select();
+        onPress();
+      }}
+    >
+      <Icon size={20} color={accent ? colors.accentInk : granted ? colors.accent : colors.textMuted} />
+      <View style={styles.choiceText}>
+        <Text style={[styles.choiceName, { color: accent ? colors.accentInk : colors.text, fontFamily: fonts.semibold }]}>{title}</Text>
+        <Text style={[styles.choiceSub, { color: accent ? colors.accentInk : colors.textFaint, fontFamily: fonts.regular }]}>
+          {granted ? 'All set' : sub}
+        </Text>
+      </View>
+      {granted ? (
+        <View style={[styles.tick, { backgroundColor: colors.accent, borderColor: colors.accent }]}>
+          <Check size={14} color={colors.accentInk} strokeWidth={3} />
+        </View>
+      ) : null}
+    </PressableSurface>
+  );
+}
+
+function Thanks() {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <View style={styles.hero}>
+      <Surface material="accent" radius={40} style={styles.leaf}>
+        <Check size={36} color={colors.accentInk} strokeWidth={3} />
+      </Surface>
+      <Text style={[styles.heroTitle, { color: colors.text, fontFamily: fonts.heavy }]}>Thank you.</Text>
+      <Text style={[styles.heroSub, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+        That’s everything. Now we’re home — swipe left for your widgets, right for every app, and hold the Leaf for
+        more.
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
+  progress: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  dash: {
+    height: 6,
+    borderRadius: 3,
+  },
+  page: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 24,
+  },
+  step: {
+    gap: 8,
+  },
+  title: {
+    fontSize: 34,
+    letterSpacing: -0.5,
+  },
+  sub: {
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  stepBody: {
+    marginTop: 18,
+    gap: 14,
+  },
+  bleed: {
+    marginHorizontal: -20,
+  },
+  hero: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 14,
+    paddingBottom: 40,
+  },
+  leaf: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  heroTitle: {
+    fontSize: 56,
+    letterSpacing: -1,
+  },
+  heroSub: {
+    fontSize: 17,
+    lineHeight: 24,
+  },
+  list: {
+    gap: 8,
+  },
+  fontRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    height: 60,
+    paddingHorizontal: 18,
+  },
+  fontSample: {
+    fontSize: 26,
+    width: 44,
+  },
+  fontName: {
+    flex: 1,
+    fontSize: 17,
+  },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    minHeight: 64,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  choiceText: {
+    flex: 1,
+    gap: 2,
+  },
+  choiceName: {
+    fontSize: 16,
+  },
+  choiceSub: {
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  tick: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 12,
+  },
+  back: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  backLabel: {
+    fontSize: 15,
+  },
+  next: {
+    height: 52,
+    minWidth: 132,
+    paddingHorizontal: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nextLabel: {
+    fontSize: 16,
+  },
+});

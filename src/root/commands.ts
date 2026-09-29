@@ -1,0 +1,356 @@
+import * as Linking from 'expo-linking';
+
+import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
+import { resetFor } from '@/root/widgets/FlightWidget';
+import { parseQuery } from '@/root/widgets/flight/api';
+import { convertUnits, UNITS, unitLabel, type ConverterCategory } from '@/root/widgets/converter/units';
+import { searchPlaces } from '@/root/widgets/weather/api';
+import { CITIES, cityFor, DEFAULT_ZONES, partsIn } from '@/root/widgets/WorldTimeWidget';
+import { evaluate, formatNumber } from '@/utils/calc';
+import { scheduleTimerAlarm } from '@/utils/timerAlarm';
+
+/**
+ * Root's command line: type into Root's search and it acts —
+ *   weather perth · flight QF72 · check in QF9 · timer 5m · stopwatch
+ *   2*2 (or calc 2*2) · convert 5m to cm · 100 usd to eur
+ *   time nairobi perth · note … · todo … · stock AAPL · google … · youtube …
+ * Each returns a preview (often the answer itself) and what running it does.
+ */
+export interface Command {
+  key: string;
+  /** The widget it opens (for its icon). */
+  type: WidgetType;
+  /** The answer or what will happen: "2 × 2 = 4", "Weather in Perth". */
+  title: string;
+  sub: string;
+  run: () => void | Promise<void>;
+}
+
+// --- helpers ---------------------------------------------------------------
+
+/** Open an existing card that fits (`pick`), updated with `patch`; or add one. Then bring it into view. */
+function openCard(type: WidgetType, patch: Record<string, unknown>, pick?: (card: RootCard) => boolean): string {
+  const store = useRootStore.getState();
+  const existing = store.cards.find((card) => card.type === type && (!pick || pick(card)));
+  const id = existing ? existing.id : store.addCard(type, patch);
+  if (existing && Object.keys(patch).length > 0) store.updateCardData(id, patch);
+  store.setCollapsed(id, false);
+  store.setFocusCard(id);
+  return id;
+}
+
+/** "5m", "1h30m", "90s", "1.5 h", "10 min", "5" (minutes) → ms. */
+export function parseDuration(text: string): number | null {
+  const t = text.trim().toLowerCase();
+  if (/^\d+(\.\d+)?$/.test(t)) return parseFloat(t) * 60_000;
+  let total = 0;
+  let found = false;
+  for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?)\b/g)) {
+    const n = parseFloat(m[1]);
+    const unit = m[2][0];
+    total += unit === 'h' ? n * 3_600_000 : unit === 'm' ? n * 60_000 : n * 1000;
+    found = true;
+  }
+  return found && total > 0 ? total : null;
+}
+
+function formatDuration(ms: number): string {
+  const s = Math.round(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return [h ? `${h} h` : '', m ? `${m} min` : '', sec ? `${sec} s` : ''].filter(Boolean).join(' ') || '0 s';
+}
+
+/** Typed maths → the calculator's symbols. */
+function toCalc(expr: string): string {
+  return expr.replace(/\*/g, '×').replace(/[xX]/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/\s+/g, '');
+}
+
+const UNIT_ALIASES: Record<string, string> = {
+  metre: 'm', metres: 'm', meter: 'm', meters: 'm', centimetre: 'cm', centimetres: 'cm', centimeter: 'cm', centimeters: 'cm',
+  millimetre: 'mm', millimetres: 'mm', millimeter: 'mm', millimeters: 'mm', kilometre: 'km', kilometres: 'km', kilometer: 'km',
+  kilometers: 'km', inch: 'in', inches: 'in', foot: 'ft', feet: 'ft', mile: 'mi', miles: 'mi', kilo: 'kg', kilos: 'kg',
+  kilogram: 'kg', kilograms: 'kg', gram: 'g', grams: 'g', pound: 'lb', pounds: 'lb', lbs: 'lb', ounce: 'oz', ounces: 'oz',
+  celsius: 'c', '°c': 'c', fahrenheit: 'f', '°f': 'f', kelvin: 'k', litre: 'l', litres: 'l', liter: 'l', liters: 'l',
+  millilitre: 'ml', millilitres: 'ml', milliliter: 'ml', milliliters: 'ml', 'km/h': 'kmh', kph: 'kmh',
+};
+
+/** A unit word → its category and id, if the converter knows it. */
+function findUnit(word: string): { category: Exclude<ConverterCategory, 'currency'>; id: string } | null {
+  const w = word.toLowerCase();
+  const id = UNIT_ALIASES[w] ?? w;
+  for (const [category, units] of Object.entries(UNITS) as [Exclude<ConverterCategory, 'currency'>, (typeof UNITS)['length']][]) {
+    const unit = units.find((u) => u.id.toLowerCase() === id || u.label.toLowerCase() === w || u.label.toLowerCase() === `${w}s`);
+    if (unit) return { category, id: unit.id };
+  }
+  return null;
+}
+
+const CURRENCY_ALIASES: Record<string, string> = { $: 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY', dollars: 'USD', euros: 'EUR', pounds: 'GBP' };
+
+function findCurrency(word: string): string | null {
+  if (CURRENCY_ALIASES[word.toLowerCase()]) return CURRENCY_ALIASES[word.toLowerCase()];
+  return /^[a-z]{3}$/i.test(word) ? word.toUpperCase() : null;
+}
+
+/** City names → IANA zones from the built-in list ("new york" works; "ny" doesn't). */
+function findZone(name: string): string | null {
+  const n = name.trim().toLowerCase();
+  if (n.length < 3) return null;
+  const exact = CITIES.find((c) => c.city.toLowerCase() === n);
+  return (exact ?? CITIES.find((c) => c.city.toLowerCase().startsWith(n)))?.zone ?? null;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+// --- the commands ------------------------------------------------------------
+
+type Parser = (input: string) => Command | null;
+
+const weather: Parser = (input) => {
+  const m = /^(?:weather|w)\s+(?:in\s+)?(.+)$/i.exec(input);
+  if (!m) return null;
+  const place = m[1].trim();
+  return {
+    key: `weather:${place}`,
+    type: 'weather',
+    title: `Weather in ${place}`,
+    sub: 'Opens a Weather card for it',
+    run: async () => {
+      const found = (await searchPlaces(place).catch(() => []))[0];
+      if (!found) return;
+      openCard('weather', { place: found, forecast: undefined }, (card) => {
+        const current = (card.data as { place?: { name: string } }).place;
+        return !current || current.name === found.name;
+      });
+    },
+  };
+};
+
+const flight: Parser = (input) => {
+  const m = /^(flight|track|check\s*-?\s*in|checkin)\s+(.+)$/i.exec(input);
+  if (!m || !parseQuery(m[2])) return null;
+  const code = m[2].trim().toUpperCase();
+  const checkin = /check/i.test(m[1]);
+  return {
+    key: `flight:${code}:${checkin}`,
+    type: 'flight',
+    title: checkin ? `Check in to ${code}` : `Track ${code}`,
+    sub: checkin ? 'Waits for take-off, then tracks it' : 'Opens a Flight card for it',
+    run: () => {
+      openCard('flight', resetFor(code, checkin ? 'checkin' : 'track'), (card) => {
+        const q = (card.data as { query?: string }).query;
+        return !q || q === code;
+      });
+    },
+  };
+};
+
+const timer: Parser = (input) => {
+  const m = /^(?:timer|t)\s+(.+)$/i.exec(input);
+  const ms = m ? parseDuration(m[1]) : null;
+  if (!ms) return null;
+  return {
+    key: `timer:${ms}`,
+    type: 'timer',
+    title: `Timer · ${formatDuration(ms)}`,
+    sub: 'Starts now',
+    run: async () => {
+      const endsAt = Date.now() + ms;
+      const id = openCard('timer', { durationMs: ms, endsAt, remainingMs: null, alarmId: null }, (card) => {
+        return typeof (card.data as { endsAt?: number | null }).endsAt !== 'number';
+      });
+      const alarmId = await scheduleTimerAlarm(endsAt, 'Timer');
+      useRootStore.getState().updateCardData(id, { alarmId });
+    },
+  };
+};
+
+const stopwatch: Parser = (input) => {
+  if (!/^(stopwatch|sw)$/i.test(input)) return null;
+  return {
+    key: 'stopwatch',
+    type: 'stopwatch',
+    title: 'Start the stopwatch',
+    sub: 'From zero',
+    run: () => {
+      openCard('stopwatch', { startedAt: Date.now(), accumulatedMs: 0, laps: [] });
+    },
+  };
+};
+
+const calc: Parser = (input) => {
+  const m = /^(?:calc|calculator|=)\s*(.+)$/i.exec(input);
+  const raw = m ? m[1] : input;
+  // Bare maths only when it's clearly maths: digits with an operator, nothing else.
+  if (!m && !/^[\d\s.+\-*/x×÷%()]+$/i.test(raw)) return null;
+  if (!m && !/\d\s*[+\-*/x×÷%]\s*[\d(]/i.test(raw)) return null;
+  const expr = toCalc(raw);
+  const value = evaluate(expr);
+  if (value === null) return null;
+  const answer = formatNumber(value);
+  return {
+    key: `calc:${expr}`,
+    type: 'calculator',
+    title: `${expr} = ${answer}`,
+    sub: 'Opens it in the Calculator',
+    run: () => {
+      openCard('calculator', { expr: String(value), last: `${expr} = ${answer}` });
+    },
+  };
+};
+
+const convert: Parser = (input) => {
+  const m = /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*([a-z°$€£¥/]+(?:\s[a-z]+)?)\s+(?:to|in|into|->|→)\s+([a-z°$€£¥/]+)$/i.exec(input);
+  if (!m) return null;
+  const amount = parseFloat(m[1]);
+  const fromUnit = findUnit(m[2]);
+  const toUnit = findUnit(m[3]);
+  if (fromUnit && toUnit && fromUnit.category === toUnit.category) {
+    const { category } = fromUnit;
+    const result = convertUnits(category, amount, fromUnit.id, toUnit.id);
+    return {
+      key: `convert:${amount}:${fromUnit.id}:${toUnit.id}`,
+      type: 'converter',
+      title: `${formatNumber(amount)} ${unitLabel(category, fromUnit.id)} = ${formatNumber(result)} ${unitLabel(category, toUnit.id)}`,
+      sub: 'Opens it in the Converter',
+      run: () => {
+        const card = useRootStore.getState().cards.find((c) => c.type === 'converter');
+        const units = { ...((card?.data as { units?: Record<string, unknown> })?.units ?? {}), [category]: [fromUnit.id, toUnit.id] };
+        openCard('converter', { category, units, amount: String(amount) });
+      },
+    };
+  }
+  const from = findCurrency(m[2]);
+  const to = findCurrency(m[3]);
+  if (!from || !to || fromUnit || toUnit) return null;
+  return {
+    key: `currency:${amount}:${from}:${to}`,
+    type: 'converter',
+    title: `${formatNumber(amount)} ${from} → ${to}`,
+    sub: 'Converts it with today’s rates',
+    run: () => {
+      const card = useRootStore.getState().cards.find((c) => c.type === 'converter');
+      const units = { ...((card?.data as { units?: Record<string, unknown> })?.units ?? {}), currency: [from, to] };
+      openCard('converter', { category: 'currency', units, amount: String(amount) });
+    },
+  };
+};
+
+const time: Parser = (input) => {
+  if (!/^(what\s+)?time\b/i.test(input)) return null;
+  const names = input
+    .replace(/^(what\s+)?time(\s+is\s+it)?/i, '')
+    .split(/\s*(?:,|&|\band\b|\btime\b|\bin\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (names.length === 0) return null;
+  const known = names.map((name) => ({ name, zone: findZone(name) }));
+  const now = Date.now();
+  const preview = known
+    .map(({ name, zone }) => {
+      if (!zone) return `${name} …`;
+      const { hour, minute } = partsIn(zone, now);
+      return `${cityFor(zone)} ${pad(hour)}:${pad(minute)}`;
+    })
+    .join(' · ');
+  return {
+    key: `time:${names.join('|')}`,
+    type: 'worldtime',
+    title: preview,
+    sub: 'Adds them to World time',
+    run: async () => {
+      // Places not in the built-in list: their time zone from the geocoder.
+      const zones = await Promise.all(
+        known.map(async ({ name, zone }) => zone ?? (await searchPlaces(name).catch(() => []))[0]?.timezone ?? null),
+      );
+      const typed = zones.filter((z): z is string => !!z);
+      if (typed.length === 0) return;
+      const card = useRootStore.getState().cards.find((c) => c.type === 'worldtime');
+      const existing = (card?.data as { zones?: string[] })?.zones ?? DEFAULT_ZONES;
+      openCard('worldtime', { zones: [...typed, ...existing.filter((z) => !typed.includes(z))] });
+    },
+  };
+};
+
+const note: Parser = (input) => {
+  const m = /^note\s+(.+)$/i.exec(input);
+  if (!m) return null;
+  const text = m[1].trim();
+  return {
+    key: `note:${text}`,
+    type: 'notes',
+    title: `Note: ${text}`,
+    sub: 'A new note on Root',
+    run: () => {
+      const store = useRootStore.getState();
+      const id = store.addCard('notes', { text });
+      store.setFocusCard(id);
+    },
+  };
+};
+
+const todo: Parser = (input) => {
+  const m = /^(?:todo|to do|task|remind me to)\s+(.+)$/i.exec(input);
+  if (!m) return null;
+  const text = m[1].trim();
+  return {
+    key: `todo:${text}`,
+    type: 'todo',
+    title: `To do: ${text}`,
+    sub: 'Added to your list',
+    run: () => {
+      const card = useRootStore.getState().cards.find((c) => c.type === 'todo');
+      const items = (card?.data as { items?: unknown[] })?.items ?? [];
+      openCard('todo', { items: [...items, { id: `t_${Date.now()}`, text, done: false }] });
+    },
+  };
+};
+
+const stock: Parser = (input) => {
+  const m = /^(?:stock|stocks|ticker|\$)\s*([a-z0-9.^=-]{1,12})$/i.exec(input);
+  if (!m) return null;
+  const symbol = m[1].toUpperCase();
+  return {
+    key: `stock:${symbol}`,
+    type: 'stocks',
+    title: `Follow ${symbol}`,
+    sub: 'Adds it to Stocks',
+    run: () => {
+      const card = useRootStore.getState().cards.find((c) => c.type === 'stocks');
+      const symbols = (card?.data as { symbols?: string[] })?.symbols ?? ['^GSPC', 'AAPL', 'BTC-USD'];
+      openCard('stocks', { symbols: symbols.includes(symbol) ? symbols : [symbol, ...symbols], checkedAt: undefined });
+    },
+  };
+};
+
+const web: Parser = (input) => {
+  const m = /^(google|g|youtube|yt)\s+(.+)$/i.exec(input);
+  if (!m) return null;
+  const yt = /^y/i.test(m[1]);
+  const q = m[2].trim();
+  return {
+    key: `web:${yt}:${q}`,
+    type: yt ? 'youtube' : 'google',
+    title: `${yt ? 'YouTube' : 'Google'}: ${q}`,
+    sub: 'Opens the search',
+    run: () =>
+      void Linking.openURL(
+        yt ? `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}` : `https://www.google.com/search?q=${encodeURIComponent(q)}`,
+      ),
+  };
+};
+
+// Order matters: specific keywords first, bare maths last.
+const PARSERS: Parser[] = [weather, flight, timer, stopwatch, convert, time, note, todo, stock, web, calc];
+
+export function parseCommand(input: string): Command | null {
+  const text = input.trim();
+  if (!text) return null;
+  for (const parse of PARSERS) {
+    const command = parse(text);
+    if (command) return command;
+  }
+  return null;
+}
