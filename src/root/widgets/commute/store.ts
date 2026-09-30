@@ -271,7 +271,7 @@ export function stopAddress(stop: CommuteStop): string {
 // ------------------------------------------------------------------ what's coming
 
 /** The next departures for a stop from what's cached, soonest first (gone and cancelled ones last). */
-export function upcomingFor(stop: CommuteStop, state: CommuteState, now: number, count: number): Upcoming[] {
+export function upcomingFor(stop: CommuteStop, state: Pick<CommuteState, 'trains' | 'buses'>, now: number, count: number): Upcoming[] {
   if (stop.kind === 'train') {
     const live = state.trains[trainKey(stop)];
     if (!live) return [];

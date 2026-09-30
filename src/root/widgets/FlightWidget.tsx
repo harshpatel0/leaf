@@ -170,11 +170,11 @@ function FlightBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
   const data = card.data as FlightData;
   const colors = useColors();
   const fonts = useFontFamily();
-  const page = useUiStore((state) => state.settledPage);
+  const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   const theme = useUiStore((state) => state.theme);
   const appActive = useAppActive();
   const open = expanded || fullscreen;
-  const onScreen = appActive && (page === PageId.Root || fullscreen);
+  const onScreen = appActive && (onRoot || fullscreen);
   const waiting = isWaiting(data);
   // Waiting flights are watched app-wide at the check-in pace (startFlightCheckinSync).
   const trackMs = (data.trackEverySec ?? DEFAULT_TRACK_EVERY_SEC) * 1000;

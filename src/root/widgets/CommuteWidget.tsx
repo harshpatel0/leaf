@@ -1,5 +1,5 @@
 import { BusFront, Eye, Minus, Plus, Radio, Search, TrainFront, X } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
@@ -95,13 +95,17 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   const appActive = useAppActive();
   const active = appActive && (onRoot || fullscreen);
-  // Ticking each second while on screen; the minute clock otherwise.
+  const open = expanded || fullscreen;
+  // Ticking each second only while it's open (the train map crawls along); collapsed, the
+  // minute clock is all its times need, so it isn't re-rendered every second.
   const minute = useNow();
-  const now = useNowSeconds(active) || minute;
-  const state = useCommuteStore();
+  const now = useNowSeconds(active && open) || minute;
+  // Just the live departures: the timetable's busy flag and travel times don't concern this body.
+  const trains = useCommuteStore((s) => s.trains);
+  const buses = useCommuteStore((s) => s.buses);
+  const state = useMemo(() => ({ trains, buses }), [trains, buses]);
   useCommuteRefresh(stops, active);
 
-  const open = expanded || fullscreen;
   const shown = open ? stops : stops.slice(0, COLLAPSED_STOPS);
   const watch = open && data.map !== false ? watchedStop(data) : null;
 

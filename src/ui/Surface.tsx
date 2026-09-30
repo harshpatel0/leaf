@@ -108,9 +108,13 @@ function usePaint(material: SurfaceMaterial, pressed: boolean): Paint {
   // Needs a Leaf-drawn background to blur (Android can't blur the system wallpaper).
   const hasBlurTarget = useBlurTarget() !== null;
   const seeThrough = useSeeThrough();
-  return useUiStore((state) =>
-    paintFor(material, pressed, state.theme, state.surfaceStyle, state.accent, state.blurEnabled && hasBlurTarget, seeThrough),
-  );
+  // Plain property reads: every surface on screen re-runs its selectors on any uiStore
+  // change (each page swipe), so building paintFor's cache key there was hundreds of strings.
+  const theme = useUiStore((state) => state.theme);
+  const surfaceStyle = useUiStore((state) => state.surfaceStyle);
+  const accent = useUiStore((state) => state.accent);
+  const blurEnabled = useUiStore((state) => state.blurEnabled);
+  return paintFor(material, pressed, theme, surfaceStyle, accent, blurEnabled && hasBlurTarget, seeThrough);
 }
 
 /**
