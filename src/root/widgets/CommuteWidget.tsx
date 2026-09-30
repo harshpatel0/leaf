@@ -6,6 +6,7 @@ import { PageId } from '@/consts/pages';
 import { useServiceKey } from '@/data/connectionsStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
+import { SETTLE_DELAY } from '@/root/settleDelay';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -70,9 +71,13 @@ function useCommuteRefresh(stops: CommuteStop[], active: boolean) {
   useEffect(() => {
     if (!active || !trainsKey) return;
     const tick = () => trainsRef.current.forEach((stop) => void refreshTrains(stop));
-    tick();
+    // A beat after landing, so the cards' first fetches don't all fire in the settle frame.
+    const first = setTimeout(tick, SETTLE_DELAY.commute);
     const id = setInterval(tick, TRAIN_POLL_MS);
-    return () => clearInterval(id);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, [active, trainsKey]);
 
   useEffect(() => {

@@ -6,6 +6,7 @@ import Svg, { Polyline } from 'react-native-svg';
 import { PageId } from '@/consts/pages';
 import type { RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
+import { SETTLE_DELAY } from '@/root/settleDelay';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -67,10 +68,12 @@ function StocksBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
       if (ok > 0) updateRef.current({ quotes, checkedAt: Date.now() });
     };
     const fresh = dataRef.current.checkedAt && Date.now() - dataRef.current.checkedAt < REFRESH_MS;
-    if (!fresh) void refresh();
+    // A beat after landing, so the cards' first fetches don't all fire in the settle frame.
+    const first = fresh ? null : setTimeout(() => void refresh(), SETTLE_DELAY.stocks);
     const id = setInterval(refresh, REFRESH_MS);
     return () => {
       cancelled = true;
+      if (first) clearTimeout(first);
       clearInterval(id);
     };
   }, [key, appActive, onRoot, fullscreen]);

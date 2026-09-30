@@ -17,6 +17,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { PageId } from '@/consts/pages';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
+import { SETTLE_DELAY } from '@/root/settleDelay';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -98,7 +99,10 @@ function useTrafficRefresh(cardId: string, active: boolean, keys: TrafficKeys) {
   // A key added or changed in Connections refreshes straight away.
   const keyed = `${keys.tomtom ?? ''}|${keys.google ?? ''}`;
   useEffect(() => {
-    if (active) void refreshTraffic(cardId);
+    if (!active) return;
+    // A beat after landing, so the cards' first fetches don't all fire in the settle frame.
+    const first = setTimeout(() => void refreshTraffic(cardId), SETTLE_DELAY.traffic);
+    return () => clearTimeout(first);
   }, [active, cardId, now, keyed]);
 }
 

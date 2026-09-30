@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useLivePolling, useVisibleLive } from '@/data/liveStore';
 import { useUiStore } from '@/data/uiStore';
+import { PageId } from '@/consts/pages';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
@@ -31,7 +32,9 @@ export function LiveCard() {
   const hiddenHere = pinned && !showPinnedInRoot;
   const items = hiddenHere ? [] : live.slice(0, MAX_LIVE);
   // Keep what's shown current (progress, text, timers) while it's on screen.
-  useLivePolling(items.length > 0);
+  // (Only while Root is showing - it isn't drawn anywhere else.)
+  const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
+  useLivePolling(items.length > 0 && onRoot);
   if (items.length === 0) return null;
 
   return (

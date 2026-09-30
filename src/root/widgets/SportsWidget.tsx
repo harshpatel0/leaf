@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { PageId } from '@/consts/pages';
 import type { RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
+import { SETTLE_DELAY } from '@/root/settleDelay';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -80,10 +81,12 @@ function SportsBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
       }
     };
     const fresh = dataRef.current.checkedAt && Date.now() - dataRef.current.checkedAt < interval;
-    if (!fresh) void refresh();
+    // A beat after landing, so the cards' first fetches don't all fire in the settle frame.
+    const first = fresh ? null : setTimeout(() => void refresh(), SETTLE_DELAY.sports);
     const id = setInterval(refresh, interval);
     return () => {
       cancelled = true;
+      if (first) clearTimeout(first);
       clearInterval(id);
     };
   }, [league, teamId, interval, appActive, onRoot, fullscreen]);
