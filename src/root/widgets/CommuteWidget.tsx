@@ -605,7 +605,9 @@ function CommutePinned({ card }: { card: RootCard; update: (patch: Record<string
   const appActive = useAppActive();
   const minute = useNow();
   const now = useNowSeconds(appActive) || minute;
-  const state = useCommuteStore();
+  const trains = useCommuteStore((s) => s.trains);
+  const buses = useCommuteStore((s) => s.buses);
+  const state = useMemo(() => ({ trains, buses }), [trains, buses]);
   const slim = useUiStore((s) => s.slimPinned);
   // The stop being tracked live, else the first one.
   const stop = data.stops?.find((s) => isTracking(data, s.id, now)) ?? data.stops?.[0] ?? null;
