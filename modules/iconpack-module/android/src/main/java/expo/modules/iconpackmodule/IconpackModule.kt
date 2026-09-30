@@ -98,7 +98,7 @@ class IconpackModule : Module() {
       result
     }
 
-    // How many of the given apps this pack has an icon for — cheap (no drawing), for "themes 82%".
+    // How many of the given apps this pack has an icon for - cheap (no drawing), for "themes 82%".
     AsyncFunction("coverage") { iconPackPackage: String, apps: List<Map<String, Any?>> ->
       val map = getAppFilterMap(iconPackPackage)
       if (map.isEmpty()) return@AsyncFunction emptyList<String>()

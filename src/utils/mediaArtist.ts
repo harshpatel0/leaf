@@ -5,7 +5,7 @@
  * strip it out, and flag the track as recommended so the UI can show a sparkle.
  */
 const LABEL = /^(recommended|suggested|picked|made|chosen|selected)(\s+(for|to)\s+you)?$|^for\s+you$|^you\s+might\s+like$|^because\s+you\s+(listened|liked)\b.*$/i;
-const SEPARATORS = /\s+[•·|–—-]\s+/;
+const SEPARATORS = /\s+[•·|– - -]\s+/;
 
 export interface CleanArtist {
   /** The real artist, or null when the field only held a label. */

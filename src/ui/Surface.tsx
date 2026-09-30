@@ -1,4 +1,4 @@
-import { BlurView } from 'expo-blur';
+import { FrostView } from 'frost-module';
 import { createContext, useContext } from 'react';
 import {
   Pressable,
@@ -12,8 +12,9 @@ import {
 
 import { CARD_FILLS, SEE_THROUGH_CARD, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 import { useBlurTarget } from '@/context/BlurTargetContext';
+import { useBackgroundUri } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
-import { paletteFor, useSeeThrough } from '@/hooks/useColors';
+import { paletteFor, useColors, useSeeThrough } from '@/hooks/useColors';
 
 export type { SurfaceMaterial };
 
@@ -30,12 +31,21 @@ interface Paint {
 }
 
 /**
- * Whether live blur runs here. Off-screen pages (and hidden veils) turn it
- * off: a blur view otherwise re-blurs the background on every frame whether
- * or not it's visible. The blur view stays mounted, so turning it back on is
- * instant. Default on (sheets, overlays, anything not on a page).
+ * Whether frost is drawn here. Off-screen pages (and hidden veils) turn it
+ * off, which skips even the cheap per-frame position check. Default on
+ * (sheets, overlays, anything not on a page).
  */
 export const BlurActiveContext = createContext(true);
+
+/**
+ * The veil expo-blur used to lay over its blur for each tint (at intensity 60),
+ * kept so frost looks as it did.
+ */
+const FROST_VEIL = {
+  dark: 'rgba(25, 25, 25, 0.41)',
+  light: 'rgba(249, 249, 249, 0.47)',
+  default: 'rgba(255, 255, 255, 0.26)',
+} as const;
 
 const paintCache = new Map<string, Paint>();
 
@@ -92,9 +102,9 @@ function paintFor(
   return paint;
 }
 
-/** Resolves a material to paint for the current theme, tile style, blur setting and press state — one store subscription. */
+/** Resolves a material to paint for the current theme, tile style, blur setting and press state - one store subscription. */
 function usePaint(material: SurfaceMaterial, pressed: boolean): Paint {
-  // Frost only what's drawn on top — the background picture itself stays sharp.
+  // Frost only what's drawn on top - the background picture itself stays sharp.
   // Needs a Leaf-drawn background to blur (Android can't blur the system wallpaper).
   const hasBlurTarget = useBlurTarget() !== null;
   const seeThrough = useSeeThrough();
@@ -122,22 +132,12 @@ export function SurfaceFill({
   color?: string;
 }) {
   const paint = usePaint(material, pressed);
-  const blurTarget = useBlurTarget();
-  const blurActive = useContext(BlurActiveContext);
+  const frostActive = useContext(BlurActiveContext);
   const shape = { borderRadius, overflow: 'hidden' as const };
 
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, shape]}>
-      {paint.blurTint && blurTarget ? (
-        <BlurView
-          style={StyleSheet.absoluteFill}
-          tint={paint.blurTint}
-          intensity={60}
-          // 'none' pauses it (off-screen / hidden) without unmounting.
-          blurMethod={blurActive ? 'dimezisBlurViewSdk31Plus' : 'none'}
-          blurTarget={blurTarget}
-        />
-      ) : null}
+      {paint.blurTint ? <Frost tint={paint.blurTint} active={frostActive} /> : null}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: color ?? paint.color }]} />
       {paint.pressedOverlay ? <View style={[StyleSheet.absoluteFill, { backgroundColor: paint.pressedOverlay }]} /> : null}
       {paint.border !== 'transparent' ? (
@@ -147,10 +147,29 @@ export function SurfaceFill({
   );
 }
 
+/**
+ * Frosted glass: this surface's slice of a blurred copy of the background
+ * (made once - see FrostView), then what the background has over it and
+ * expo-blur's old veil. No live blur: a screenful of those re-blurred the
+ * whole screen per surface per frame and made scrolling stutter.
+ */
+function Frost({ tint, active }: { tint: 'dark' | 'light' | 'default'; active: boolean }) {
+  const uri = useBackgroundUri();
+  const colors = useColors();
+  return (
+    <>
+      <FrostView source={active ? uri : null} style={StyleSheet.absoluteFill} />
+      {/* The page tint the background is drawn under (Classic), so the frost matches it. */}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: FROST_VEIL[tint] }]} />
+    </>
+  );
+}
+
 interface SurfaceBaseProps {
-  /** What it's made of — see SurfaceMaterial. Default `card`. */
+  /** What it's made of - see SurfaceMaterial. Default `card`. */
   material?: SurfaceMaterial;
-  /** Corner radius. Default 0 — shape is the caller's choice, like size and content. */
+  /** Corner radius. Default 0 - shape is the caller's choice, like size and content. */
   radius?: number;
   /** Overrides the material's fill color (e.g. a custom tint). */
   color?: string;
@@ -159,7 +178,7 @@ interface SurfaceBaseProps {
 }
 
 /**
- * The one base surface everything is built on — cards, tiles, sheets, bars,
+ * The one base surface everything is built on - cards, tiles, sheets, bars,
  * fields. It only paints a material behind its children; size, layout and
  * content are entirely the caller's. Theme, Classic/Glass and blur rules live
  * here and nowhere else.

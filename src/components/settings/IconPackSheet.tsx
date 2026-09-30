@@ -88,7 +88,7 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
     <Sheet visible={visible} onClose={onClose} title="Icon packs">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          Pick one or more — they stack in order. Each app takes its icon from the highest pack that has one (raise a pack with ↑); packs lower down fill in the rest, and apps none cover keep their own icon.
+          Pick one or more - they stack in order. Each app takes its icon from the highest pack that has one (raise a pack with ↑); packs lower down fill in the rest, and apps none cover keep their own icon.
         </Text>
 
         {knowsCoverage && selected.length > 0 ? (

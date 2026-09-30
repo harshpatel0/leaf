@@ -80,20 +80,20 @@ function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
 }
 
 /**
- * The Live card pinned to Tiles: one line — the app's name and what it wants
- * to show ("Uber: Your driver is shortly arriving") — with the bottom edge of
+ * The Live card pinned to Tiles: one line - the app's name and what it wants
+ * to show ("Uber: Your driver is shortly arriving") - with the bottom edge of
  * the pin as its progress bar (a download, a ride). Never media.
  * Several can be live at once; each gets its own line. Draws nothing while
  * nothing is live.
  */
 function PinnedLiveStrip() {
-  // Media never pins here — pin the Media widget for that.
+  // Media never pins here - pin the Media widget for that.
   const live = useVisibleLive();
   const items = live.slice(0, MAX_PINNED_LIVE);
   useLivePolling(items.length > 0);
   if (items.length === 0) return null;
 
-  // One line per live thing — several can run at once (a ride + a download).
+  // One line per live thing - several can run at once (a ride + a download).
   return (
     <View style={styles.liveStack}>
       {items.map((item) => {

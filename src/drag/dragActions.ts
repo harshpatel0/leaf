@@ -21,7 +21,7 @@ let measureTimer: ReturnType<typeof setInterval> | null = null;
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * Held long enough: its sheet opens — the app's, the shortcut's, or the folder
+ * Held long enough: its sheet opens - the app's, the shortcut's, or the folder
  * editor. Moving on from here starts a drag instead. `pkg` is the member key.
  */
 export function onTileHeld(pkg: string, label: string) {
@@ -39,7 +39,7 @@ export function onTileHeld(pkg: string, label: string) {
   useAppSheetStore.getState().open({ packageName: pkg, label });
 }
 
-/** Released (or cancelled) — page swipes come back. */
+/** Released (or cancelled) - page swipes come back. */
 export function onTileReleased() {
   useDragStore.setState({ holding: false });
 }
@@ -85,8 +85,8 @@ let resetStarted = false;
 
 /**
  * Leaving Leaf mid-hold or mid-drag (an app opened from the sheet, the home
- * button) can leave the gesture's release unsent: Tiles would then hold still —
- * no scrolling, no swipes — when you come back. Nothing can be held while
+ * button) can leave the gesture's release unsent: Tiles would then hold still - 
+ * no scrolling, no swipes - when you come back. Nothing can be held while
  * Leaf is away, so going to the background drops it.
  */
 export function startDragResetSync(): void {

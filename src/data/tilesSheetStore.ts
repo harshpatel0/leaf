@@ -2,8 +2,8 @@ import { create } from 'zustand';
 
 /**
  * Which Tiles sheet is open. Lives in a store (not component state) because the
- * sheets are opened from several places — Leaf's "New drawer", a drawer row's
- * long-press, the "+" tile — but rendered once, by TilesSheets.
+ * sheets are opened from several places - Leaf's "New drawer", a drawer row's
+ * long-press, the "+" tile - but rendered once, by TilesSheets.
  */
 interface TilesSheetState {
   /** `{ drawerId: null }` = creating a new drawer. */

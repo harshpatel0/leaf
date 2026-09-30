@@ -1,5 +1,5 @@
 /**
- * How long it takes to get to your stop, from Google Maps (Routes API) —
+ * How long it takes to get to your stop, from Google Maps (Routes API) - 
  * with your own key. Used by the leave alert: leave by = departure − this −
  * a buffer. Transit mode counts any bus legs too.
  */

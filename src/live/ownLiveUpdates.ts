@@ -1,5 +1,6 @@
 import { AppState } from 'react-native';
 
+import { serviceKey } from '@/data/connectionsStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { cancelLiveUpdate, cancelLiveUpdatesExcept, postLiveUpdate, type LiveUpdateSpec } from '@/native/apps';
@@ -28,8 +29,8 @@ import { formatClock } from '@/utils/formatTime';
 import { ensureNotificationPermission } from '@/utils/timerAlarm';
 
 /**
- * Leaf's own live notifications: a card with something running — a timer or
- * stopwatch, a flight in the air or checked in, a game being played — shows
+ * Leaf's own live notifications: a card with something running - a timer or
+ * stopwatch, a flight in the air or checked in, a game being played - shows
  * as an ongoing notification (a Live Update on Android 16), so it's there
  * from any app. Cards with nothing going on post nothing. Clocks tick in the
  * system, so this only re-posts when a card changes (and once a minute).
@@ -141,11 +142,13 @@ function sportsSpec(card: RootCard, now: number): LiveUpdateSpec | null {
 /** A Commute card's leave alert and the stop it's for, when the alert is on and its window is open. */
 function openLeaveAlert(card: RootCard, now: number): { alert: LeaveAlert; stop: CommuteStop; mapsKey: string } | null {
   const data = card.data as CommuteData;
-  if (!data.leave?.enabled || !data.mapsKey) return null;
+  // The leave alert's travel time comes from Google Maps (Settings → Connections).
+  const mapsKey = serviceKey('google-maps');
+  if (!data.leave?.enabled || !mapsKey) return null;
   const alert: LeaveAlert = { ...DEFAULT_LEAVE, ...data.leave };
   if (!alert.from || !leaveWindowOpen(alert, now)) return null;
   const stop = data.stops?.find((s) => s.id === alert.stopId) ?? data.stops?.[0];
-  return stop ? { alert, stop, mapsKey: data.mapsKey } : null;
+  return stop ? { alert, stop, mapsKey } : null;
 }
 
 /** The train stop a Commute card is tracking (its live button), if it still is. */
@@ -156,7 +159,7 @@ function trackedStop(card: RootCard, now: number): TrainStop | null {
 }
 
 /**
- * Tracking a train stop: the next train your way — when it reaches your
+ * Tracking a train stop: the next train your way - when it reaches your
  * station (a system-ticked countdown), where it is now, its platform and
  * status. Moves on to the next train once it's gone.
  */
@@ -180,8 +183,8 @@ function trackSpec(card: RootCard, now: number): LiveUpdateSpec | null {
 
 /**
  * Leave alert: counts down to when to set off for the next departure you can
- * still make — its live time for trains (delays included), the timetable's
- * for buses (~) — less the Google Maps travel time and your spare minutes.
+ * still make - its live time for trains (delays included), the timetable's
+ * for buses (~) - less the Google Maps travel time and your spare minutes.
  */
 function commuteSpec(card: RootCard, now: number): LiveUpdateSpec | null {
   const open = openLeaveAlert(card, now);

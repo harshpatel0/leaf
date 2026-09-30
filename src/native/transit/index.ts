@@ -3,7 +3,7 @@ import TransitModule, { type StopTimetable, type TimetableStatus, type TransitSe
 export type { StopTimetable, TimetableStatus, TransitService, TransitStop };
 
 /**
- * Sole app-level entry point for transit-module — Transperth's official
+ * Sole app-level entry point for transit-module - Transperth's official
  * timetable, downloaded and indexed on the phone. Nothing outside
  * `src/native/**` should import `transit-module` directly.
  */

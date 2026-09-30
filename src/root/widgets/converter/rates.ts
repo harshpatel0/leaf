@@ -1,5 +1,5 @@
 /**
- * Currency rates from Frankfurter — free, keyless, and based on the European
+ * Currency rates from Frankfurter - free, keyless, and based on the European
  * Central Bank's daily reference rates (updated each working day).
  */
 

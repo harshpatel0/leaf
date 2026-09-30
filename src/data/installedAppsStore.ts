@@ -5,20 +5,20 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { mmkvStorage } from '@/data/storage';
 import { getApps, onPackagesChanged, type NativeAppCategory } from '@/native/apps';
 
-/** Canopy's own installed-app shape — decoupled from the native module's `NativeApp`. */
+/** Canopy's own installed-app shape - decoupled from the native module's `NativeApp`. */
 export interface InstalledApp {
   packageName: string;
   activityName: string | null;
   label: string;
   /** `file://` URI of the icon PNG rendered natively, or null. */
   iconUri: string | null;
-  /** Category the app declares on-device (Android 8+), if any — feeds auto-categorise. */
+  /** Category the app declares on-device (Android 8+), if any - feeds auto-categorise. */
   category?: NativeAppCategory | null;
 }
 
 interface InstalledAppsState {
   apps: InstalledApp[];
-  /** True once a native fetch has ever succeeded — until then `apps` is empty, not "no apps". */
+  /** True once a native fetch has ever succeeded - until then `apps` is empty, not "no apps". */
   hasLoaded: boolean;
   error: string | null;
 
@@ -37,7 +37,7 @@ export const useInstalledAppsStore = create<InstalledAppsState>()(
           const nativeApps = await getApps();
           set({
             apps: nativeApps
-              // Leaf is the launcher — it never lists itself.
+              // Leaf is the launcher - it never lists itself.
               .filter((app) => app.packageName !== Application.applicationId)
               .map((app) => ({
                 packageName: app.packageName,
@@ -58,7 +58,7 @@ export const useInstalledAppsStore = create<InstalledAppsState>()(
       name: 'canopy.installedApps.v2',
       storage: createJSONStorage(() => mmkvStorage),
       // No icons in here (they're files on disk), so this stays a few KB and MMKV
-      // hydrates it synchronously before first render — the drawer paints instantly
+      // hydrates it synchronously before first render - the drawer paints instantly
       // from last session's list while `refresh()` re-checks in the background.
       partialize: (state) => ({ apps: state.apps, hasLoaded: state.hasLoaded }),
     },

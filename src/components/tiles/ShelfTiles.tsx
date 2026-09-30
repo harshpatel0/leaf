@@ -35,7 +35,7 @@ interface CellSize {
 }
 
 
-/** Tile-style key for a folder (tile settings are keyed by app, shortcut, or folder) — its member key. */
+/** Tile-style key for a folder (tile settings are keyed by app, shortcut, or folder) - its member key. */
 export const folderStyleKey = folderKey;
 
 /** A folder or drawer member: an installed app, or a shortcut tile. */
@@ -135,7 +135,7 @@ export function ShortcutTile({ shortcut, cell, pad, tileHeight, source, targetId
 // --- Folders ---
 
 /**
- * A folder on the shelf: a box of its own — accent-edged (or in its tile
+ * A folder on the shelf: a box of its own - accent-edged (or in its tile
  * style), with up to four of its apps' and shortcuts' icons in a little grid
  * and its name underneath. Tap: they spring out above it. Hold: rename it,
  * restyle it, take things out, or break it up.
@@ -533,7 +533,7 @@ function FolderEditor({ folderId, onClose }: { folderId: string | null; onClose:
               onClose();
             }}
           >
-            <Text style={[styles.ungroupLabel, { color: colors.text, fontFamily: fonts.medium }]}>Ungroup — put them back on the shelf</Text>
+            <Text style={[styles.ungroupLabel, { color: colors.text, fontFamily: fonts.medium }]}>Ungroup - put them back on the shelf</Text>
           </PressableSurface>
         </ScrollView>
       ) : null}

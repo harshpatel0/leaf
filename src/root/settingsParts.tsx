@@ -1,6 +1,9 @@
+import { router } from 'expo-router';
+import { Check, KeyRound, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { SERVICES, useConnectionsStore, type ServiceId } from '@/data/connectionsStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { PressableSurface, Surface } from '@/ui/Surface';
@@ -42,6 +45,59 @@ export function SmallButton({
   );
 }
 
+/** A labelled row of choice chips that wraps (a line, a station, days of the week). Shared with widgets. */
+export function ChipRow({ label, children }: { label: string; children: React.ReactNode }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <View style={[styles.chipRow, { borderTopColor: colors.border }]}>
+      <Text style={[styles.chipLabel, { color: colors.textMuted, fontFamily: fonts.medium }]}>{label}</Text>
+      <View style={styles.chips}>{children}</View>
+    </View>
+  );
+}
+
+/** One choice in a ChipRow, lit in the accent when selected. */
+export function Chip({ label, selected = false, onPress, icon: Icon }: { label: string; selected?: boolean; onPress: () => void; icon?: LucideIcon }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <SmallButton selected={selected} onPress={onPress}>
+      <View style={styles.chipInner}>
+        {Icon ? <Icon size={13} color={selected ? colors.accentInk : colors.textMuted} /> : null}
+        <Text style={[styles.chipText, { color: selected ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{label}</Text>
+      </View>
+    </SmallButton>
+  );
+}
+
+/**
+ * The outside services a card uses, each ticked when its key is in
+ * Settings → Root → Connections (shared by every card) - tap to go there.
+ */
+export function ConnectionsRow({ services }: { services: ServiceId[] }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const keys = useConnectionsStore((state) => state.keys);
+  return (
+    <SettingRow label="Connections">
+      {services.map((id) => {
+        const on = !!keys[id];
+        return (
+          <View key={id} style={styles.chipInner}>
+            {on ? <Check size={13} color={colors.accent} /> : null}
+            <Text style={[styles.chipText, { color: on ? colors.text : colors.textFaint, fontFamily: fonts.medium }]}>
+              {SERVICES.find((s) => s.id === id)?.name}
+            </Text>
+          </View>
+        );
+      })}
+      <SmallButton onPress={() => router.push({ pathname: '/settings', params: { open: 'connections' } })}>
+        <KeyRound size={15} color={colors.text} />
+      </SmallButton>
+    </SettingRow>
+  );
+}
 
 /** A text setting (a key, an address), saved when you leave the field or press done. Shared with widgets. */
 export function TextSetting({
@@ -116,6 +172,27 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.3,
+  },
+  chipRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  chipLabel: {
+    fontSize: 13,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  chipInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  chipText: {
+    fontSize: 13,
   },
   smallButton: {
     minWidth: 36,

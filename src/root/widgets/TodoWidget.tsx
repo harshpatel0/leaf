@@ -36,7 +36,7 @@ let nextId = 0;
 /** Unique ids for tasks and lists (made in event handlers, never while rendering). */
 const makeId = (prefix: string) => `${prefix}_${Date.now()}_${nextId++}`;
 
-/** The card's lists — an old single list reads as list 1. */
+/** The card's lists - an old single list reads as list 1. */
 export function todoLists(data: TodoData): TodoList[] {
   return data.lists && data.lists.length > 0 ? data.lists : [{ id: 'l0', name: '', items: data.items ?? [] }];
 }
@@ -45,7 +45,7 @@ function currentIndex(data: TodoData, lists: TodoList[]): number {
   return Math.min(Math.max(0, data.list ?? 0), lists.length - 1);
 }
 
-/** `text` added to the list showing — for the "todo …" command. */
+/** `text` added to the list showing - for the "todo …" command. */
 export function withNewTask(data: TodoData, text: string): Partial<TodoData> {
   const lists = todoLists(data);
   const index = currentIndex(data, lists);
@@ -187,7 +187,7 @@ function ListName({ name, placeholder, onSave }: { name: string; placeholder: st
       onBlur={() => text !== name && onSave(text.trim())}
       onSubmitEditing={() => text !== name && onSave(text.trim())}
       returnKeyType="done"
-      placeholder={`Name this list — ${placeholder}`}
+      placeholder={`Name this list - ${placeholder}`}
       placeholderTextColor={colors.textFaint}
       style={[styles.listName, { color: colors.text, fontFamily: fonts.semibold }]}
     />

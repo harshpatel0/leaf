@@ -13,7 +13,7 @@ export const DRAWER_POSITION_LABEL = (v: DrawerVertical, h: DrawerHorizontal) =>
   `${v[0].toUpperCase()}${v.slice(1)} ${h === 'center' ? 'centre' : h}`;
 
 /**
- * Where drawers sit on Tiles — a 3 × 3 of little phones: top / middle /
+ * Where drawers sit on Tiles - a 3 × 3 of little phones: top / middle /
  * bottom by left / centre / right. Pinned tiles always stay at the bottom.
  */
 export function DrawerPositionSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -24,7 +24,7 @@ export function DrawerPositionSheet({ visible, onClose }: { visible: boolean; on
   );
 }
 
-/** The 3 × 3 of little phones — shared by the sheet and onboarding. Applies live. */
+/** The 3 × 3 of little phones - shared by the sheet and onboarding. Applies live. */
 export function DrawerPositionGrid() {
   const vertical = useUiStore((state) => state.drawerVertical);
   const horizontal = useUiStore((state) => state.drawerHorizontal);

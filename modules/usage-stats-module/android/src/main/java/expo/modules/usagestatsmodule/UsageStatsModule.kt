@@ -34,7 +34,7 @@ class UsageStatsModule : Module() {
   }
 
   /**
-   * PACKAGE_USAGE_STATS can't be requested inline — the user grants it manually in
+   * PACKAGE_USAGE_STATS can't be requested inline - the user grants it manually in
    * Settings > Usage access, opened from JS via expo-intent-launcher.
    */
   private fun hasUsageAccess(): Boolean {

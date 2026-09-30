@@ -15,8 +15,14 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   setWallpaper(uri: string, which: 'home' | 'lock' | 'both'): Promise<boolean>;
   /** Starts the app's main activity. Returns false if the package has no launch intent. */
   launch(packageName: string, activityName: string | null): boolean;
-  /** Starts it growing out of the rect (window pixels) — the launcher open animation. */
+  /** Starts it growing out of the rect (window pixels) - the launcher open animation. */
   launchFrom(packageName: string, activityName: string | null, x: number, y: number, w: number, h: number): boolean;
+  /** Whether Leaf's lock-screen accessibility service is switched on in Android's settings. */
+  isLockAccessEnabled(): boolean;
+  /** Opens Android's Accessibility settings, where that service is switched on. */
+  openAccessibilitySettings(): void;
+  /** Locks the screen. False if the service isn't on. */
+  lockScreen(): boolean;
   /** Ends Leaf's process and starts a fresh one. */
   restartApp(): void;
   /** Posts (or updates) Leaf's live notification for a card, tagged by its id. */

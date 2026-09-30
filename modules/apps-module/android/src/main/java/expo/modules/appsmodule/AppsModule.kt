@@ -37,13 +37,13 @@ import java.io.FileOutputStream
 private const val ICON_SIZE_PX = 192
 private const val ICON_DIR = "canopy-icons"
 private const val WALLPAPER_DIR = "canopy-wallpaper"
-/** Longest edge of the exported wallpaper — plenty for a blurred full-screen background. */
+/** Longest edge of the exported wallpaper - plenty for a blurred full-screen background. */
 private const val WALLPAPER_MAX_EDGE = 1600
 
 /**
  * The launcher's app source of truth. Icons are rendered once to PNG files on
  * disk and handed to JS as `file://` URIs, so the JS side never holds base64
- * blobs — keeps the persisted app list tiny and startup fast, and lets
+ * blobs - keeps the persisted app list tiny and startup fast, and lets
  * expo-image memory/disk-cache them like any other image.
  */
 class AppsModule : Module() {
@@ -122,7 +122,7 @@ class AppsModule : Module() {
     }
 
     // Blurs the wallpaper behind Canopy using the compositor's window background
-    // blur — no wallpaper pixels ever reach the app, so no storage/wallpaper
+    // blur - no wallpaper pixels ever reach the app, so no storage/wallpaper
     // permission is needed. The window only turns translucent here (after the
     // splash), keeping the launch theme opaque. radiusPx 0 turns it off.
     AsyncFunction("setWallpaperBlur") { radiusPx: Int ->
@@ -207,6 +207,26 @@ class AppsModule : Module() {
       true
     }
 
+    // Double tap to lock: the accessibility service Leaf needs for it, and the lock itself.
+    Function("isLockAccessEnabled") {
+      val name = ComponentName(context, LockScreenService::class.java)
+      val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+      enabled.split(':').any { it.equals(name.flattenToString(), true) || it.equals(name.flattenToShortString(), true) }
+    }
+
+    Function("openAccessibilitySettings") {
+      val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      try {
+        context.startActivity(intent)
+      } catch (e: Exception) {
+        // No settings screen to show.
+      }
+    }
+
+    Function("lockScreen") {
+      LockScreenService.lock()
+    }
+
     // A real restart: Leaf's process ends and a fresh one starts, freeing everything (a JS
     // reload keeps the process, and whatever it was holding). The activity start is queued
     // before the process goes, so Android brings Leaf straight back up in a new one.
@@ -246,8 +266,8 @@ class AppsModule : Module() {
       true
     }
 
-    // Like `launch`, but the app grows out of the tile at (x, y, w, h) — window
-    // pixels — the scale-up launchers use.
+    // Like `launch`, but the app grows out of the tile at (x, y, w, h) - window
+    // pixels - the scale-up launchers use.
     Function("launchFrom") { packageName: String, activityName: String?, x: Double, y: Double, w: Double, h: Double ->
       val user = Process.myUserHandle()
       val bounds = Rect(x.toInt(), y.toInt(), (x + w).toInt(), (y + h).toInt())

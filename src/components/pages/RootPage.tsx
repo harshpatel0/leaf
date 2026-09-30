@@ -18,6 +18,7 @@ import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import '@/root/PinnedCardStrip';
 import { ChipScroll } from '@/ui/ChipScroll';
 import { useStickyStripSpace } from '@/data/pinnedStripStore';
+import { LockTapArea } from '@/ui/LockTapArea';
 import { PressableSurface } from '@/ui/Surface';
 
 /** Space the bottom bar takes above the nav inset (its 54 height + 10 gap). */
@@ -26,7 +27,7 @@ const CHIPS_HEIGHT = 40;
 const CHIPS_GAP = 10;
 
 /**
- * Root — the leftmost page: a feed of widget cards anchored to the bottom,
+ * Root - the leftmost page: a feed of widget cards anchored to the bottom,
  * newest nearest the thumb, with a chip row above the bar to add one or jump
  * to it.
  */
@@ -90,7 +91,7 @@ export function RootPage() {
         }}
         onContentSizeChange={() => {
           // Typing in a card (a note, a task): the keyboard-aware scroll keeps the caret in
-          // view — jumping to the end as the text grows would fight it every keystroke.
+          // view - jumping to the end as the text grows would fight it every keystroke.
           if (Keyboard.isVisible() || TextInput.State.currentlyFocusedInput()) return;
           if (!userScrolled.current) scrollRef.current?.scrollToEnd({ animated: false });
         }}
@@ -101,6 +102,7 @@ export function RootPage() {
           { paddingTop: stripSpace ? 4 : insets.top + 12, paddingBottom: chipsBottom + CHIPS_HEIGHT + 14 },
         ]}
       >
+        <LockTapArea style={styles.blank} />
         {cards.length === 0 ? (
           <View style={styles.empty}>
             <Text style={[styles.emptyTitle, shadow, { color: colors.onPage, fontFamily: fonts.heavy }]}>Root</Text>
@@ -152,6 +154,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'flex-end',
     paddingHorizontal: PAGE_GUTTER,
+  },
+  blank: {
+    flex: 1,
   },
   empty: {
     paddingHorizontal: 8,

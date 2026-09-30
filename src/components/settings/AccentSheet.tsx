@@ -1,10 +1,12 @@
-import { Check } from 'lucide-react-native';
+import { Check, Pipette } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ACCENT_PRESETS, inkFor } from '@/consts/colors';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { ColorPicker } from '@/ui/ColorPicker';
 import { Sheet } from '@/ui/Sheet';
 import { haptics } from '@/utils/haptics';
 
@@ -23,14 +25,17 @@ export function AccentSheet({ visible, onClose }: { visible: boolean; onClose: (
   );
 }
 
-/** The swatches themselves — shared by the sheet and onboarding. Applies live. */
+/** The swatches, plus a Custom one that opens a colour picker - shared by the sheet and onboarding. Applies live. */
 export function AccentGrid({ onPicked }: { onPicked?: () => void }) {
   const accent = useUiStore((state) => state.accent);
   const setAccent = useUiStore((state) => state.setAccent);
   const colors = useColors();
   const fonts = useFontFamily();
+  const isPreset = ACCENT_PRESETS.some((preset) => preset.value.toLowerCase() === accent.toLowerCase());
+  const [customOpen, setCustomOpen] = useState(!isPreset);
 
   return (
+    <>
       <View style={styles.grid}>
         {ACCENT_PRESETS.map((preset) => {
           const swatch = preset.value;
@@ -57,7 +62,28 @@ export function AccentGrid({ onPicked }: { onPicked?: () => void }) {
             </Pressable>
           );
         })}
+        <Pressable
+          accessibilityLabel="Custom colour"
+          onPress={() => {
+            haptics.select();
+            setCustomOpen((open) => !open);
+          }}
+          style={styles.cell}
+        >
+          <View style={[styles.ring, { borderColor: !isPreset ? colors.text : 'transparent' }]}>
+            <View style={[styles.fill, { backgroundColor: isPreset ? colors.surfaceElevated : accent }]}>
+              {!isPreset ? (
+                <Check size={20} color={inkFor(accent)} strokeWidth={3} />
+              ) : (
+                <Pipette size={20} color={colors.textMuted} />
+              )}
+            </View>
+          </View>
+          <Text style={[styles.name, { color: !isPreset ? colors.text : colors.textMuted, fontFamily: fonts.medium }]}>Custom</Text>
+        </Pressable>
       </View>
+      {customOpen ? <ColorPicker value={accent} onChange={setAccent} /> : null}
+    </>
   );
 }
 

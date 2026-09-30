@@ -30,12 +30,12 @@ export const useLaunchStore = create<LaunchState>()(() => ({ closing: null }));
 
 /** The app last opened from Canopy, waiting for the trip back home. */
 let pending: { pkg: string; iconUri: string | null; at: number } | null = null;
-/** Stale after this — coming home much later shouldn't replay it. */
+/** Stale after this - coming home much later shouldn't replay it. */
 const PENDING_MAX_MS = 6 * 60 * 60 * 1000;
 /** Ignore a "back" this soon after launching (the launch didn't happen). */
 const MIN_AWAY_MS = 500;
 
-/** Tiles on the Tiles page, by package — the spots an app can collapse back into. */
+/** Tiles on the Tiles page, by package - the spots an app can collapse back into. */
 const tiles = new Map<string, Set<View>>();
 let leaf: View | null = null;
 
@@ -82,7 +82,7 @@ let started = false;
 
 /**
  * Coming home after opening an app: the app collapses back into its tile (or
- * the Leaf) — or, with Settings → Close animation off, Android's own close is
+ * the Leaf) - or, with Settings → Close animation off, Android's own close is
  * left to play alone and the tile just dips and springs back when it lands.
  */
 export function startLaunchReturnSync(getScreen: () => { width: number; height: number }) {

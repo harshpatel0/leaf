@@ -16,10 +16,10 @@ export interface AndroidWidgetData {
   widgetId: number;
   provider: string;
   label: string;
-  /** What you've called it — shown instead of the widget's own label. Empty: its own label. */
+  /** What you've called it - shown instead of the widget's own label. Empty: its own label. */
   name?: string;
   appLabel: string;
-  /** Current height in dp — resized by dragging the handle. */
+  /** Current height in dp - resized by dragging the handle. */
   heightDp: number;
   /** The smallest the widget allows (its min resize height). */
   minHeightDp: number;
@@ -63,7 +63,7 @@ function AndroidWidgetBody({ card, expanded, fullscreen, header, update }: Widge
       haptics.tick();
     })
     .onFinalize(() => setLiveHeight(null));
-  // Dragging the handle resizes — it never opens the card's actions.
+  // Dragging the handle resizes - it never opens the card's actions.
   if (cardGesture) resize = resize.blocksExternalGesture(cardGesture);
 
   if (!expanded && !fullscreen) {
@@ -118,7 +118,7 @@ function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
 }
 
 /**
- * Pinned to Tiles: the widget at the smallest height it allows, full width —
+ * Pinned to Tiles: the widget at the smallest height it allows, full width - 
  * as compact as it can go while still being the real thing.
  */
 export function PinnedAndroidWidget({ card }: { card: RootCard }) {

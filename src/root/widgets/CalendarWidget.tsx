@@ -96,7 +96,7 @@ function dedupe(events: DayEvent[]): DayEvent[] {
 /**
  * Calendar: the selected day big ("Monday / October 12") with an accent count
  * of its events, a week strip to pick a day (← → for other weeks), and that
- * day's events — tap one to open it in your calendar app. Reads the phone's
+ * day's events - tap one to open it in your calendar app. Reads the phone's
  * calendars on-device; nothing leaves the phone.
  */
 function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
@@ -329,7 +329,7 @@ function describeWhen(e: DayEvent, now: number): string {
 }
 
 /**
- * Pinned: what's on now, or what's next in the coming week — "Standup: in
+ * Pinned: what's on now, or what's next in the coming week - "Standup: in
  * 25min · 14:30". All-day events are skipped (they'd always be "now"). Tap
  * it to open the event in your calendar app.
  */
@@ -390,7 +390,7 @@ export const calendarWidget: WidgetDefinition = {
   type: 'calendar',
   name: 'Calendar',
   Icon: CalendarDays,
-  // "October 12" — Ratio's big date title.
+  // "October 12" - Ratio's big date title.
   title: () => {
     const d = new Date();
     return `${MONTHS[d.getMonth()]} ${d.getDate()}`;

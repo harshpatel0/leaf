@@ -24,7 +24,7 @@ function useChronometer(item: NativeLiveNotification): string | null {
 }
 
 /**
- * One live notification, laid out from what it carries — never from which app
+ * One live notification, laid out from what it carries - never from which app
  * it is: segments → a segmented bar (Android 16 live updates), progress → a
  * bar with a percentage, a timer → a ticking clock. Tap to open it; its action
  * buttons sit underneath.
@@ -60,7 +60,7 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
         style={styles.top}
       >
         <View style={styles.text}>
-          {/* "Uber: Your driver is shortly arriving" — who's talking, then what it says. */}
+          {/* "Uber: Your driver is shortly arriving" - who's talking, then what it says. */}
           <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={compact ? 1 : 3}>
             {item.appLabel}: {item.title}
           </Text>

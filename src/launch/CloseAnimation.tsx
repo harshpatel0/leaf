@@ -11,11 +11,13 @@ import { useColors } from '@/hooks/useColors';
 const DURATION_MS = 380;
 const START_RADIUS = 34;
 const TILE_RADIUS = 14;
+const GLOW_BLUR = 28;
 
 /**
  * Coming home from an app: a card with the app's icon shrinks from the whole
- * screen into its tile — or into the Leaf when its tile isn't on screen (it
+ * screen into its tile - or into the Leaf when its tile isn't on screen (it
  * was opened from Root, the Drawer page or search, or its drawer is closed).
+ * A white glow flares around the card for a moment as it goes.
  */
 export function CloseAnimation() {
   const closing = useLaunchStore((state) => state.closing);
@@ -42,18 +44,33 @@ function Collapse() {
     });
   }, [progress, intoLeaf, closing.pkg]);
 
-  const cardStyle = useAnimatedStyle(() => {
-    const p = progress.value;
+  const frame = (p: number) => {
+    'worklet';
     return {
       left: interpolate(p, [0, 1], [0, target.x]),
       top: interpolate(p, [0, 1], [0, target.y]),
       width: interpolate(p, [0, 1], [width, target.w]),
       height: interpolate(p, [0, 1], [height, target.h]),
       borderRadius: interpolate(p, [0, 1], [START_RADIUS, endRadius]),
-      // Solid while it travels; melts into the tile / Leaf at the end.
-      opacity: interpolate(p, [0, 0.7, 1], [1, 1, 0]),
     };
-  });
+  };
+
+  const cardStyle = useAnimatedStyle(() => ({
+    ...frame(progress.value),
+    // Solid while it travels; melts into the tile / Leaf at the end.
+    opacity: interpolate(progress.value, [0, 0.7, 1], [1, 1, 0]),
+  }));
+
+  // The glow swells quickly, then fades out with the card.
+  const glowStyle = useAnimatedStyle(() => ({
+    ...frame(progress.value),
+    opacity: interpolate(progress.value, [0, 0.25, 0.85], [0, 1, 0], 'clamp'),
+  }));
+
+  // A white wash over the card's face, brightest just as the glow peaks.
+  const washStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.2, 0.6], [0, 0.35, 0], 'clamp'),
+  }));
 
   const iconStyle = useAnimatedStyle(() => {
     const size = interpolate(progress.value, [0, 1], [96, Math.min(target.w, target.h) * (intoLeaf ? 0.7 : 0.44)]);
@@ -61,17 +78,29 @@ function Collapse() {
   });
 
   return (
-    <Animated.View pointerEvents="none" style={[styles.card, { backgroundColor: colors.surfaceElevated }, cardStyle]}>
-      {iconUri ? (
-        <Animated.View style={iconStyle}>
-          <Image source={{ uri: iconUri }} style={StyleSheet.absoluteFill} contentFit="contain" transition={0} />
-        </Animated.View>
-      ) : null}
-    </Animated.View>
+    <>
+      <Animated.View pointerEvents="none" style={[styles.glow, glowStyle]} />
+      <Animated.View pointerEvents="none" style={[styles.card, { backgroundColor: colors.surfaceElevated }, cardStyle]}>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.wash, washStyle]} />
+        {iconUri ? (
+          <Animated.View style={iconStyle}>
+            <Image source={{ uri: iconUri }} style={StyleSheet.absoluteFill} contentFit="contain" transition={0} />
+          </Animated.View>
+        ) : null}
+      </Animated.View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  // Same frame as the card, drawn behind it so its shadow isn't clipped by the card's overflow.
+  glow: {
+    position: 'absolute',
+    boxShadow: `0 0 ${GLOW_BLUR}px 6px rgba(255, 255, 255, 0.85)`,
+  },
+  wash: {
+    backgroundColor: '#FFFFFF',
+  },
   card: {
     position: 'absolute',
     overflow: 'hidden',

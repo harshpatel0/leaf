@@ -31,7 +31,7 @@ function sectionLetter(label: string): string {
 }
 
 /**
- * Drawer — the rightmost page: every visible app A–Z in 5-column tiles with
+ * Drawer - the rightmost page: every visible app A–Z in 5-column tiles with
  * letter headers, plus a letter rail on the right edge to jump. Hold a tile
  * for its sheet; hold and drag to carry it over to Tiles (into a drawer, or
  * down to pin it).

@@ -17,7 +17,7 @@ function seeded(seedText: string): () => number {
   };
 }
 
-/** Closed, smoothed loop through points on r(θ) — midpoint quadratic curves. */
+/** Closed, smoothed loop through points on r(θ) - midpoint quadratic curves. */
 function loopPath(cx: number, cy: number, radiusAt: (theta: number) => number): string {
   const pts: [number, number][] = [];
   for (let i = 0; i < POINTS; i++) {

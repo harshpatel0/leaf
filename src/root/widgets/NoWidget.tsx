@@ -13,7 +13,7 @@ import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
 /**
- * No as a Service — a random, graceful way to say no.
+ * No as a Service - a random, graceful way to say no.
  * https://github.com/hotheadhacker/no-as-a-service (MIT). Be kind to it:
  * one request per tap, nothing in the background.
  */
@@ -27,12 +27,13 @@ interface NoData {
   saved?: string[];
 }
 
-async function fetchNo(): Promise<string> {
+/** A fresh no (also used by the command line). */
+export async function fetchNo(): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const response = await fetch(NAAS_URL, { signal: controller.signal, headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error(response.status === 429 ? 'Too many nos — give it a minute' : `HTTP ${response.status}`);
+    if (!response.ok) throw new Error(response.status === 429 ? 'Too many nos - give it a minute' : `HTTP ${response.status}`);
     const body = (await response.json()) as { reason?: string };
     if (!body.reason) throw new Error('No no came back');
     return body.reason.trim();

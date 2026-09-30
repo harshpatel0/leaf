@@ -15,11 +15,11 @@ const GAP = 8;
 const GAP_SLIM = 5;
 
 /**
- * Pinned Root widgets as slim strips — always at the top of Tiles. Renders
+ * Pinned Root widgets as slim strips - always at the top of Tiles. Renders
  * nothing when none are pinned (or before Root has registered its renderer).
  *
  * `fold` (0–1, the pinned-tiles tray) folds them away one by one as the tray
- * comes up — the bottom card first, working up — and back in reverse as it
+ * comes up - the bottom card first, working up - and back in reverse as it
  * goes down, following the finger.
  */
 export function PinnedWidgets({ fold }: { fold?: SharedValue<number> }) {
@@ -30,7 +30,7 @@ export function PinnedWidgets({ fold }: { fold?: SharedValue<number> }) {
   const showLive = autoPinLive || items.some((item) => item.kind === 'card' && item.cardId === LIVE_CARD_ID);
   if (!hasPinnedCardRenderer() || (cards.length === 0 && !showLive)) return null;
 
-  // Each renderer draws its own surface — and nothing at all when it has
+  // Each renderer draws its own surface - and nothing at all when it has
   // nothing to show (the Live strip when nothing is live).
   const entries = [
     ...(showLive ? [{ key: LIVE_CARD_ID, cardId: LIVE_CARD_ID }] : []),
@@ -56,7 +56,7 @@ const GLOW_HEIGHT = 32;
 /**
  * Pinned cards tucked away while the pinned-tiles tray is up: they fold up
  * into a frosted veil that sits just under the status bar, only its glowing
- * lower edge showing — "they're up there", mirroring the tray at the bottom.
+ * lower edge showing - "they're up there", mirroring the tray at the bottom.
  * `progress` is the tray (0–1); `reachUp` is how far the strip sits below the
  * top of the screen.
  */
@@ -136,7 +136,7 @@ function FoldItem({
       <View
         style={!empty && (slim ? styles.itemSlim : styles.item)}
         onLayout={(e: LayoutChangeEvent) => {
-          // Measure only while fully unfolded — never a part-folded size.
+          // Measure only while fully unfolded - never a part-folded size.
           if (!fold || fold.value === 0) setHeight(e.nativeEvent.layout.height);
         }}
       >
@@ -147,7 +147,7 @@ function FoldItem({
 }
 
 /**
- * The bottom shelf: pinned apps, app shortcuts and folders as a row of tiles —
+ * The bottom shelf: pinned apps, app shortcuts and folders as a row of tiles - 
  * at the bottom of Tiles, just above the bar. The renderers come from Tiles so
  * they share the drawer grid's sizing.
  */

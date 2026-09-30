@@ -16,7 +16,7 @@ import { Marquee } from '@/ui/Marquee';
 import { cleanArtist } from '@/utils/mediaArtist';
 import { haptics } from '@/utils/haptics';
 
-/** Where playback is now — extrapolated from the last report while playing, ticking each second. */
+/** Where playback is now - extrapolated from the last report while playing, ticking each second. */
 export function usePlaybackPosition(session: NativeMediaSession): number {
   const playing = session.state === 'playing';
   const now = useNowSeconds(playing);
@@ -88,7 +88,7 @@ export function MediaPlayer({
             </Pressable>
           </View>
         </View>
-        {/* A recommendation label from the app isn't an artist — a sparkle says it instead. */}
+        {/* A recommendation label from the app isn't an artist - a sparkle says it instead. */}
         {artist || recommended ? (
           <View style={styles.artistRow}>
             {artist ? (

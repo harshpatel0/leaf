@@ -11,7 +11,7 @@ import { haptics } from '@/utils/haptics';
  * Pages inside one card (note pages, to do lists): a chip per page, the
  * current one in the accent, + for a new one, and a bin that deletes the one
  * showing (asks first); deleting the only page empties it instead. No
- * long-press on the tabs — holding a card opens the card's own actions.
+ * long-press on the tabs - holding a card opens the card's own actions.
  */
 export function PageTabs({
   labels,
@@ -26,7 +26,7 @@ export function PageTabs({
   onSelect: (index: number) => void;
   onAdd: () => void;
   onRemove: (index: number) => void;
-  /** "page", "list" — for the delete prompt. */
+  /** "page", "list" - for the delete prompt. */
   noun: string;
 }) {
   const colors = useColors();

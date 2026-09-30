@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { mmkvStorage } from '@/data/storage';
 
-/** Canopy's own Root widgets. (The Live Notification card isn't one — it appears on its own.) */
+/** Canopy's own Root widgets. (The Live Notification card isn't one - it appears on its own.) */
 export type WidgetType =
   | 'weather'
   | 'stocks'
@@ -21,12 +21,14 @@ export type WidgetType =
   | 'worldtime'
   | 'calendar'
   | 'news'
-  /** Trains (live) and buses (timetable) from your stops — Transperth. */
+  /** Trains (live) and buses (timetable) from your stops - Transperth. */
   | 'commute'
   /** Movies, TV and anime from TMDB: lookups, watchlist, watching, watched. */
   | 'popcorn'
   /** No as a Service: a fresh way to say no. */
   | 'no'
+  /** Traffic on your drive (or near you), the best time to leave, weather on the road. */
+  | 'traffic'
   /** A real Android home-screen widget, hosted in a card. */
   | 'android';
 
@@ -34,7 +36,7 @@ export interface RootCard {
   id: string;
   type: WidgetType;
   collapsed: boolean;
-  /** When the card's content last changed — the "20:50, 25min ago" stamp. */
+  /** When the card's content last changed - the "20:50, 25min ago" stamp. */
   updatedAt: number;
   /** Widget-owned state (notes text, todo items, weather place + cached forecast…). */
   data: Record<string, unknown>;
@@ -43,14 +45,14 @@ export interface RootCard {
 interface RootState {
   /** Top to bottom. New cards append at the bottom, nearest the chip row. */
   cards: RootCard[];
-  /** Card to scroll to and flash — set when a chip jumps to an existing card. Session only. */
+  /** Card to scroll to and flash - set when a chip jumps to an existing card. Session only. */
   focusCardId: string | null;
 
   addCard: (type: WidgetType, data?: Record<string, unknown>) => string;
   removeCard: (id: string) => void;
   moveCard: (id: string, delta: -1 | 1) => void;
   setCollapsed: (id: string, collapsed: boolean) => void;
-  /** Close (or open) every card at once — the Leaf menu's Close all. */
+  /** Close (or open) every card at once - the Leaf menu's Close all. */
   setAllCollapsed: (collapsed: boolean) => void;
   /** Shallow-merge into the card's data and bump its stamp. */
   updateCardData: (id: string, patch: Record<string, unknown>) => void;

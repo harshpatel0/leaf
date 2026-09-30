@@ -29,7 +29,7 @@ export function DragLayer() {
 function ActiveDrag({ drag }: { drag: DragItem }) {
   const insets = useSafeAreaInsets();
   const hover = useDragStore((state) => state.hover);
-  // On the shelf already — an app, a shortcut tile or a folder there (or inside a folder):
+  // On the shelf already - an app, a shortcut tile or a folder there (or inside a folder):
   // no "Pin to Tiles" (it would also sit over the shelf and block rearranging it).
   const pinned = usePinnedStore(
     (state) =>

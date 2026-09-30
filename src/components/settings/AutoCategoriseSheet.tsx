@@ -82,7 +82,7 @@ export function AutoCategoriseSheet({ visible, onClose }: { visible: boolean; on
         {plan.unsorted.length > 0 ? (
           <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
             {plan.unsorted.length} {plan.unsorted.length === 1 ? 'app doesn’t' : 'apps don’t'} fit a category and will stay in
-            the Drawer page — add them to a drawer yourself any time.
+            the Drawer page - add them to a drawer yourself any time.
           </Text>
         ) : null}
 
@@ -118,7 +118,7 @@ export function AutoCategoriseSheet({ visible, onClose }: { visible: boolean; on
             ]}
           >
             {done !== null
-              ? `Done — ${done} ${done === 1 ? 'app' : 'apps'} sorted`
+              ? `Done - ${done} ${done === 1 ? 'app' : 'apps'} sorted`
               : total > 0
                 ? `Sort ${total} ${total === 1 ? 'app' : 'apps'} into drawers`
                 : 'Nothing to sort'}

@@ -40,7 +40,7 @@ const unsplash = (id: string, tone: BackgroundTone, title: string, photographer:
 });
 
 export const PRESET_BACKGROUNDS: PresetBackground[] = [
-  // My Collection — taken by Harsh.
+  // My Collection - taken by Harsh.
   {
     id: 'mine-mombasa-tower',
     tone: 'mine',

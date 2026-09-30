@@ -9,12 +9,12 @@ import { LiveNotificationView } from '@/root/live/LiveNotificationView';
 import { Surface } from '@/ui/Surface';
 import { formatStamp } from '@/utils/formatTime';
 
-/** Several things can be live at once — each gets its own card. */
+/** Several things can be live at once - each gets its own card. */
 const MAX_LIVE = 5;
 
 /**
  * The Live Notification card: appears on its own at the bottom of Root while
- * something is live — a download, a timer, a ride on its way — and disappears
+ * something is live - a download, a timer, a ride on its way - and disappears
  * when it's over. Never media: what's playing belongs to the Media widget.
  * Live things are pinned to Tiles automatically (a setting, on by
  * default); with "Show pinned widgets in Root" off they then live only there.

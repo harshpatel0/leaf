@@ -4,12 +4,12 @@ import type { NativeShortcut } from 'shortcuts-module';
 export type { NativeShortcut };
 
 /**
- * Sole app-level entry point for the shortcuts-module native calls — nothing
+ * Sole app-level entry point for the shortcuts-module native calls - nothing
  * outside `src/native/**` should import `shortcuts-module` directly. This is
  * also the single cache of shortcut data (see AppShortcut duplication in the
- * rewrite audit — there must only ever be one).
+ * rewrite audit - there must only ever be one).
  */
-/** Apps change their dynamic shortcuts (recent chats…) — refetch after a few minutes. */
+/** Apps change their dynamic shortcuts (recent chats…) - refetch after a few minutes. */
 const CACHE_MS = 5 * 60 * 1000;
 const shortcutsCache = new Map<string, { at: number; shortcuts: NativeShortcut[] }>();
 

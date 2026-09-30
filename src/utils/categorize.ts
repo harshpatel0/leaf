@@ -9,7 +9,7 @@ import type { InstalledApp } from '@/data/installedAppsStore';
 import { useTilesStore, type Drawer } from '@/data/tilesStore';
 
 /**
- * Which preset drawer an app belongs in — all on-device, nothing sent anywhere:
+ * Which preset drawer an app belongs in - all on-device, nothing sent anywhere:
  * 1. Canopy's hand-kept list of popular apps,
  * 2. the category the app declares to Android,
  * 3. words in its package name / label.

@@ -4,8 +4,8 @@ import { Text, type StyleProp, type TextStyle } from 'react-native';
 const DURATION_MS = 650;
 
 /**
- * A whole number that counts to its value — from 0 when it first appears,
- * from the old value when it changes (e.g. a weather refresh) — easing out,
+ * A whole number that counts to its value - from 0 when it first appears,
+ * from the old value when it changes (e.g. a weather refresh) - easing out,
  * then sits still.
  */
 export function CountUp({ value, style }: { value: number; style?: StyleProp<TextStyle> }) {

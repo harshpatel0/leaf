@@ -38,7 +38,7 @@ export function DrawerEditorSheet() {
     setName(drawer?.name ?? '');
     setIconKey(drawer?.iconKey ?? DEFAULT_DRAWER_ICON);
     setConfirmDelete(false);
-    // Only on open — not while the drawer itself changes underneath (e.g. reorder).
+    // Only on open - not while the drawer itself changes underneath (e.g. reorder).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 

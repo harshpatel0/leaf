@@ -10,7 +10,7 @@ import type {
 export type { MediaCommand, MediaPlaybackState, NativeActiveNotification, NativeLiveNotification, NativeMediaSession };
 
 /**
- * Sole app-level entry point for the notifications-module native calls —
+ * Sole app-level entry point for the notifications-module native calls - 
  * nothing outside `src/native/**` should import `notifications-module` directly.
  */
 export function hasNotificationAccess(): Promise<boolean> {
@@ -25,8 +25,8 @@ export function getPackagesWithNotifications(): Promise<string[]> {
   return NotificationsModule.getPackagesWithNotifications();
 }
 
-export function getLiveNotifications(): Promise<NativeLiveNotification[]> {
-  return NotificationsModule.getLiveNotifications();
+export function getLiveNotifications(includeProgress: boolean): Promise<NativeLiveNotification[]> {
+  return NotificationsModule.getLiveNotifications(includeProgress);
 }
 
 export function openNotification(key: string): Promise<boolean> {

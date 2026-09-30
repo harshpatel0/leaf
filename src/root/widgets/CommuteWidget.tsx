@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
+import { useServiceKey } from '@/data/connectionsStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -10,7 +11,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow, useNowSeconds } from '@/hooks/useNow';
 import { searchStops, type TransitStop } from '@/native/transit';
-import { SettingRow, SmallButton } from '@/root/settingsParts';
+import { Chip, ChipRow, ConnectionsRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
 import { RailMap } from '@/root/widgets/commute/RailMap';
@@ -491,6 +492,7 @@ function LeaveSettings({ card, data, update }: { card: RootCard; data: CommuteDa
   const stops = data.stops ?? [];
   const alert: LeaveAlert = { ...DEFAULT_LEAVE, stopId: stops[0]?.id ?? '', ...(data.leave ?? {}) };
   const travel = useCommuteStore((state) => state.travel[card.id]);
+  const mapsKey = useServiceKey('google-maps');
   const set = (patch: Partial<LeaveAlert>) => update({ leave: { ...alert, ...patch } });
 
   return (
@@ -541,10 +543,10 @@ function LeaveSettings({ card, data, update }: { card: RootCard; data: CommuteDa
           </ChipRow>
           <Field label="From time" value={alert.start} placeholder="07:00" onSave={(start) => set({ start })} small />
           <Field label="Until" value={alert.end} placeholder="09:00" onSave={(end) => set({ end })} small />
-          <Field label="Google Maps key" value={data.mapsKey ?? ''} placeholder="API key" onSave={(mapsKey) => update({ mapsKey })} secret />
+          <ConnectionsRow services={['google-maps']} />
           <Text style={[styles.hint, { color: travel?.error ? colors.danger : colors.textFaint, fontFamily: fonts.regular }]}>
-            {!data.mapsKey
-              ? 'Needs a Google Maps Platform key with the Routes API on (Google Cloud Console).'
+            {!mapsKey
+              ? 'Needs a Google Maps key - add it in Settings → Root → Connections.'
               : travel?.error
                 ? travel.error
                 : travel?.seconds != null
@@ -558,30 +560,6 @@ function LeaveSettings({ card, data, update }: { card: RootCard; data: CommuteDa
 }
 
 // ------------------------------------------------------------------ small parts
-
-function ChipRow({ label, children }: { label: string; children: React.ReactNode }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
-  return (
-    <View style={[styles.chipRow, { borderTopColor: colors.border }]}>
-      <Text style={[styles.chipLabel, { color: colors.textMuted, fontFamily: fonts.medium }]}>{label}</Text>
-      <View style={styles.chips}>{children}</View>
-    </View>
-  );
-}
-
-function Chip({ label, selected = false, onPress, icon: Icon }: { label: string; selected?: boolean; onPress: () => void; icon?: typeof Eye }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
-  return (
-    <SmallButton selected={selected} onPress={onPress}>
-      <View style={styles.buttonRow}>
-        {Icon ? <Icon size={13} color={selected ? colors.accentInk : colors.textMuted} /> : null}
-        <Text style={[styles.chipText, { color: selected ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{label}</Text>
-      </View>
-    </SmallButton>
-  );
-}
 
 /** A text setting saved on blur / done. */
 function Field({ label, value, placeholder, onSave, secret = false, small = false }: { label: string; value: string; placeholder: string; onSave: (value: string) => void; secret?: boolean; small?: boolean }) {
@@ -649,7 +627,7 @@ function CommutePinned({ card }: { card: RootCard; update: (patch: Record<string
       >
         <Icon size={slim ? 14 : 16} color={colors.accent} />
         {slim ? (
-          // Slim: one line — the stop, then where the train is (or what's next).
+          // Slim: one line - the stop, then where the train is (or what's next).
           <Text style={[styles.pinnedText, styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
             <Text style={{ color: colors.text, fontFamily: fonts.bold }}>{`${heading}  `}</Text>
             <Text style={where ? { color: colors.accent } : undefined}>{where ?? detail}</Text>
@@ -677,8 +655,8 @@ function CommutePinned({ card }: { card: RootCard; update: (patch: Record<string
 }
 
 /**
- * Follow this stop's trains as a live notification — the next train your
- * way, where it is and when it reaches you — from any app. Tap again to stop.
+ * Follow this stop's trains as a live notification - the next train your
+ * way, where it is and when it reaches you - from any app. Tap again to stop.
  */
 function LiveButton({ cardId, stopId, on }: { cardId: string; stopId: string; on: boolean }) {
   const colors = useColors();
@@ -816,22 +794,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     paddingVertical: 4,
-  },
-  chipRow: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 10,
-    gap: 8,
-  },
-  chipLabel: {
-    fontSize: 13,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  chipText: {
-    fontSize: 13,
   },
   search: {
     flexDirection: 'row',

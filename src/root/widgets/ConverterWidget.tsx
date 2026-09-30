@@ -88,7 +88,7 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
     return UNITS[category].map((unit) => ({ value: unit.id, label: unit.label }));
   }, [category, data.currencies]);
 
-  const resultText = result === null ? '—' : formatNumber(result);
+  const resultText = result === null ? '-' : formatNumber(result);
 
   if (!expanded && !fullscreen) {
     return (

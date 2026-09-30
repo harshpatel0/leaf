@@ -6,7 +6,7 @@ import { mmkvStorage } from '@/data/storage';
 import { resolveIconPackIcons } from '@/native/iconpack';
 
 interface IconPackState {
-  /** Chosen packs in priority order — the first pack that has an icon for an app wins. */
+  /** Chosen packs in priority order - the first pack that has an icon for an app wins. */
   selectedPacks: string[];
   /** packageName -> `file://` icon from the highest-priority pack that covers it. */
   iconsByPackage: Record<string, string>;

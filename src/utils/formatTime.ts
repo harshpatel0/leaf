@@ -6,7 +6,7 @@ export function formatClock(epochMs: number): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** "just now" / "25min ago" / "3h ago" / "2 days ago" — Ratio's compact relative time. */
+/** "just now" / "25min ago" / "3h ago" / "2 days ago" - Ratio's compact relative time. */
 export function formatAgo(epochMs: number, now: number): string {
   const minutes = Math.floor((now - epochMs) / 60_000);
   if (minutes < 1) return 'just now';

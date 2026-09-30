@@ -61,7 +61,7 @@ export function resetFor(query: string, mode: Mode): Record<string, unknown> {
  * setting, 15 s by default) when open on screen, else every minute. Stretches
  * the gap when the service asks us to slow down. Fast fixes are kept in
  * memory (no storage write on every look); the
- * card's saved copy — which the pin and summary read — is refreshed each
+ * card's saved copy - which the pin and summary read - is refreshed each
  * minute, or at once when the flight appears, disappears or changes.
  */
 function useFlightPolling(card: RootCard, update: (patch: Record<string, unknown>) => void, enabled: boolean, fastMs: number | null) {
@@ -221,8 +221,8 @@ function FlightBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
       {aircraft === null ? (
         <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>
           {data.departedAt
-            ? 'Out of range or landed — it isn’t being seen right now.'
-            : 'Not in the air right now. Live tracking only sees flights that are flying — check in to wait for take-off.'}
+            ? 'Out of range or landed - it isn’t being seen right now.'
+            : 'Not in the air right now. Live tracking only sees flights that are flying - check in to wait for take-off.'}
         </Text>
       ) : null}
 
@@ -247,15 +247,15 @@ function FlightBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
 
       {aircraft && !route ? (
         <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-          Flying — its route isn’t known, so no arrival estimate.
+          Flying - its route isn’t known, so no arrival estimate.
         </Text>
       ) : null}
 
       {aircraft && (expanded || fullscreen) ? (
         <View style={styles.stats}>
           <Stat label="Altitude" value={aircraft.altitudeFt != null ? `${aircraft.altitudeFt.toLocaleString()} ft` : 'Ground'} />
-          <Stat label="Speed" value={aircraft.groundSpeedKt != null ? `${Math.round(aircraft.groundSpeedKt * 1.852)} km/h` : '—'} />
-          <Stat label="Aircraft" value={[aircraft.type, aircraft.registration].filter(Boolean).join(' · ') || '—'} />
+          <Stat label="Speed" value={aircraft.groundSpeedKt != null ? `${Math.round(aircraft.groundSpeedKt * 1.852)} km/h` : '-'} />
+          <Stat label="Aircraft" value={[aircraft.type, aircraft.registration].filter(Boolean).join(' · ') || '-'} />
           {progress ? <Stat label="Distance left" value={`${Math.round(progress.remainingKm).toLocaleString()} km`} /> : null}
         </View>
       ) : null}
@@ -294,7 +294,7 @@ function CheckinBody({
   const status = !aircraft
     ? 'Waiting for take-off'
     : (aircraft.groundSpeedKt ?? 0) > 5
-      ? 'Taxiing — take-off soon'
+      ? 'Taxiing - take-off soon'
       : 'At the gate';
   return (
     <View style={styles.gap}>
@@ -393,7 +393,7 @@ function FlightInput({
           autoCapitalize="characters"
           autoCorrect={false}
           returnKeyType="go"
-          placeholder="Flight or plane — QF72, VH-EBK"
+          placeholder="Flight or plane - QF72, VH-EBK"
           placeholderTextColor={colors.textFaint}
           style={[styles.searchInput, { color: colors.text, fontFamily: fonts.regular }]}
         />

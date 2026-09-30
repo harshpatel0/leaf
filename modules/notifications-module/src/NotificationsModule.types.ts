@@ -9,11 +9,11 @@ export interface NativeActiveNotification {
   progress: number | null;
   progressMax: number | null;
   progressIndeterminate: boolean;
-  /** Provisional Android 16 "Live Updates" extras — see CanopyNotificationListenerService.kt. */
+  /** Provisional Android 16 "Live Updates" extras - see CanopyNotificationListenerService.kt. */
   liveUpdateExtras: Record<string, string>;
 }
 
-/** An ongoing notification with a live signal — what the Live card shows. */
+/** An ongoing notification with a live signal - what the Live card shows. */
 export interface NativeLiveNotification {
   key: string;
   packageName: string;
@@ -22,7 +22,7 @@ export interface NativeLiveNotification {
   text: string | null;
   subText: string | null;
   postTime: number;
-  /** Notification "when" — the chronometer base for timers. */
+  /** Notification "when" - the chronometer base for timers. */
   when: number;
   usesChronometer: boolean;
   chronometerCountDown: boolean;

@@ -3,7 +3,7 @@ import { useTilesStore } from '@/data/tilesStore';
 import { setPinnedShortcuts } from '@/native/shortcuts';
 
 /**
- * Where a shortcut tile lives — it's in exactly one place: on the bottom
+ * Where a shortcut tile lives - it's in exactly one place: on the bottom
  * shelf, in a shelf folder, or in a drawer. Moving it takes it out of wherever
  * it was.
  */

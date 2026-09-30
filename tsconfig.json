@@ -32,6 +32,9 @@
       ],
       "transit-module": [
         "./modules/transit-module"
+      ],
+      "frost-module": [
+        "./modules/frost-module"
       ]
     }
   },

@@ -38,7 +38,7 @@ const REMOVE_VEIL_MS = 200;
 const REMOVE_SLIDE_MS = 280;
 const REMOVE_CLOSE_MS = 220;
 /** Expanding / collapsing a card: its height, and the arrow turning. */
-const BODY_TIMING = { duration: 320, easing: Easing.bezier(0.2, 0, 0, 1) };
+const BODY_TIMING = { duration: 200, easing: Easing.bezier(0.2, 0, 0, 1) };
 /** Holding a card this long opens its actions. */
 const CARD_HOLD_MS = 420;
 
@@ -46,8 +46,8 @@ const CARD_HOLD_MS = 420;
  * Ratio's Root card: surface panel, big heavy title with →/↓ to collapse or
  * expand, widget body, and a faint "20:50, 25min ago" stamp beneath.
  *
- * Swipe right anywhere on the card (not on its interactive parts) — or hold
- * it — for its actions down its left side: pin, full screen, settings,
+ * Swipe right anywhere on the card (not on its interactive parts) - or hold
+ * it - for its actions down its left side: pin, full screen, settings,
  * delete. They fit the card's height as it is now: one column when there's
  * room, wrapping into more columns for a short (collapsed) card. Rightward, because leftward is how you page back to Tiles. Settings
  * open inside the card itself; full screen gives the widget the whole display.
@@ -84,7 +84,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   const openWidth = useSharedValue(actionsWidth);
   useEffect(() => {
     openWidth.value = actionsWidth;
-    // Open and the card changed height: slide to the new width. Not while closing —
+    // Open and the card changed height: slide to the new width. Not while closing - 
     // tapping Settings closes the actions and changes the card's height at once, and
     // chasing the new width then slid them back out with nothing to close them.
     if (isOpen && offset.value > 0) offset.value = withTiming(actionsWidth, { duration: 160 });
@@ -350,7 +350,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
             radius={compact ? 18 : 22}
             style={[styles.card, compact && styles.cardCompact]}
             // Past the height where all four actions fit in one column, the exact height doesn't
-            // matter — capped, so a card animating open doesn't re-render every frame.
+            // matter - capped, so a card animating open doesn't re-render every frame.
             onLayout={(e: LayoutChangeEvent) => setCardHeight(Math.min(ACTION_COUNT * ACTION_ROW, Math.round(e.nativeEvent.layout.height)))}
           >
             <Animated.View style={bodyStyle}>
@@ -505,7 +505,7 @@ function CardSettings({
 }
 
 /**
- * What you call this card — any card can be named, so two of a kind (a
+ * What you call this card - any card can be named, so two of a kind (a
  * "Work" and a "Uni" commute, two news feeds) are told apart. Cleared, it
  * goes back to the widget's own title.
  */
@@ -582,7 +582,13 @@ function FullscreenCard({ card, visible, onClose }: { card: RootCard; visible: b
   );
 }
 
-/** A whole-screen page over everything, closed by ✕ or back. */
+const FULL_OPEN_MS = 240;
+const FULL_CLOSE_MS = 160;
+
+/**
+ * A whole-screen page over everything, closed by ✕ or back. It simply expands
+ * out (grows from a little smaller while fading in) - nothing morphs into place.
+ */
 function FullscreenShell({
   visible,
   onClose,
@@ -595,6 +601,24 @@ function FullscreenShell({
   children: React.ReactNode;
 }) {
   const colors = useColors();
+  const [present, setPresent] = useState(visible);
+  if (visible && !present) setPresent(true);
+  const grow = useSharedValue(0);
+  const pageStyle = useAnimatedStyle(() => ({
+    opacity: grow.value,
+    transform: [{ scale: 0.9 + 0.1 * grow.value }],
+  }));
+
+  useEffect(() => {
+    if (visible) {
+      grow.value = withTiming(1, { duration: FULL_OPEN_MS, easing: Easing.bezier(0.2, 0, 0, 1) });
+      return;
+    }
+    grow.value = withTiming(0, { duration: FULL_CLOSE_MS });
+    // A timer, not the animation's callback: a lost animation must never leave the page over everything.
+    const timer = setTimeout(() => setPresent(false), FULL_CLOSE_MS + 30);
+    return () => clearTimeout(timer);
+  }, [visible, grow]);
 
   useEffect(() => {
     if (!visible) return;
@@ -605,11 +629,12 @@ function FullscreenShell({
     return () => sub.remove();
   }, [visible, onClose]);
 
-  if (!visible) return null;
+  if (!present) return null;
 
   return (
     // Portal, not Modal: same window, so the keyboard and blur target reach it.
     <Portal>
+      <Animated.View style={[StyleSheet.absoluteFill, pageStyle]} pointerEvents={visible ? 'auto' : 'none'}>
       <SafeAreaView style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>
         {showClose ? (
           <View style={styles.fullBar}>
@@ -626,6 +651,7 @@ function FullscreenShell({
           {children}
         </KeyboardAwareScrollView>
       </SafeAreaView>
+      </Animated.View>
     </Portal>
   );
 }

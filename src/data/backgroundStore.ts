@@ -6,14 +6,23 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { presetFullUrl, type PresetBackground } from '@/consts/backgrounds';
+import { serviceKey, useServiceKey } from '@/data/connectionsStore';
 import { mmkvStorage } from '@/data/storage';
+import {
+  BUILT_IN_UNSPLASH_KEY,
+  creditFor,
+  trackUnsplashDownload,
+  unsplashScreenUrl,
+  type UnsplashCredit,
+  type UnsplashPhoto,
+} from '@/data/unsplash';
 import { exportSystemWallpaper, hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
 
 /**
  * What Canopy draws behind everything in Light/Dark:
  * - `system`: your own wallpaper, copied from the system (needs All-files access).
  * - `photo`: a picture you chose, copied into Canopy's storage.
- * - `none`: nothing — the system wallpaper shows through the window, but Android
+ * - `none`: nothing - the system wallpaper shows through the window, but Android
  *   won't let apps blur it, so surfaces fall back to plain tints.
  * Only what Canopy draws itself can be blurred.
  */
@@ -25,6 +34,10 @@ interface BackgroundState {
   photoUri: string | null;
   /** Which built-in background `photoUri` is, if it is one. */
   presetId: string | null;
+  /** Who took `photoUri`, if it came from an Unsplash search. */
+  unsplash: UnsplashCredit | null;
+  /** Unsplash photo currently downloading. Session only. */
+  unsplashDownloadingId: string | null;
   /** Built-in background currently downloading. Session only. */
   downloadingId: string | null;
   /** Latest export of the system wallpaper. */
@@ -37,7 +50,9 @@ interface BackgroundState {
   pickPhoto: () => Promise<boolean>;
   /** Downloads a built-in background (once) and uses it. Resolves false on failure. */
   choosePreset: (preset: PresetBackground) => Promise<boolean>;
-  /** Switch to the system wallpaper — asks for access first if needed. */
+  /** Downloads a photo from an Unsplash search and uses it. Resolves false on failure. */
+  chooseUnsplash: (photo: UnsplashPhoto) => Promise<boolean>;
+  /** Switch to the system wallpaper - asks for access first if needed. */
   switchToSystemWallpaper: () => Promise<void>;
   refreshSystemWallpaper: () => Promise<boolean>;
 }
@@ -48,6 +63,8 @@ export const useBackgroundStore = create<BackgroundState>()(
       source: 'none',
       photoUri: null,
       presetId: null,
+      unsplash: null,
+      unsplashDownloadingId: null,
       downloadingId: null,
       systemUri: null,
       awaitingAccess: false,
@@ -87,6 +104,23 @@ export const useBackgroundStore = create<BackgroundState>()(
         }
       },
 
+      chooseUnsplash: async (photo) => {
+        const key = unsplashKey();
+        if (!key) return false;
+        set({ unsplashDownloadingId: photo.id });
+        try {
+          const target = new File(Paths.document, `canopy-background-unsplash-${photo.id}.jpg`);
+          if (!target.exists) await File.downloadFileAsync(unsplashScreenUrl(photo), target);
+          trackUnsplashDownload(photo, key);
+          replacePhoto(target.uri, null, creditFor(photo));
+          return true;
+        } catch {
+          return false;
+        } finally {
+          set({ unsplashDownloadingId: null });
+        }
+      },
+
       switchToSystemWallpaper: async () => {
         if (!hasAllFilesAccess()) {
           set({ awaitingAccess: true });
@@ -111,6 +145,7 @@ export const useBackgroundStore = create<BackgroundState>()(
         source: state.source,
         photoUri: state.photoUri,
         presetId: state.presetId,
+        unsplash: state.unsplash,
         systemUri: state.systemUri,
       }),
     },
@@ -118,9 +153,9 @@ export const useBackgroundStore = create<BackgroundState>()(
 );
 
 /** Switch to a new photo file and delete the one it replaces. */
-function replacePhoto(uri: string, presetId: string | null): void {
+function replacePhoto(uri: string, presetId: string | null, unsplash: UnsplashCredit | null = null): void {
   const previous = useBackgroundStore.getState().photoUri;
-  useBackgroundStore.setState({ source: 'photo', photoUri: uri, presetId });
+  useBackgroundStore.setState({ source: 'photo', photoUri: uri, presetId, unsplash });
   if (previous && previous !== uri) {
     try {
       new File(previous).delete();
@@ -128,6 +163,15 @@ function replacePhoto(uri: string, presetId: string | null): void {
       // Already gone.
     }
   }
+}
+
+/** The Unsplash key to search with: yours from Connections, else one built into the app. */
+export function unsplashKey(): string | null {
+  return serviceKey('unsplash') ?? BUILT_IN_UNSPLASH_KEY;
+}
+
+export function useUnsplashKey(): string | null {
+  return useServiceKey('unsplash') ?? BUILT_IN_UNSPLASH_KEY;
 }
 
 /** The picture to draw, if any. */
@@ -141,7 +185,7 @@ let started = false;
 
 /**
  * On every return to the foreground: finish a pending "use system wallpaper"
- * once access was granted, and pick up a changed system wallpaper (cheap — the
+ * once access was granted, and pick up a changed system wallpaper (cheap - the
  * export is skipped when the wallpaper id hasn't changed).
  */
 export function startBackgroundSync(): void {

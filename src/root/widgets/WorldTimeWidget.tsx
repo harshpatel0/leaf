@@ -206,7 +206,7 @@ function CityPicker({ onPick, limit = 5 }: { onPick: (zone: string) => void; lim
   );
 }
 
-/** Your cities in order — move, remove, add. Opened out, the search lists more matches. */
+/** Your cities in order - move, remove, add. Opened out, the search lists more matches. */
 function WorldTimeSettings({ card, update, expanded }: WidgetSettingsProps) {
   const zones = (card.data as WorldTimeData).zones ?? DEFAULT_ZONES;
   const colors = useColors();

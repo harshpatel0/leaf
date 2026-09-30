@@ -26,7 +26,7 @@ interface TempChartProps {
   height?: number;
 }
 
-/** Catmull-Rom through the points, as cubic Béziers — a smooth curve that passes every point. */
+/** Catmull-Rom through the points, as cubic Béziers - a smooth curve that passes every point. */
 function smoothPath(points: [number, number][]): string {
   if (points.length === 0) return '';
   let d = `M${points[0][0]} ${points[0][1]}`;

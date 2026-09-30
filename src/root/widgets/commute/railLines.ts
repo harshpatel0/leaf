@@ -3,7 +3,7 @@
  * typical running times between stations (median of the timetable). Built
  * from Transperth's GTFS timetable, which is available free of charge from
  * www.transperth.wa.gov.au. Station order matches lineData.ts.
- * Generated — regenerate from a new timetable rather than editing by hand.
+ * Generated - regenerate from a new timetable rather than editing by hand.
  */
 
 export interface RailLine {

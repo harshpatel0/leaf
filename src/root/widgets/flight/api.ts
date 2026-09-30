@@ -1,5 +1,5 @@
 /**
- * Flight tracking via adsb.lol and adsb.fi — free, keyless, open ADS-B data:
+ * Flight tracking via adsb.lol and adsb.fi - free, keyless, open ADS-B data:
  * live position/altitude/speed for aircraft in the air, plus route (origin /
  * destination airports) from adsb.lol's standing data. Both are asked at once
  * (each rate-limits on its own, and each sees planes the other misses); the
@@ -51,7 +51,7 @@ export interface Aircraft {
   track: number | null;
 }
 
-/** Actually flying — off the ground and moving (not a transponder at the gate or taxiing). */
+/** Actually flying - off the ground and moving (not a transponder at the gate or taxiing). */
 export function isAirborne(aircraft: Aircraft | null | undefined): boolean {
   return !!aircraft && aircraft.altitudeFt !== null && aircraft.altitudeFt > 0 && (aircraft.groundSpeedKt ?? 0) > 60;
 }
@@ -70,7 +70,7 @@ export interface Route {
   destination: Airport;
 }
 
-/** The tracking service asked us to slow down (HTTP 429) — not an outage. */
+/** The tracking service asked us to slow down (HTTP 429) - not an outage. */
 export class RateLimitedError extends Error {}
 
 /**

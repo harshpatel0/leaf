@@ -13,13 +13,13 @@ export interface DragItem {
   /** Size of the tile, so the floating copy matches it. */
   width: number;
   height: number;
-  /** Where the finger held the tile, from its top-left — keeps the copy under the finger. */
+  /** Where the finger held the tile, from its top-left - keeps the copy under the finger. */
   grabX: number;
   grabY: number;
 }
 
 interface DragState {
-  /** A tile is being held (its sheet opened) — page swipes stand aside. */
+  /** A tile is being held (its sheet opened) - page swipes stand aside. */
   holding: boolean;
   /** A tile is being dragged. */
   drag: DragItem | null;
@@ -39,7 +39,7 @@ export interface DropRect {
   priority: number;
 }
 
-/** The finger, in window coordinates — read by the floating tile on the UI thread. */
+/** The finger, in window coordinates - read by the floating tile on the UI thread. */
 export const dragX = makeMutable(0);
 export const dragY = makeMutable(0);
 export const dropRects = makeMutable<DropRect[]>([]);

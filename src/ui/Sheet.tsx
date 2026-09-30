@@ -14,10 +14,21 @@ interface SheetProps {
   visible: boolean;
   onClose: () => void;
   title?: string;
+  /**
+   * Open in place instead of sliding up from off-screen: the panel fades in
+   * where it rests and rides up with the keyboard (search, whose field starts
+   * right where the bottom bar is).
+   */
+  rise?: boolean;
+  /** Room under the content while the keyboard is down, above the system bars. Default 16. */
+  bottomGap?: number;
   children: React.ReactNode;
 }
 
-const OPEN_MS = 220;
+export const SHEET_OPEN_MS = 220;
+const OPEN_MS = SHEET_OPEN_MS;
+/** Room between the content and the keyboard while it's up. */
+const KEYBOARD_GAP = 10;
 const DISMISS_DRAG = 90;
 
 /**
@@ -26,7 +37,7 @@ const DISMISS_DRAG = 90;
  * backdrop or go back to dismiss. Rides up above the keyboard. Rendered through
  * the Portal (not RN Modal) so it sees keyboard insets and Canopy's blur target.
  */
-export function Sheet({ visible, onClose, title, children }: SheetProps) {
+export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, children }: SheetProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
@@ -75,12 +86,17 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
   const maxHeight = screenHeight * 0.88;
+  const restGap = insets.bottom + bottomGap;
   const panelStyle = useAnimatedStyle(() => {
-    const lift = Math.max(0, -keyboardHeight.value);
+    const keyboard = Math.max(0, -keyboardHeight.value);
+    // The keyboard covers the system bars too: over it, just a small gap.
+    const lift = Math.max(0, keyboard - restGap + KEYBOARD_GAP);
+    const enter = rise ? (1 - progress.value) * 12 : (1 - progress.value) * screenHeight * 0.6;
     return {
       bottom: lift,
       maxHeight: maxHeight - lift,
-      transform: [{ translateY: (1 - progress.value) * screenHeight * 0.6 + dragY.value }],
+      opacity: rise ? progress.value : 1,
+      transform: [{ translateY: enter + dragY.value }],
     };
   });
 
@@ -95,7 +111,7 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
         <Animated.View
           style={[
             styles.panel,
-            { paddingBottom: insets.bottom + 16 },
+            { paddingBottom: restGap },
             panelStyle,
           ]}
         >

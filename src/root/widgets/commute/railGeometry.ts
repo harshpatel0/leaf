@@ -3,7 +3,7 @@ import { LINE_STATIONS } from '@/root/widgets/commute/lineData';
 
 /**
  * Laying a train line out in metres around a station, and placing a train on
- * it from how long until it leaves that station — the RailMap's geometry.
+ * it from how long until it leaves that station - the RailMap's geometry.
  */
 
 /** A run the timetable doesn't give: assume this. */
@@ -13,7 +13,7 @@ export type XY = [number, number];
 
 export const key = (name: string) => name.trim().replace(/ (Stn|Station)$/, '').toLowerCase();
 
-/** Metres east / south of an origin (flat — fine over a city). */
+/** Metres east / south of an origin (flat - fine over a city). */
 export function projector(lat0: number, lon0: number) {
   const kx = 111_320 * Math.cos((lat0 * Math.PI) / 180);
   const ky = 110_540;
@@ -116,7 +116,7 @@ export type TrainWhere =
 const AT_S = 30;
 
 /**
- * Where a train `secondsAway` from leaving `here` (heading `dir`) is now —
+ * Where a train `secondsAway` from leaving `here` (heading `dir`) is now - 
  * walked back along the timetable's running times, as the map does.
  */
 export function trainWhere(line: string, here: number, dir: 1 | -1, secondsAway: number): TrainWhere | null {

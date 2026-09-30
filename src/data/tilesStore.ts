@@ -28,7 +28,7 @@ interface TilesState {
   drawers: Drawer[];
   /** Only apps that differ from DEFAULT_TILE_SETTINGS have an entry. */
   tileSettings: Record<string, TileSettings>;
-  /** Which drawers are expanded. Session state — never persisted. */
+  /** Which drawers are expanded. Session state - never persisted. */
   openDrawerIds: string[];
   /** What the last swipe-down closed, so the next swipe-down restores it. Session state. */
   recentlyClosedDrawerIds: string[] | null;
@@ -51,7 +51,7 @@ interface TilesState {
   setTileWide: (packageName: string, wide: boolean) => void;
 
   toggleDrawer: (id: string) => void;
-  /** Quick swipe-down: close all open drawers (remembering them) — or, if none are open, restore the remembered set. */
+  /** Quick swipe-down: close all open drawers (remembering them) - or, if none are open, restore the remembered set. */
   collapseOrRestoreDrawers: () => void;
   /** Swipe-and-hold: temporarily show every drawer without touching the remembered set. */
   peekAllDrawers: () => void;

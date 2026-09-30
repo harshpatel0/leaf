@@ -1,6 +1,6 @@
 import { router, usePathname } from 'expo-router';
 import { ChevronsDownUp, ChevronsUpDown, Leaf as LeafGlyph, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -16,7 +16,7 @@ import { useBounceStyle } from '@/launch/bounce';
 import { registerLeaf } from '@/launch/launchStore';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SearchOverlay } from '@/components/SearchOverlay';
+import { SEARCH_BAR, SearchOverlay } from '@/components/SearchOverlay';
 import { THEME_LABEL, THEME_ORDER } from '@/consts/colors';
 import { PageId } from '@/consts/pages';
 import { THEME_ICON } from '@/consts/themeIcons';
@@ -27,13 +27,13 @@ import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { SHEET_OPEN_MS } from '@/ui/Sheet';
 import { SurfaceFill } from '@/ui/Surface';
 import { WIDGETS } from '@/root/registry';
 import { haptics } from '@/utils/haptics';
 
-const BAR_HEIGHT = 54;
-const BAR_SIDE = 14;
-const BAR_BOTTOM_GAP = 10;
+// Shared with search, whose field opens right where the bar is.
+const { height: BAR_HEIGHT, side: BAR_SIDE, bottomGap: BAR_BOTTOM_GAP } = SEARCH_BAR;
 const LEAF_SIZE = 40;
 const LEAF_INSET = (BAR_HEIGHT - LEAF_SIZE) / 2;
 
@@ -57,7 +57,7 @@ interface LeafMenuItem {
  * label + circle actions grows upward; slide to one (it lights up in the
  * accent) and release to run it.
  */
-/** Every card off Root (their pins and Android widgets too) — after a confirm, since it can't be undone. */
+/** Every card off Root (their pins and Android widgets too) - after a confirm, since it can't be undone. */
 function confirmClearRoot() {
   Alert.alert('Clear Root?', 'Every card on Root is removed, along with its pin. This can’t be undone.', [
     { text: 'Cancel', style: 'cancel' },
@@ -82,7 +82,9 @@ export function BottomBar() {
   const pathname = usePathname();
   const isSettings = pathname === '/settings';
   const isOnboarding = pathname === '/onboarding';
-  const currentPage = useUiStore((state) => state.currentPage);
+  // The page it has come to rest on, not the one being swiped to: changing this rebuilds the menu
+  // (its rows are icons) and the bar's gesture, which used to land in the middle of the slide.
+  const currentPage = useUiStore((state) => state.settledPage);
   const theme = useUiStore((state) => state.theme);
   const setTheme = useUiStore((state) => state.setTheme);
   const colors = useColors();
@@ -190,6 +192,12 @@ export function BottomBar() {
     opacity: openProgress.value,
     transform: [{ translateY: (1 - openProgress.value) * 16 }],
   }));
+  // Search: the bar hands over to the sheet's field (same spot) and takes back over on close.
+  const barFade = useSharedValue(1);
+  useEffect(() => {
+    barFade.value = withTiming(searchVisible ? 0 : 1, { duration: SHEET_OPEN_MS });
+  }, [searchVisible, barFade]);
+  const barStyle = useAnimatedStyle(() => ({ opacity: barFade.value }));
   const leafBounce = useBounceStyle('leaf');
   const leafStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - openProgress.value * 0.1 }] }));
 
@@ -225,12 +233,13 @@ export function BottomBar() {
       </Animated.View>
 
       <GestureDetector gesture={gesture}>
-        <View
+        <Animated.View
           style={[
             styles.bar,
             {
               bottom: insets.bottom + BAR_BOTTOM_GAP,
             },
+            barStyle,
           ]}
         >
           <SurfaceFill material="card" borderRadius={BAR_HEIGHT / 2} />
@@ -253,7 +262,7 @@ export function BottomBar() {
               <LeafGlyph size={19} color={isLightTheme ? '#FFFFFF' : '#111111'} strokeWidth={2.2} />
             </Animated.View>
           </Animated.View>
-        </View>
+        </Animated.View>
       </GestureDetector>
 
       <SearchOverlay visible={searchVisible} onClose={() => setSearchVisible(false)} />

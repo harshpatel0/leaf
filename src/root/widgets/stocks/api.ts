@@ -1,5 +1,5 @@
 /**
- * Market data from Yahoo Finance's public chart and search endpoints —
+ * Market data from Yahoo Finance's public chart and search endpoints - 
  * keyless. Only the ticker symbols are sent. Prices can be delayed by the
  * exchange (typically up to 15 minutes).
  */
@@ -13,7 +13,7 @@ export interface Quote {
   currency: string | null;
   price: number;
   previousClose: number;
-  /** Today's intraday closes, oldest first (nulls dropped) — for the sparkline. */
+  /** Today's intraday closes, oldest first (nulls dropped) - for the sparkline. */
   points: number[];
   /** Seconds since epoch of the last trade. */
   time: number;

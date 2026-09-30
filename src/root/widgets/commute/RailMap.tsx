@@ -22,7 +22,7 @@ const HEADING_S = 15;
 /**
  * The watched station on a wireframe of the network: a faint kilometre grid,
  * every line faintly in its colour, the watched line bold with its stations,
- * and the trains coming in both ways — placed from their live departure times
+ * and the trains coming in both ways - placed from their live departure times
  * and the timetable's running times (Transperth doesn't publish where trains
  * are), each with an arrow the way it's going. With `towards`, trains that
  * don't take you there are dimmed.

@@ -17,7 +17,7 @@ private const val ICON_DIR = "canopy-shortcut-icons"
 private const val ICON_SIZE_PX = 96
 
 /**
- * Dynamic (recent chats…), manifest, pinned — and cached: conversation
+ * Dynamic (recent chats…), manifest, pinned - and cached: conversation
  * shortcuts (a chat in Instagram, WhatsApp) are often only cached.
  */
 private val MATCH_FLAGS: Int =
@@ -64,7 +64,7 @@ class ShortcutsModule : Module() {
         .map(::shortcutToMap)
     }
 
-    // Every app's shortcuts at once — for search. Only the default home app may
+    // Every app's shortcuts at once - for search. Only the default home app may
     // read them; icons render once and are cached on disk like app icons.
     AsyncFunction("getAllShortcuts") {
       if (!hasHostPermission()) return@AsyncFunction emptyList<Map<String, Any?>>()

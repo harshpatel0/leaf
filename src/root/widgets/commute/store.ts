@@ -37,7 +37,7 @@ export interface LeaveAlert {
   enabled: boolean;
   /** Which of the card's stops you're heading for. */
   stopId: string;
-  /** Where you leave from — an address or place Google Maps understands. */
+  /** Where you leave from - an address or place Google Maps understands. */
   from: string;
   mode: TravelMode;
   /** Extra minutes of slack. */
@@ -58,8 +58,6 @@ export interface CommuteData {
   /** Show the wireframe map when expanded. Default on. */
   map?: boolean;
   leave?: LeaveAlert | null;
-  /** Google Maps Platform key, for the leave alert's travel time. */
-  mapsKey?: string;
   /** Turned off for this card (its settings → Live notification). */
   liveNotify?: boolean;
   /**
@@ -80,8 +78,8 @@ export function isTracking(data: CommuteData, stopId: string, now: number): bool
 
 /**
  * The live button: start (or stop) following a train stop as a live
- * notification. Starting turns on live notifications for the card — and in
- * Settings, if they were off — since that's what the button is for.
+ * notification. Starting turns on live notifications for the card - and in
+ * Settings, if they were off - since that's what the button is for.
  */
 export function toggleTracking(cardId: string, stopId: string): boolean {
   const store = useRootStore.getState();
@@ -220,7 +218,7 @@ export async function ensureTimetable(force = false): Promise<void> {
   try {
     const status = await getTimetableStatus();
     useCommuteStore.setState((s) => ({ timetable: { ...s.timetable, hasData: status.hasData, syncedAt: status.syncedAt } }));
-    // No bus stops yet: just report — the first download waits for "Download".
+    // No bus stops yet: just report - the first download waits for "Download".
     if (!force && stopIds.length === 0 && !status.stops.length) return;
     const stale = !status.hasData || Date.now() - status.syncedAt > TIMETABLE_MAX_AGE_MS;
     const missing = stopIds.some((id) => !status.stops.includes(id));

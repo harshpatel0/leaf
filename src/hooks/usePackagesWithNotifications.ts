@@ -45,7 +45,7 @@ export function usePackagesWithNotifications(): Set<string> {
   return useNotificationBadgeStore((state) => state.packages);
 }
 
-/** Whether one package has a notification — re-renders only when that answer flips. */
+/** Whether one package has a notification - re-renders only when that answer flips. */
 export function useHasNotification(packageName: string): boolean {
   return useNotificationBadgeStore((state) => state.packages.has(packageName));
 }

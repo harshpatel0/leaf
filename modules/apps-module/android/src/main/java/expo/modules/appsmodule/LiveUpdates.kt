@@ -9,8 +9,8 @@ import android.content.Intent
 import android.os.Build
 
 /**
- * Leaf's own live notifications — a running timer or stopwatch, a flight in
- * the air, a game being played — mirrored from Root cards. Ongoing and silent;
+ * Leaf's own live notifications - a running timer or stopwatch, a flight in
+ * the air, a game being played - mirrored from Root cards. Ongoing and silent;
  * on Android 16+ they ask to be promoted to Live Updates (the status-bar chip
  * and lock-screen/Now bar spot). Clocks tick on their own via the system
  * chronometer, so nothing needs to post every second.
@@ -46,7 +46,7 @@ object LiveUpdates {
     }
 
   private fun openLeaf(context: Context, tag: String): PendingIntent {
-    // Back to Leaf as the home screen — the ordinary app-open route made a second copy of it.
+    // Back to Leaf as the home screen - the ordinary app-open route made a second copy of it.
     val intent = Intent(Intent.ACTION_MAIN)
       .addCategory(Intent.CATEGORY_HOME)
       .setPackage(context.packageName)

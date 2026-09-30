@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   Pressable,
@@ -58,9 +58,10 @@ import { useAnyHasNotification, useHasNotification } from '@/hooks/usePackagesWi
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { launchShortcut } from '@/native/shortcuts';
 import { AppTile, TILE_HEIGHT_RATIO, type TileChip } from '@/ui/AppTile';
+import { LockTapArea } from '@/ui/LockTapArea';
 import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 import { formatDurationMinutes } from '@/utils/formatDuration';
-import { CascadeIn, GrowInX } from '@/ui/micro';
+import { GrowInX } from '@/ui/micro';
 import { trayProgress, useStickyStripSpace } from '@/data/pinnedStripStore';
 import { haptics } from '@/utils/haptics';
 
@@ -78,23 +79,21 @@ const TRAY_REVEAL = 140;
 /** Past this share of the way (or a flick), letting go finishes opening / closing. */
 const TRAY_COMMIT = 0.35;
 const TRAY_FLICK = 500;
-/** The tray's frost: rising with it, then clearing once it's up. */
+/** The tray's frost rises with it and stays while it's up. */
 const VEIL_APPEAR_MS = 300;
-const VEIL_CLEAR_MS = 150;
 /** Folded away, the pinned cards leave this much at the top (the veil's peeking edge). */
 const FREED_TOP_KEEP = 18;
 /** Frosted room above the tray's tiles. */
 const TRAY_TOP_ROOM = 28;
 
 /**
- * Tiles — the home page. Pinned widgets at the top; drawers as big heavy names
+ * Tiles - the home page. Pinned widgets at the top; drawers as big heavy names
  * in the lower-middle of the screen; pinned apps beneath them, above the bar. Tap a name to open it inline as a 5-column grid
  * of tiles. Swipe down to close everything (again to restore); swipe down and
  * hold to peek every drawer until you let go.
  */
 export function TilesPage() {
   const drawers = useTilesStore((state) => state.drawers);
-  const openDrawerIds = useTilesStore((state) => state.openDrawerIds);
   const apps = useInstalledAppsStore((state) => state.apps);
   const hidden = useHiddenAppsStore((state) => state.hiddenAppPackages);
   const openEditor = useTilesSheetStore((state) => state.openEditor);
@@ -113,7 +112,9 @@ export function TilesPage() {
   const stickyStrip = useUiStore((state) => state.pinnedStripOnRoot);
   const stickySpace = useStickyStripSpace();
   const hasPinnedApps = usePinnedStore((state) => state.items.some(isShelfItem));
-  const trayMode = hidePinnedTiles && hasPinnedApps;
+  const useDrawers = useUiStore((state) => state.useDrawers);
+  // Without drawers the pinned tiles are the page: always shown, never tucked away.
+  const trayMode = useDrawers && hidePinnedTiles && hasPinnedApps;
   /** 0 = tucked below the screen, 1 = up. Follows the finger mid-swipe. */
   // Shared, so the sticky pinned strip (drawn over every page) can fold with it too.
   const tray = trayProgress;
@@ -129,8 +130,8 @@ export function TilesPage() {
   const [trayHeight, setTrayHeight] = useState(0);
 
   /**
-   * The frost behind the tray plays once — rising with it, then clearing
-   * once it's up — rather than staying. 1 = following the tray, 0 = cleared.
+   * The frost behind the tray: rises with it and stays while it's up.
+   * 1 = following the tray, 0 = off.
    */
   const veilFade = useSharedValue(0);
 
@@ -139,12 +140,8 @@ export function TilesPage() {
       const wasOpen = trayOpenRef.current;
       tray.value = withTiming(open ? 1 : 0, { duration: open ? VEIL_APPEAR_MS : 240 }, (finished) => {
         if (!finished) return;
-        if (open && !wasOpen) {
-          // Up: the frost clears off, leaving just the tiles.
-          veilFade.value = withTiming(0, { duration: VEIL_CLEAR_MS }, (cleared) => {
-            if (cleared) runOnJS(setVeilLive)(false);
-          });
-        } else if (!open) {
+        // Up: the frost stays behind the tiles. Fully tucked away: its blur can rest.
+        if (!open) {
           // Fully tucked away: the veil's blur can rest.
           runOnJS(setVeilLive)(false);
         }
@@ -178,7 +175,7 @@ export function TilesPage() {
 
   const cell = (width - 2 * (PAGE_GUTTER - CELL_PAD)) / COLUMNS;
 
-  /** Launchable, visible apps by package — drawers skip anything uninstalled or hidden. */
+  /** Launchable, visible apps by package - drawers skip anything uninstalled or hidden. */
   const appsByPackage = useMemo(() => {
     const hiddenSet = new Set(hidden);
     return new Map(apps.filter((app) => !hiddenSet.has(app.packageName)).map((app) => [app.packageName, app]));
@@ -204,7 +201,7 @@ export function TilesPage() {
       setTimeout(() => {
         const y = sectionY.current.get(id);
         if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - insets.top - 12), animated: true });
-      }, 220);
+      }, 60);
     },
     [insets.top],
   );
@@ -231,7 +228,7 @@ export function TilesPage() {
       .simultaneousWithExternalGesture(native)
       .onStart(() => {
         // Which way it's going isn't known yet at activation (translation
-        // reads 0 here) — the first movement decides, in onUpdate.
+        // reads 0 here) - the first movement decides, in onUpdate.
         directionDecided.current = false;
         drivingTray.current = false;
         startedAtTop.current = false;
@@ -261,7 +258,7 @@ export function TilesPage() {
         }
         if (!drivingTray.current) return;
         // Pulling it up: the frost rises with the finger. Pushing it down: no frost.
-        // Always restored here — a quick swipe back up can land while the last
+        // Always restored here - a quick swipe back up can land while the last
         // one's frost was still clearing (or its blur being switched off).
         if (!trayOpenRef.current && (veilFade.value !== 1 || !veilLiveRef.current)) {
           veilLiveRef.current = true;
@@ -352,7 +349,7 @@ export function TilesPage() {
     [cell, shelfTileHeight],
   );
 
-  const isEmpty = drawers.length === 0;
+  const isEmpty = useDrawers && drawers.length === 0;
 
   return (
     <View style={styles.container}>
@@ -397,7 +394,7 @@ export function TilesPage() {
                 )
               )}
               {/* Drawer position (Settings): spacers above / below place the drawers top, middle or bottom. */}
-              {drawerVertical !== 'top' ? <View style={styles.spacer} /> : null}
+              {!useDrawers || drawerVertical !== 'top' ? <LockTapArea style={styles.spacer} /> : null}
               {isEmpty ? (
                 <View style={styles.empty}>
                   <Text style={[styles.emptyTitle, shadow, { color: colors.onPage, fontFamily: fonts.heavy }]}>No drawers yet</Text>
@@ -414,7 +411,7 @@ export function TilesPage() {
                     </Text>
                   </Pressable>
                 </View>
-              ) : (
+              ) : useDrawers ? (
                 drawers.map((drawer) => (
                   <Animated.View
                     key={drawer.id}
@@ -422,7 +419,6 @@ export function TilesPage() {
                   >
                     <DrawerSection
                       drawer={drawer}
-                      isOpen={openDrawerIds.includes(drawer.id)}
                       appsByPackage={appsByPackage}
                       cell={cell}
                       onToggle={toggle}
@@ -431,9 +427,9 @@ export function TilesPage() {
                     />
                   </Animated.View>
                 ))
-              )}
-              {drawerVertical !== 'bottom' ? <View style={styles.spacer} /> : null}
-              {/* Pinned apps sit at the bottom, just above the bar — unless tucked away. */}
+              ) : null}
+              {useDrawers && drawerVertical !== 'bottom' ? <LockTapArea style={styles.spacer} /> : null}
+              {/* Pinned apps sit at the bottom, just above the bar - unless tucked away. */}
               {trayMode ? <Animated.View style={trayRoomStyle} /> : (
                 <View style={styles.pinned}>
                   <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} />
@@ -479,7 +475,6 @@ export function TilesPage() {
 
 const DrawerSection = memo(function DrawerSection({
   drawer,
-  isOpen,
   appsByPackage,
   cell,
   onToggle,
@@ -487,7 +482,6 @@ const DrawerSection = memo(function DrawerSection({
   align,
 }: {
   drawer: Drawer;
-  isOpen: boolean;
   appsByPackage: Map<string, InstalledApp>;
   cell: number;
   onToggle: (id: string) => void;
@@ -497,6 +491,8 @@ const DrawerSection = memo(function DrawerSection({
 }) {
   const colors = useColors();
   const fonts = useFontFamily();
+  // Its own subscription: opening a drawer re-renders that drawer, not the page and its siblings.
+  const isOpen = useTilesStore((state) => state.openDrawerIds.includes(drawer.id));
   const openPicker = useTilesSheetStore((state) => state.openPicker);
   const shadow = usePageTextShadow();
   const minutes = useTotalUsageMinutes(drawer.packageNames);
@@ -558,7 +554,7 @@ const DrawerSection = memo(function DrawerSection({
         <View style={styles.grid}>
           {members.map((member, index) =>
             index < mounted ? (
-              <CascadeIn key={member.key} index={index}>
+              <Fragment key={member.key}>
                 {member.kind === 'app' ? (
                   <TileCell app={member.app} cell={cell} source={source} targetId={`cell:${drawer.id}:${member.key}`} />
                 ) : (
@@ -571,7 +567,7 @@ const DrawerSection = memo(function DrawerSection({
                     targetId={`cell:${drawer.id}:${member.key}`}
                   />
                 )}
-              </CascadeIn>
+              </Fragment>
             ) : (
               <View
                 key={member.key}
@@ -600,144 +596,43 @@ const DrawerSection = memo(function DrawerSection({
   );
 });
 
-const COLLAPSE_TIMING = { duration: 240, easing: Easing.bezier(0.2, 0, 0, 1) };
+/** A drawer's grid fades in / out this fast - its space appears and goes at once. */
+const FADE_IN_MS = 110;
+const FADE_OUT_MS = 80;
 
 /**
- * A drawer's grid opening and closing: its height grows from nothing to the
- * grid's own height (and back), so the drawers below move with it frame by
- * frame — no gap, no overlap. Content fades with it; closed, it unmounts.
+ * A drawer's grid opening and closing. Instant: the grid takes its place at its
+ * full height on the very first frame (the drawers below move at once) and only
+ * fades - no height animation to wait on, no measuring pass. Closed, it unmounts.
  */
 function Collapse({ open, children }: { open: boolean; children: React.ReactNode }) {
   const [present, setPresent] = useState(open);
   const [prevOpen, setPrevOpen] = useState(open);
-  /**
-   * While opening / closing, the grid is laid out on its own (absolutely) so it
-   * measures its real height — inside the container held at 0 it measured 0.
-   * Settled open, it lays out normally again.
-   */
-  const [free, setFree] = useState(false);
   if (open !== prevOpen) {
     setPrevOpen(open);
-    setFree(true);
     if (open) setPresent(true);
   }
-  /** -1 = natural height (settled open); otherwise the animated height. */
-  const height = useSharedValue(open ? -1 : 0);
-  /** The grid's measured height, for the fade. */
-  const contentHeight = useSharedValue(0);
-
-  // Decisions live on the JS side (plain refs): reading shared values back from JS can be stale.
-  /** The grid's last measured height. */
-  const lastHeight = useRef(0);
-  /** Opened before the grid's first layout came in: grow as soon as it does. */
-  const waitingForLayout = useRef(false);
-  /** Settled open at its natural height (not mid-animation). */
-  const settledOpen = useRef(open);
-  /** Bumped on every open / close: a finished animation only counts if it's still the latest. */
-  const generation = useRef(0);
-
-  const finishOpen = useCallback((g: number) => {
-    if (g !== generation.current) return;
-    settledOpen.current = true;
-    setFree(false);
-  }, []);
-  const finishClose = useCallback((g: number) => {
-    if (g === generation.current) setPresent(false);
-  }, []);
-
-  /**
-   * Backstop for a lost animation (Leaf sent to the background mid-way, its
-   * end never reported): once it should have finished, settle it from here —
-   * else the drawer sticks shut (height 0) and taps on its name do nothing.
-   */
-  const backstop = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const setBackstop = useCallback((settle: () => void) => {
-    if (backstop.current) clearTimeout(backstop.current);
-    backstop.current = setTimeout(settle, COLLAPSE_TIMING.duration + 200);
-  }, []);
-  useEffect(
-    () => () => {
-      if (backstop.current) clearTimeout(backstop.current);
-    },
-    [],
-  );
-
-  const grow = useCallback(
-    (to: number, g: number) => {
-      height.value = withTiming(to, COLLAPSE_TIMING, (finished) => {
-        if (!finished) return;
-        height.value = -1;
-        runOnJS(finishOpen)(g);
-      });
-      setBackstop(() => {
-        if (g !== generation.current || settledOpen.current) return;
-        height.value = -1;
-        finishOpen(g);
-      });
-    },
-    [height, finishOpen, setBackstop],
-  );
+  const shown = useSharedValue(open ? 1 : 0);
 
   useEffect(() => {
-    generation.current += 1;
-    const g = generation.current;
     if (open) {
-      if (settledOpen.current) return;
-      // Measured already (the grid's layout can land before this effect, or it's still
-      // there mid-close): grow now. Otherwise the first layout starts it.
-      if (lastHeight.current > 0) grow(lastHeight.current, g);
-      else waitingForLayout.current = true;
+      shown.value = withTiming(1, { duration: FADE_IN_MS, easing: Easing.out(Easing.quad) });
       return;
     }
-    waitingForLayout.current = false;
-    // From its natural height, pin the current size first so the fold starts from there.
-    if (settledOpen.current) height.value = lastHeight.current;
-    settledOpen.current = false;
-    height.value = withTiming(0, COLLAPSE_TIMING, (finished) => {
-      if (finished) runOnJS(finishClose)(g);
-    });
-    setBackstop(() => {
-      if (g !== generation.current) return;
-      height.value = 0;
-      finishClose(g);
-    });
-  }, [open, height, grow, finishClose, setBackstop]);
+    shown.value = withTiming(0, { duration: FADE_OUT_MS });
+    // A timer, not the animation's callback: a lost animation must never leave the grid mounted.
+    const timer = setTimeout(() => setPresent(false), FADE_OUT_MS + 20);
+    return () => clearTimeout(timer);
+  }, [open, shown]);
 
-  const style = useAnimatedStyle(() => {
-    if (height.value === -1) return { height: 'auto', opacity: 1 };
-    const share = contentHeight.value > 0 ? height.value / contentHeight.value : 0;
-    return { height: height.value, opacity: Math.min(1, share * 1.4) };
-  });
+  const style = useAnimatedStyle(() => ({ opacity: shown.value }));
 
   if (!present) return null;
-  return (
-    <Animated.View style={[styles.collapse, style]}>
-      <View
-        style={free ? styles.collapseContent : undefined}
-        onLayout={(e: LayoutChangeEvent) => {
-          const h = e.nativeEvent.layout.height;
-          if (h <= 0) return;
-          const changed = h !== lastHeight.current;
-          lastHeight.current = h;
-          contentHeight.value = h;
-          if (!open) return;
-          if (waitingForLayout.current) {
-            waitingForLayout.current = false;
-            grow(h, generation.current);
-          } else if (changed && !settledOpen.current) {
-            // Still growing and the grid's size moved (tiles arriving): aim there instead.
-            grow(h, generation.current);
-          }
-        }}
-      >
-        {children}
-      </View>
-    </Animated.View>
-  );
+  return <Animated.View style={style}>{children}</Animated.View>;
 }
 
 /** Tiles mounted at once when a drawer opens, then per frame after that. */
-const FIRST_BATCH = 10;
+const FIRST_BATCH = 15;
 const NEXT_BATCH = 10;
 
 /** How many of `total` to mount: grows batch by batch, a frame apart, while `active`. */

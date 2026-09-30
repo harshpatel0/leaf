@@ -54,7 +54,7 @@ export function startUsageSync(): () => void {
 
   if (AppState.currentState === 'active') start();
   const appStateSub = AppState.addEventListener('change', (state) => (state === 'active' ? start() : stop()));
-  // First app list can land after start — refresh once it does.
+  // First app list can land after start - refresh once it does.
   const appsUnsub = useInstalledAppsStore.subscribe((state, prev) => {
     if (state.apps !== prev.apps) run();
   });
@@ -66,7 +66,7 @@ export function startUsageSync(): () => void {
   };
 }
 
-/** Today's minutes for one app — re-renders only when that app's number changes. */
+/** Today's minutes for one app - re-renders only when that app's number changes. */
 export function useAppUsageMinutes(packageName: string): number {
   return useUsageStore((state) => state.minutesByPackage[packageName] ?? 0);
 }

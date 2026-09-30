@@ -12,7 +12,7 @@ interface GridCellProps {
   chromeless?: boolean;
 }
 
-/** The single icon/card grid primitive — shared by the app drawer, tiles, and drawers. */
+/** The single icon/card grid primitive - shared by the app drawer, tiles, and drawers. */
 export function GridCell({ label, iconUri, chromeless = false }: GridCellProps) {
   const fonts = useFontFamily();
   const colors = useColors();

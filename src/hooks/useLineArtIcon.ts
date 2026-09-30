@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { generateLineArtForPackage } from '@/native/lineart';
 
-/** In-memory cache — line-art generation is a Sobel pass over a bitmap, worth not repeating per render. */
+/** In-memory cache - line-art generation is a Sobel pass over a bitmap, worth not repeating per render. */
 const lineArtCache = new Map<string, string | null>();
 
 /** Base64 line-art PNG for `packageName`'s icon, or null once resolved with no result. */

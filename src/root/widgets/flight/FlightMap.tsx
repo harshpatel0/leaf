@@ -7,7 +7,7 @@ import { useColors } from '@/hooks/useColors';
 import { PlaneGlyph } from '@/ui/PlaneGlyph';
 
 /**
- * Terrain only — Esri's World Shaded Relief: land relief and water, no roads,
+ * Terrain only - Esri's World Shaded Relief: land relief and water, no roads,
  * labels or borders. Keyless; attribution is shown on the card.
  */
 const TILE_URL = (z: number, x: number, y: number) =>
@@ -37,7 +37,7 @@ function worldPixel(lat: number, lon: number): { x: number; y: number } {
 /**
  * A faint terrain map centred on the plane, filling whatever it's placed in.
  * Only mounted while the flight card is expanded, on screen and the map is
- * on — so no tiles are fetched otherwise. Tiles are cached, so each poll
+ * on - so no tiles are fetched otherwise. Tiles are cached, so each poll
  * only fetches when the plane crosses into new ground.
  */
 export function FlightMap({ lat, lon, track, opacity = 0.2 }: { lat: number; lon: number; track: number | null; opacity?: number }) {

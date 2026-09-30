@@ -53,7 +53,7 @@ export function markDeparted(card: RootCard, aircraft: Aircraft, route: Route | 
   haptics.confirm();
   const progress = route ? flightProgress(aircraft, route) : null;
   const where = route ? ` to ${route.destination.city || route.destination.iata}` : '';
-  const left = progress?.remainingMs != null ? ` — ${formatLeft(progress.remainingMs)} to go` : '';
+  const left = progress?.remainingMs != null ? ` - ${formatLeft(progress.remainingMs)} to go` : '';
   void notifyNow(`${data.query ?? 'Your flight'} has taken off`, `On its way${where}${left}.`);
 }
 
@@ -83,18 +83,18 @@ async function checkCard(card: RootCard) {
 let started = false;
 
 /**
- * Watches every checked-in flight card until it takes off — while Canopy is
+ * Watches every checked-in flight card until it takes off - while Canopy is
  * running, whether or not Root is on screen.
  */
 export function startFlightCheckinSync(): () => void {
   if (started) return () => {};
   started = true;
   let busy = false;
-  /** Last attempt per card, success or not — a failed look still waits its turn. */
+  /** Last attempt per card, success or not - a failed look still waits its turn. */
   const lastTried = new Map<string, number>();
 
   const tick = async () => {
-    // Keeps looking while you're in other apps too — a launcher stays running,
+    // Keeps looking while you're in other apps too - a launcher stays running,
     // and one small request every couple of minutes is cheap.
     if (busy) return;
     const now = Date.now();

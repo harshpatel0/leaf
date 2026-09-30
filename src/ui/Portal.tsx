@@ -10,7 +10,7 @@ interface PortalState {
 const usePortalStore = create<PortalState>(() => ({ entries: [] }));
 
 /**
- * Renders its children at the app root (in PortalHost) instead of in place —
+ * Renders its children at the app root (in PortalHost) instead of in place - 
  * above the pager and the bottom bar, but still inside Canopy's own window.
  * Sheets and full-screen widgets use this instead of RN `Modal`, whose separate
  * Android window gets no keyboard insets and can't see Canopy's blur target.

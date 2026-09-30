@@ -1,5 +1,5 @@
 /**
- * Scores and fixtures from ESPN's public site API — keyless. Only the league
+ * Scores and fixtures from ESPN's public site API - keyless. Only the league
  * (and your team, if you pick one) is requested.
  */
 
@@ -70,8 +70,8 @@ function toSide(c: RawCompetitor | undefined, home: boolean): Side {
   const score = typeof c?.score === 'string' ? c.score : (c?.score?.displayValue ?? null);
   return {
     id: c?.team?.id ?? '',
-    name: c?.team?.displayName ?? '—',
-    short: c?.team?.abbreviation ?? c?.team?.shortDisplayName ?? '—',
+    name: c?.team?.displayName ?? '-',
+    short: c?.team?.abbreviation ?? c?.team?.shortDisplayName ?? '-',
     logo: c?.team?.logo ?? c?.team?.logos?.[0]?.href ?? null,
     score: score ?? null,
     home,
@@ -115,7 +115,7 @@ export async function fetchTeamGames(league: League, teamId: string): Promise<Ga
   ]);
   const byId = new Map<string, Game>();
   for (const e of [...(results.events ?? []), ...(fixtures.events ?? [])]) byId.set(e.id, toGame(e));
-  // The scoreboard has the live state — it wins for games on it.
+  // The scoreboard has the live state - it wins for games on it.
   for (const g of board) if (g.home.id === teamId || g.away.id === teamId) byId.set(g.id, g);
   return [...byId.values()].sort((a, b) => a.date.localeCompare(b.date));
 }

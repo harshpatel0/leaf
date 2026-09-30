@@ -22,7 +22,7 @@ export interface ColorPalette {
   textFaint: string;
 
   /**
-   * Text drawn straight onto the page, over the background picture — drawer
+   * Text drawn straight onto the page, over the background picture - drawer
    * names, letters, stamps. White (with a soft shadow) in Light and Dark,
    * because the page shows your photo, not a light fill; plain ink in Focus/Sun.
    */
@@ -83,7 +83,7 @@ const DARK_BASE: BasePalette = {
 };
 
 const LIGHT_BASE: BasePalette = {
-  // Classic's lighter tint — kept subtle so white on-page text still reads.
+  // Classic's lighter tint - kept subtle so white on-page text still reads.
   background: 'rgba(255, 255, 255, 0.22)',
   backgroundSolid: '#F4F4F2',
   surface: '#FFFFFF',
@@ -106,7 +106,7 @@ const LIGHT_BASE: BasePalette = {
   glassHairline: 'rgba(0, 0, 0, 0.05)',
 };
 
-/** Pure black — no wallpaper, no elevation contrast; everything reads as one void. */
+/** Pure black - no wallpaper, no elevation contrast; everything reads as one void. */
 const FOCUS_BASE: BasePalette = {
   background: '#000000',
   backgroundSolid: '#000000',
@@ -130,7 +130,7 @@ const FOCUS_BASE: BasePalette = {
   glassHairline: 'rgba(255, 255, 255, 0.04)',
 };
 
-/** Pure white — the light counterpart to Focus. */
+/** Pure white - the light counterpart to Focus. */
 const SUN_BASE: BasePalette = {
   background: '#FFFFFF',
   backgroundSolid: '#FFFFFF',
@@ -225,10 +225,10 @@ export const TILE_FILLS: Record<ThemeId, Record<SurfaceStyle, TileFills>> = {
 
 /**
  * What the base `Surface` paints, by material:
- * - `card`: Root widgets, pinned strips, the bottom bar. Follows the theme —
+ * - `card`: Root widgets, pinned strips, the bottom bar. Follows the theme - 
  *   Dark/Light blur Canopy's background under a black/white tint; Focus is fully
  *   black, Sun fully off-white.
- * - `tile`: app tiles. Follows the Classic/Glass setting — Classic is flat and
+ * - `tile`: app tiles. Follows the Classic/Glass setting - Classic is flat and
  *   solid, Glass translucent. Never live-blurred (too many on screen).
  * - `sheet`: bottom sheets and modals. Opaque.
  * - `inset`: fields, buttons and rows sitting on another surface.
@@ -237,11 +237,11 @@ export const TILE_FILLS: Record<ThemeId, Record<SurfaceStyle, TileFills>> = {
 export type SurfaceMaterial = 'card' | 'tile' | 'sheet' | 'inset' | 'accent';
 
 export interface CardFill {
-  /** expo-blur tint when there's something to blur; null = never blurred. */
+  /** Frost tint (see Surface) when there's a picture to frost; null = never frosted. */
   blurTint: 'dark' | 'light' | 'default' | null;
   /** Tint laid over the blur. */
   tint: string;
-  /** The whole fill when not blurring (blur off, or nothing to blur — e.g. the system wallpaper). */
+  /** The whole fill when not blurring (blur off, or nothing to blur - e.g. the system wallpaper). */
   fallback: string;
   border: string;
 }
@@ -251,7 +251,7 @@ const SUN_CARD: CardFill = { blurTint: null, tint: '#F4F4F2', fallback: '#F4F4F2
 
 /**
  * Card fills by theme and surface style. Classic tints firmly (black / white);
- * Glass (Ratio 4) is just the blur with a faint tint and a light edge — and in
+ * Glass (Ratio 4) is just the blur with a faint tint and a light edge - and in
  * Glass the page itself has no tint over the picture (see `pageBackground`).
  */
 export const CARD_FILLS: Record<ThemeId, Record<SurfaceStyle, CardFill>> = {

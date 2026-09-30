@@ -5,7 +5,7 @@ export interface FontWeights {
   medium: string;
   semibold: string;
   bold: string;
-  /** 800 — Ratio's drawer names. Falls back to bold where the family stops at 700. */
+  /** 800 - Ratio's drawer names. Falls back to bold where the family stops at 700. */
   heavy: string;
 }
 
@@ -36,7 +36,7 @@ export const FONT_WEIGHTS: Record<FontFamilyId, FontWeights> = {
     heavy: 'SpaceGrotesk_700Bold',
   },
   'glacial-indifference': {
-    // Only ships Regular + Bold — medium/semibold fall back to those.
+    // Only ships Regular + Bold - medium/semibold fall back to those.
     regular: 'GlacialIndifference-Regular',
     medium: 'GlacialIndifference-Regular',
     semibold: 'GlacialIndifference-Bold',

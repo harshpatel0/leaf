@@ -102,6 +102,12 @@
           "calendarPermission": "Canopy shows your events on Root."
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Leaf shows traffic near you and on your drive."
+        }
+      ],
       "./plugins/withLauncherWindow",
       "expo-asset"
     ],

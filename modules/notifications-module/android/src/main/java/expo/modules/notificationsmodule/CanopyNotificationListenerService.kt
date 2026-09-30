@@ -14,7 +14,7 @@ data class ActiveNotification(
   val postTime: Long,
   val isOngoing: Boolean,
   val category: String?,
-  /** Legacy (API 14+) percent-based progress — most apps still use this. */
+  /** Legacy (API 14+) percent-based progress - most apps still use this. */
   val progress: Int?,
   val progressMax: Int?,
   val progressIndeterminate: Boolean,
@@ -71,7 +71,7 @@ class CanopyNotificationListenerService : NotificationListenerService() {
     var snapshot: List<ActiveNotification> = emptyList()
       private set
 
-    /** Current notifications by key — the live objects, for firing their intents. */
+    /** Current notifications by key - the live objects, for firing their intents. */
     @Volatile
     var byKey: Map<String, StatusBarNotification> = emptyMap()
       private set

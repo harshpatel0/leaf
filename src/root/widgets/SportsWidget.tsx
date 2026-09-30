@@ -43,7 +43,7 @@ const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const leagueOf = (data: SportsData): League => LEAGUES.find((l) => l.key === data.league) ?? LEAGUES[0];
 
 /**
- * Sports: a league's live games, results and what's next — or just your team's.
+ * Sports: a league's live games, results and what's next - or just your team's.
  * Live scores refresh every 30 s while Root is showing.
  */
 function SportsBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {

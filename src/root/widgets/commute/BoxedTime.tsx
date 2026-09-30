@@ -10,7 +10,7 @@ const NOW_MS = 45_000;
 const SOON_MS = 2 * 60_000;
 
 /**
- * How long until a departure, as boxed figures — each digit on its own tile,
+ * How long until a departure, as boxed figures - each digit on its own tile,
  * split across the middle like a station board: "4 min", or the clock time
  * once it's an hour or more away. `approx` puts a ~ in front (bus times from
  * the timetable, not tracked).

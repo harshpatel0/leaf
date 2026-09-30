@@ -46,7 +46,7 @@ export function AddWidgetSheet() {
             </PressableSurface>
           );
         })}
-        {/* Real Android widgets from other apps — their own picker. */}
+        {/* Real Android widgets from other apps - their own picker. */}
         <PressableSurface
           material="inset"
           radius={18}

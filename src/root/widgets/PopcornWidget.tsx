@@ -4,11 +4,12 @@ import { Bookmark, Check, ChevronLeft, Eye, Minus, Plus, Popcorn, Search, Star, 
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useServiceKey } from '@/data/connectionsStore';
 import type { RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
+import { ConnectionsRow, SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import {
   fetchDetails,
@@ -31,7 +32,7 @@ type ListKey = 'watching' | 'watchlist' | 'watched';
 
 const LISTS: { key: ListKey; label: string; Icon: typeof Eye; empty: string }[] = [
   { key: 'watching', label: 'Watching', Icon: Eye, empty: 'Nothing on right now. Pick something off the watchlist and grab the popcorn.' },
-  { key: 'watchlist', label: 'Watchlist', Icon: Bookmark, empty: 'The watchlist’s empty — search for something to save for later.' },
+  { key: 'watchlist', label: 'Watchlist', Icon: Bookmark, empty: 'The watchlist’s empty - search for something to save for later.' },
   { key: 'watched', label: 'Watched', Icon: Check, empty: 'Nothing watched yet. The popcorn’s getting cold.' },
 ];
 
@@ -51,8 +52,6 @@ interface SavedTitle extends TitleDetails {
 }
 
 interface PopcornData {
-  /** TMDB key: the API read access token, or the v3 API key. */
-  apiKey?: string;
   /** Two-letter region for where things stream. */
   region?: string;
   titles?: SavedTitle[];
@@ -153,7 +152,7 @@ function stepEpisode(t: SavedTitle, delta: 1 | -1): { season: number; episode: n
   return { season, episode };
 }
 
-/** A title put on `list` — added, or moved keeping what you'd recorded (progress, stars). */
+/** A title put on `list` - added, or moved keeping what you'd recorded (progress, stars). */
 function onList(details: TitleDetails, saved: SavedTitle | null, list: ListKey, now: number): SavedTitle {
   return {
     ...details,
@@ -177,6 +176,8 @@ function onList(details: TitleDetails, saved: SavedTitle | null, list: ListKey, 
  */
 function PopcornBody({ card, expanded, fullscreen, header, update, openFullscreen }: WidgetBodyProps) {
   const data = card.data as PopcornData;
+  // Shared with every card: Settings → Root → Connections.
+  const apiKey = useServiceKey('tmdb');
   const titles = data.titles ?? [];
   const colors = useColors();
   const fonts = useFontFamily();
@@ -186,7 +187,7 @@ function PopcornBody({ card, expanded, fullscreen, header, update, openFullscree
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /**
-   * The title being looked at (a search hit or one of yours) — kept with the
+   * The title being looked at (a search hit or one of yours) - kept with the
    * card, so opening it full screen (all the episodes) lands on the same one.
    */
   const showing = data.viewing ?? null;
@@ -203,14 +204,14 @@ function PopcornBody({ card, expanded, fullscreen, header, update, openFullscree
 
   useEffect(() => {
     const q = query.trim();
-    if (!data.apiKey || q.length < 2) {
+    if (!apiKey || q.length < 2) {
       setHits(null);
       return;
     }
     let cancelled = false;
     const timer = setTimeout(() => {
       setSearching(true);
-      searchTitles(data.apiKey!, q)
+      searchTitles(apiKey, q)
         .then((found) => {
           if (!cancelled) {
             setHits(found);
@@ -224,7 +225,7 @@ function PopcornBody({ card, expanded, fullscreen, header, update, openFullscree
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, data.apiKey]);
+  }, [query, apiKey]);
 
   // What you're watching: its episode names on hand, so the card can say what's next.
   const top = featured(titles);
@@ -236,23 +237,23 @@ function PopcornBody({ card, expanded, fullscreen, header, update, openFullscree
   });
   useEffect(() => {
     const title = titlesRef.current.find((t) => t.key === topKey);
-    if (!data.apiKey || !title || !needed) return;
+    if (!apiKey || !title || !needed) return;
     let cancelled = false;
-    void loadSeasons(data.apiKey, title.id, needed.split(',').map(Number)).then((got) => {
+    void loadSeasons(apiKey, title.id, needed.split(',').map(Number)).then((got) => {
       if (cancelled || Object.keys(got).length === 0) return;
       updateRef.current({ titles: titlesRef.current.map((t) => (t.key === topKey ? { ...t, seasonInfo: { ...t.seasonInfo, ...got } } : t)) });
     });
     return () => {
       cancelled = true;
     };
-  }, [data.apiKey, topKey, needed]);
+  }, [apiKey, topKey, needed]);
 
-  if (!data.apiKey) {
+  if (!apiKey) {
     return (
       <View style={styles.gap}>
         {header}
         <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-          Add your TMDB key in this card’s settings (free at themoviedb.org → Settings → API), then look up anything you’re watching.
+          Add your TMDB key in Settings → Root → Connections (free at themoviedb.org → Settings → API), then look up anything you’re watching.
         </Text>
       </View>
     );
@@ -310,7 +311,7 @@ function PopcornBody({ card, expanded, fullscreen, header, update, openFullscree
         <DetailView
           hit={showing}
           saved={titles.find((t) => t.key === showing.key) ?? null}
-          apiKey={data.apiKey}
+          apiKey={apiKey}
           region={data.region || DEFAULT_REGION}
           fullscreen={fullscreen}
           openFullscreen={fullscreen ? undefined : openFullscreen}
@@ -326,7 +327,7 @@ function PopcornBody({ card, expanded, fullscreen, header, update, openFullscree
         />
       ) : hits ? (
         hits.length === 0 ? (
-          <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>No luck — try another spelling.</Text>
+          <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>No luck - try another spelling.</Text>
         ) : (
           hits.slice(0, fullscreen ? 20 : 8).map((hit) => (
             <HitRow key={hit.key} hit={hit} saved={titles.find((t) => t.key === hit.key)?.list ?? null} onPress={() => setShowing(hit)} />
@@ -405,7 +406,7 @@ function FeatureRow({ title }: { title: SavedTitle }) {
 
 /**
  * A show you're watching: the episode you're on, then the next one with its
- * overview — or that you're caught up (and when the next one airs).
+ * overview - or that you're caught up (and when the next one airs).
  */
 function WatchingLines({ title, overviewLines }: { title: SavedTitle; overviewLines?: number }) {
   const colors = useColors();
@@ -523,7 +524,7 @@ function DetailView({
   apiKey: string;
   region: string;
   fullscreen: boolean;
-  /** Open the card full screen (on this title) — for the whole episode list. */
+  /** Open the card full screen (on this title) - for the whole episode list. */
   openFullscreen?: () => void;
   onBack: () => void;
   onSave: (title: SavedTitle) => void;
@@ -730,7 +731,7 @@ function DetailView({
           <Text style={[styles.sectionTitle, { color: colors.textFaint, fontFamily: fonts.bold }]}>
             {fullscreen ? 'SEASONS' : `SEASON ${seasonShown}`}
           </Text>
-          {/* Every season to pick from — full screen only; the card sticks to the one you're on. */}
+          {/* Every season to pick from - full screen only; the card sticks to the one you're on. */}
           {fullscreen ? (
             <ChipScroll contentContainerStyle={styles.seasonChips}>
               {Array.from({ length: seasonCount }, (_, i) => i + 1).map((n) => {
@@ -891,7 +892,7 @@ function PopcornSettings({ card, update }: WidgetSettingsProps) {
   const fonts = useFontFamily();
   return (
     <>
-      <TextSetting label="TMDB key" value={data.apiKey ?? ''} placeholder="Read access token or API key" onSave={(apiKey) => update({ apiKey: apiKey || undefined })} secret />
+      <ConnectionsRow services={['tmdb']} />
       <TextSetting
         label="Streaming region"
         value={data.region ?? ''}

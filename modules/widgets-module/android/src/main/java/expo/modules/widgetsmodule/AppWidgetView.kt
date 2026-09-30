@@ -50,7 +50,7 @@ class AppWidgetView(context: Context, appContext: AppContext) : ExpoView(context
     sizeChanged(width, height)
   }
 
-  /** Makes the widget's view — which also fetches the latest views Android has for it. */
+  /** Makes the widget's view - which also fetches the latest views Android has for it. */
   private fun createHostView(): Boolean {
     val info = AppWidgetManager.getInstance(context).getAppWidgetInfo(widgetId) ?: return false
     val view = CanopyWidgetHost.get(context).createView(context.applicationContext, widgetId, info)
@@ -62,7 +62,7 @@ class AppWidgetView(context: Context, appContext: AppContext) : ExpoView(context
   }
 
   /**
-   * Still on its loading layout (or its error) — e.g. after the phone idled
+   * Still on its loading layout (or its error) - e.g. after the phone idled
    * and the widget's app was stopped: make the view again, which picks up
    * whatever Android has for it, and if that's nothing, ask the widget to update.
    */
@@ -77,7 +77,7 @@ class AppWidgetView(context: Context, appContext: AppContext) : ExpoView(context
       sizeChanged(width, height)
       if ((hostView as? TrackingHostView)?.hasContent == false) requestUpdate()
     } catch (e: Exception) {
-      // The widget's gone or the host isn't ready — the next return home tries again.
+      // The widget's gone or the host isn't ready - the next return home tries again.
     }
   }
 
@@ -190,7 +190,7 @@ class AppWidgetView(context: Context, appContext: AppContext) : ExpoView(context
           host.updateAppWidgetSize(null, (w / density).toInt(), (h / density).toInt(), (w / density).toInt(), (h / density).toInt())
         }
       } catch (e: Exception) {
-        // Some providers reject size updates — they still render at their default.
+        // Some providers reject size updates - they still render at their default.
       }
     }
   }

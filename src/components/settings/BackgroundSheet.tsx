@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { Check, ImagePlus, Layers, Lock, Smartphone } from 'lucide-react-native';
+import { Check, ChevronRight, ImagePlus, Layers, Lock, Smartphone } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import {
   PRESET_BACKGROUNDS,
@@ -12,12 +12,15 @@ import {
   type BackgroundTone,
   type PresetBackground,
 } from '@/consts/backgrounds';
+import { UnsplashSheet } from '@/components/settings/UnsplashSheet';
 import { useBackgroundStore, type BackgroundSource } from '@/data/backgroundStore';
+import { withReferral } from '@/data/unsplash';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { setSystemWallpaper, type WallpaperScreen } from '@/native/apps';
 import { Radio, Sheet } from '@/ui/Sheet';
 import { PressableSurface } from '@/ui/Surface';
+import { UnsplashLogo } from '@/ui/UnsplashLogo';
 import { haptics } from '@/utils/haptics';
 
 const CARD_GAP = 12;
@@ -25,8 +28,8 @@ const SIDE = 20;
 
 /**
  * Canopy's background (Light & Dark themes): the see-through system wallpaper,
- * the system wallpaper drawn by Canopy, your own photo, or a built-in one from
- * the Dark / Light carousels. Only what Canopy draws itself can be blurred.
+ * the system wallpaper drawn by Canopy, your own photo, one searched from
+ * Unsplash, or a built-in one from the Dark / Light carousels. Only what Canopy draws itself can be blurred.
  */
 export function BackgroundSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   return (
@@ -38,10 +41,12 @@ export function BackgroundSheet({ visible, onClose }: { visible: boolean; onClos
   );
 }
 
-/** The choices and both carousels — shared by the sheet and onboarding. Applies live. */
+/** The choices and both carousels - shared by the sheet and onboarding. Applies live. */
 export function BackgroundPicker() {
   const source = useBackgroundStore((state) => state.source);
   const presetId = useBackgroundStore((state) => state.presetId);
+  const fromUnsplash = useBackgroundStore((state) => state.unsplash !== null);
+  const [unsplashOpen, setUnsplashOpen] = useState(false);
   const { setSource, switchToSystemWallpaper, pickPhoto } = useBackgroundStore.getState();
   const colors = useColors();
   const fonts = useFontFamily();
@@ -53,7 +58,7 @@ export function BackgroundPicker() {
   ];
 
   const isSelected = (value: BackgroundSource | 'pick') =>
-    value === 'pick' ? source === 'photo' && presetId === null : value === source;
+    value === 'pick' ? source === 'photo' && presetId === null && !fromUnsplash : value === source;
 
   return (
     <View style={styles.body}>
@@ -79,8 +84,27 @@ export function BackgroundPicker() {
               <Radio selected={isSelected(value)} />
             </PressableSurface>
           ))}
+          <PressableSurface
+            material="inset"
+            radius={18}
+            style={styles.option}
+            onPress={() => {
+              haptics.select();
+              setUnsplashOpen(true);
+            }}
+          >
+            <UnsplashLogo size={18} color={colors.textMuted} />
+            <View style={styles.optionText}>
+              <Text style={[styles.optionLabel, { color: colors.text, fontFamily: fonts.medium }]}>Unsplash</Text>
+              <Text style={[styles.optionSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+                Search millions of free photos · use one here or as your phone’s wallpaper
+              </Text>
+            </View>
+            {source === 'photo' && fromUnsplash ? <Radio selected /> : <ChevronRight size={18} color={colors.textFaint} />}
+          </PressableSurface>
         </View>
 
+        {source === 'photo' && fromUnsplash ? <UnsplashCredit /> : null}
         {source === 'photo' ? <SetAsWallpaper /> : null}
 
         <Carousel tone="mine" title="My Collection" />
@@ -95,12 +119,37 @@ export function BackgroundPicker() {
           </Text>
           , used under the Unsplash License.
         </Text>
+
+        <UnsplashSheet visible={unsplashOpen} onClose={() => setUnsplashOpen(false)} />
+    </View>
+  );
+}
+
+/** Credit for the Unsplash photo you're using: Photo by <name> on [logo] Unsplash. */
+function UnsplashCredit() {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const credit = useBackgroundStore((state) => state.unsplash);
+  if (!credit) return null;
+  return (
+    <View style={styles.unsplashCredit}>
+      <Text style={[styles.optionSub, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+        Photo by{' '}
+        <Text style={{ color: colors.text, fontFamily: fonts.bold }} onPress={() => void Linking.openURL(withReferral(credit.photographerUrl))}>
+          {credit.photographer}
+        </Text>{' '}
+        on
+      </Text>
+      <Pressable style={styles.unsplashBrand} onPress={() => void Linking.openURL(withReferral(credit.photoUrl))} hitSlop={6}>
+        <UnsplashLogo size={11} color={colors.text} />
+        <Text style={[styles.optionSub, { color: colors.text, fontFamily: fonts.bold }]}>Unsplash</Text>
+      </Pressable>
     </View>
   );
 }
 
 /**
- * The Leaf background you're using, set as the phone's own wallpaper too — the
+ * The Leaf background you're using, set as the phone's own wallpaper too - the
  * home screen (behind other apps) and / or the lock screen.
  */
 function SetAsWallpaper() {
@@ -359,6 +408,18 @@ const styles = StyleSheet.create({
   },
   wallLabel: {
     fontSize: 13,
+  },
+  unsplashCredit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: SIDE,
+  },
+  unsplashBrand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
   },
   credit: {
     fontSize: 11,

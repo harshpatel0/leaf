@@ -5,13 +5,13 @@ import type { RootCard, WidgetType } from '@/data/rootStore';
 export interface WidgetBodyProps {
   card: RootCard;
   expanded: boolean;
-  /** Filling the screen — widgets can use the room (e.g. a taller chart). Always expanded. */
+  /** Filling the screen - widgets can use the room (e.g. a taller chart). Always expanded. */
   fullscreen: boolean;
   /** The card's title + →/↓ toggle, built by the frame. The widget places it (usually top-left). */
   header: ReactNode;
   /** Merge into this card's data (also bumps its stamp). */
   update: (patch: Record<string, unknown>) => void;
-  /** Collapse / expand the card — for widgets that draw their own title (Media). */
+  /** Collapse / expand the card - for widgets that draw their own title (Media). */
   toggleExpanded: () => void;
   /** Give the card the whole screen (News opens a story this way). A no-op when already full screen. */
   openFullscreen?: () => void;
@@ -20,7 +20,7 @@ export interface WidgetBodyProps {
 export interface WidgetSettingsProps {
   card: RootCard;
   update: (patch: Record<string, unknown>) => void;
-  /** Settings opened out to the whole screen — room for longer lists. */
+  /** Settings opened out to the whole screen - room for longer lists. */
   expanded: boolean;
 }
 
@@ -29,7 +29,7 @@ export interface WidgetDefinition {
   /** Chip / picker name. */
   name: string;
   Icon: ComponentType<{ size: number; color: string }>;
-  /** Card title — may depend on state (e.g. "Today"). */
+  /** Card title - may depend on state (e.g. "Today"). */
   title: (card: RootCard) => string;
   Body: ComponentType<WidgetBodyProps>;
   /**

@@ -27,7 +27,7 @@ interface AppTileProps {
   tileStyle?: TileStyle;
   /** Locked apps show the accent fingerprint texture. */
   locked?: boolean;
-  /** Seeds the lock pattern — pass the package name. */
+  /** Seeds the lock pattern - pass the package name. */
   seed?: string;
   /** Tile height in px. Omit for a square that sizes to its parent's width. */
   size?: number;
@@ -161,7 +161,7 @@ export const AppTile = memo(function AppTile({
   );
 });
 
-/** Placeholder with the same footprint as a tile — shown before the app list first loads. */
+/** Placeholder with the same footprint as a tile - shown before the app list first loads. */
 export function AppTileSkeleton() {
   return <Surface material="tile" radius={TILE_RADIUS} style={[styles.tile, styles.square]} />;
 }

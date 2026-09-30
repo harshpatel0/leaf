@@ -1,0 +1,36 @@
+diff --git a/node_modules/react-native-svg/.bun-tag-40bb120d9ec71459 b/.bun-tag-40bb120d9ec71459
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/android/src/main/java/com/horcrux/svg/VirtualView.java b/android/src/main/java/com/horcrux/svg/VirtualView.java
+index 4d718063da89404e685654dfd2986a76afde23c2..a95569b14ce24231e6f25410cc06eeb9658636df 100644
+--- a/android/src/main/java/com/horcrux/svg/VirtualView.java
++++ b/android/src/main/java/com/horcrux/svg/VirtualView.java
+@@ -31,6 +31,7 @@ import javax.annotation.Nullable;
+ 
+ @SuppressLint("ViewConstructor")
+ public abstract class VirtualView extends ReactViewGroup {
++
+   final ReactContext mContext;
+ 
+   VirtualView(ReactContext reactContext) {
+@@ -608,18 +609,8 @@ public abstract class VirtualView extends ReactViewGroup {
+         setBottom(Math.min(bottom, root.getHeight()));
+       }
+     }
+-    EventDispatcher eventDispatcher =
+-        UIManagerHelper.getEventDispatcherForReactTag(mContext, getId());
+-    if (eventDispatcher != null) {
+-      eventDispatcher.dispatchEvent(
+-        new SvgOnLayoutEvent(
+-          UIManagerHelper.getSurfaceId(VirtualView.this),
+-          this.getId(),
+-          left,
+-          top,
+-          width,
+-          height));
+-    }
++    // Leaf: elements used to report their rect (a layout event) on every single draw, which
++    // made Reanimated retry its queued updates each time. Nothing here listens, so it's not sent.
+   }
+ 
+   RectF getClientRect() {

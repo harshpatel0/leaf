@@ -12,7 +12,7 @@ declare class NotificationsModule extends NativeModule<NotificationsModuleEvents
   hasNotificationAccess(): Promise<boolean>;
   getActiveNotifications(): Promise<NativeActiveNotification[]>;
   getPackagesWithNotifications(): Promise<string[]>;
-  getLiveNotifications(): Promise<NativeLiveNotification[]>;
+  getLiveNotifications(includeProgress: boolean): Promise<NativeLiveNotification[]>;
   /** Fires the notification's tap action (or opens its app). */
   openNotification(key: string): Promise<boolean>;
   invokeNotificationAction(key: string, index: number): Promise<boolean>;

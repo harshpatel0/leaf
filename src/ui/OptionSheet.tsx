@@ -9,7 +9,7 @@ export interface SheetOption<T extends string> {
   label: string;
   description?: string;
   icon?: React.ReactNode;
-  /** Override the label's style — e.g. render each font option in its own font. */
+  /** Override the label's style - e.g. render each font option in its own font. */
   labelStyle?: TextStyle;
 }
 

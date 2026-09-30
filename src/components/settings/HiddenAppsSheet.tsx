@@ -43,7 +43,7 @@ export function HiddenAppsSheet({ visible, onClose }: { visible: boolean; onClos
   return (
     <Sheet visible={visible} onClose={onClose} title="Hidden apps">
       <View style={styles.body}>
-        <Surface material="inset" radius={22} style={styles.search}>
+        <Surface material="card" radius={22} style={styles.search}>
           <Search size={16} color={colors.textFaint} />
           <TextInput
             value={query}

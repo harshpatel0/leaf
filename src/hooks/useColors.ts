@@ -13,7 +13,7 @@ import { useUiStore } from '@/data/uiStore';
 
 /**
  * Palettes are built once per theme × surface style × accent and shared by
- * every component, so a hundred tiles don't each keep their own copy — and
+ * every component, so a hundred tiles don't each keep their own copy - and
  * each caller holds one store subscription instead of three.
  */
 const cache = new Map<string, ColorPalette>();

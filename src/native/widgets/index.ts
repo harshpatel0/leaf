@@ -4,7 +4,7 @@ export { AppWidgetView };
 export type { AndroidWidgetProvider };
 
 /**
- * Sole app-level entry point for widgets-module — nothing outside
+ * Sole app-level entry point for widgets-module - nothing outside
  * `src/native/**` should import `widgets-module` directly.
  */
 export function listWidgetProviders(): Promise<AndroidWidgetProvider[]> {

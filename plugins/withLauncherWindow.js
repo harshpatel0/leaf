@@ -5,7 +5,7 @@ const { withAndroidManifest, withAndroidStyles, AndroidConfig } = require('expo/
  * - the window is transparent and shows the system wallpaper behind it, so the
  *   Light/Dark themes can tint the user's wallpaper instead of painting over it;
  * - singleInstance + stateNotNeeded: there is only ever one Leaf window.
- *   singleTask wasn't enough — Android keeps a home app in its own "home"
+ *   singleTask wasn't enough - Android keeps a home app in its own "home"
  *   task, and anything that opened Leaf the ordinary way (a notification tap,
  *   a restart, another app) got a second full copy in a normal task: every
  *   tap handled twice, twice the memory, everything slower.

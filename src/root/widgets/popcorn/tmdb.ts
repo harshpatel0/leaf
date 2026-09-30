@@ -1,5 +1,5 @@
 /**
- * The Movie Database (TMDB), with your own key — movies, TV and anime (TMDB
+ * The Movie Database (TMDB), with your own key - movies, TV and anime (TMDB
  * files anime as animated TV / movies; it's spotted as Japanese animation).
  * This product uses the TMDB API but is not endorsed or certified by TMDB.
  */

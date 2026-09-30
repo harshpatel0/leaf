@@ -12,7 +12,7 @@ interface SliderProps {
   /** 0–1 */
   value: number;
   onChange: (value: number) => void;
-  /** Called at each `steps` boundary crossed while dragging — e.g. to preview a haptic. */
+  /** Called at each `steps` boundary crossed while dragging - e.g. to preview a haptic. */
   onStep?: (value: number) => void;
   steps?: number;
 }

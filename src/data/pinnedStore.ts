@@ -52,7 +52,7 @@ export interface ShortcutRef {
 }
 
 /**
- * Every shortcut that's been made a tile, by key — so one moved into a folder
+ * Every shortcut that's been made a tile, by key - so one moved into a folder
  * or drawer still knows its name and icon. Kept even after it's unpinned
  * (tiny), so moving it around never loses them.
  */
@@ -78,7 +78,7 @@ function shelfItemFor(member: string, id: string): PinnedItem {
 }
 
 /**
- * A shelf item's member key — what drag and drop calls it: the app's package,
+ * A shelf item's member key - what drag and drop calls it: the app's package,
  * `sc:<package>/<id>` for a shortcut, `folder:<id>` for a folder.
  */
 export function shelfKey(item: PinnedItem): string {
@@ -102,7 +102,7 @@ function isMember(item: PinnedItem, member: string): boolean {
   );
 }
 
-/** Stable identity for an item regardless of its generated id — used to dedupe. */
+/** Stable identity for an item regardless of its generated id - used to dedupe. */
 function targetKey(item: NewPinnedItem | PinnedItem): string {
   switch (item.kind) {
     case 'app':
@@ -137,7 +137,7 @@ interface PinnedState {
   placeApp: (packageName: string, beforePackage: string | null) => void;
   /**
    * Drag and drop on the shelf: puts the member (app, shortcut or folder key)
-   * just before `beforeKey` (the end when null) — out of any folder it was in,
+   * just before `beforeKey` (the end when null) - out of any folder it was in,
    * and onto the shelf if it wasn't there.
    */
   placeShelfItem: (key: string, beforeKey: string | null) => void;
@@ -292,7 +292,7 @@ export const usePinnedStore = create<PinnedState>()(
   ),
 );
 
-/** Pinned to the shelf — on its own or inside a folder there. */
+/** Pinned to the shelf - on its own or inside a folder there. */
 export function isAppPinned(items: PinnedItem[], packageName: string): boolean {
   return items.some(
     (item) =>

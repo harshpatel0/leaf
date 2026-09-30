@@ -14,7 +14,7 @@ interface BounceState {
 
 const useBounceStore = create<BounceState>()(() => ({ landedAt: {} }));
 
-/** Something just landed on `key` — it dips down and springs back. */
+/** Something just landed on `key` - it dips down and springs back. */
 export function bounce(key: string) {
   useBounceStore.setState((state) => ({ landedAt: { ...state.landedAt, [key]: Date.now() } }));
 }

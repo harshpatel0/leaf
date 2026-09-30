@@ -57,7 +57,7 @@ async function addSource(input: string, data: NewsData, update: (patch: Record<s
 /**
  * News: an RSS / Atom reader. Your sources as chips in the expanded card (add
  * any feed, or just a site's address); headlines with author and age, flipped
- * with ‹ 1 ›. Tap a story and the card goes full screen with it — the feed's
+ * with ‹ 1 ›. Tap a story and the card goes full screen with it - the feed's
  * own full text when it carries one, else the page, cleaned up to read.
  */
 function NewsBody({ card, expanded, fullscreen, header, update, openFullscreen }: WidgetBodyProps) {
@@ -221,7 +221,7 @@ function AddFeedField({ onAdd }: { onAdd: (input: string) => Promise<void> }) {
     setError(null);
     onAdd(input)
       .then(() => setText(''))
-      .catch(() => setError(`No feed found at ${input} — try the feed’s own address`))
+      .catch(() => setError(`No feed found at ${input} - try the feed’s own address`))
       .finally(() => setBusy(false));
   };
   const submit = () => add(text.trim());
@@ -230,7 +230,7 @@ function AddFeedField({ onAdd }: { onAdd: (input: string) => Promise<void> }) {
     const copied = await Clipboard.getStringAsync().catch(() => '');
     const link = linkIn(copied);
     if (!link) {
-      setError('Nothing to add — copy a feed or site link first');
+      setError('Nothing to add - copy a feed or site link first');
       return;
     }
     add(link);
@@ -248,7 +248,7 @@ function AddFeedField({ onAdd }: { onAdd: (input: string) => Promise<void> }) {
           value={text}
           onChangeText={setText}
           onSubmitEditing={submit}
-          placeholder="Feed or site — theverge.com"
+          placeholder="Feed or site - theverge.com"
           placeholderTextColor={colors.textFaint}
           autoCapitalize="none"
           autoCorrect={false}
@@ -271,7 +271,7 @@ function AddFeedField({ onAdd }: { onAdd: (input: string) => Promise<void> }) {
 
 /**
  * A story, readable, in the full-screen card: its picture, headline, source
- * and time, then the text — headings, paragraphs, quotes, lists and pictures.
+ * and time, then the text - headings, paragraphs, quotes, lists and pictures.
  */
 function ArticleReader({ item, onBack }: { item: NonNullable<NewsData['reading']>; onBack: () => void }) {
   const colors = useColors();

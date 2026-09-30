@@ -7,7 +7,7 @@ import { useCardGesture } from '@/root/CardGestureContext';
 
 /**
  * A horizontal row of chips inside a page or card. When the chips overflow,
- * a sideways swipe on them scrolls the row — it wins over the card's actions
+ * a sideways swipe on them scrolls the row - it wins over the card's actions
  * swipe and the pager. When they all fit, the row doesn't scroll at all, so
  * the same swipe falls through to paging.
  */

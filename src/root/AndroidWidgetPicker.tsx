@@ -72,7 +72,7 @@ export function AndroidWidgetPicker() {
   return (
     <Sheet visible={open} onClose={() => setOpen(false)} title="Android widgets">
       <View style={styles.body}>
-        <Surface material="inset" radius={22} style={styles.search}>
+        <Surface material="card" radius={22} style={styles.search}>
           <Search size={16} color={colors.textFaint} />
           <TextInput
             value={query}

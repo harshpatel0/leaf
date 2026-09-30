@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /**
- * A fast clock (~20 fps) for things that show hundredths — a running
+ * A fast clock (~20 fps) for things that show hundredths - a running
  * stopwatch. Only ticks while `active`; returns 0 until the first tick.
  */
 export function useFrameClock(active: boolean): number {

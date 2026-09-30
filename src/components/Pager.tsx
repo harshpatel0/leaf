@@ -64,7 +64,7 @@ export function Pager({ pages }: PagerProps) {
   /**
    * The page a swipe already sent its own spring to. The page change then
    * mustn't start another: that restarted the slide from standstill, throwing
-   * away the flick's speed — every swipe felt heavy.
+   * away the flick's speed - every swipe felt heavy.
    */
   const swipedTo = useRef<number | null>(null);
   const commitSwipe = useCallback(
@@ -114,7 +114,7 @@ export function Pager({ pages }: PagerProps) {
   );
 
   // Lets anything outside the gesture (e.g. Leaf's "add to tiles" jumping to Drawer)
-  // move the pager by writing to uiStore — the gesture path also lands here since
+  // move the pager by writing to uiStore - the gesture path also lands here since
   // it commits the same target, so this is a harmless no-op redundant spring then.
   useEffect(() => {
     const target = -currentPage * width;

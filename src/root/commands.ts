@@ -1,21 +1,35 @@
 import * as Linking from 'expo-linking';
 
+import { serviceKey } from '@/data/connectionsStore';
+import { useLiveStore } from '@/data/liveStore';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
+import { useUiStore } from '@/data/uiStore';
+import { mediaCommand } from '@/native/notifications';
+import { cardName, cardTitle, WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { resetFor } from '@/root/widgets/FlightWidget';
+import { fetchNo } from '@/root/widgets/NoWidget';
 import { withNewPage } from '@/root/widgets/NotesWidget';
 import { withNewTask } from '@/root/widgets/TodoWidget';
+import { trafficCommand } from '@/root/widgets/traffic/command';
 import { parseQuery } from '@/root/widgets/flight/api';
 import { convertUnits, UNITS, unitLabel, type ConverterCategory } from '@/root/widgets/converter/units';
+import { PRESET_FEEDS, type FeedSource } from '@/root/widgets/news/feed';
+import { searchTitles } from '@/root/widgets/popcorn/tmdb';
+import { fetchTeams, LEAGUES } from '@/root/widgets/sports/api';
 import { searchPlaces } from '@/root/widgets/weather/api';
 import { CITIES, cityFor, DEFAULT_ZONES, partsIn } from '@/root/widgets/WorldTimeWidget';
 import { evaluate, formatNumber } from '@/utils/calc';
+import { mediaLine } from '@/utils/mediaArtist';
 import { scheduleTimerAlarm } from '@/utils/timerAlarm';
 
 /**
- * Root's command line: type into Root's search and it acts —
+ * Root's command line: type into Root's search and it acts - 
  *   weather perth · flight QF72 · check in QF9 · timer 5m · stopwatch
  *   2*2 (or calc 2*2) · convert 5m to cm · 100 usd to eur
  *   time nairobi perth · note … · todo … · stock AAPL · google … · youtube …
+ *   traffic · drive to work · when to leave for the airport (see traffic/command.ts)
+ *   play · pause · next · previous · now playing · no · news bbc · movie dune
+ *   scores nba · arsenal score · a card's name ("commute", "work") → its live summary
  * Each returns a preview (often the answer itself) and what running it does.
  */
 export interface Command {
@@ -310,7 +324,8 @@ const todo: Parser = (input) => {
 };
 
 const stock: Parser = (input) => {
-  const m = /^(?:stock|stocks|ticker|\$)\s*([a-z0-9.^=-]{1,12})$/i.exec(input);
+  // "stocks" alone is the card (see `card`), not a ticker called S.
+  const m = /^(?:(?:stock|stocks|ticker)\s+|\$\s*)([a-z0-9.^=-]{1,12})$/i.exec(input);
   if (!m) return null;
   const symbol = m[1].toUpperCase();
   return {
@@ -343,8 +358,147 @@ const web: Parser = (input) => {
   };
 };
 
-// Order matters: specific keywords first, bare maths last.
-const PARSERS: Parser[] = [weather, flight, timer, stopwatch, convert, time, note, todo, stock, web, calc];
+/** What's playing (or paused) that the Media card would show. */
+function currentMedia() {
+  const hidden = useUiStore.getState().liveHiddenPackages;
+  return useLiveStore.getState().media.find((m) => m.state !== 'stopped' && m.state !== 'none' && !hidden.includes(m.packageName)) ?? null;
+}
+
+const MEDIA_WORDS: Record<string, 'play' | 'pause' | 'next' | 'previous' | 'show'> = {
+  play: 'play', resume: 'play', unpause: 'play', pause: 'pause', stop: 'pause',
+  next: 'next', skip: 'next', 'next song': 'next', 'next track': 'next', 'skip song': 'next',
+  previous: 'previous', prev: 'previous', back: 'previous', 'previous song': 'previous', 'last song': 'previous',
+  'now playing': 'show', 'whats playing': 'show', "what's playing": 'show', 'what is playing': 'show', 'what song is this': 'show', song: 'show', music: 'show',
+};
+
+const media: Parser = (input) => {
+  const action = MEDIA_WORDS[input.toLowerCase().replace(/’/g, "'").replace(/[?.!]+$/, '')];
+  if (!action) return null;
+  const session = currentMedia();
+  if (!session) {
+    if (action !== 'show') return null;
+    return { key: 'media:none', type: 'media', title: 'Nothing playing', sub: 'Opens the Media card', run: () => void openCard('media', {}) };
+  }
+  const verb = { play: 'Play', pause: 'Pause', next: 'Skip', previous: 'Back one', show: 'Playing' }[action];
+  return {
+    key: `media:${action}:${session.key}`,
+    type: 'media',
+    title: `${verb} · ${mediaLine(session.title, session.artist)}`,
+    sub: action === 'show' ? `In ${session.appLabel} · opens the Media card` : `In ${session.appLabel}`,
+    run: () => {
+      if (action === 'show') openCard('media', {});
+      else void mediaCommand(session.key, action);
+    },
+  };
+};
+
+const no: Parser = (input) => {
+  if (!/^(?:no|nope|say no|give me a no|how (?:do i|to|can i) say no|an? excuse)[?.!]*$/i.test(input)) return null;
+  return {
+    key: 'no',
+    type: 'no',
+    title: 'A fresh way to say no',
+    sub: 'Opens No with a new one',
+    run: async () => {
+      const reason = await fetchNo().catch(() => null);
+      openCard('no', reason ? { reason } : {});
+    },
+  };
+};
+
+const news: Parser = (input) => {
+  const m = /^(?:news|headlines)(?:\s+(?:from\s+|on\s+)?(.+))?$/i.exec(input);
+  if (!m) return null;
+  const card = useRootStore.getState().cards.find((c) => c.type === 'news');
+  const sources = (card?.data as { sources?: FeedSource[] } | undefined)?.sources ?? PRESET_FEEDS;
+  const want = m[1]?.trim().toLowerCase();
+  const source = want ? [...sources, ...PRESET_FEEDS].find((s) => s.title.toLowerCase().includes(want)) : null;
+  if (want && !source) return null;
+  return {
+    key: `news:${source?.url ?? ''}`,
+    type: 'news',
+    title: source ? `News from ${source.title}` : card ? `News · ${WIDGETS.news.summary(card)}` : 'The news',
+    sub: 'Opens the News card',
+    run: () => void openCard('news', source ? { feedUrl: source.url, reading: undefined } : {}),
+  };
+};
+
+const popcorn: Parser = (input) => {
+  const m = /^(?:movie|film|show|tv|series|anime|popcorn|watch|look up)\s+(.+)$/i.exec(input);
+  if (!m) return null;
+  const q = m[1].trim();
+  const apiKey = serviceKey('tmdb');
+  return {
+    key: `popcorn:${q}`,
+    type: 'popcorn',
+    title: `Look up “${q}”`,
+    sub: apiKey ? 'In Popcorn: where it streams, cast, seasons' : 'Popcorn needs a TMDB key (Settings → Connections)',
+    run: async () => {
+      if (!apiKey) return void openCard('popcorn', {});
+      const hit = (await searchTitles(apiKey, q).catch(() => []))[0];
+      openCard('popcorn', hit ? { viewing: hit } : {});
+    },
+  };
+};
+
+const sports: Parser = (input) => {
+  const m = /^(?:scores?|sports?|results?|fixtures?)(?:\s+(?:for\s+)?(.+))?$|^(.+?)\s+(?:scores?|results?|fixtures?|game|match)$/i.exec(input);
+  if (!m) return null;
+  const typed = (m[1] ?? m[2] ?? '').trim();
+  const q = typed.toLowerCase();
+  const league = q ? LEAGUES.find((l) => l.key === q.replace(/\s+/g, '') || l.name.toLowerCase() === q) : null;
+  if (!q || league) {
+    return {
+      key: `sports:${league?.key ?? ''}`,
+      type: 'sports',
+      title: league ? `${league.name} scores` : 'Scores',
+      sub: 'Opens the Sports card',
+      run: () => void openCard('sports', league ? { league: league.key, team: null, games: undefined, checkedAt: undefined } : {}),
+    };
+  }
+  return {
+    key: `sports:team:${q}`,
+    type: 'sports',
+    title: `Follow ${typed}`,
+    sub: 'Its results and what’s next, in Sports',
+    run: async () => {
+      // Whichever league has a team by that name, the card's own league first.
+      const card = useRootStore.getState().cards.find((c) => c.type === 'sports');
+      const current = (card?.data as { league?: string } | undefined)?.league;
+      const order = [...LEAGUES].sort((a, b) => Number(b.key === current) - Number(a.key === current));
+      for (const league of order) {
+        const teams = await fetchTeams(league).catch(() => []);
+        const team = teams.find((t) => t.name.toLowerCase().includes(q) || t.short.toLowerCase() === q);
+        if (team) return void openCard('sports', { league: league.key, team, games: undefined, checkedAt: undefined });
+      }
+    },
+  };
+};
+
+/** A card's name or kind on its own ("commute", "work", "stocks") → its live summary; runs to open it. */
+const card: Parser = (input) => {
+  const q = input.toLowerCase();
+  const cards = useRootStore.getState().cards;
+  const found =
+    cards.find((c) => cardName(c).toLowerCase() === q) ??
+    cards.find((c) => cardTitle(c).toLowerCase() === q) ??
+    cards.find((c) => WIDGETS[c.type].name.toLowerCase() === q);
+  if (found) {
+    return {
+      key: `card:${found.id}`,
+      type: found.type,
+      title: `${cardTitle(found)} · ${WIDGETS[found.type].summary(found)}`,
+      sub: 'Opens it',
+      run: () => void openCard(found.type, {}, (c) => c.id === found.id),
+    };
+  }
+  const type = WIDGET_ORDER.find((t) => WIDGETS[t].name.toLowerCase() === q);
+  if (!type) return null;
+  return { key: `card:add:${type}`, type, title: `Add ${WIDGETS[type].name}`, sub: 'A new card on Root', run: () => void openCard(type, {}) };
+};
+
+// Order matters: specific keywords first, a card by name next to last, bare maths last.
+const PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
 
 export function parseCommand(input: string): Command | null {
   const text = input.trim();

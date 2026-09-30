@@ -24,12 +24,12 @@ function play(kind: HapticKind, weight = 1): void {
   try {
     HapticsModule.play(kind, strength);
   } catch {
-    // No vibrator / module unavailable — haptics are never essential.
+    // No vibrator / module unavailable - haptics are never essential.
   }
 }
 
 /**
- * Canopy's haptics — small bumps for micro-interactions, never buzzes. Every
+ * Canopy's haptics - small bumps for micro-interactions, never buzzes. Every
  * call is scaled by the global strength in Settings (0 turns them off).
  */
 export const haptics = {
@@ -39,7 +39,7 @@ export const haptics = {
   select: () => play('select'),
   /** A committed action: long-press menus, peek-all, confirmations. */
   confirm: () => play('confirm', 0.8),
-  /** A tick at an explicit strength — previews the slider before it's saved. */
+  /** A tick at an explicit strength - previews the slider before it's saved. */
   preview: (strength: number) => {
     if (strength <= 0) return;
     try {

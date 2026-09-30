@@ -67,10 +67,10 @@ export function HapticsSheet({ visible, onClose }: { visible: boolean; onClose: 
   const motor = !caps.hasVibrator
     ? 'This phone has no vibration motor.'
     : caps.hasRichHaptics
-      ? 'Rich haptics supported — crisp ticks and clicks, scaled precisely.'
+      ? 'Rich haptics supported - crisp ticks and clicks, scaled precisely.'
       : caps.hasAmplitudeControl
-        ? 'Basic haptics — short pulses at a scaled strength.'
-        : 'Simple motor — strength can’t be varied, so low settings are silent.';
+        ? 'Basic haptics - short pulses at a scaled strength.'
+        : 'Simple motor - strength can’t be varied, so low settings are silent.';
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Haptics">

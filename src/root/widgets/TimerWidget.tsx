@@ -23,7 +23,7 @@ interface TimerData {
   remainingMs?: number | null;
   /** Scheduled system alert, so it rings even when Canopy is closed. */
   alarmId?: string | null;
-  /** When it last hit 0:00 on screen — the card's edge pulses once. */
+  /** When it last hit 0:00 on screen - the card's edge pulses once. */
   finishedAt?: number | null;
 }
 
@@ -42,7 +42,7 @@ function formatCountdown(ms: number): string {
 /** Longest a timer can be set to. */
 const MAX_MS = 24 * 3_600_000;
 
-/** The timer's state and actions — shared by the card and its live pin on Tiles. */
+/** The timer's state and actions - shared by the card and its live pin on Tiles. */
 function useTimer(card: RootCard, update: (patch: Record<string, unknown>) => void) {
   const data = card.data as TimerData;
   const duration = data.durationMs ?? DEFAULT_MS;
@@ -108,7 +108,7 @@ function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
       <View style={styles.top}>
         <View style={styles.headerCol}>{header}</View>
         {showControls && idle ? (
-          // Idle and open: the time is three number fields — hours, minutes, seconds.
+          // Idle and open: the time is three number fields - hours, minutes, seconds.
           <DurationFields ms={duration} large={fullscreen} onChange={(ms) => update({ durationMs: ms })} />
         ) : (
           <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accent : colors.text, fontFamily: fonts.bold }]}>

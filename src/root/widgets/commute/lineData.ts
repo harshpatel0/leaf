@@ -3,7 +3,7 @@
  * end nearer the city). Ported from aiotransperth's generated line table:
  * https://github.com/Chris112/aiotransperth
  *
- * MIT License — Copyright (c) 2026 Chris
+ * MIT License - Copyright (c) 2026 Chris
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal

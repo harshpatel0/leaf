@@ -33,7 +33,7 @@ export function CascadeIn({ index, children }: { index: number; children: React.
   /**
    * Arrived: a plain style from here on. The tile starts invisible, and if the
    * animation is lost (Leaf sent to the background mid-way) it would stay that
-   * way — gone, its space still held — so its end state never rests on it.
+   * way - gone, its space still held - so its end state never rests on it.
    */
   const [rested, setRested] = useState(false);
   useEffect(() => {
@@ -41,7 +41,7 @@ export function CascadeIn({ index, children }: { index: number; children: React.
     p.value = withDelay(delay, withTiming(1, { duration: CASCADE_MS, easing: Easing.out(Easing.cubic) }));
     const timer = setTimeout(() => setRested(true), delay + CASCADE_MS + 60);
     return () => clearTimeout(timer);
-    // Once, on mount — a reorder (new index) shouldn't replay it.
+    // Once, on mount - a reorder (new index) shouldn't replay it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p]);
   const style = useAnimatedStyle(() => ({
@@ -76,8 +76,8 @@ export function Shake({ run, children }: { run: number; children: React.ReactNod
 }
 
 /**
- * A pinned card's ghost: a little "📌 Title" pill that flies off to the right —
- * toward Tiles, where it's now pinned — shrinking and fading as it goes.
+ * A pinned card's ghost: a little "📌 Title" pill that flies off to the right - 
+ * toward Tiles, where it's now pinned - shrinking and fading as it goes.
  */
 export function PinGhost({ title, onDone }: { title: string; onDone: () => void }) {
   const colors = useColors();

@@ -50,12 +50,12 @@ private class LeafWidgetHost(context: Context) : AppWidgetHost(context, HOST_ID)
 }
 
 /**
- * A widget's view that knows whether it has real content — not still on its
+ * A widget's view that knows whether it has real content - not still on its
  * loading layout (no views from the widget yet) or its "Can't load" error.
  *
  * It also shares updates between copies. The same widget can be on screen
  * twice (its Root card and the pinned strip), but AppWidgetHost sends a
- * widget's updates to one view only — the last one made — so the other copy
+ * widget's updates to one view only - the last one made - so the other copy
  * froze. Whichever copy gets an update hands it to the others on screen, and
  * a copy coming back on screen catches up on the latest it missed.
  */
@@ -143,7 +143,7 @@ class WidgetsModule : Module() {
   private val manager: AppWidgetManager
     get() = AppWidgetManager.getInstance(context)
 
-  /** A bind / configure in progress — resolved from onActivityResult. */
+  /** A bind / configure in progress - resolved from onActivityResult. */
   private var pending: Pending? = null
 
   private data class Pending(val widgetId: Int, val provider: ComponentName, val promise: Promise)
@@ -151,7 +151,7 @@ class WidgetsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("WidgetsModule")
 
-    // Widgets only update while the host listens — i.e. while Canopy is in front.
+    // Widgets only update while the host listens - i.e. while Canopy is in front.
     OnActivityEntersForeground {
       safeHost { startListening() }
       // Pinned widgets that never came back (still loading after the phone idled) get another go.
@@ -260,7 +260,7 @@ class WidgetsModule : Module() {
     try {
       CanopyWidgetHost.get(context).block()
     } catch (e: Exception) {
-      // Host not ready (no context) — ignore; the next call retries.
+      // Host not ready (no context) - ignore; the next call retries.
     }
   }
 

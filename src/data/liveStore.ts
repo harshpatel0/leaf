@@ -14,7 +14,7 @@ import {
 } from '@/native/notifications';
 
 interface LiveState {
-  /** Notification access granted — without it there's nothing to show. */
+  /** Notification access granted - without it there's nothing to show. */
   hasAccess: boolean;
   /** Ongoing notifications with a live signal, newest first. */
   live: NativeLiveNotification[];
@@ -27,7 +27,7 @@ export const useLiveStore = create<LiveState>()(() => ({ hasAccess: false, live:
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 async function refreshLive() {
-  const live = await getLiveNotifications().catch(() => []);
+  const live = await getLiveNotifications(useUiStore.getState().progressAsLive).catch(() => []);
   if (!sameJson(live, useLiveStore.getState().live)) useLiveStore.setState({ live });
 }
 
@@ -38,7 +38,7 @@ async function refreshMedia() {
   const current = useLiveStore.getState().media;
   if (!sameJson(strip(media), strip(current))) useLiveStore.setState({ media });
   else if (media.length > 0 && Math.abs((media[0]?.positionMs ?? 0) - (current[0]?.positionMs ?? 0)) > 3000) {
-    // A seek (position jumped) — publish so the progress bar follows.
+    // A seek (position jumped) - publish so the progress bar follows.
     useLiveStore.setState({ media });
   }
 }
@@ -64,6 +64,9 @@ export function startLiveSync(): void {
   if (started) return;
   started = true;
   void refreshAll();
+  useUiStore.subscribe((state, prev) => {
+    if (state.progressAsLive !== prev.progressAsLive) void refreshLive();
+  });
   // In the background nothing's on screen to update (coming back refreshes it all):
   // a cast or a download ticking away mustn't keep re-rendering Leaf while it's away.
   onNotificationsChanged(() => {

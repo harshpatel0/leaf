@@ -221,7 +221,7 @@ export const NATIVE_CATEGORY_MAP: Record<string, DrawerCategory> = {
 };
 
 /**
- * Last resort: words in the package name or label. Ordered — specific before
+ * Last resort: words in the package name or label. Ordered - specific before
  * general (a "video editor" is Creativity, not Entertainment).
  */
 export const KEYWORD_RULES: [RegExp, DrawerCategory][] = [

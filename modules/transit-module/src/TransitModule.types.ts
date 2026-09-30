@@ -20,7 +20,7 @@ export interface TimetableStatus {
   stops: string[];
 }
 
-/** One service calendar (GTFS calendar.txt + calendar_dates.txt) — which days a trip runs. */
+/** One service calendar (GTFS calendar.txt + calendar_dates.txt) - which days a trip runs. */
 export interface TransitService {
   /** Seven 0/1 flags, Monday first. */
   days: string;

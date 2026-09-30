@@ -1,4 +1,3 @@
-import { BlurTargetView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -15,6 +14,7 @@ import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
 import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { BlurTargetContext } from '@/context/BlurTargetContext';
 import { startBackgroundSync, useBackgroundUri } from '@/data/backgroundStore';
+import { adoptCardKeys } from '@/data/connectionsStore';
 import { startIconPackSync } from '@/data/iconPackStore';
 import { startInstalledAppsSync } from '@/data/installedAppsStore';
 import { startLiveSync } from '@/data/liveStore';
@@ -38,6 +38,9 @@ import { startHapticsSync } from '@/utils/haptics';
 void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 150, fade: true });
 
+// Keys typed into cards before Settings → Connections existed move there - before any card fetches.
+adoptCardKeys();
+
 /**
  * Nothing async gates the first render: fonts are embedded at build time
  * (expo-font plugin in app.json), and every store hydrates synchronously from
@@ -52,8 +55,8 @@ export default function RootLayout() {
   const closeSheet = useAppSheetStore((state) => state.close);
 
   // Light/Dark with a Canopy background: we draw the picture ourselves (sharp),
-  // which is what lets the surfaces on top frost it — Android can't blur the
-  // system wallpaper for apps.
+  // which is what lets the surfaces on top frost it (from a blurred copy of the
+  // same picture) - Android can't blur the system wallpaper for apps.
   const drawsPicture = THEME_SHOWS_WALLPAPER[theme] && backgroundUri !== null;
 
   useEffect(() => {
@@ -82,7 +85,7 @@ export default function RootLayout() {
             onLayout={onFirstLayout}
           >
             {drawsPicture ? (
-              <BlurTargetView ref={blurTargetRef} style={StyleSheet.absoluteFill}>
+              <View ref={blurTargetRef} style={StyleSheet.absoluteFill}>
                 <Image
                   source={{ uri: backgroundUri }}
                   style={StyleSheet.absoluteFill}
@@ -91,7 +94,7 @@ export default function RootLayout() {
                 />
                 {/* Classic tints the picture; Glass leaves it as is (its page background is transparent). */}
                 <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
-              </BlurTargetView>
+              </View>
             ) : null}
 
             <BlurTargetContext.Provider value={drawsPicture ? blurTargetRef : null}>

@@ -34,7 +34,7 @@ function formatElapsed(ms: number): string {
 }
 
 /**
- * Stopwatch with laps. It keeps running while Canopy is closed — only the
+ * Stopwatch with laps. It keeps running while Canopy is closed - only the
  * start time is stored, so the count is always right when you come back.
  */
 function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
@@ -42,7 +42,7 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
   const colors = useColors();
   const fonts = useFontFamily();
   const running = typeof data.startedAt === 'number';
-  // Ticks 20 times a second — only while you can see it (Root in front, or full screen).
+  // Ticks 20 times a second - only while you can see it (Root in front, or full screen).
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   const appActive = useAppActive();
   const frame = useFrameClock(running && appActive && (onRoot || fullscreen));

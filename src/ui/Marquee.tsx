@@ -19,7 +19,7 @@ const RETURN_MS = 450;
 
 /**
  * One line of text that, when it doesn't fit, scrolls once to show the rest
- * each time `active` turns on — then glides back and sits still (ellipsized)
+ * each time `active` turns on - then glides back and sits still (ellipsized)
  * until the next time. Never loops.
  */
 export function Marquee({ text, style, active }: { text: string; style: StyleProp<TextStyle>; active: boolean }) {

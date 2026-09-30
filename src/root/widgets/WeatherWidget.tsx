@@ -11,7 +11,6 @@ import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/r
 import { fetchForecast, placeDate, searchPlaces, type Forecast, type Place } from '@/root/widgets/weather/api';
 import { describeWeather } from '@/root/widgets/weather/codes';
 import { TempChart } from '@/root/widgets/weather/TempChart';
-import { CountUp } from '@/ui/CountUp';
 import { Surface } from '@/ui/Surface';
 
 interface WeatherData {
@@ -36,7 +35,7 @@ function placeLine(place: Place): string {
 
 /**
  * Weather: city, date and a big accent temperature. Expanded, an interactive
- * curve — today and tomorrow by the hour, or the week's highs — to drag along.
+ * curve - today and tomorrow by the hour, or the week's highs - to drag along.
  */
 function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
   const data = card.data as WeatherData;
@@ -47,7 +46,7 @@ function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
   const [error, setError] = useState<string | null>(null);
   const inflight = useRef(false);
 
-  // Refresh when stale — checked every minute via `now`, and on return to foreground.
+  // Refresh when stale - checked every minute via `now`, and on return to foreground.
   useEffect(() => {
     const place = data.place;
     if (!place || inflight.current) return;
@@ -93,7 +92,7 @@ function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
       {forecast && current ? (
         <View style={styles.tempBlock}>
           <View style={styles.tempRow}>
-            <CountUp value={Math.round(toUnit(forecast.current.temp, data.unit))} style={[styles.temp, { color: colors.accent, fontFamily: fonts.bold }]} />
+            <Text style={[styles.temp, { color: colors.accent, fontFamily: fonts.bold }]}>{Math.round(toUnit(forecast.current.temp, data.unit))}</Text>
             <Text style={[styles.unit, { color: colors.accent, fontFamily: fonts.medium }]}>{data.unit === 'f' ? '°F' : '°C'}</Text>
             <current.Icon size={36} color={colors.accent} strokeWidth={1.8} />
           </View>

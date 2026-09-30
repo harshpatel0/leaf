@@ -18,7 +18,7 @@ private const val DIR = "transit"
 private const val FEED_FILE = "google_transit.zip"
 private const val STOPS_FILE = "stops.json"
 private const val META_FILE = "meta.json"
-/** GTFS route_type for rail — trains come live from elsewhere, so they're left out here. */
+/** GTFS route_type for rail - trains come live from elsewhere, so they're left out here. */
 private const val ROUTE_TYPE_RAIL = "2"
 
 /**
@@ -242,7 +242,7 @@ class TransitModule : Module() {
   /**
    * One pass over stop_times for the stops asked for, then the trips, routes
    * and calendars those rows need. A trip's last stop is dropped (nothing
-   * departs there — it's where the bus ends), as are rail trips.
+   * departs there - it's where the bus ends), as are rail trips.
    */
   private fun buildExtracts(zipFile: File, stopIds: Set<String>) {
     data class Row(val stop: String, val trip: String, val seconds: Int)

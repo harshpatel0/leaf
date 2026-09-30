@@ -72,7 +72,7 @@ export function AppPickerSheet() {
   return (
     <Sheet visible={drawerId !== null} onClose={closePicker} title={drawer ? `Apps in ${drawer.name}` : 'Apps'}>
       <View style={styles.body}>
-        <Surface material="inset" radius={22} style={styles.search}>
+        <Surface material="card" radius={22} style={styles.search}>
           <Search size={16} color={colors.textFaint} />
           <TextInput
             value={query}

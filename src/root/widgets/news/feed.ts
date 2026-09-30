@@ -1,5 +1,5 @@
 /**
- * Minimal RSS 2.0 / Atom reader — enough for headlines: title, link, date,
+ * Minimal RSS 2.0 / Atom reader - enough for headlines: title, link, date,
  * a text snippet. Fetched straight from the publisher; no aggregator involved.
  */
 
@@ -52,7 +52,7 @@ function plain(html: string): string {
 }
 
 /**
- * Full article HTML from the last fetch of each feed, by link — kept in memory
+ * Full article HTML from the last fetch of each feed, by link - kept in memory
  * only (it can be large), so the reader can show a story without a refetch.
  */
 const articleContent = new Map<string, string>();
@@ -211,7 +211,7 @@ export function htmlToBlocks(html: string, baseUrl: string): ArticleBlock[] {
 export async function loadArticle(link: string): Promise<{ blocks: ArticleBlock[]; image: string | null }> {
   const cached = cachedArticleHtml(link);
   const fromFeed = cached ? htmlToBlocks(cached, link) : [];
-  // The feed's own copy, when it's the whole story — not a teaser ("Read the full story at…").
+  // The feed's own copy, when it's the whole story - not a teaser ("Read the full story at…").
   if (textLength(fromFeed) >= 1500 && !/read the full story|continue reading|read more/i.test(lastText(fromFeed))) {
     return { blocks: fromFeed, image: null };
   }

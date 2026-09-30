@@ -8,7 +8,7 @@ import { recordLaunch } from '@/launch/launchStore';
 import { launchApp as launchNativeApp, launchAppFrom } from '@/native/apps';
 
 interface UseAppActionsResult {
-  /** Open it — growing out of `from` (its tile) when given; `iconUri` is what the close animation shows. */
+  /** Open it - growing out of `from` (its tile) when given; `iconUri` is what the close animation shows. */
   launchApp: (from?: View | null, iconUri?: string | null) => void;
   openAppDetails: () => void;
   uninstallApp: () => void;
@@ -20,7 +20,7 @@ interface UseAppActionsResult {
   isPinned: boolean;
 }
 
-/** Shared per-app actions — the one place launch/hide/pin/uninstall/details logic lives. */
+/** Shared per-app actions - the one place launch/hide/pin/uninstall/details logic lives. */
 export function useAppActions(packageName: string): UseAppActionsResult {
   const isHidden = useHiddenAppsStore((state) => state.isAppHidden(packageName));
   const hideAppInStore = useHiddenAppsStore((state) => state.hideApp);

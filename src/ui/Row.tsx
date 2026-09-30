@@ -15,7 +15,7 @@ interface BaseRowProps {
 interface NavRowProps extends BaseRowProps {
   variant: 'nav';
   value?: string;
-  /** Rendered after `value` — e.g. a color swatch. */
+  /** Rendered after `value` - e.g. a color swatch. */
   trailing?: React.ReactNode;
   onPress: () => void;
 }

@@ -66,7 +66,7 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
       <View style={styles.gap}>
         {header}
         {expanded ? (
-          <Surface material="inset" radius={22} style={styles.field}>
+          <Surface material="card" radius={22} style={styles.field}>
             <Search size={16} color={colors.textFaint} />
             <TextInput
               value={query}

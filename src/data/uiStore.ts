@@ -23,12 +23,12 @@ interface UiState {
   settledPage: PageId;
   isSearching: boolean;
   blurEnabled: boolean;
-  /** Whether Canopy is currently set as the device's default launcher. Device state — never persisted. */
+  /** Whether Canopy is currently set as the device's default launcher. Device state - never persisted. */
   isHomeApp: boolean;
   iconSource: IconSource;
   fontFamily: FontFamilyId;
   theme: Theme;
-  /** Hex accent color — Ratio lime by default. */
+  /** Hex accent color - Ratio lime by default. */
   accent: string;
   /** Classic (flat, Ratio v2/v3) or Glass (frosted, Ratio v4+) tiles and cards. */
   surfaceStyle: SurfaceStyle;
@@ -40,6 +40,12 @@ interface UiState {
   autoPinLive: boolean;
   /** Apps whose notifications / media never appear on the Live card. */
   liveHiddenPackages: string[];
+  /** Notifications with a progress bar count as live (even when not ongoing); hiding an app still hides them. */
+  progressAsLive: boolean;
+  /** Off: Tiles shows only pinned tiles and pinned cards - no drawers. */
+  useDrawers: boolean;
+  /** A double tap on a blank spot of a home page locks the screen (needs accessibility access). */
+  doubleTapLock: boolean;
   drawerVertical: DrawerVertical;
   drawerHorizontal: DrawerHorizontal;
   /** Pinned tiles wait below the screen until a gentle swipe up on Tiles. */
@@ -60,6 +66,8 @@ interface UiState {
   compactCards: boolean;
   /** Finished the first-run setup (onboarding). */
   onboarded: boolean;
+  /** Setup just finished: offer to make Leaf the home app once, on arriving home. */
+  homePromptPending: boolean;
 
   setCurrentPage: (page: PageId) => void;
   setSettledPage: (page: PageId) => void;
@@ -74,11 +82,15 @@ interface UiState {
   setHapticStrength: (hapticStrength: number) => void;
   setShowPinnedInRoot: (showPinnedInRoot: boolean) => void;
   setAutoPinLive: (autoPinLive: boolean) => void;
+  setUseDrawers: (useDrawers: boolean) => void;
+  setDoubleTapLock: (doubleTapLock: boolean) => void;
+  setProgressAsLive: (progressAsLive: boolean) => void;
   hideFromLive: (packageName: string) => void;
   unhideFromLive: (packageName: string) => void;
   setDrawerPosition: (vertical: DrawerVertical, horizontal: DrawerHorizontal) => void;
   setHidePinnedTiles: (hidePinnedTiles: boolean) => void;
   setOnboarded: (onboarded: boolean) => void;
+  setHomePromptPending: (homePromptPending: boolean) => void;
   setPinnedStripOnRoot: (pinnedStripOnRoot: boolean) => void;
   setSearchHiddenApps: (searchHiddenApps: boolean) => void;
   setOwnLiveUpdates: (ownLiveUpdates: boolean) => void;
@@ -105,10 +117,14 @@ export const useUiStore = create<UiState>()(
       showPinnedInRoot: true,
       autoPinLive: true,
       liveHiddenPackages: [],
+      progressAsLive: false,
+      useDrawers: true,
+      doubleTapLock: false,
       drawerVertical: 'bottom',
       drawerHorizontal: 'left',
       hidePinnedTiles: true,
       onboarded: false,
+      homePromptPending: false,
       pinnedStripOnRoot: true,
       searchHiddenApps: false,
       ownLiveUpdates: true,
@@ -131,6 +147,9 @@ export const useUiStore = create<UiState>()(
       setHapticStrength: (hapticStrength) => set({ hapticStrength: Math.min(1, Math.max(0, hapticStrength)) }),
       setShowPinnedInRoot: (showPinnedInRoot) => set({ showPinnedInRoot }),
       setAutoPinLive: (autoPinLive) => set({ autoPinLive }),
+      setUseDrawers: (useDrawers) => set({ useDrawers }),
+      setDoubleTapLock: (doubleTapLock) => set({ doubleTapLock }),
+      setProgressAsLive: (progressAsLive) => set({ progressAsLive }),
       hideFromLive: (packageName) =>
         set((state) =>
           state.liveHiddenPackages.includes(packageName) ? state : { liveHiddenPackages: [...state.liveHiddenPackages, packageName] },
@@ -138,6 +157,7 @@ export const useUiStore = create<UiState>()(
       setDrawerPosition: (drawerVertical, drawerHorizontal) => set({ drawerVertical, drawerHorizontal }),
       setHidePinnedTiles: (hidePinnedTiles) => set({ hidePinnedTiles }),
       setOnboarded: (onboarded) => set({ onboarded }),
+      setHomePromptPending: (homePromptPending) => set({ homePromptPending }),
       setPinnedStripOnRoot: (pinnedStripOnRoot) => set({ pinnedStripOnRoot }),
       setSearchHiddenApps: (searchHiddenApps) => set({ searchHiddenApps }),
       setOwnLiveUpdates: (ownLiveUpdates) => set({ ownLiveUpdates }),
@@ -170,10 +190,14 @@ export const useUiStore = create<UiState>()(
         showPinnedInRoot: state.showPinnedInRoot,
         autoPinLive: state.autoPinLive,
         liveHiddenPackages: state.liveHiddenPackages,
+        progressAsLive: state.progressAsLive,
+        useDrawers: state.useDrawers,
+        doubleTapLock: state.doubleTapLock,
         drawerVertical: state.drawerVertical,
         drawerHorizontal: state.drawerHorizontal,
         hidePinnedTiles: state.hidePinnedTiles,
         onboarded: state.onboarded,
+        homePromptPending: state.homePromptPending,
         pinnedStripOnRoot: state.pinnedStripOnRoot,
         searchHiddenApps: state.searchHiddenApps,
         ownLiveUpdates: state.ownLiveUpdates,

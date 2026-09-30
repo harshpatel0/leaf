@@ -8,7 +8,7 @@ export interface SheetApp {
 }
 
 interface AppSheetState {
-  /** The app whose long-press sheet is open — one sheet for every page. */
+  /** The app whose long-press sheet is open - one sheet for every page. */
   app: SheetApp | null;
   open: (app: SheetApp) => void;
   close: () => void;

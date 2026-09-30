@@ -82,7 +82,7 @@ function StocksBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
       {header}
       {symbols.length === 0 ? (
         <Text style={[styles.note, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          No symbols yet — add some in the card’s settings.
+          No symbols yet - add some in the card’s settings.
         </Text>
       ) : (
         shown.map((symbol) => <QuoteRow key={symbol} symbol={symbol} quote={data.quotes?.[symbol]} big={fullscreen} />)

@@ -97,7 +97,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
                 onPress={() => setTileStyle(key, option.value)}
               />
             ))}
-            {/* Wide shows the app's shortcut chips — not a thing for a shortcut tile. */}
+            {/* Wide shows the app's shortcut chips - not a thing for a shortcut tile. */}
             {shortcutRef ? null : (
             <Pressable style={styles.styleOption} onPress={() => setTileWide(packageName, !settings.wide)}>
               <View
@@ -179,7 +179,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
           </Pressable>
           <ScrollView style={styles.drawerList}>
             <DrawerChoice
-              label={actions.isPinned ? 'None — on the shelf by itself' : 'None'}
+              label={actions.isPinned ? 'None - on the shelf by itself' : 'None'}
               selected={!currentFolder}
               onPress={() => {
                 if (shortcutRef) placeShortcut(shortcutRef, { kind: 'shelf' });

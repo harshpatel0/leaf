@@ -1,6 +1,6 @@
 /** An installed Android widget you can add. */
 export interface AndroidWidgetProvider {
-  /** Flattened ComponentName — pass to addWidget. */
+  /** Flattened ComponentName - pass to addWidget. */
   provider: string;
   packageName: string;
   label: string;

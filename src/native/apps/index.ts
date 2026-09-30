@@ -11,7 +11,7 @@ import AppsModule, {
 export type { ExportedWallpaper, LiveUpdateSpec, NativeApp, NativeAppCategory, PackagesChangedEvent };
 
 /**
- * Sole app-level entry point for the apps-module native calls — nothing
+ * Sole app-level entry point for the apps-module native calls - nothing
  * outside `src/native/**` should import `apps-module` directly.
  */
 export function getApps(): Promise<NativeApp[]> {
@@ -22,7 +22,7 @@ export function launchApp(packageName: string, activityName: string | null = nul
   return AppsModule.launch(packageName, activityName);
 }
 
-/** Launch growing out of `rect` (window dp — converted to pixels here). */
+/** Launch growing out of `rect` (window dp - converted to pixels here). */
 export function launchAppFrom(
   packageName: string,
   activityName: string | null,
@@ -30,6 +30,20 @@ export function launchAppFrom(
 ): boolean {
   const px = PixelRatio.get();
   return AppsModule.launchFrom(packageName, activityName, rect.x * px, rect.y * px, rect.w * px, rect.h * px);
+}
+
+/** Whether the accessibility service that can lock the screen is switched on (older builds: false). */
+export function isLockAccessEnabled(): boolean {
+  return typeof AppsModule.isLockAccessEnabled === 'function' && AppsModule.isLockAccessEnabled();
+}
+
+export function openAccessibilitySettings(): void {
+  if (typeof AppsModule.openAccessibilitySettings === 'function') AppsModule.openAccessibilitySettings();
+}
+
+/** Locks the screen. False when it can't (no access yet, or a build from before this existed). */
+export function lockScreen(): boolean {
+  return typeof AppsModule.lockScreen === 'function' && AppsModule.lockScreen();
 }
 
 export function isWallpaperBlurSupported(): boolean {
@@ -84,7 +98,7 @@ export function cancelLiveUpdatesExcept(keep: string[]): void {
 
 /**
  * Restarts Leaf in a fresh process (frees all memory). False on a build from
- * before this existed — the caller falls back to a JS reload.
+ * before this existed - the caller falls back to a JS reload.
  */
 export function restartApp(): boolean {
   if (typeof AppsModule.restartApp !== 'function') return false;

@@ -16,6 +16,7 @@ import { popcornWidget } from '@/root/widgets/PopcornWidget';
 import { googleWidget, youtubeWidget } from '@/root/widgets/QuickSearchWidget';
 import { stopwatchWidget } from '@/root/widgets/StopwatchWidget';
 import { timerWidget } from '@/root/widgets/TimerWidget';
+import { trafficWidget } from '@/root/widgets/TrafficWidget';
 import { todoWidget } from '@/root/widgets/TodoWidget';
 import { weatherWidget } from '@/root/widgets/WeatherWidget';
 import { worldTimeWidget } from '@/root/widgets/WorldTimeWidget';
@@ -37,6 +38,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   calendar: calendarWidget,
   news: newsWidget,
   commute: commuteWidget,
+  traffic: trafficWidget,
   popcorn: popcornWidget,
   no: noWidget,
   stocks: stocksWidget,
@@ -62,6 +64,7 @@ export const WIDGET_ORDER: WidgetType[] = [
   'converter',
   'flight',
   'commute',
+  'traffic',
   'worldtime',
   'google',
   'youtube',
@@ -78,7 +81,7 @@ export function cardTitle(card: RootCard): string {
   return cardName(card) || WIDGETS[card.type].title(card);
 }
 
-/** The title it would have without a name — the Name field's placeholder. */
+/** The title it would have without a name - the Name field's placeholder. */
 export function defaultCardTitle(card: RootCard): string {
   return WIDGETS[card.type].title({ ...card, data: { ...card.data, name: undefined } });
 }

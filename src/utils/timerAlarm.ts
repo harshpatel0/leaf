@@ -64,7 +64,7 @@ export async function scheduleTimerAlarm(endsAt: number, label: string): Promise
 const FLIGHTS_CHANNEL_ID = 'canopy-flights';
 let flightsChannelReady = false;
 
-/** Posts a notification right now — e.g. a checked-in flight taking off. */
+/** Posts a notification right now - e.g. a checked-in flight taking off. */
 export async function notifyNow(title: string, body: string): Promise<void> {
   try {
     if (!(await ensurePermission())) return;
@@ -80,7 +80,7 @@ export async function notifyNow(title: string, body: string): Promise<void> {
       trigger: { channelId: FLIGHTS_CHANNEL_ID },
     });
   } catch {
-    // Notifications off — the card still shows it.
+    // Notifications off - the card still shows it.
   }
 }
 

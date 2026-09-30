@@ -14,7 +14,7 @@ const GAP = 8;
 
 /**
  * The pinned strip, sticky: one layer over every home page, held at the top
- * like the search bar at the bottom — it doesn't slide with page swipes, and
+ * like the search bar at the bottom - it doesn't slide with page swipes, and
  * each page leaves room under it. Only with "Keep pinned cards on screen" on;
  * otherwise the strip lives on Tiles.
  */

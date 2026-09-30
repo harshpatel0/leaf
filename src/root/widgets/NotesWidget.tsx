@@ -24,7 +24,7 @@ interface NotesData {
 
 const SAVE_DELAY_MS = 500;
 
-/** The card's pages — an old single note reads as page 1. */
+/** The card's pages - an old single note reads as page 1. */
 export function notePages(data: NotesData): NotePage[] {
   return data.pages && data.pages.length > 0 ? data.pages : [{ id: 'p0', text: data.text ?? '' }];
 }
@@ -33,7 +33,7 @@ function currentIndex(data: NotesData, pages: NotePage[]): number {
   return Math.min(Math.max(0, data.page ?? 0), pages.length - 1);
 }
 
-/** A new page holding `text`, shown — for the "note …" command. */
+/** A new page holding `text`, shown - for the "note …" command. */
 export function withNewPage(data: NotesData, text: string): Partial<NotesData> {
   const pages = notePages(data);
   // An empty first page (a brand-new card) just takes the text.

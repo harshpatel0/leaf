@@ -1,5 +1,5 @@
 /**
- * Open-Meteo: free, keyless, no account. Canopy never asks for location — the
+ * Open-Meteo: free, keyless, no account. Canopy never asks for location - the
  * user types a city once and only its coordinates are sent.
  */
 

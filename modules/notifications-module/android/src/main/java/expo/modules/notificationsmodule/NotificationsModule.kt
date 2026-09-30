@@ -34,7 +34,7 @@ private const val ICON_DIR = "canopy-live-icons"
 private const val ART_DIR = "canopy-media-art"
 private const val ART_MAX_EDGE = 512
 
-/** Categories that mean "something is happening right now" — the Live card's material. */
+/** Categories that mean "something is happening right now" - the Live card's material. */
 private val LIVE_CATEGORIES = setOf(
   "navigation", "call", "stopwatch", "progress", "workout", "location_sharing", "alarm", "reminder",
 )
@@ -47,7 +47,7 @@ private val CAST_HOSTS = setOf("com.google.android.apps.chromecast.app", "com.go
  * - badges (packages with notifications),
  * - the Live Notification card: ongoing / progress / Android 16 live-update
  *   notifications, whose tap and action buttons can be fired from here,
- * - media sessions (what's playing, with controls) — reading them requires
+ * - media sessions (what's playing, with controls) - reading them requires
  *   being an enabled notification listener.
  * Changes are pushed to JS as events (debounced) instead of polled.
  */
@@ -66,7 +66,7 @@ class NotificationsModule : Module() {
   // --- media sessions ---
   private var sessionManager: MediaSessionManager? = null
   private var watchingSessions = false
-  // Touched from the main looper (callbacks) and JS calls — keep it thread-safe.
+  // Touched from the main looper (callbacks) and JS calls - keep it thread-safe.
   private val controllers = java.util.concurrent.ConcurrentHashMap<String, Pair<MediaController, MediaController.Callback>>()
   private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { list ->
     rebindControllers(list ?: emptyList())
@@ -107,10 +107,10 @@ class NotificationsModule : Module() {
     // a running timer, a navigation / call / workout category, or promoted as
     // an Android 16 live update). Media notifications are left to the media
     // session path, which has the real controls.
-    AsyncFunction("getLiveNotifications") {
+    AsyncFunction("getLiveNotifications") { includeProgress: Boolean ->
       if (!hasNotificationAccess()) return@AsyncFunction emptyList<Map<String, Any?>>()
       val live = CanopyNotificationListenerService.byKey.values
-        .filter(::isLiveCandidate)
+        .filter { isLiveCandidate(it, includeProgress) }
         .sortedByDescending { it.postTime }
       cleanDir(ICON_DIR, live.map { iconFileName(it) }.toSet())
       live.map(::liveToMap)
@@ -161,7 +161,7 @@ class NotificationsModule : Module() {
   }
 
   /**
-   * Notification access can't be requested inline — the user grants it manually in
+   * Notification access can't be requested inline - the user grants it manually in
    * Settings > Notification access, opened from JS via expo-intent-launcher.
    */
   private fun hasNotificationAccess(): Boolean {
@@ -172,7 +172,8 @@ class NotificationsModule : Module() {
 
   // ---------------------------------------------------------------- live notifications
 
-  private fun isLiveCandidate(sbn: StatusBarNotification): Boolean {
+  /** [includeProgress]: a notification with a progress bar counts even when it isn't ongoing (a finished-later download, an upload). */
+  private fun isLiveCandidate(sbn: StatusBarNotification, includeProgress: Boolean): Boolean {
     if (sbn.packageName == context.packageName) return false
     if (sbn.packageName == "android" || sbn.packageName == "com.android.systemui") return false
     val n = sbn.notification
@@ -185,10 +186,10 @@ class NotificationsModule : Module() {
 
     val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0 || (n.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
     val promoted = extras.getBoolean("android.requestPromotedOngoing", false)
-    if (!ongoing && !promoted) return false
-
     val hasProgress = extras.containsKey(Notification.EXTRA_PROGRESS) &&
       (extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0 || extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
+    if (!ongoing && !promoted && !(includeProgress && hasProgress)) return false
+
     val timer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
     // A plain "X is running in the background" foreground notification has none of these.
     return promoted || hasProgress || timer || (n.category in LIVE_CATEGORIES) || progressStyle(n) != null
@@ -196,7 +197,7 @@ class NotificationsModule : Module() {
 
   /**
    * A media notification for playback on another device: its session plays
-   * remotely, or it comes from a cast host (Google Home, Play services) —
+   * remotely, or it comes from a cast host (Google Home, Play services) - 
    * how a Nest Hub on the same Wi-Fi shows what it's playing.
    */
   private fun isRemoteMedia(sbn: StatusBarNotification): Boolean {
@@ -245,7 +246,7 @@ class NotificationsModule : Module() {
       "segments" to style?.segments,
       "iconUri" to largeIconUri(sbn),
       "actions" to (n.actions?.mapIndexedNotNull { index, action ->
-        // Reply actions need text input — not offered from the card.
+        // Reply actions need text input - not offered from the card.
         if (action.remoteInputs?.isNotEmpty() == true) null
         else mapOf("index" to index, "title" to (action.title?.toString() ?: ""))
       } ?: emptyList<Map<String, Any>>()),

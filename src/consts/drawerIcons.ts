@@ -16,7 +16,7 @@ import {
 } from 'lucide-react-native';
 
 /**
- * Preset glyph set for drawer icons — a lightweight stand-in for browsing an
+ * Preset glyph set for drawer icons - a lightweight stand-in for browsing an
  * icon pack's full drawable set (which iconpack-module doesn't expose yet;
  * it only resolves a specific app's icon, not a pack's whole icon list).
  */
