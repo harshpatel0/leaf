@@ -109,10 +109,10 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const trains = useCommuteStore((s) => s.trains);
   const buses = useCommuteStore((s) => s.buses);
   const state = useMemo(() => ({ trains, buses }), [trains, buses]);
-  useCommuteRefresh(stops, active);
-
   const shown = open ? stops : stops.slice(0, COLLAPSED_STOPS);
   const watch = open && data.map !== false ? watchedStop(data) : null;
+  // Only what's on the card (and the watched station's map): a collapsed card doesn't fetch the stops it hides.
+  useCommuteRefresh(watch && !shown.includes(watch) ? [...shown, watch] : shown, active);
 
   if (stops.length === 0) {
     return (
@@ -166,6 +166,8 @@ function StopBlock({ stop, rows, now, live }: { stop: CommuteStop; rows: Upcomin
   const loading = useCommuteStore((state) =>
     stop.kind === 'train' ? !state.trains[trainKey(stop)] : state.timetable.busy || !state.buses[stop.stopId],
   );
+  // Transperth answered but listed no trains at all - a line that's down looks like this.
+  const noneListed = useCommuteStore((state) => (stop.kind === 'train' ? state.trains[trainKey(stop)]?.departures.length === 0 : false));
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
   const subtitle =
     stop.kind === 'train'
@@ -198,7 +200,7 @@ function StopBlock({ stop, rows, now, live }: { stop: CommuteStop; rows: Upcomin
           <ActivityIndicator size="small" color={colors.textMuted} style={styles.loading} />
         ) : (
           <Text style={[styles.note, { color: error ? colors.danger : colors.textMuted, fontFamily: fonts.regular }]}>
-            {error ?? 'Nothing leaving soon'}
+            {error ?? (noneListed ? 'No trains listed right now - the line may be disrupted' : 'Nothing leaving soon')}
           </Text>
         )
       ) : (

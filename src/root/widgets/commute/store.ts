@@ -4,7 +4,7 @@ import { useRootStore } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { getStopTimetable, getTimetableStatus, syncTimetable, type StopTimetable } from '@/native/transit';
 import { nextBusDepartures, type BusDeparture } from '@/root/widgets/commute/buses';
-import { fetchTrainDepartures, servesJourney, stationLabel, type TrainDeparture } from '@/root/widgets/commute/trains';
+import { fetchTrainDepartures, servesJourney, stationLabel, TransperthError, type TrainDeparture } from '@/root/widgets/commute/trains';
 import { travelSeconds, type TravelMode } from '@/root/widgets/commute/travel';
 
 // ------------------------------------------------------------------ card data
@@ -166,18 +166,30 @@ const TIMETABLE_MAX_AGE_MS = 7 * 86_400_000;
 const TRAVEL_MAX_AGE_MS = 20 * 60_000;
 
 const inFlight = new Set<string>();
+/** Rate-limited (HTTP 429): no asking again for this station until then, and each repeat waits longer. */
+const BACKOFF_START_MS = 60_000;
+const BACKOFF_MAX_MS = 10 * 60_000;
+const backoff = new Map<string, { until: number; wait: number }>();
 
 /** Live departures for a train stop, unless fetched in the last `maxAgeMs`. */
 export async function refreshTrains(stop: TrainStop, maxAgeMs = TRAIN_POLL_MS - 2000): Promise<void> {
   const key = trainKey(stop);
   const current = useCommuteStore.getState().trains[key];
   if (inFlight.has(key) || (current && Date.now() - current.at < maxAgeMs)) return;
+  if (Date.now() < (backoff.get(key)?.until ?? 0)) return;
   inFlight.add(key);
   try {
     const departures = await fetchTrainDepartures(stop.line, stop.station);
+    backoff.delete(key);
     setTrains(key, { at: Date.now(), departures, error: null });
   } catch (e) {
-    setTrains(key, { at: Date.now(), departures: current?.departures ?? [], error: e instanceof Error ? e.message : 'Couldn’t reach Transperth' });
+    let message = e instanceof Error ? e.message : 'Couldn’t reach Transperth';
+    if (e instanceof TransperthError && e.status === 429) {
+      const wait = Math.min(BACKOFF_MAX_MS, Math.max(e.retryAfterMs ?? 0, (backoff.get(key)?.wait ?? BACKOFF_START_MS / 2) * 2));
+      backoff.set(key, { until: Date.now() + wait, wait });
+      message = `Transperth is busy - trying again in ${Math.ceil(wait / 60_000)} min`;
+    }
+    setTrains(key, { at: Date.now(), departures: current?.departures ?? [], error: message });
   } finally {
     inFlight.delete(key);
   }
