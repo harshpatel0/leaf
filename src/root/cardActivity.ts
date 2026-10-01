@@ -73,7 +73,7 @@ function lastOccurrence(minutes: number, now: number): number {
 }
 
 function sweep(): void {
-  const { pauseIdleMinutes, wakeAtMinutes, settledPage } = useUiStore.getState();
+  const { pauseIdleMinutes, wakeAtMinutes, settledPage, sleepTypes } = useUiStore.getState();
   const now = Date.now();
   const watching = AppState.currentState === 'active' && settledPage === PageId.Root;
   for (const card of useRootStore.getState().cards) {
@@ -83,7 +83,8 @@ function sweep(): void {
       }
       continue;
     }
-    if (pauseIdleMinutes <= 0 || !canDeactivate(card) || (card.data as { autoPause?: boolean }).autoPause === false) continue;
+    // Only the kinds of card chosen in Settings sleep by themselves (and a card can opt out on its own).
+    if (pauseIdleMinutes <= 0 || !canDeactivate(card) || !sleepTypes.includes(card.type) || (card.data as { autoPause?: boolean }).autoPause === false) continue;
     // Looking at it open on Root, or holding it full screen, is use.
     if (viewing.has(card.id) || (watching && !card.collapsed)) lastUsed.set(card.id, now);
     const last = lastUsed.get(card.id);

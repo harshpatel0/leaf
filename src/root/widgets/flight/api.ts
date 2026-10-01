@@ -204,3 +204,49 @@ export function flightProgress(aircraft: Aircraft, route: Route): FlightProgress
   const speedKmh = (aircraft.groundSpeedKt ?? 0) * 1.852;
   return { fraction, remainingKm, remainingMs: speedKmh > 80 ? (remainingKm / speedKmh) * 3_600_000 : null };
 }
+
+// ------------------------------------------------------------------ around a point
+
+export interface NearbyAircraft extends Aircraft {
+  hex: string;
+}
+
+type RawNearby = RawAircraft & { hex?: string };
+
+/**
+ * Aircraft in the air within `radiusNm` nautical miles of a point (adsb.lol, then adsb.fi if it can't be reached).
+ * This sends the point - where you are - to those services, so it's only used when asked for in a card's settings.
+ */
+export async function fetchNearbyAircraft(lat: number, lon: number, radiusNm: number): Promise<NearbyAircraft[]> {
+  const urls = [
+    `https://api.adsb.lol/v2/point/${lat.toFixed(3)}/${lon.toFixed(3)}/${radiusNm}`,
+    `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(3)}/lon/${lon.toFixed(3)}/dist/${radiusNm}`,
+  ];
+  let failure: unknown = null;
+  for (const url of urls) {
+    try {
+      const res = await fetch(url);
+      if (res.status === 429) throw new RateLimitedError('Rate limited');
+      if (!res.ok) throw new Error(`Tracking failed (${res.status})`);
+      const json = (await res.json()) as { ac?: RawNearby[]; aircraft?: RawNearby[] };
+      return (json.ac ?? json.aircraft ?? []).flatMap((ac): NearbyAircraft[] => {
+        if (typeof ac.lat !== 'number' || typeof ac.lon !== 'number' || !ac.hex) return [];
+        const aircraft: NearbyAircraft = {
+          hex: ac.hex,
+          callsign: ac.flight?.trim() || null,
+          registration: ac.r ?? null,
+          type: ac.t ?? null,
+          lat: ac.lat,
+          lon: ac.lon,
+          altitudeFt: typeof ac.alt_baro === 'number' ? ac.alt_baro : null,
+          groundSpeedKt: typeof ac.gs === 'number' ? ac.gs : null,
+          track: typeof ac.track === 'number' ? ac.track : typeof ac.true_heading === 'number' ? ac.true_heading : null,
+        };
+        return isAirborne(aircraft) ? [aircraft] : [];
+      });
+    } catch (e) {
+      failure = e;
+    }
+  }
+  throw failure instanceof Error ? failure : new Error('Couldn’t reach the flight trackers');
+}

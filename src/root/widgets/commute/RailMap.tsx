@@ -4,7 +4,7 @@ import Svg, { Circle, G, Line, Polygon, Polyline, Text as SvgText } from 'react-
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { key, layOut, projector, trainDirection, trainPoint, type XY } from '@/root/widgets/commute/railGeometry';
+import { fitView, key, layOut, projector, trainDirection, trainPoint, trainPointAfter, viewMetres, viewPx, type XY } from '@/root/widgets/commute/railGeometry';
 import { RAIL_LINES } from '@/root/widgets/commute/railLines';
 import { lineStations, servesJourney, stationLabel, type TrainDeparture } from '@/root/widgets/commute/trains';
 
@@ -18,6 +18,8 @@ const GRID_M = 1000;
 const HORIZON_S = 25 * 60;
 /** Seconds apart of the two points that give a train's heading. */
 const HEADING_S = 15;
+/** A train that has left is followed this many stations on (after that it's off the map). */
+const LEFT_STOPS = 2;
 
 /**
  * The watched station on a wireframe of the network: a faint kilometre grid,
@@ -32,6 +34,7 @@ export function RailMap({
   station,
   towards,
   departures,
+  left = [],
   now,
   height = 190,
   zoom = 1,
@@ -40,6 +43,8 @@ export function RailMap({
   station: string;
   towards?: string | null;
   departures: TrainDeparture[];
+  /** Trains that have already left the station (from the timetable), shown running on from it. */
+  left?: TrainDeparture[];
   now: number;
   height?: number;
   /** 1 is framed automatically; 2 is twice as close. */
@@ -60,15 +65,14 @@ export function RailMap({
       .map(([name, other]) => ({ name, color: other.color, track: other.shape.map(project) }));
     // Frame the stations either side, square-ish around the watched one.
     const framed = layout.stations.slice(Math.max(0, here - FRAME_STATIONS), here + FRAME_STATIONS + 1);
-    const reach = Math.max(MIN_SPAN_M / 2, ...framed.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
-    return { data, order, here, layout, others, reach };
+    return { data, order, here, layout, others, framed };
   }, [line, station]);
 
   if (!scene) return null;
-  const { data, order, here, layout, others } = scene;
-  const reach = scene.reach / zoom;
-  const scale = width > 0 ? Math.min(width, height) / (2 * reach * 1.12) : 0;
-  const px = ([x, y]: XY): XY => [width / 2 + x * scale, height / 2 + y * scale];
+  const { data, order, here, layout, others, framed } = scene;
+  // The framed stations spread over the whole container (room on the right for their names).
+  const view = fitView(framed, width, height, { minSpan: MIN_SPAN_M, zoom, pad: { left: 14, right: 72, top: 22, bottom: 14 } });
+  const px = (p: XY): XY => viewPx(view, p);
   const points = (track: XY[]) => track.map((p) => px(p).map((v) => v.toFixed(1)).join(',')).join(' ');
 
   const trains = departures
@@ -95,9 +99,33 @@ export function RailMap({
       ];
     });
 
+  // Trains that have just left, a couple of stations on: placed by the time since they left, along the timetable's running times.
+  const gone = left.flatMap((d) => {
+    const dir = trainDirection(line, here, d.destination);
+    if (!dir) return [];
+    const since = (now - d.time) / 1000;
+    const at = trainPointAfter(layout, here, dir, since, LEFT_STOPS);
+    if (!at) return [];
+    const earlier = trainPointAfter(layout, here, dir, Math.max(0, since - HEADING_S), LEFT_STOPS);
+    const [ax, ay] = earlier ? [at[0] - earlier[0], at[1] - earlier[1]] : [0, 0];
+    const length = Math.hypot(ax, ay);
+    return [
+      {
+        id: `left-${d.destination}-${d.time}`,
+        at: px(at),
+        heading: length > 0 ? ([ax / length, ay / length] as XY) : null,
+        yours: !towards || servesJourney(line, station, d.destination, towards),
+        minutes: Math.max(1, Math.round(since / 60)),
+      },
+    ];
+  });
+
   // Grid lines through the view.
-  const gridSteps = width > 0 ? Math.ceil((Math.max(width, height) / scale / 2) / GRID_M) : 0;
-  const grid = Array.from({ length: gridSteps * 2 + 1 }, (_, i) => (i - gridSteps) * GRID_M);
+  const [west, north] = width > 0 ? viewMetres(view, 0, 0) : [0, 0];
+  const [east, south] = width > 0 ? viewMetres(view, width, height) : [0, 0];
+  const first = Math.ceil(Math.min(west, north) / GRID_M);
+  const last = Math.floor(Math.max(east, south) / GRID_M);
+  const grid = width > 0 ? Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => (first + i) * GRID_M) : [];
 
   return (
     <View style={[styles.map, { height }]} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} pointerEvents="none">
@@ -138,6 +166,15 @@ export function RailMap({
               </G>
             );
           })}
+          {gone.map((t) => (
+            <G key={t.id} opacity={t.yours ? 0.6 : 0.3}>
+              {t.heading ? <Polygon points={arrow(t.at, t.heading)} fill={colors.textMuted} stroke={colors.backgroundSolid} strokeWidth={1} /> : null}
+              <Circle cx={t.at[0]} cy={t.at[1]} r={4} fill={colors.backgroundSolid} stroke={data.color} strokeWidth={1.5} strokeDasharray="2 2" />
+              <SvgText x={t.at[0]} y={t.at[1] - 10} fontSize={9} fontFamily={fonts.medium} fill={colors.textMuted} textAnchor="middle">
+                {`${t.minutes}m ago`}
+              </SvgText>
+            </G>
+          ))}
           {trains.map((t) => (
             <G key={t.id} opacity={t.yours ? 1 : 0.45}>
               <Circle cx={t.at[0]} cy={t.at[1]} r={9} fill={data.color} opacity={0.25} />

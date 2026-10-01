@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { usePagerGesture } from '@/context/PagerGestureContext';
@@ -39,8 +39,14 @@ const STAMP_SPACE = 22;
 const REMOVE_VEIL_MS = 200;
 const REMOVE_SLIDE_MS = 280;
 const REMOVE_CLOSE_MS = 220;
-/** Expanding / collapsing a card: its height, and the arrow turning. */
-const BODY_TIMING = { duration: 200, easing: Easing.bezier(0.2, 0, 0, 1) };
+/**
+ * Expanding / collapsing a card: its height is a spring - a hair under critically damped, so it
+ * settles with a touch of life, never wobbles - and retargets smoothly (keeping its speed) if the
+ * content changes mid-move. The arrow and the content's settle ride springs of their own.
+ */
+const BODY_SPRING = { duration: 540, dampingRatio: 0.9 };
+const ARROW_SPRING = { duration: 420, dampingRatio: 0.78 };
+const SETTLE_SPRING = { duration: 480, dampingRatio: 0.95 };
 /** Holding a card this long opens its actions. */
 const CARD_HOLD_MS = 420;
 
@@ -232,7 +238,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   }, []);
   const resizeTo = useCallback(
     (h: number, g: number) => {
-      animHeight.value = withTiming(h, BODY_TIMING, (finished) => {
+      animHeight.value = withSpring(h, BODY_SPRING, (finished) => {
         if (!finished) return;
         animHeight.value = -1;
         runOnJS(finishResize)(g);
@@ -266,13 +272,26 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   // The arrow turns from → to ↓ as it opens (and back).
   const turn = useSharedValue(expanded ? 1 : 0);
   useEffect(() => {
-    turn.value = withTiming(expanded ? 1 : 0, BODY_TIMING);
+    turn.value = withSpring(expanded ? 1 : 0, ARROW_SPRING);
   }, [expanded, turn]);
   const arrowStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 90}deg` }] }));
+
+  // The content settles into the new size: opening, it drops in from a little above and comes up from
+  // dim; closing, it lifts a hair. A spring after the frost has bloomed, so it arrives through the veil.
+  const settle = useSharedValue(1);
+  const settleDirection = useSharedValue(1);
+  const settleStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(settle.value, [0, 1], [0.45, 1], 'clamp'),
+    transform: [{ translateY: (1 - settle.value) * -9 * settleDirection.value }],
+  }));
 
   const toggleExpanded = () => {
     haptics.tick();
     setVeilRun((n) => n + 1);
+    // Opening (the card is closed now) the content drops in from above; closing it lifts.
+    settleDirection.value = expanded ? -0.45 : 1;
+    settle.value = 0;
+    settle.value = withDelay(60, withSpring(1, SETTLE_SPRING));
     // Hold the current height; the content's new layout then sets where it goes.
     if (measured && lastHeight.current > 0) {
       resizeGeneration.current += 1;
@@ -421,7 +440,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
           >
             <OnCardContext.Provider value>
             <Animated.View style={bodyStyle}>
-            <View style={measured ? styles.bodyFree : undefined} onLayout={onBodyLayout}>
+            <Animated.View style={[measured ? styles.bodyFree : undefined, settleStyle]} onLayout={onBodyLayout}>
             <CardGestureContext.Provider value={swipe}>
               {showSettings ? (
                 <CardSettings
@@ -447,7 +466,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
                 />
               )}
             </CardGestureContext.Provider>
-            </View>
+            </Animated.View>
             </Animated.View>
             </OnCardContext.Provider>
             <ExpandVeil run={veilRun} expanding={expanded} />

@@ -29,7 +29,7 @@ function PinnedCardStrip({ cardId }: PinnedCardRendererProps) {
   return <PinnedRootCard cardId={cardId} />;
 }
 
-function PinnedRootCard({ cardId }: PinnedCardRendererProps) {
+export function PinnedRootCard({ cardId }: PinnedCardRendererProps) {
   const card = useRootStore((state) => state.cards.find((c) => c.id === cardId));
   const media = useCurrentMedia();
   // A switched-off card draws nothing and asks nothing (it isn't pinned while off; this is the safety net).

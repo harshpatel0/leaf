@@ -35,6 +35,8 @@ function play(kind: HapticKind, weight = 1): void {
 export const haptics = {
   /** Faintest: scrubbing, passing over items, letters on the rail. */
   tick: () => play('tick'),
+  /** Fainter than a tick - for a short run of them (cards flying out), on rich-haptic phones only. */
+  faint: () => play('tick', 0.4),
   /** Something became selected / opened: Leaf menu item, card actions revealed. */
   select: () => play('select'),
   /** A committed action: long-press menus, peek-all, confirmations. */

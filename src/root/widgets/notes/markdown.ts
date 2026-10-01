@@ -3,12 +3,12 @@
  * a normal .md file); the editor shows it styled while keeping every character, markers included, so the
  * caret and selection line up with the stored text.
  *
- *   # / ## / ###      headings
+ *   # to ######        headings (six levels)
  *   - / * / 1.        lists          - [ ] / - [x]   tasks        >   quote
  *   **bold**  *italic*  ~~strike~~  `code`  [label](url)
  */
 
-export type BlockKind = 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'number' | 'todo' | 'done' | 'quote';
+export type BlockKind = 'text' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'bullet' | 'number' | 'todo' | 'done' | 'quote';
 
 export interface Block {
   kind: BlockKind;
@@ -17,6 +17,9 @@ export interface Block {
 }
 
 const BLOCKS: [RegExp, BlockKind][] = [
+  [/^###### /, 'h6'],
+  [/^##### /, 'h5'],
+  [/^#### /, 'h4'],
   [/^### /, 'h3'],
   [/^## /, 'h2'],
   [/^# /, 'h1'],
@@ -126,8 +129,8 @@ export function toggleLine(text: string, sel: Sel, format: LineFormat): Edit {
 
   let prefixFor: (i: number) => string;
   if (format === 'heading') {
-    // Each tap goes one level deeper, then back to plain.
-    const next = { text: '# ', h1: '## ', h2: '### ', h3: '' } as Record<string, string>;
+    // Each tap goes one level deeper (six in all), then back to plain.
+    const next = { text: '# ', h1: '## ', h2: '### ', h3: '#### ', h4: '##### ', h5: '###### ', h6: '' } as Record<string, string>;
     const to = next[blocks[0].kind] ?? '# ';
     prefixFor = () => to;
   } else {
@@ -169,14 +172,18 @@ export function continueList(prev: string, next: string): Edit | null {
   return { text: next.slice(0, at + 1) + marker + next.slice(at + 1), sel: { start: caret, end: caret } };
 }
 
-/** A name for the exported file: the note's first line, stripped of Markdown, safe for a file name. */
-export function titleOf(text: string, fallback: string): string {
+/** The note's first line as plain words: no #, list marker, quote mark or inline syntax. */
+export function plainTitle(text: string, fallback: string): string {
   const first = text.split('\n').find((line) => line.trim()) ?? '';
   const plain = first
-    .replace(/^(#{1,3} |[-*] (\[[ xX]\] )?|\d+\. |> )/, '')
-    .replace(/[*~`]|\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[\\/:*?"<>|]+/g, ' ')
-    .trim()
-    .slice(0, 60);
+    .replace(/^\s*(#{1,6}\s+|[-*] (\[[ xX]\] )?|\d+\. |> )/, '')
+    .replace(/(\*\*|~~|`|\*)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .trim();
   return plain || fallback;
+}
+
+/** A name for the exported file: the note's first line, stripped of Markdown, safe for a file name. */
+export function titleOf(text: string, fallback: string): string {
+  return plainTitle(text, fallback).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || fallback;
 }

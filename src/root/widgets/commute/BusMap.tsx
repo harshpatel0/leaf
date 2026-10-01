@@ -6,7 +6,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import type { StopTimetable } from '@/native/transit';
 import { breakAtLandmark } from '@/root/widgets/commute/buses';
-import { projector, type XY } from '@/root/widgets/commute/railGeometry';
+import { fitView, projector, viewMetres, viewPx, type MapView, type XY } from '@/root/widgets/commute/railGeometry';
 import type { Upcoming } from '@/root/widgets/commute/store';
 
 /** The view is never tighter than this (metres across). */
@@ -44,18 +44,62 @@ function pointAt(path: { at: XY; before: number; name: string }[], departsIn: nu
   return path[path.length - 1].at;
 }
 
-type MapRoute = { route: string; headsign: string; color: string; path: { at: XY; before: number; name: string }[] };
+/** A GPS fix further than this from a route's path isn't on it (a detour, another variant): drawn where it is. */
+const SNAP_M = 300;
+/** Past this long since a fix, a bus stops being moved on from it (the feed has gone quiet). */
+const COAST_S = 75;
+
+/**
+ * Where a GPS point sits along a route's way in: the seconds the timetable says the bus still has to
+ * reach the stop from there, and how far the point is from the path (metres). Null for a path with no length.
+ */
+function snapToPath(path: { at: XY; before: number }[], point: XY): { away: number; distance: number } | null {
+  let best: { away: number; distance: number } | null = null;
+  for (let i = 0; i < path.length - 1; i++) {
+    const [ax, ay] = path[i].at;
+    const [bx, by] = path[i + 1].at;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) continue;
+    const t = Math.max(0, Math.min(1, ((point[0] - ax) * dx + (point[1] - ay) * dy) / len2));
+    const distance = Math.hypot(point[0] - (ax + t * dx), point[1] - (ay + t * dy));
+    if (!best || distance < best.distance) best = { away: path[i].before + (path[i + 1].before - path[i].before) * t, distance };
+  }
+  return best;
+}
+
+type MapRoute = { route: string; headsign: string; color: string; path: { at: XY; before: number; name: string }[]; away: { at: XY; after: number; name: string }[] };
+
+/** Where a bus is that left the stop `since` seconds ago: along the stops after it, by time (null once past the last one). */
+function pointAfter(away: { at: XY; after: number }[], since: number): XY | null {
+  let from: { at: XY; after: number } = { at: [0, 0], after: 0 };
+  for (const to of away) {
+    if (since <= to.after) {
+      const span = to.after - from.after;
+      const t = span > 0 ? (since - from.after) / span : 1;
+      return [from.at[0] + (to.at[0] - from.at[0]) * t, from.at[1] + (to.at[1] - from.at[1]) * t];
+    }
+    from = to;
+  }
+  return null;
+}
 
 /** The map's still part - grid, each route's way in and its stops - drawn again only when the framing changes, not every tick. */
-const BusMapBase = memo(function BusMapBase({ routes, width, height, reach, scale }: { routes: MapRoute[]; width: number; height: number; reach: number; scale: number }) {
+const BusMapBase = memo(function BusMapBase({ routes, width, height, scale, cx, cy, ox, oy }: { routes: MapRoute[]; width: number; height: number } & MapView) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const px = ([x, y]: XY): XY => [width / 2 + x * scale, height / 2 + y * scale];
+  const view: MapView = { scale, cx, cy, ox, oy };
+  const px = (p: XY): XY => viewPx(view, p);
+  const reach = Math.max(width, height) / view.scale / 2;
   const points = (path: { at: XY }[]) => path.map((p) => px(p.at).map((v) => v.toFixed(1)).join(',')).join(' ');
   // Grid: 250 m squares when close in, 1 km when wide.
   const gridM = reach <= 1500 ? 250 : reach <= 3000 ? 500 : 1000;
-  const gridSteps = width > 0 ? Math.ceil(Math.max(width, height) / scale / 2 / gridM) : 0;
-  const grid = Array.from({ length: gridSteps * 2 + 1 }, (_, i) => (i - gridSteps) * gridM);
+  const [west, north] = viewMetres(view, 0, 0);
+  const [east, south] = viewMetres(view, width, height);
+  const first = Math.ceil(Math.min(west, north) / gridM);
+  const last = Math.floor(Math.max(east, south) / gridM);
+  const grid = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => (first + i) * gridM);
   return (
     <>
           <G opacity={0.35}>
@@ -70,6 +114,11 @@ const BusMapBase = memo(function BusMapBase({ routes, width, height, reach, scal
               );
             })}
           </G>
+          {routes.map((r) =>
+            r.away.length > 0 ? (
+              <Polyline key={`away-${r.route}-${r.headsign}`} points={points([{ at: [0, 0] as XY }, ...r.away])} fill="none" stroke={r.color} strokeOpacity={0.3} strokeWidth={2} strokeDasharray="4 4" strokeLinecap="round" />
+            ) : null,
+          )}
           {routes.map((r) => (
             <Polyline key={`${r.route}-${r.headsign}`} points={points(r.path)} fill="none" stroke={r.color} strokeOpacity={0.55} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
           ))}
@@ -109,7 +158,7 @@ const BusMapBase = memo(function BusMapBase({ routes, width, height, reach, scal
  * two stops either side of where it should be by now (nothing here is tracked), each labelled with
  * its route and minutes away.
  */
-export function BusMap({ table, rows, now, height = 190, zoom = 1 }: { table: StopTimetable; rows: Upcoming[]; now: number; height?: number; zoom?: number }) {
+export function BusMap({ table, rows, left = [], now, height = 190, zoom = 1 }: { table: StopTimetable; rows: Upcoming[]; /** Buses that have already left this stop (timetable). */ left?: Upcoming[]; now: number; height?: number; zoom?: number }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [width, setWidth] = useState(0);
@@ -123,26 +172,51 @@ export function BusMap({ table, rows, now, height = 190, zoom = 1 }: { table: St
       dwell: a.dwell ?? 0,
       color: routeColor(a.route),
       path: a.points.map(([lat, lon, before, name]) => ({ at: project([lat, lon]), before, name })),
+      away: (a.away ?? []).map(([lat, lon, after, name]) => ({ at: project([lat, lon]), after, name })),
     }));
   }, [table]);
 
   if (!routes) return null;
 
+  const project = projector(table.lat as number, table.lon as number);
   const buses = rows
     .filter((row) => row.kind === 'bus')
     .flatMap((row) => {
       const away = Math.max(0, (row.time - now) / 1000);
       if (away > HORIZON_S) return [];
       const match = routes.find((r) => r.route === row.route && r.headsign === row.destination) ?? routes.find((r) => r.route === row.route);
-      const at = match ? pointAt(match.path, away, match.dwell) : null;
-      return match && at ? [{ id: row.key, at, route: match.route, color: match.color, minutes: Math.ceil(away / 60) }] : [];
+      // A tracked bus: its GPS fix is a real frame - snapped onto the route, then moved on along it by the timetable's timings
+      // until the next fix corrects it (a bus held up shows as soon as the fix says so). The rest are placed by the timetable alone.
+      let at: XY | null = null;
+      if (row.position) {
+        const fix = project(row.position);
+        const snap = match ? snapToPath(match.path, fix) : null;
+        if (match && snap && snap.distance <= SNAP_M) {
+          const since = Math.min(COAST_S, Math.max(0, (now - (row.positionAt ?? now)) / 1000));
+          at = pointAt(match.path, Math.max(0, snap.away - since) + match.dwell, match.dwell);
+        } else {
+          at = fix;
+        }
+      } else if (match) {
+        at = pointAt(match.path, away, match.dwell);
+      }
+      const color = match?.color ?? routeColor(row.route);
+      return at ? [{ id: row.key, at, route: row.route, color, minutes: Math.ceil(away / 60), gps: !!row.position }] : [];
     });
 
-  // Frame the buses being shown, with a little room; always the stop in the middle.
-  const farthest = Math.max(0, ...buses.map((b) => Math.max(Math.abs(b.at[0]), Math.abs(b.at[1]))));
-  const reach = Math.min(MAX_SPAN_M / 2, Math.max(MIN_SPAN_M / 2, farthest * 1.2)) / zoom;
-  const scale = width > 0 ? Math.min(width, height) / (2 * reach * 1.12) : 0;
-  const px = ([x, y]: XY): XY => [width / 2 + x * scale, height / 2 + y * scale];
+  // Buses that have just left: on along the stops after this one (nothing is tracked past the stop, so by the timetable).
+  const gone = left.flatMap((row) => {
+    const since = (now - row.time) / 1000;
+    const match = routes.find((r) => r.route === row.route && r.headsign === row.destination) ?? routes.find((r) => r.route === row.route);
+    const at = match ? pointAfter(match.away, since) : null;
+    return match && at ? [{ id: row.key, at, route: match.route, color: match.color, minutes: Math.max(1, Math.round(since / 60)) }] : [];
+  });
+
+  // Frame the stop and the buses being shown across the whole container (the farthest kept within MAX_SPAN_M of the stop).
+  const within = MAX_SPAN_M / 2;
+  const framed: XY[] = [[0, 0], ...gone.map((b): XY => b.at), ...buses.map((b): XY => [Math.max(-within, Math.min(within, b.at[0])), Math.max(-within, Math.min(within, b.at[1]))])];
+  const view = fitView(framed, width, height, { minSpan: MIN_SPAN_M, zoom, pad: { left: 20, right: 56, top: 22, bottom: 16 } });
+  const px = (p: XY): XY => viewPx(view, p);
 
   const [cx, cy] = px([0, 0]);
 
@@ -150,7 +224,7 @@ export function BusMap({ table, rows, now, height = 190, zoom = 1 }: { table: St
     <View style={[styles.map, { height }]} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} pointerEvents="none">
       {width > 0 ? (
         <Svg width={width} height={height}>
-          <BusMapBase routes={routes} width={width} height={height} reach={reach} scale={scale} />
+          <BusMapBase routes={routes} width={width} height={height} {...view} />
           <Circle cx={cx} cy={cy} r={6} fill={colors.backgroundSolid} stroke={colors.accent} strokeWidth={2.5} />
           <SvgText x={cx + 10} y={cy + 3.5} fontSize={11} fontFamily={fonts.bold} fill={colors.text}>
             {breakAtLandmark(table.name)
@@ -161,10 +235,18 @@ export function BusMap({ table, rows, now, height = 190, zoom = 1 }: { table: St
                 </TSpan>
               ))}
           </SvgText>
+          {gone.map((b) => (
+            <G key={b.id} opacity={0.6}>
+              <Circle cx={px(b.at)[0]} cy={px(b.at)[1]} r={4.5} fill={colors.backgroundSolid} stroke={b.color} strokeWidth={1.5} strokeDasharray="2 2" />
+              <SvgText x={px(b.at)[0]} y={px(b.at)[1] - 10} fontSize={9} fontFamily={fonts.medium} fill={colors.textMuted} textAnchor="middle">
+                {`${b.route} · ${b.minutes}m ago`}
+              </SvgText>
+            </G>
+          ))}
           {buses.map((b) => (
             <G key={b.id}>
               <Circle cx={px(b.at)[0]} cy={px(b.at)[1]} r={9} fill={b.color} opacity={0.25} />
-              <Circle cx={px(b.at)[0]} cy={px(b.at)[1]} r={5} fill={b.color} stroke={colors.backgroundSolid} strokeWidth={1.5} />
+              <Circle cx={px(b.at)[0]} cy={px(b.at)[1]} r={b.gps ? 6 : 5} fill={b.color} stroke={b.gps ? colors.text : colors.backgroundSolid} strokeWidth={b.gps ? 2 : 1.5} />
               <SvgText x={px(b.at)[0]} y={px(b.at)[1] - 12} fontSize={10} fontFamily={fonts.heavy} fill={colors.text} textAnchor="middle">
                 {`${b.route} · ${b.minutes === 0 ? 'now' : `${b.minutes}m`}`}
               </SvgText>

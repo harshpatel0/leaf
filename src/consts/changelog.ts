@@ -21,6 +21,76 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.7',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'improved', text: 'The cards menu is back on the left edge: tap the faint bar and the cards slide out of the edge one by one, fanning out from the middle. With “Pinned cards in the flyout menu” on (Settings), each pinned strip has its card’s title above it; off, you get just each widget’s name.' },
+      { kind: 'fixed', text: 'The faint haptic clicks as the menu opens (up to three, on phones with rich haptics) are now spaced out so each is felt, instead of firing together.' },
+    ],
+  },
+  {
+    version: '1.4.6',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'new', text: 'GPS card: your location on a map that is the card, following you - zoomed right in when you’re still, pulling out as you speed up - with your speed in a pill along the bottom (km/h or mph). It only listens to the GPS while it’s on screen.' },
+      { kind: 'new', text: 'Nearby flights on the GPS card (off by default, in its settings): planes within about 30 nautical miles show as icons with where they’re going, where they’re from and their flight code. It asks the free adsb.lol and adsb.fi trackers, which sends them where you are.' },
+      { kind: 'new', text: 'Choose which cards sleep when idle (Settings → Switch idle cards off → Cards that sleep): Transperth, nearby traffic and GPS by default; weather and the rest stay awake unless you pick them. “Turn them back on at” now uses a real time picker.' },
+      { kind: 'improved', text: 'The cards menu now lives at the bottom of Root: a faint bar above the chips that opens when tapped, the cards flying out of it one by one (with a few very faint clicks on phones with rich haptics). Each row is the card’s pinned strip with its live info - turn that off in Settings (“Pinned look in the cards menu”) for plain names.' },
+      { kind: 'improved', text: 'Cards expand and collapse with a spring and the veil melts away as the content settles in, instead of a quick fade.' },
+      { kind: 'new', text: 'Notes: export uses Android’s folder picker (no storage-wide permission), headings go six levels deep, lines you aren’t editing show as rendered Markdown, and “Share as PDF” makes a PDF in Leaf’s design. A heading as the first line no longer puts its # in the page tab or file name.' },
+      { kind: 'improved', text: 'Kept lyrics and Genius summaries now show their size in Settings → Card data (under Media), and can be cleared there.' },
+    ],
+  },
+  {
+    version: '1.4.5',
+    date: '2026-10-01',
+    changes: [
+      { kind: 'new', text: 'Commute’s maps show trains and buses going out as well as in: ones that have just left your station or stop run on from it (dashed, “3m ago”), a couple of stops, placed from the timetable. Bus stops need the timetable re-extracted once (it happens by itself).' },
+      { kind: 'improved', text: 'Realtime buses use the bus’s real GPS position: the map snaps each tracked bus onto its route, then moves it along by the timetable’s timings until the next fix corrects it, so a bus that’s been held up shows as held up.' },
+      { kind: 'improved', text: 'Trains are checked at a few moments on their way in (about 20, 12, 8, 5, 3 and 1.5 minutes before they’re due) instead of followed - what matters is when one arrives and how late. Buses are still followed more closely as they near.' },
+      { kind: 'new', text: '“Rest between trains” in the Transperth settings (on by default): when the timetable says nothing is due for 15 minutes or more, Leaf checks only every 3 to 5 minutes.' },
+    ],
+  },
+  {
+    version: '1.4.4',
+    date: '2026-10-01',
+    changes: [
+      { kind: 'new', text: 'Transperth settings in Commute: choose how often live trains are checked (Gentle 90 s, Normal 60 s, Fast 45 s), whether checks speed up as a train nears, or switch live trains off to use the timetable alone. They apply to every Commute card, with a cap on requests a minute.' },
+      { kind: 'fixed', text: 'Transperth’s live-train feed was still refusing requests. Leaf now checks less often, and when Transperth says it’s busy it waits (5 minutes, doubling up to 30) and remembers that wait if you close and reopen the app. Trains show the timetable meanwhile.' },
+      { kind: 'improved', text: 'Commute’s settings are tidier: four sections (Stops, Map, Transperth, Leave alert) with one open at a time, stops as compact rows with a pencil for their details, and groups edited from their own pencil.' },
+    ],
+  },
+  {
+    version: '1.4.3',
+    date: '2026-10-01',
+    changes: [
+      { kind: 'new', text: 'Commute mixes Transperth’s live times with the downloaded timetable. Live trains use the timetable’s exact second instead of the board’s rounded minute; a train that isn’t tracked yet is shifted by how late the last tracked one is (fading, marked ~); timetable trains continue the list past what the live board shows; and one missing from a healthy board shows “not on Transperth’s board - may be cancelled”. A live train the timetable has never heard of says so.' },
+      { kind: 'new', text: 'When Transperth can’t be reached (offline) or is limiting requests, trains fall back to the timetable, shifted by the lateness last seen, and the card says so. Cards with train stations now download the timetable too (about 28 MB once, then a weekly check).' },
+      { kind: 'new', text: 'Leaf learns how late each line usually runs at each station and time of day, and uses that when nothing recent is known.' },
+      { kind: 'new', text: 'Realtime buses get the same treatment: a bus that isn’t tracked takes the lateness of its route’s last tracked bus, or how late it usually runs.' },
+      { kind: 'new', text: 'A “Check for updates” button for the timetable in Commute’s settings, with when it was last checked.' },
+    ],
+  },
+  {
+    version: '1.4.2',
+    date: '2026-10-01',
+    changes: [
+      { kind: 'improved', text: 'On the Media card the lyrics sit in a window that glides to the line being sung as the song moves on (the highlight fades between lines), and you can scroll through the rest - it stays out of your way while you swipe, then bounces back to the current line after a second (full screen has a taller window). The Genius overview is now a row that opens a bottom sheet.' },
+      { kind: 'improved', text: 'Settings → Connections now tests keys for Genius, YouTube, TomTom and TMDB when you save them (and once when the sheet opens): “Connected” means the service accepted it, “Not working” means it was turned down.' },
+    ],
+  },
+  {
+    version: '1.4.1',
+    date: '2026-10-01',
+    changes: [
+      { kind: 'fixed', text: 'Transperth was refusing train times (“Too many requests”) after the faster checks added in 1.4.0. Commute is now much gentler: every 45 seconds normally, and only while you’re on Root with the card open does it speed up as a train gets close (30 seconds under 5 minutes, 20 under 2). Across all cards it makes at most 5 requests a minute, nearest-due first. When Transperth says it’s busy every station now waits together (2 minutes, doubling up to 20), and the refresh button says how long is left instead of trying.' },
+      { kind: 'improved', text: 'On Commute, where a train is now (“Now at Bayswater · 3 stops away…”) shows only when you tap that train. The “Live from Transperth” line is fainter.' },
+      { kind: 'new', text: 'More songs have lyrics: if LRCLIB hasn’t got one, Leaf tries lyrics.ovh (plain text, not timed). No keys needed.' },
+      { kind: 'improved', text: 'Lyrics and Genius overviews that were found are kept on the phone, so each song is only looked up once.' },
+      { kind: 'fixed', text: 'When lyrics or the Genius overview can’t load, the Media card now says why (for example “LRCLIB: HTTP 403”) instead of showing nothing, and tries again next time instead of remembering the failure.' },
+    ],
+  },
+  {
     version: '1.4.0',
     date: '2026-10-01',
     changes: [
@@ -34,6 +104,10 @@ export const CHANGELOG: Release[] = [
       { kind: 'improved', text: 'Progress bars ease between values on the pinned lines, the flight route and live notifications.' },
       { kind: 'improved', text: 'Live notifications show the app’s icon and name at the top-left, small and faint, and the action buttons are frosted.' },
       { kind: 'improved', text: 'Pinned tiles come up by themselves when you arrive on Tiles from another page; coming back from an app leaves them as they were.' },
+      { kind: 'new', text: 'Commute groups: make groups in a card’s settings (“To work”, “From work”…), move stops between them and reorder stops and groups with the arrows. The card shows the groups as tabs, and a pinned stop names its group.' },
+      { kind: 'improved', text: 'Commute’s train and bus times say how fresh they are (“Live from Transperth · 12s ago”). If a refresh has failed or Transperth is busy, the times are marked ~ and say so instead of quietly showing old ones; a train that’s only on the timetable (not tracked yet) is marked ~ too. Tap that line to refresh the card’s times right away (allowed once a minute, apart from the automatic checks).' },
+      { kind: 'improved', text: 'The closer the next train or bus, the more often Commute checks for changes: every 30 seconds, then 20 under 10 minutes, then 10 under 3 minutes - so a late or cancelled one shows sooner. Across all cards it never makes more than 12 requests a minute, nearest-due first, to stay gentle on Transperth.' },
+      { kind: 'improved', text: 'Commute’s maps spread the stations over the whole width and height of the card instead of a square in the middle.' },
       { kind: 'fixed', text: 'Another go at blank Drawer icons: icons reload after you come back from another app.' },
     ],
   },

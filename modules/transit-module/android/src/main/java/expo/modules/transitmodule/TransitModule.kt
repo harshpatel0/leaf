@@ -19,8 +19,11 @@ private const val FEED_FILE = "google_transit.zip"
 private const val STOPS_FILE = "stops.json"
 private const val RAIL_FILE = "rail-stops.json"
 private const val META_FILE = "meta.json"
-/** Extracts written before this carry no approach paths; they're rebuilt. */
-private const val EXTRACT_VERSION = 5
+/** Extracts written before this carry no way-out paths; they're rebuilt. */
+private const val EXTRACT_VERSION = 6
+/** How far on along a route the way-out path reaches (seconds after the bus leaves), and at most this many stops. */
+private const val AWAY_SECONDS = 12 * 60
+private const val AWAY_MAX_STOPS = 3
 /** How far back along a route the approach path reaches (seconds before the bus arrives). */
 private const val APPROACH_SECONDS = 45 * 60
 /** The most routes a stop's approach paths cover. */
@@ -426,10 +429,19 @@ class TransitModule : Module() {
           }
           // A stop a route starts at has no way in: one point, the stop itself (the bus waits there).
           if (points.length() < 1) continue
+          // Where it goes next: the stops after this one, for buses that have just left (seconds after it leaves).
+          val away = JSONArray()
+          for (i in at + 1 until list.size) {
+            if (away.length() >= AWAY_MAX_STOPS) break
+            val after = maxOf(0, list[i].third - list[at].second)
+            if (after > AWAY_SECONDS) break
+            val place = places[list[i].first] ?: continue
+            away.put(JSONArray().put(place.first).put(place.second).put(after).put(placeNames[list[i].first] ?: ""))
+          }
           val headsign = trips[tripId]?.third ?: ""
           // A layover at a hub (train or university station): the bus sits here from arriving until departing.
           val dwell = maxOf(0, list[at].second - list[at].third)
-          approach.put(JSONObject().put("route", route).put("headsign", headsign).put("dwell", dwell).put("points", points))
+          approach.put(JSONObject().put("route", route).put("headsign", headsign).put("dwell", dwell).put("points", points).put("away", away))
         }
         val here = places[stopId]
         val extract = JSONObject()

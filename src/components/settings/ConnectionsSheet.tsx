@@ -1,9 +1,10 @@
 import * as Linking from 'expo-linking';
-import { Check, ExternalLink, Eye, EyeOff, Image as ImageIcon } from 'lucide-react-native';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Check, CircleAlert, ExternalLink, Eye, EyeOff, Image as ImageIcon } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { SERVICES, useConnectionsStore, type Service } from '@/data/connectionsStore';
+import { canValidate, validateKey, type KeyCheck } from '@/data/validateKey';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { WIDGETS } from '@/root/registry';
@@ -38,18 +39,46 @@ function ServiceBlock({ service }: { service: Service }) {
   const setKey = useConnectionsStore((state) => state.setKey);
   const [text, setText] = useState(saved);
   const [shown, setShown] = useState(false);
-  const save = () => {
-    if (text.trim() !== saved) setKey(service.id, text);
+  // null: not tested yet (or can't be); 'checking' while the service is asked.
+  const [check, setCheck] = useState<KeyCheck | 'checking' | null>(null);
+  const test = (key: string) => {
+    if (!key || !canValidate(service.id)) return setCheck(null);
+    setCheck('checking');
+    void validateKey(service.id, key).then((result) => setCheck(result));
   };
+  // A saved key is tested once when the sheet opens, so a wrong or expired one doesn't sit there saying "Connected".
+  useEffect(() => {
+    if (saved && canValidate(service.id)) {
+      setCheck('checking');
+      void validateKey(service.id, saved).then((result) => setCheck(result));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const save = () => {
+    if (text.trim() === saved) return;
+    setKey(service.id, text);
+    test(text.trim());
+  };
+  const rejected = typeof check === 'object' && check?.state === 'bad';
 
   return (
     <View style={[styles.service, { borderTopColor: colors.border }]}>
       <View style={styles.head}>
         <Text style={[styles.name, { color: colors.text, fontFamily: fonts.bold }]}>{service.name}</Text>
-        {saved ? (
+        {saved && check === 'checking' ? (
+          <View style={styles.status}>
+            <ActivityIndicator size="small" color={colors.textMuted} />
+            <Text style={[styles.statusText, { color: colors.textMuted, fontFamily: fonts.medium }]}>Checking…</Text>
+          </View>
+        ) : saved && rejected ? (
+          <View style={styles.status}>
+            <CircleAlert size={14} color={colors.danger} />
+            <Text style={[styles.statusText, { color: colors.danger, fontFamily: fonts.medium }]}>Not working</Text>
+          </View>
+        ) : saved ? (
           <View style={styles.status}>
             <Check size={14} color={colors.accent} />
-            <Text style={[styles.statusText, { color: colors.accent, fontFamily: fonts.medium }]}>Connected</Text>
+            <Text style={[styles.statusText, { color: colors.accent, fontFamily: fonts.medium }]}>{check && typeof check === 'object' && check.state === 'ok' ? 'Connected' : 'Saved'}</Text>
           </View>
         ) : (
           <Text style={[styles.statusText, { color: colors.textFaint, fontFamily: fonts.medium }]}>Not set</Text>
@@ -90,6 +119,9 @@ function ServiceBlock({ service }: { service: Service }) {
         ) : null}
       </Surface>
 
+      {saved && typeof check === 'object' && check && check.state !== 'ok' ? (
+        <Text style={[styles.howTo, { color: rejected ? colors.danger : colors.textMuted, fontFamily: fonts.regular }]}>{check.message}</Text>
+      ) : null}
       <Text style={[styles.howTo, { color: colors.textFaint, fontFamily: fonts.regular }]}>{service.howTo}</Text>
       <PressableSurface material="inset" radius={15} onPress={() => void Linking.openURL(service.url)} style={styles.link}>
         <ExternalLink size={13} color={colors.text} />

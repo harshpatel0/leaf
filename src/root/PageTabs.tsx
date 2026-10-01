@@ -3,6 +3,7 @@ import { Alert, StyleSheet, Text } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { plainTitle } from '@/root/widgets/notes/markdown';
 import { ChipScroll } from '@/ui/ChipScroll';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
@@ -84,7 +85,8 @@ export function PageTabs({
 
 /** A page's chip label: its first line, or "Page 2" when it's empty. */
 export function pageLabel(text: string, index: number, fallback: string): string {
-  const first = text.trim().split('\n')[0].trim();
+  // A first line that's a heading ("# Plans") labels the page "Plans", not "# Plans".
+  const first = plainTitle(text, '');
   if (!first) return `${fallback} ${index + 1}`;
   return first.length > 18 ? `${first.slice(0, 17)}…` : first;
 }

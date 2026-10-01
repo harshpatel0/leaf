@@ -62,12 +62,16 @@ interface UiState {
   closeAnimation: boolean;
   /** Pinned cards as slimmer strips: shorter, smaller text, one line. */
   slimPinned: boolean;
+  /** The cards menu at the bottom of Root lists cards as their pinned strips (live info) instead of plain names. */
+  jumpPinnedLook: boolean;
   /** Root cards with less padding and a smaller title. */
   compactCards: boolean;
   /** Cards that poll a source switch themselves off after this many idle minutes; 0 = never. */
   pauseIdleMinutes: number;
   /** Time of day (minutes after midnight) the idle-paused cards switch back on; -1 = no schedule. */
   wakeAtMinutes: number;
+  /** The kinds of card that go to sleep when idle (only ones that poll a source or use location can); the rest never do. */
+  sleepTypes: string[];
   /** Finished the first-run setup (onboarding). */
   onboarded: boolean;
   /** The version whose What's new has been offered - a different one on start means Leaf was updated. */
@@ -104,9 +108,11 @@ interface UiState {
   setSearchHiddenShortcuts: (searchHiddenShortcuts: boolean) => void;
   setCloseAnimation: (closeAnimation: boolean) => void;
   setSlimPinned: (slimPinned: boolean) => void;
+  setJumpPinnedLook: (jumpPinnedLook: boolean) => void;
   setCompactCards: (compactCards: boolean) => void;
   setPauseIdleMinutes: (pauseIdleMinutes: number) => void;
   setWakeAtMinutes: (wakeAtMinutes: number) => void;
+  setSleeps: (type: string, sleeps: boolean) => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -142,9 +148,12 @@ export const useUiStore = create<UiState>()(
       // Off by default: with gesture navigation Android always plays its own close, and both at once fight.
       closeAnimation: false,
       slimPinned: false,
+      jumpPinnedLook: true,
       compactCards: false,
       pauseIdleMinutes: 0,
       wakeAtMinutes: -1,
+      // The ones that run on live outside data or your location; weather, news and the like are left awake.
+      sleepTypes: ['commute', 'traffic', 'gps'],
 
       setCurrentPage: (currentPage) => set({ currentPage }),
       setSettledPage: (settledPage) => set({ settledPage }),
@@ -177,9 +186,12 @@ export const useUiStore = create<UiState>()(
       setSearchHiddenShortcuts: (searchHiddenShortcuts) => set({ searchHiddenShortcuts }),
       setCloseAnimation: (closeAnimation) => set({ closeAnimation }),
       setSlimPinned: (slimPinned) => set({ slimPinned }),
+      setJumpPinnedLook: (jumpPinnedLook) => set({ jumpPinnedLook }),
       setCompactCards: (compactCards) => set({ compactCards }),
       setPauseIdleMinutes: (pauseIdleMinutes) => set({ pauseIdleMinutes }),
       setWakeAtMinutes: (wakeAtMinutes) => set({ wakeAtMinutes }),
+      setSleeps: (type, sleeps) =>
+        set((state) => ({ sleepTypes: sleeps ? [...new Set([...state.sleepTypes, type])] : state.sleepTypes.filter((t) => t !== type) })),
       unhideFromLive: (packageName) =>
         set((state) => ({ liveHiddenPackages: state.liveHiddenPackages.filter((pkg) => pkg !== packageName) })),
     }),
@@ -220,9 +232,11 @@ export const useUiStore = create<UiState>()(
         searchHiddenShortcuts: state.searchHiddenShortcuts,
         closeAnimation: state.closeAnimation,
         slimPinned: state.slimPinned,
+        jumpPinnedLook: state.jumpPinnedLook,
         compactCards: state.compactCards,
         pauseIdleMinutes: state.pauseIdleMinutes,
         wakeAtMinutes: state.wakeAtMinutes,
+        sleepTypes: state.sleepTypes,
       }),
     },
   ),

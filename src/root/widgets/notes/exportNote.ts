@@ -4,13 +4,14 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { mmkvStorage } from '@/data/storage';
-import { hasAllFilesAccess } from '@/native/apps';
 
-/** Where Leaf writes notes when it has All files access and no folder was chosen. */
-const DOCUMENTS_LEAF = 'file:///storage/emulated/0/Documents/Leaf';
-
+/**
+ * Exporting notes writes into a folder the user picked with Android's own folder picker: that grants Leaf
+ * access to just that folder (and it's remembered), the way modern Android wants it - no storage-wide
+ * permission, no guessing at paths.
+ */
 interface ExportFolderState {
-  /** A folder the user picked (an Android document-tree URI). null: Documents/Leaf. */
+  /** The folder the user picked (an Android document-tree URI); null: none yet, they'll be asked. */
   folderUri: string | null;
   folderName: string | null;
   setFolder: (uri: string | null, name: string | null) => void;
@@ -29,7 +30,7 @@ export const useExportFolderStore = create<ExportFolderState>()(
 
 export type ExportResult = { ok: true; where: string } | { ok: false; reason: string };
 
-/** Asks the user for a folder to keep exported notes in, and remembers it. Resolves false if they backed out. */
+/** Opens the folder picker and remembers the choice. Resolves false if they backed out. */
 export async function chooseExportFolder(): Promise<boolean> {
   try {
     const dir = await Directory.pickDirectoryAsync();
@@ -42,11 +43,10 @@ export async function chooseExportFolder(): Promise<boolean> {
 
 /** What the next export will write to, in words. */
 export function exportFolderLabel(folderName: string | null): string {
-  if (folderName) return folderName;
-  return hasAllFilesAccess() ? 'Documents/Leaf' : 'Not set - you will be asked';
+  return folderName ?? 'Not chosen - you’ll pick one';
 }
 
-/** A name that isn't taken in `dir`: "Title.md", then "Title 2.md"... (SAF folders can't be probed, so it stamps them). */
+/** A name that isn't taken in `dir`: "Title.md", then "Title 2.md"... (some providers can't be listed, so it then stamps it). */
 function freeName(dir: Directory, title: string): string {
   let taken = new Set<string>();
   try {
@@ -59,28 +59,32 @@ function freeName(dir: Directory, title: string): string {
   return `${title} ${Date.now()}.md`;
 }
 
-/** Writes the note as a .md file to the chosen folder (asking for one if there isn't one and Documents/Leaf isn't open to us). */
+function writeInto(folderUri: string, folderName: string | null, title: string, markdown: string): string {
+  const dir = new Directory(folderUri);
+  const name = freeName(dir, title);
+  const file: File = dir.createFile(name, 'text/markdown');
+  file.write(markdown);
+  return `${folderName ?? 'your folder'}/${name}`;
+}
+
+/**
+ * Writes the note as a .md file into the chosen folder. With no folder yet - or one the system no longer lets
+ * Leaf into (it was deleted, or access was withdrawn) - the folder picker opens first.
+ */
 export async function exportNote(title: string, markdown: string): Promise<ExportResult> {
-  try {
-    const { folderUri } = useExportFolderStore.getState();
-    let dir: Directory;
-    let label: string;
-    if (folderUri) {
-      dir = new Directory(folderUri);
-      label = useExportFolderStore.getState().folderName ?? 'your folder';
-    } else if (hasAllFilesAccess()) {
-      dir = new Directory(DOCUMENTS_LEAF);
-      dir.create({ intermediates: true, idempotent: true });
-      label = 'Documents/Leaf';
-    } else {
-      if (!(await chooseExportFolder())) return { ok: false, reason: 'No folder chosen' };
-      return exportNote(title, markdown);
+  const { folderUri, folderName } = useExportFolderStore.getState();
+  if (folderUri) {
+    try {
+      return { ok: true, where: writeInto(folderUri, folderName, title, markdown) };
+    } catch {
+      // Access gone: forget the folder and ask again below.
+      useExportFolderStore.getState().setFolder(null, null);
     }
-    const name = freeName(dir, title);
-    const file: File = folderUri ? dir.createFile(name, 'text/markdown') : new File(dir, name);
-    if (!folderUri) file.create();
-    file.write(markdown);
-    return { ok: true, where: `${label}/${name}` };
+  }
+  if (!(await chooseExportFolder())) return { ok: false, reason: 'No folder chosen' };
+  try {
+    const picked = useExportFolderStore.getState();
+    return { ok: true, where: writeInto(picked.folderUri as string, picked.folderName, title, markdown) };
   } catch (e) {
     return { ok: false, reason: e instanceof Error ? e.message : 'Could not write the file' };
   }

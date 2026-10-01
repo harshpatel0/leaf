@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 
-/** Frost coming over the card. */
-const APPEAR_MS = 190;
-/** And clearing off it. */
-const CLEAR_MS = 100;
-const GLOW_HEIGHT = 32;
+/** Frost blooming over the card: quick, so it's there as the card starts to move. */
+const APPEAR_MS = 110;
+/** ...and melting off it, slowly, as the card settles - the content comes through the thinning frost. */
+const CLEAR_MS = 380;
+/** The veil's slide rides the same spring as the card's height. */
+const SLIDE_SPRING = { duration: 520, dampingRatio: 0.9 };
+const GLOW_HEIGHT = 40;
 
 /**
  * Plays once over a card each time it expands or collapses - the same frost
@@ -34,14 +36,14 @@ export function ExpandVeil({ run, expanding = true }: { run: number; expanding?:
 
   useEffect(() => {
     if (run === 0) return;
-    const ease = Easing.bezier(0.2, 0, 0, 1);
     direction.value = expanding ? 1 : -1;
     travel.value = 0;
-    travel.value = withTiming(1, { duration: APPEAR_MS, easing: ease });
+    travel.value = withSpring(1, SLIDE_SPRING);
     cover.value = 0;
     cover.value = withSequence(
-      withTiming(1, { duration: APPEAR_MS, easing: ease }),
-      withTiming(0, { duration: CLEAR_MS, easing: Easing.in(Easing.quad) }, (finished) => {
+      withTiming(1, { duration: APPEAR_MS, easing: Easing.out(Easing.cubic) }),
+      // An ease-in-out melt: lingers a moment at full, then clears with a long soft tail.
+      withTiming(0, { duration: CLEAR_MS, easing: Easing.bezier(0.4, 0, 0.2, 1) }, (finished) => {
         if (finished) runOnJS(setDoneRun)(run);
       }),
     );
@@ -50,11 +52,11 @@ export function ExpandVeil({ run, expanding = true }: { run: number; expanding?:
   }, [run, cover, travel, direction]);
 
   const veilStyle = useAnimatedStyle(() => {
-    // Comes in from a third of the card away, so it reads as sliding over, not just fading.
-    const from = h.value * 0.35 * direction.value;
+    // Drifts in from a fifth of the card away and settles with the spring (it overshoots a hair, like the card does).
+    const from = h.value * 0.2 * direction.value;
     const offset = interpolate(travel.value, [0, 1], [-from, 0]);
     // Never quite opaque: the card stays faintly visible under the frost.
-    return { opacity: cover.value * 0.8, transform: [{ translateY: offset }] };
+    return { opacity: cover.value * 0.7, transform: [{ translateY: offset }] };
   });
 
   return (

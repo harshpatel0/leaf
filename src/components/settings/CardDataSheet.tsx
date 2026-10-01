@@ -5,6 +5,7 @@ import { useRootStore, type WidgetType } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { clearCardData } from '@/root/cardData';
+import { refreshSongCacheStats, useSongCacheStats } from '@/root/live/songInfo';
 import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { refreshTimetableStatus, useCommuteStore } from '@/root/widgets/commute/store';
 import { Sheet } from '@/ui/Sheet';
@@ -40,14 +41,17 @@ export function useCardDataEntries(): Entry[] {
   const cards = useRootStore((state) => state.cards);
   const archived = useRootStore((state) => state.archived);
   const timetableBytes = useCommuteStore((state) => state.timetable.bytes);
+  const songBytes = useSongCacheStats((state) => state.bytes);
   useEffect(() => {
     void refreshTimetableStatus();
+    refreshSongCacheStats();
   }, []);
   const entries: Entry[] = [];
   for (const type of WIDGET_ORDER) {
     const holding = cards.filter((card) => card.type === type && Object.keys(card.data).length > 0);
     const keptData = archived[type];
-    const timetable = type === 'commute' ? timetableBytes : 0;
+    // What lives on disk beside the cards: Commute's timetable; the Media card's kept lyrics and Genius summaries.
+    const timetable = type === 'commute' ? timetableBytes : type === 'media' ? songBytes : 0;
     if (holding.length === 0 && !keptData && timetable === 0) continue;
     const bytes = holding.reduce((sum, card) => sum + sizeOf(card.data), 0) + (keptData ? sizeOf(keptData) : 0) + timetable;
     entries.push({ type, onRoot: holding.length, kept: !!keptData, bytes });
@@ -64,6 +68,7 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
   const fonts = useFontFamily();
   const entries = useCardDataEntries();
   const timetableBytes = useCommuteStore((state) => state.timetable.bytes);
+  const song = useSongCacheStats();
 
   const confirmClear = (what: string, detail: string, run: () => void) => {
     Alert.alert(what, detail, [
@@ -97,6 +102,9 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
                 entry.onRoot > 0 ? (entry.onRoot === 1 ? 'On Root' : `${entry.onRoot} on Root`) : null,
                 entry.kept ? 'Kept from a deleted card' : null,
                 entry.type === 'commute' && timetableBytes > 0 ? 'Bus timetable' : null,
+                entry.type === 'media' && song.bytes > 0
+                  ? `Kept lyrics (${song.lyrics}) and Genius summaries (${song.summaries}) · ${formatSize(song.bytes)}`
+                  : null,
                 formatSize(entry.bytes),
               ].filter(Boolean);
               return (
@@ -116,7 +124,7 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
                       confirmClear(
                         `Clear ${def.name} data?`,
                         entry.onRoot > 0
-                          ? `${def.name} on Root starts empty again, and anything kept from a deleted card is erased${entry.type === 'commute' ? ', along with the downloaded bus timetable' : ''}. This can’t be undone.`
+                          ? `${def.name} on Root starts empty again, and anything kept from a deleted card is erased${entry.type === 'commute' ? ', along with the downloaded bus timetable' : entry.type === 'media' ? ', along with the kept lyrics and Genius summaries (they’re looked up again when a song plays)' : ''}. This can’t be undone.`
                           : `What ${def.name} has saved is erased. This can’t be undone.`,
                         () => clearCardData(entry.type),
                       )

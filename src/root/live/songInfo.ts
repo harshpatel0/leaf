@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
+import { create } from 'zustand';
 
 import { serviceKey, useServiceKey } from '@/data/connectionsStore';
+import { mmkvStorage } from '@/data/storage';
 import type { NativeMediaSession } from '@/native/notifications';
 import { cleanArtist } from '@/utils/mediaArtist';
 
 /**
- * Lyrics (LRCLIB - free, no key) and a short overview of the song (Genius - needs a key from Connections)
+ * Lyrics (free providers, no keys: LRCLIB, then lyrics.ovh) and a short overview of the song (Genius - needs a key from Connections)
  * for the track in the Media card. Looked up only when the card is opened, kept for the session.
  */
 
@@ -21,19 +23,31 @@ export interface SongInfo {
   overview: string | null;
   /** The Genius page, to open for more. */
   geniusUrl: string | null;
+  /** What went wrong looking it up ("LRCLIB: HTTP 403", "Genius: timed out"); empty when every provider answered. A lookup with problems isn't kept, so it's tried again. */
+  problems: string[];
 }
 
 const TIMEOUT_MS = 8000;
 /** Podcasts, mixes and videos aren't songs: no lookup past this. */
 const MAX_SONG_MS = 15 * 60_000;
 
+/** The song isn't in that catalogue (HTTP 404) - an answer, not a failure. */
+class NotFound extends Error {}
+
+/** Says who we are, as LRCLIB asks of its clients. */
+const CLIENT_HEADERS = { 'User-Agent': 'Leaf launcher (Android)' };
+
 async function getJson(url: string, headers?: Record<string, string>): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: controller.signal, headers });
+    const response = await fetch(url, { signal: controller.signal, headers: { ...CLIENT_HEADERS, ...headers } });
+    if (response.status === 404) throw new NotFound('not found');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.json();
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') throw new Error('timed out');
+    throw e;
   } finally {
     clearTimeout(timer);
   }
@@ -78,7 +92,7 @@ async function fetchLyrics(title: string, artist: string, album: string | null, 
     const lines = parseLyrics(exact.syncedLyrics, exact.plainLyrics);
     if (lines) return lines;
   } catch {
-    // Not found exactly: try a search below.
+    // Not found exactly (or a hiccup): the search below tries again and reports a real failure.
   }
   const found = (await getJson(`${base}/search?${new URLSearchParams({ q: `${artist} ${cleanTitle(title)}` })}`)) as LrcRecord[];
   for (const record of found.slice(0, 5)) {
@@ -88,14 +102,38 @@ async function fetchLyrics(title: string, artist: string, album: string | null, 
   return null;
 }
 
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/** lyrics.ovh (free, no key): plain text only, so it can't follow the song - the last resort. */
+async function fetchLyricsOvh(title: string, artist: string): Promise<LyricLine[] | null> {
+  const reply = (await getJson(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(cleanTitle(title))}`)) as { lyrics?: string };
+  return parseLyrics(null, reply.lyrics?.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n'));
+}
+
+/** Each provider in turn until one has the song: timed lyrics from LRCLIB first, plain text from lyrics.ovh last. */
+async function findLyrics(title: string, artist: string, album: string | null, durationMs: number | null): Promise<{ lines: LyricLine[] | null; problems: string[] }> {
+  const providers: [string, () => Promise<LyricLine[] | null>][] = [
+    ['LRCLIB', () => fetchLyrics(title, artist, album, durationMs)],
+    ['lyrics.ovh', () => fetchLyricsOvh(title, artist)],
+  ];
+  const problems: string[] = [];
+  for (const [name, provider] of providers) {
+    try {
+      const lines = await provider();
+      if (lines) return { lines, problems: [] };
+    } catch (e) {
+      if (!(e instanceof NotFound)) problems.push(`${name}: ${e instanceof Error ? e.message : 'failed'}`);
+    }
+  }
+  return { lines: null, problems };
+}
+
 interface GeniusSearch {
   response?: { hits?: { type: string; result: { id: number; title: string; primary_artist?: { name: string } } }[] };
 }
 interface GeniusSong {
   response?: { song?: { url?: string; description?: { plain?: string } } };
 }
-
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 async function fetchOverview(title: string, artist: string, token: string): Promise<{ overview: string | null; url: string | null }> {
   const auth = { Authorization: `Bearer ${token}` };
@@ -110,6 +148,81 @@ async function fetchOverview(title: string, artist: string, token: string): Prom
   // Genius writes "?" when nobody has described the song.
   return { overview: description && description !== '?' ? description : null, url: song.response?.song?.url ?? null };
 }
+
+// ------------------------------------------------------------------ what's been found, kept on the phone
+
+/** Lyrics and Genius overviews that were found are kept (the newest few hundred), so a song is only looked up once, ever. */
+const SAVED_KEY = 'canopy.songCache.v1';
+const SAVED_MAX = 300;
+
+interface Saved {
+  lyrics: Record<string, { at: number; lines: LyricLine[] }>;
+  genius: Record<string, { at: number; overview: string; url: string | null }>;
+}
+
+let saved: Saved | null = null;
+
+/** What's kept, for Settings → Card data: how many lyrics and Genius summaries, and about how much room they take. */
+export const useSongCacheStats = create<{ lyrics: number; summaries: number; bytes: number }>(() => ({ lyrics: 0, summaries: 0, bytes: 0 }));
+
+/** Counts what's kept (reads it from the phone the first time). Cheap; call whenever the numbers are about to be shown. */
+export function refreshSongCacheStats(): void {
+  const current = loadSaved();
+  let bytes = 0;
+  try {
+    // Characters, which for lyrics (nearly all one byte each) is close enough to say "about".
+    bytes = JSON.stringify(current).length;
+  } catch {
+    bytes = 0;
+  }
+  const lyrics = Object.keys(current.lyrics).length;
+  const summaries = Object.keys(current.genius).length;
+  useSongCacheStats.setState({ lyrics, summaries, bytes: lyrics + summaries === 0 ? 0 : bytes });
+}
+
+/** Forgets every kept lyric and summary (they're looked up again when a song next plays). */
+export function clearSongCache(): void {
+  saved = { lyrics: {}, genius: {} };
+  cache.clear();
+  try {
+    mmkvStorage.removeItem(SAVED_KEY);
+  } catch {
+    // Nothing kept anyway.
+  }
+  refreshSongCacheStats();
+}
+
+function loadSaved(): Saved {
+  if (saved) return saved;
+  try {
+    const raw = mmkvStorage.getItem(SAVED_KEY) as string | null;
+    saved = raw ? { lyrics: {}, genius: {}, ...(JSON.parse(raw) as Partial<Saved>) } : { lyrics: {}, genius: {} };
+  } catch {
+    saved = { lyrics: {}, genius: {} };
+  }
+  return saved;
+}
+
+function keepNewest<T extends { at: number }>(entries: Record<string, T>): Record<string, T> {
+  const all = Object.entries(entries);
+  if (all.length <= SAVED_MAX) return entries;
+  return Object.fromEntries(all.sort((a, b) => b[1].at - a[1].at).slice(0, SAVED_MAX));
+}
+
+function save(update: (current: Saved) => void) {
+  const current = loadSaved();
+  update(current);
+  current.lyrics = keepNewest(current.lyrics);
+  current.genius = keepNewest(current.genius);
+  try {
+    mmkvStorage.setItem(SAVED_KEY, JSON.stringify(current));
+  } catch {
+    // Kept for this session only.
+  }
+  refreshSongCacheStats();
+}
+
+const songKey = (artist: string, title: string) => `${norm(artist)}|${norm(cleanTitle(title))}`;
 
 const cache = new Map<string, SongInfo>();
 
@@ -132,14 +245,32 @@ export function useSongInfo(session: NativeMediaSession, enabled: boolean): { in
     let cancelled = false;
     setState({ key, info: null, loading: true });
     void (async () => {
-      const [lyrics, genius] = await Promise.all([
-        fetchLyrics(title, artist ?? '', session.album ?? null, session.durationMs ?? null).catch(() => null),
-        (serviceKey('genius') ? fetchOverview(title, artist ?? '', serviceKey('genius') as string) : Promise.resolve({ overview: null, url: null })).catch(
-          () => ({ overview: null, url: null }),
-        ),
+      const id = songKey(artist ?? '', title);
+      const kept = loadSaved();
+      const keptLyrics = kept.lyrics[id];
+      const keptGenius = kept.genius[id];
+      const [found, genius] = await Promise.all([
+        // What was found before isn't asked for again.
+        keptLyrics
+          ? Promise.resolve({ lines: keptLyrics.lines as LyricLine[] | null, problems: [] as string[] })
+          : findLyrics(title, artist ?? '', session.album ?? null, session.durationMs ?? null),
+        keptGenius
+          ? Promise.resolve({ overview: keptGenius.overview as string | null, url: keptGenius.url, problem: null as string | null })
+          : (serviceKey('genius')
+              ? fetchOverview(title, artist ?? '', serviceKey('genius') as string).then((o) => ({ ...o, problem: null as string | null }))
+              : Promise.resolve({ overview: null, url: null, problem: null as string | null })
+            ).catch((e) => ({ overview: null, url: null, problem: `Genius: ${e instanceof Error ? e.message : 'failed'}` })),
       ]);
-      const info: SongInfo = { lyrics, overview: genius.overview, geniusUrl: genius.url };
-      cache.set(key, info);
+      if ((found.lines && !keptLyrics) || (genius.overview && !keptGenius)) {
+        save((current) => {
+          if (found.lines && !keptLyrics) current.lyrics[id] = { at: Date.now(), lines: found.lines };
+          if (genius.overview && !keptGenius) current.genius[id] = { at: Date.now(), overview: genius.overview, url: genius.url };
+        });
+      }
+      const problems = [...found.problems, ...(genius.problem ? [genius.problem] : [])];
+      const info: SongInfo = { lyrics: found.lines, overview: genius.overview, geniusUrl: genius.url, problems };
+      // A lookup that hit a problem isn't remembered: it's tried again next time the card opens.
+      if (problems.length === 0) cache.set(key, info);
       if (!cancelled) setState({ key, info, loading: false });
     })();
     return () => {

@@ -2,6 +2,7 @@ import {
   Bold,
   Code,
   FileDown,
+  FileText,
   Heading,
   Italic,
   Link,
@@ -29,6 +30,7 @@ import {
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { exportNote, shareNote } from '@/root/widgets/notes/exportNote';
+import { sharePdf } from '@/root/widgets/notes/pdf';
 import { markdownNodes, type MarkdownTheme } from '@/root/widgets/notes/MarkdownText';
 import { continueList, makeLink, titleOf, toggleInline, toggleLine, type Edit, type LineFormat, type Sel } from '@/root/widgets/notes/markdown';
 import { Surface } from '@/ui/Surface';
@@ -130,7 +132,16 @@ export function NoteEditor({
     }),
     [colors.text, colors.textMuted, colors.textFaint, colors.accent, fonts.regular, fonts.bold, size],
   );
-  const nodes = useMemo(() => markdownNodes(text, theme, true), [text, theme]);
+  // The lines the caret is on show their syntax; the others read as rendered Markdown. Only the line numbers
+  // matter (not every caret move), so moving along a line doesn't redraw the text.
+  const firstLine = focused ? text.slice(0, sel.start).split('\n').length - 1 : -1;
+  const lastLine = focused ? text.slice(0, sel.end).split('\n').length - 1 : -1;
+  const active = useMemo(() => {
+    const set = new Set<number>();
+    for (let n = firstLine; n <= lastLine && n >= 0; n += 1) set.add(n);
+    return set;
+  }, [firstLine, lastLine]);
+  const nodes = useMemo(() => markdownNodes(text, theme, true, active), [text, theme, active]);
 
   const commit = (next: string) => {
     setText(next);
@@ -178,6 +189,11 @@ export function NoteEditor({
   const doShare = () => {
     haptics.select();
     void shareNote(titleOf(latest.current, 'Note'), latest.current);
+  };
+  const doPdf = async () => {
+    haptics.select();
+    const result = await sharePdf(latest.current, { accent: colors.accent, accentInk: colors.accentInk });
+    if (!result.ok) toast(`Couldn’t make the PDF: ${result.reason}`, true);
   };
 
   const hasSelection = focused && sel.end > sel.start;
@@ -248,6 +264,7 @@ export function NoteEditor({
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
         <ToolButton onPress={() => void doExport()} label="Export as Markdown"><FileDown size={18} color={colors.accent} /></ToolButton>
         <ToolButton onPress={doShare} label="Share"><Share2 size={18} color={colors.accent} /></ToolButton>
+        <ToolButton onPress={() => void doPdf()} label="Share as PDF"><FileText size={18} color={colors.accent} /></ToolButton>
       </ScrollView>
     </View>
   );

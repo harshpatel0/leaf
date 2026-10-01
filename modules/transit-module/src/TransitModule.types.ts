@@ -51,7 +51,10 @@ export interface StopTimetable {
    * How buses reach this stop, one path per route and headsign: the stops before it, each
    * [lat, lon, seconds before the bus reaches this stop, stop name], furthest first, ending at the stop (0).
    */
-  approach?: { route: string; headsign: string; /** Seconds the bus waits at this stop before leaving (a layover); 0 for most. */ dwell?: number; points: [number, number, number, string][] }[];
+  approach?: { route: string; headsign: string; /** Seconds the bus waits at this stop before leaving (a layover); 0 for most. */ dwell?: number; points: [number, number, number, string][];
+    /** The stops after this one, each [lat, lon, seconds after the bus leaves this stop, stop name] - for buses that have just left. */
+    away?: [number, number, number, string][];
+  }[];
   routes: string[];
   departures: [number, string, string, number][];
   services: TransitService[];

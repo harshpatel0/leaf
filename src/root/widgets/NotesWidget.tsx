@@ -12,6 +12,7 @@ import { chooseExportFolder, exportFolderLabel, exportNote, shareNote, useExport
 import { markdownNodes, type MarkdownTheme } from '@/root/widgets/notes/MarkdownText';
 import { titleOf } from '@/root/widgets/notes/markdown';
 import { NoteEditor } from '@/root/widgets/notes/NoteEditor';
+import { sharePdf } from '@/root/widgets/notes/pdf';
 import { toast } from '@/ui/toast';
 
 export interface NotePage {
@@ -146,6 +147,17 @@ function NotesSettings({ card, update }: WidgetSettingsProps) {
         <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Export</Text>
       </SmallButton>
       <SmallButton disabled={empty} onPress={() => void shareNote(titleOf(text, 'Note'), text)}>
+        <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Share</Text>
+      </SmallButton>
+    </SettingRow>
+    <SettingRow label="Share as PDF">
+      <SmallButton
+        disabled={empty}
+        onPress={async () => {
+          const result = await sharePdf(text, { accent: colors.accent, accentInk: colors.accentInk });
+          if (!result.ok) toast(`Couldn’t make the PDF: ${result.reason}`, true);
+        }}
+      >
         <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Share</Text>
       </SmallButton>
     </SettingRow>

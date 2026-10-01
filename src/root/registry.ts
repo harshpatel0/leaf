@@ -8,6 +8,7 @@ import { calendarWidget } from '@/root/widgets/CalendarWidget';
 import { commuteWidget } from '@/root/widgets/CommuteWidget';
 import { converterWidget } from '@/root/widgets/ConverterWidget';
 import { flightWidget } from '@/root/widgets/FlightWidget';
+import { gpsWidget } from '@/root/widgets/GpsWidget';
 import { mediaWidget } from '@/root/widgets/MediaWidget';
 import { newsWidget } from '@/root/widgets/NewsWidget';
 import { noWidget } from '@/root/widgets/NoWidget';
@@ -39,6 +40,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   youtube: youtubeWidget,
   media: mediaWidget,
   flight: flightWidget,
+  gps: gpsWidget,
   timer: timerWidget,
   stopwatch: stopwatchWidget,
   converter: converterWidget,
@@ -63,6 +65,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
 /** Chip row and Add widget order. */
 export const WIDGET_ORDER: WidgetType[] = [
   'weather',
+  'gps',
   'calendar',
   'media',
   'news',

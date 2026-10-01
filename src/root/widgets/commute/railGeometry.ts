@@ -13,6 +13,44 @@ export type XY = [number, number];
 
 export const key = (name: string) => name.trim().replace(/ (Stn|Station)$/, '').toLowerCase();
 
+/** How a map's metres land on its pixels: `(cx, cy)` metres sit at pixel `(ox, oy)`, `scale` pixels to the metre. */
+export interface MapView {
+  scale: number;
+  cx: number;
+  cy: number;
+  ox: number;
+  oy: number;
+}
+
+/** The pixel a point (metres) lands on. */
+export const viewPx = (v: MapView, [x, y]: XY): XY => [v.ox + (x - v.cx) * v.scale, v.oy + (y - v.cy) * v.scale];
+
+/** The metres a pixel column / row corresponds to - for drawing a grid across the whole map. */
+export const viewMetres = (v: MapView, px: number, py: number): XY => [v.cx + (px - v.ox) / v.scale, v.cy + (py - v.oy) / v.scale];
+
+/**
+ * Frames `points` (metres) as large as the container allows: the width and the height are each
+ * used, so a wide card spreads its stops across the width rather than bunching them in a square.
+ * `minSpan` keeps a few close-together points from being blown up (it's the least metres across
+ * the smaller side). `zoom` above 1 closes in on the middle point (the stop itself); `pad` is room
+ * in pixels for labels.
+ */
+export function fitView(
+  points: XY[],
+  width: number,
+  height: number,
+  { minSpan, zoom = 1, pad = { left: 12, right: 12, top: 18, bottom: 12 } }: { minSpan: number; zoom?: number; pad?: { left: number; right: number; top: number; bottom: number } },
+): MapView {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const availW = Math.max(1, width - pad.left - pad.right);
+  const availH = Math.max(1, height - pad.top - pad.bottom);
+  const fit = Math.min(availW / Math.max(1, maxX - minX), availH / Math.max(1, maxY - minY));
+  const scale = Math.min(fit, Math.min(availW, availH) / minSpan) * zoom;
+  return { scale, cx: (minX + maxX) / 2 / zoom, cy: (minY + maxY) / 2 / zoom, ox: pad.left + availW / 2, oy: pad.top + availH / 2 };
+}
+
 /** Metres east / south of an origin (flat - fine over a city). */
 export function projector(lat0: number, lon0: number) {
   const kx = 111_320 * Math.cos((lat0 * Math.PI) / 180);
@@ -78,6 +116,27 @@ export function trainPoint(layout: ReturnType<typeof layOut>, here: number, dir:
     remaining -= run;
     i = prev;
   }
+}
+
+/**
+ * Where a train is that left `here` `secondsSince` ago heading `dir`: on from the station along the
+ * timetable's running times. Null once it's gone further than `maxStops` stations on (it's off the map).
+ */
+export function trainPointAfter(layout: ReturnType<typeof layOut>, here: number, dir: 1 | -1, secondsSince: number, maxStops: number): XY | null {
+  let remaining = Math.max(0, secondsSince);
+  let i = here;
+  for (let steps = 0; steps < maxStops; steps++) {
+    const next = i + dir;
+    if (next < 0 || next >= layout.stations.length) return layout.pointAt(layout.stationAlong[i]);
+    const run = layout.run[Math.min(i, next)] ?? DEFAULT_RUN_S;
+    if (remaining <= run) {
+      const f = remaining / run;
+      return layout.pointAt(layout.stationAlong[i] + f * (layout.stationAlong[next] - layout.stationAlong[i]));
+    }
+    remaining -= run;
+    i = next;
+  }
+  return null;
 }
 
 export type Layout = ReturnType<typeof layOut>;

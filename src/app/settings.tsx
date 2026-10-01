@@ -1,3 +1,4 @@
+import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { reloadAppAsync } from "expo";
 import * as Application from "expo-application";
 import * as IntentLauncher from "expo-intent-launcher";
@@ -60,6 +61,7 @@ import {
   DrawerPositionSheet,
 } from "@/components/settings/DrawerPositionSheet";
 import { HapticsSheet } from "@/components/settings/HapticsSheet";
+import { SleepCardsSheet } from "@/components/settings/SleepCardsSheet";
 import { HiddenAppsSheet } from "@/components/settings/HiddenAppsSheet";
 import { LiveHiddenSheet } from "@/components/settings/LiveHiddenSheet";
 import { IconPackSheet } from "@/components/settings/IconPackSheet";
@@ -115,7 +117,7 @@ type SheetId =
   | "connections"
   | "cardData"
   | "pauseIdle"
-  | "wakeAt";
+  | "sleepCards";
 
 const THEME_DESCRIPTION = {
   light: "Your wallpaper under a light tint",
@@ -133,17 +135,21 @@ const PAUSE_IDLE_OPTIONS: SheetOption<string>[] = [
   { value: "180", label: "After 3 hours" },
 ];
 
-const WAKE_AT_OPTIONS: SheetOption<string>[] = [
-  { value: "-1", label: "Don't", description: "They stay off until you turn them on" },
-  ...[5, 6, 7, 8, 9, 12, 17].map((hour) => ({
-    value: String(hour * 60),
-    label: `${hour % 12 || 12}:00 ${hour < 12 ? "am" : "pm"}`,
-  })),
-];
-
 function idleLabel(minutes: number): string {
   if (minutes <= 0) return "Never";
   return minutes < 60 ? `${minutes} min` : `${minutes / 60} h`;
+}
+
+/** The system time picker for when sleeping cards wake: a real clock, not a short list of hours. */
+function pickWakeTime(current: number) {
+  const start = new Date();
+  start.setHours(current >= 0 ? Math.floor(current / 60) : 7, current >= 0 ? current % 60 : 0, 0, 0);
+  DateTimePickerAndroid.open({
+    value: start,
+    mode: "time",
+    is24Hour: false,
+    onValueChange: (_event, date) => useUiStore.getState().setWakeAtMinutes(date.getHours() * 60 + date.getMinutes()),
+  });
 }
 
 function wakeLabel(minutes: number): string {
@@ -274,11 +280,13 @@ export default function SettingsScreen() {
   const ownLiveUpdates = useUiStore((state) => state.ownLiveUpdates);
   const pauseIdleMinutes = useUiStore((state) => state.pauseIdleMinutes);
   const wakeAtMinutes = useUiStore((state) => state.wakeAtMinutes);
+  const sleepTypeCount = useUiStore((state) => state.sleepTypes.length);
   const searchHiddenShortcuts = useUiStore(
     (state) => state.searchHiddenShortcuts,
   );
   const closeAnimation = useUiStore((state) => state.closeAnimation);
   const slimPinned = useUiStore((state) => state.slimPinned);
+  const jumpPinnedLook = useUiStore((state) => state.jumpPinnedLook);
   const compactCards = useUiStore((state) => state.compactCards);
   const setPinnedStripOnRoot = useUiStore(
     (state) => state.setPinnedStripOnRoot,
@@ -624,6 +632,15 @@ export default function SettingsScreen() {
           />
           <Row
             variant="toggle"
+            icon={<Rows3 size={18} color={colors.textMuted} />}
+            label="Pinned cards in the flyout menu"
+            description="The menu on Root’s left edge lists each card as its pinned strip, with live info · off: just each widget’s name"
+            keywords="cards menu jump flyout pinned strip list names root"
+            value={jumpPinnedLook}
+            onValueChange={(on) => useUiStore.getState().setJumpPinnedLook(on)}
+          />
+          <Row
+            variant="toggle"
             icon={<Shrink size={18} color={colors.textMuted} />}
             label="Compact cards"
             description="Root cards with less padding and a smaller title"
@@ -713,21 +730,40 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Power size={18} color={colors.textMuted} />}
             label="Switch idle cards off"
-            description="Cards that ask the web (weather, commute, flights...) turn themselves off after you haven't used them for this long, to save battery and requests · off cards keep their place and pin, and come back when expanded"
+            description="Cards you choose turn themselves off after you haven't used them for this long, to save battery and requests · off cards keep their place and pin, and come back when expanded"
             keywords="idle pause deactivate battery polling requests auto off cards"
             value={idleLabel(pauseIdleMinutes)}
             onPress={() => setSheet("pauseIdle")}
           />
           {pauseIdleMinutes > 0 ? (
-            <Row
-              variant="nav"
-              icon={<Clock size={18} color={colors.textMuted} />}
-              label="Turn them back on at"
-              description="Cards switched off by the timer wake up at this time each day · ones you switched off yourself stay off"
-              keywords="schedule wake reactivate morning time"
-              value={wakeLabel(wakeAtMinutes)}
-              onPress={() => setSheet("wakeAt")}
-            />
+            <>
+              <Row
+                variant="nav"
+                icon={<Power size={18} color={colors.textMuted} />}
+                label="Cards that sleep"
+                description="Choose which ones: the ones on live outside data or your location - Transperth, nearby traffic, GPS - or any other · the rest stay awake"
+                keywords="sleep idle pause which cards choose commute traffic gps weather"
+                value={`${sleepTypeCount} card${sleepTypeCount === 1 ? "" : "s"}`}
+                onPress={() => setSheet("sleepCards")}
+              />
+              <Row
+                variant="nav"
+                icon={<Clock size={18} color={colors.textMuted} />}
+                label="Turn them back on at"
+                description="Cards switched off by the timer wake up at this time each day · ones you switched off yourself stay off"
+                keywords="schedule wake reactivate morning time"
+                value={wakeLabel(wakeAtMinutes)}
+                onPress={() => pickWakeTime(wakeAtMinutes)}
+              />
+              {wakeAtMinutes >= 0 ? (
+                <Row
+                  variant="nav"
+                  label="Don't wake them on a schedule"
+                  keywords="schedule wake clear off none"
+                  onPress={() => useUiStore.getState().setWakeAtMinutes(-1)}
+                />
+              ) : null}
+            </>
           ) : null}
 
           <Row variant="header" label="Feel" />
@@ -892,14 +928,7 @@ export default function SettingsScreen() {
         selected={String(pauseIdleMinutes)}
         onSelect={(value) => useUiStore.getState().setPauseIdleMinutes(Number(value))}
       />
-      <OptionSheet
-        visible={sheet === "wakeAt"}
-        onClose={closeSheet}
-        title="Turn them back on at"
-        options={WAKE_AT_OPTIONS}
-        selected={String(wakeAtMinutes)}
-        onSelect={(value) => useUiStore.getState().setWakeAtMinutes(Number(value))}
-      />
+      <SleepCardsSheet visible={sheet === "sleepCards"} onClose={closeSheet} />
       <OptionSheet
         visible={sheet === "theme"}
         onClose={closeSheet}

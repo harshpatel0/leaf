@@ -1,4 +1,4 @@
-import { BusFront, Eye, Minus, Plus, Radio, Search, TrainFront, TriangleAlert, X } from 'lucide-react-native';
+import { BusFront, ChevronDown, ChevronUp, Eye, Minus, Pencil, Plus, Radio, Search, TrainFront, TriangleAlert, X } from 'lucide-react-native';
 import * as Linking from 'expo-linking';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
@@ -18,18 +18,24 @@ import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/r
 import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
 import { breakAtLandmark } from '@/root/widgets/commute/buses';
 import { BusMap } from '@/root/widgets/commute/BusMap';
-import { BUS_LIVE_POLL_MS, BUS_LIVE_SOURCE_ENABLED } from '@/root/widgets/commute/busLive';
+import { BUS_LIVE_SOURCE_ENABLED } from '@/root/widgets/commute/busLive';
+import { POLL_MODES, usePollingStore, type PollMode } from '@/root/widgets/commute/pollingStore';
 import { RailMap } from '@/root/widgets/commute/RailMap';
 import {
+  activeGroupOf,
   DEFAULT_LEAVE,
   ensureTimetable,
   alertsForStops,
+  groupOf,
   isTracking,
   lineDisruption,
   MAP_ZOOMS,
   nextScheduledTrain,
+  pollIntervalMs,
+  orderedStops,
   journeyTitle,
   loadBusStops,
+  manualRefresh,
   busRealtimeOn,
   refreshAlerts,
   refreshBusLive,
@@ -37,12 +43,16 @@ import {
   setBusRealtime,
   stopTitle,
   toggleTracking,
-  TRAIN_POLL_MS,
+  busesLeft,
+  trainBoard,
+  trainsLeft,
   trainKey,
   upcomingFor,
   useCommuteStore,
+  visibleStops,
   type BusStop,
   type CommuteData,
+  type CommuteGroup,
   type CommuteState,
   type CommuteStop,
   type LeaveAlert,
@@ -66,17 +76,42 @@ const SPATIAL_DATA_CREDIT = 'Transperth Spatial Data is available free of charge
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 
+/** Live data older than this is shown as approximate: the board may have moved on (a failed or rate-limited refresh looks like this). */
+const STALE_MS = 90_000;
+/** The poll loop's beat; each stop is asked about no more often than `pollIntervalMs` says. */
+const BEAT_MS = 10_000;
+
+/**
+ * Ticks the stops nearest to being due first (the request budget goes to them), each at its own pace.
+ * The faster pace near a departure is only for a card being looked at (`watching`); otherwise - the
+ * pinned strip, say - it keeps the slow base rate, since nobody's there to see the extra updates.
+ */
+function pollStops<T extends CommuteStop>(stops: T[], watching: boolean, refresh: (stop: T, maxAgeMs: number) => void) {
+  const state = useCommuteStore.getState();
+  const now = Date.now();
+  stops
+    .map((stop) => ({ stop, next: upcomingFor(stop, state, now, 1)[0]?.time ?? Infinity }))
+    .sort((a, b) => a.next - b.next)
+    .forEach(({ stop, next }) => refresh(stop, pollIntervalMs(Number.isFinite(next) ? next - now : null, stop.kind, watching) - 1500));
+}
+
+/** "5 min ago", "3h ago", "2d ago". */
+const agoLong = (ms: number) => (ms < 3600_000 ? ago(ms) : ms < 86_400_000 ? `${Math.round(ms / 3600_000)}h ago` : `${Math.round(ms / 86_400_000)}d ago`);
+
+/** "12s ago", "3 min ago". */
+const ago = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))}s ago` : `${Math.round(ms / 60_000)} min ago`);
+
 /** The stop the map watches: the chosen one, else the first that has a map. */
 function watchedStop(data: CommuteData, pool: CommuteStop[] = data.stops ?? []): CommuteStop | null {
   return pool.find((s) => s.id === data.watch) ?? pool[0] ?? null;
 }
 
 /** The stops that have a map: every train stop, and each bus stop once its timetable has the paths buses come in by. */
-const mapStopsOf = (data: CommuteData, buses: Record<string, StopTimetable | null>) =>
-  (data.stops ?? []).filter((s) => s.kind === 'train' || !!buses[s.stopId]?.approach?.length);
+const mapStopsOf = (stops: CommuteStop[], buses: Record<string, StopTimetable | null>) =>
+  stops.filter((s) => s.kind === 'train' || !!buses[s.stopId]?.approach?.length);
 
 /** Keeps a set of stops fresh while `active`: live trains every 30s, bus timetable extracts in place. */
-function useCommuteRefresh(stops: CommuteStop[], active: boolean, realtime = false) {
+function useCommuteRefresh(stops: CommuteStop[], active: boolean, realtime = false, watching = true) {
   const trainStops = stops.filter((s): s is TrainStop => s.kind === 'train');
   const busIds = stops.filter((s): s is BusStop => s.kind === 'bus').map((s) => s.stopId);
   const trainsKey = trainStops.map(trainKey).join(',');
@@ -93,32 +128,34 @@ function useCommuteRefresh(stops: CommuteStop[], active: boolean, realtime = fal
 
   useEffect(() => {
     if (!active || !trainsKey) return;
-    const tick = () => trainsRef.current.forEach((stop) => void refreshTrains(stop));
+    // The closer the next train, the faster its board is asked about (30 s → 20 s → 10 s), within a shared request budget.
+    const tick = () => pollStops(trainsRef.current, watching, (stop, maxAge) => void refreshTrains(stop, maxAge));
     // A beat after landing, so the cards' first fetches don't all fire in the settle frame.
     const first = setTimeout(tick, SETTLE_DELAY.commute);
-    const id = setInterval(tick, TRAIN_POLL_MS);
+    const id = setInterval(tick, BEAT_MS);
     return () => {
       clearTimeout(first);
       clearInterval(id);
     };
-  }, [active, trainsKey]);
+  }, [active, trainsKey, watching]);
 
   useEffect(() => {
     if (!active) return;
-    if (busKey) void ensureTimetable();
-  }, [active, busKey]);
+    // Train stations too: the timetable is what the trains fall back to when Transperth's live board can't be had.
+    if (busKey || trainsKey) void ensureTimetable();
+  }, [active, busKey, trainsKey]);
 
   // Realtime buses (opt-in, experimental): the stops on screen, every ~20 s, backing off by itself on errors.
   useEffect(() => {
     if (!active || !realtime || !busKey) return;
-    const tick = () => busRef.current.forEach((stop) => void refreshBusLive(stop));
+    const tick = () => pollStops(busRef.current, watching, (stop, maxAge) => void refreshBusLive(stop, maxAge));
     const first = setTimeout(tick, SETTLE_DELAY.commute);
-    const id = setInterval(tick, BUS_LIVE_POLL_MS);
+    const id = setInterval(tick, BEAT_MS);
     return () => {
       clearTimeout(first);
       clearInterval(id);
     };
-  }, [active, realtime, busKey]);
+  }, [active, realtime, busKey, watching]);
 
   // Service alerts: checked when the card is on screen, and every few minutes after (it only asks Transperth every 15).
   const anyStops = stops.length > 0;
@@ -142,7 +179,8 @@ function useCommuteRefresh(stops: CommuteStop[], active: boolean, realtime = fal
  */
 function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const data = card.data as CommuteData;
-  const stops = data.stops ?? [];
+  const stops = visibleStops(data);
+  const groups = data.groups ?? [];
   const colors = useColors();
   const fonts = useFontFamily();
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
@@ -158,23 +196,28 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const buses = useCommuteStore((s) => s.buses);
   const alertList = useCommuteStore((s) => s.alerts);
   const busLive = useCommuteStore((s) => s.busLive);
-  const state = useMemo(() => ({ trains, buses, alerts: alertList, busLive }), [trains, buses, alertList, busLive]);
+  const railStops = useCommuteStore((s) => s.railStops);
+  // Switching live trains off or on re-draws the card (its times come from a different place).
+  usePollingStore((s) => s.liveTrains);
+  const state = useMemo(() => ({ trains, buses, alerts: alertList, busLive, railStops }), [trains, buses, alertList, busLive, railStops]);
   const shown = open ? stops : stops.slice(0, COLLAPSED_STOPS);
-  const mapStops = open && data.map !== false ? mapStopsOf(data, buses) : [];
+  const mapStops = open && data.map !== false ? mapStopsOf(stops, buses) : [];
   const watch = mapStops.length > 0 ? watchedStop(data, mapStops) : null;
+  const realtime = busRealtimeOn(data);
   const eachMap = data.mapLayout === 'each';
   const watchStop = (id: string) => {
     if (id !== data.watch) useRootStore.getState().updateCardData(card.id, { watch: id });
   };
   // Only what's on the card (and the watched station's map): a collapsed card doesn't fetch the stops it hides.
-  useCommuteRefresh(watch && !shown.includes(watch) ? [...shown, watch] : shown, active, busRealtimeOn(data));
+  // The faster near-departure pace is for a card that's open (expanded or full screen) while you're on Root; collapsed, it keeps the base rate.
+  useCommuteRefresh(watch && !shown.includes(watch) ? [...shown, watch] : shown, active, busRealtimeOn(data), open);
 
   if (stops.length === 0) {
     return (
       <View style={styles.gap}>
         {header}
         <Text style={[styles.empty, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-          Add a train station or bus stop in this card’s settings.
+          {groups.length > 0 ? 'No stops in this group yet - add one in this card’s settings.' : 'Add a train station or bus stop in this card’s settings.'}
         </Text>
       </View>
     );
@@ -183,6 +226,7 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   return (
     <View style={styles.gap}>
       {header}
+      {groups.length > 1 ? <GroupTabs groups={groups} active={activeGroupOf(data)?.id ?? ''} onPick={(id) => useRootStore.getState().updateCardData(card.id, { activeGroup: id })} /> : null}
       {watch && !eachMap ? (
         <View>
           <MapCarousel
@@ -195,8 +239,8 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           />
           <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.medium }]}>
             {watch.kind === 'train'
-              ? `Trains coming to ${stationLabel(watch.station)} · arrows show which way${watch.towards ? `, faded ones aren't going to ${stationLabel(watch.towards)}` : ''} · minutes until they get there`
-              : `Buses due at ${watch.name} · placed from the ${busRealtimeOn(data) ? 'timetable and Transperth’s tracking where available' : 'timetable, so approximate'} · route and minutes until they get there`}
+              ? `Trains coming to ${stationLabel(watch.station)} · arrows show which way${watch.towards ? `, faded ones aren't going to ${stationLabel(watch.towards)}` : ''} · minutes until they get there · dashed ones have just left`
+              : `Buses due at ${watch.name} · placed from the ${busRealtimeOn(data) ? 'timetable and Transperth’s tracking where available' : 'timetable, so approximate'} · route and minutes until they get there · dashed ones have just left`}
           </Text>
         </View>
       ) : null}
@@ -208,6 +252,8 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           rows={upcomingFor(stop, state, now, open ? EXPANDED_ROWS : COLLAPSED_ROWS)}
           now={now}
           live={{ cardId: card.id, on: isTracking(data, stop.id, now) }}
+          realtime={realtime}
+          onRefresh={() => manualRefresh(shown, realtime)}
           mapped={!eachMap && watch && mapStops.length > 1 && stop.id === watch.id ? true : false}
           onShowMap={!eachMap && watch && mapStops.length > 1 && mapStops.some((m) => m.id === stop.id) ? () => watchStop(stop.id) : undefined}
           map={eachMap && mapStops.some((m) => m.id === stop.id) ? <StopMap stop={stop} state={state} now={now} height={fullscreen ? 240 : 170} /> : undefined}
@@ -220,21 +266,49 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   );
 }
 
+/** The card's groups as tabs ("To work", "From work"): tap one to show its stops. */
+function GroupTabs({ groups, active, onPick }: { groups: CommuteGroup[]; active: string; onPick: (id: string) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+      {groups.map((g) => {
+        const on = g.id === active;
+        return (
+          <Pressable
+            key={g.id}
+            onPress={() => {
+              if (on) return;
+              haptics.select();
+              onPick(g.id);
+            }}
+            style={[styles.tab, { backgroundColor: on ? colors.accent : colors.border + '66' }]}
+          >
+            <Text style={[styles.tabText, { color: on ? colors.accentInk : colors.textMuted, fontFamily: on ? fonts.bold : fonts.medium }]} numberOfLines={1}>
+              {g.name}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 /** Maps move slowly (a bus a few pixels a minute), so they redraw every few seconds, not every second. */
 const MAP_TICK_MS = 5000;
 
 /** One stop's map: trains on their line, or the buses due on their way in. */
-const StopMap = memo(function StopMap({ stop, state, now, height }: { stop: CommuteStop; state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive'>; now: number; height: number }) {
+const StopMap = memo(function StopMap({ stop, state, now, height }: { stop: CommuteStop; state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive' | 'railStops'>; now: number; height: number }) {
   // Memoised on the 5 s tick, so the per-second clock doesn't rebuild the map.
   const at = Math.floor(now / MAP_TICK_MS) * MAP_TICK_MS;
   return useMemo(() => {
     if (stop.kind === 'train') {
-      return <RailMap line={stop.line} station={stop.station} towards={stop.towards} departures={state.trains[trainKey(stop)]?.departures ?? []} now={at} height={height} zoom={stop.zoom} />;
+      return <RailMap line={stop.line} station={stop.station} towards={stop.towards} departures={trainBoard(stop, state, at).departures.filter((d) => !d.notListed)} left={trainsLeft(stop, state, at)} now={at} height={height} zoom={stop.zoom} />;
     }
     const table = state.buses[stop.stopId];
-    return table ? <BusMap table={table} rows={upcomingFor(stop, state, at, 10)} now={at} height={height} zoom={stop.zoom} /> : null;
+    return table ? <BusMap table={table} rows={upcomingFor(stop, state, at, 10)} left={busesLeft(stop, state, at)} now={at} height={height} zoom={stop.zoom} /> : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stop, state.trains, state.buses, state.alerts, state.busLive, at, height]);
+  }, [stop, state.trains, state.buses, state.alerts, state.busLive, state.railStops, at, height]);
 });
 
 /**
@@ -253,7 +327,7 @@ function MapCarousel({
   stops: CommuteStop[];
   current: string;
   onChange: (id: string) => void;
-  state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive'>;
+  state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive' | 'railStops'>;
   now: number;
   height: number;
 }) {
@@ -349,6 +423,8 @@ function StopBlock({
   rows,
   now,
   live,
+  realtime = false,
+  onRefresh,
   mapped = false,
   onShowMap,
   map,
@@ -357,6 +433,10 @@ function StopBlock({
   rows: Upcoming[];
   now: number;
   live: { cardId: string; on: boolean } | null;
+  /** Realtime buses are on for this card. */
+  realtime?: boolean;
+  /** Refresh the card's live times (once a minute); returns whether it went ahead. */
+  onRefresh: () => boolean;
   /** This is the station the map shows (only marked when there are several to choose from). */
   mapped?: boolean;
   /** Tap the station to bring its map up. */
@@ -368,14 +448,24 @@ function StopBlock({
   const fonts = useFontFamily();
   const error = useCommuteStore((state) => (stop.kind === 'train' ? state.trains[trainKey(stop)]?.error : state.timetable.error) ?? null);
   const loading = useCommuteStore((state) =>
-    stop.kind === 'train' ? !state.trains[trainKey(stop)] : state.timetable.busy || !state.buses[stop.stopId],
+    stop.kind === 'train' ? !state.trains[trainKey(stop)] && usePollingStore.getState().liveTrains : state.timetable.busy || !state.buses[stop.stopId],
   );
   // Transperth answered but listed no trains at all - a line that's down looks like this.
   const noneListed = useCommuteStore((state) => (stop.kind === 'train' ? state.trains[trainKey(stop)]?.departures.length === 0 : false));
   // With the board empty: what Transperth says is wrong with the line, and when the timetable says the next train is.
   const disruption = useCommuteStore((state) => (stop.kind === 'train' ? lineDisruption(stop, state.alerts, now) : null))?.title ?? null;
   const nextTrain = useCommuteStore((state) => (stop.kind === 'train' ? nextScheduledTrain(stop, state, now) : null));
+  // When the live data last arrived: trains' board, or (with realtime on) the bus feed.
+  const fetchedAt = useCommuteStore((state) => (stop.kind === 'train' ? state.trains[trainKey(stop)]?.at : realtime ? state.busLive[stop.stopId]?.at : undefined));
+  const age = fetchedAt == null ? null : now - fetchedAt;
+  // Old data is only worrying when a departure is near: between trains it's rested on purpose.
+  const soonDue = rows.length > 0 && rows[0].time - now < 20 * 60_000;
+  const stale = stop.kind === 'train' && age != null && age > STALE_MS && (soonDue || rows.length === 0);
+  const liveOn = usePollingStore((s) => s.liveTrains);
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
+  const refreshNow = () => {
+    if (onRefresh()) haptics.confirm();
+  };
   const subtitle =
     stop.kind === 'train'
       ? `${stop.line}${stop.towards ? ` → ${stationLabel(stop.towards)}` : ''}`
@@ -399,6 +489,25 @@ function StopBlock({
         ) : null}
       </Pressable>
       {map}
+      {stop.kind === 'train' || realtime ? (
+        <Pressable onPress={refreshNow}>
+          <Text style={[styles.fresh, { color: colors.textFaint, fontFamily: fonts.medium, opacity: stale || error ? 0.9 : 0.55 }]} numberOfLines={2}>
+            {stop.kind === 'train'
+              ? !liveOn
+                ? 'Live trains are off (Transperth settings) - showing the timetable (~)'
+                : rows.some((r) => r.timetable)
+                ? `Live times unavailable${error ? ` (${error})` : ''} - showing the timetable (~)`
+                : age == null
+                ? 'Getting live times…'
+                : stale
+                  ? `Last updated ${ago(age)}${error ? ` - ${error}` : ' - tap to refresh'}; times are approximate`
+                  : `Live from Transperth · ${ago(age)} · tap to refresh`
+              : age == null || age > 60_000
+                ? 'Tracking unavailable - showing the timetable (~)'
+                : `Tracked buses · ${ago(age)} · tap to refresh; the rest are timetable (~)`}
+          </Text>
+        </Pressable>
+      ) : null}
       {rows.length > 0 ? (
         <Text style={[styles.columnCaption, { color: colors.textFaint, fontFamily: fonts.bold }]}>
           {`LEAVES ${stopTitle(stop).toUpperCase()} IN`}
@@ -413,7 +522,7 @@ function StopBlock({
           </Text>
         )
       ) : (
-        rows.map((row) => <DepartureRow key={row.key} row={row} stop={stop} now={now} />)
+        rows.map((row) => <DepartureRow key={row.key} row={row} stop={stop} now={now} stale={stale} />)
       )}
     </View>
   );
@@ -428,23 +537,42 @@ function noTrainsText(disruption: string | null, nextTrain: number | null, now: 
   return 'No trains listed right now - the line may be disrupted';
 }
 
-function DepartureRow({ row, stop, now }: { row: Upcoming; stop: CommuteStop; now: number }) {
+function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: CommuteStop; now: number; stale?: boolean }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const train = row.train;
-  const where = train && !train.cancelled && stop.kind === 'train' ? whereText(stop, row, now) : null;
+  // Where the train is now: only shown once the row is tapped.
+  const [showWhere, setShowWhere] = useState(false);
+  const where = train && !train.cancelled && !train.notListed && stop.kind === 'train' ? whereText(stop, row, now) : null;
   const delay = train ? delayMinutes(train) : null;
   const statusColor = train?.cancelled || (delay !== null && delay !== 0) ? colors.danger : colors.textMuted;
+  // A train that isn't being tracked yet (timetable only), or a board that's gone stale, can be off: marked ~ like buses.
+  const approx = row.kind === 'bus' ? !row.live : !!train && (stale || !train.live) && !train.cancelled;
   const details = train
-    ? [`Leaves ${formatClock(row.time)}`, train.platform ? `Plat ${train.platform}` : null, train.cars ? `${train.cars} cars` : null].filter(Boolean).join(' · ')
+    ? [
+        `Leaves ${approx ? '~' : ''}${formatClock(row.time)}`,
+        train.platform ? `Plat ${train.platform}` : null,
+        train.cars ? `${train.cars} cars` : null,
+        train.notListed ? 'Not on Transperth’s board - may be cancelled' : null,
+        train.unscheduled ? 'Not in the timetable' : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
     : `Leaves ~${formatClock(row.time)}`;
 
   return (
-    <View style={[styles.row, train?.cancelled && styles.cancelled]}>
+    <View style={[styles.row, (train?.cancelled || train?.notListed) && styles.cancelled]}>
       <View style={styles.rowTime}>
-        <BoxedTime at={row.time} now={now} approx={row.kind === 'bus' && !row.live} />
+        <BoxedTime at={row.time} now={now} approx={approx} />
       </View>
-      <View style={styles.rowText}>
+      <Pressable
+        style={styles.rowText}
+        disabled={!where}
+        onPress={() => {
+          haptics.select();
+          setShowWhere((v) => !v);
+        }}
+      >
         <View style={styles.rowTop}>
           {row.route ? (
             <Surface material="accent" radius={6} style={styles.routePill}>
@@ -459,12 +587,12 @@ function DepartureRow({ row, stop, now }: { row: Upcoming; stop: CommuteStop; no
           {details}
           {train?.status ? <Text style={{ color: statusColor }}>{` · ${train.status}`}</Text> : null}
         </Text>
-        {where ? (
+        {where && showWhere ? (
           <Text style={[styles.detail, { color: colors.accent, fontFamily: fonts.medium }]} numberOfLines={2}>
             {where}
           </Text>
         ) : null}
-      </View>
+      </Pressable>
     </View>
   );
 }
@@ -483,13 +611,44 @@ function BusLiveStatus() {
   );
 }
 
+type SectionId = 'stops' | 'display' | 'data' | 'leave';
+
+/** A settings section: a header row with a one-line summary; tap to open (one at a time) - keeps the long list short. */
+function Section({ title, summary, open, onToggle, children }: { title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <View style={[styles.section, { borderTopColor: colors.border }]}>
+      <Pressable style={styles.sectionHead} onPress={onToggle} hitSlop={4}>
+        <View style={styles.sectionTitles}>
+          <Text style={[styles.sectionTitle, { color: colors.text, fontFamily: fonts.bold }]}>{title}</Text>
+          {!open ? (
+            <Text style={[styles.sectionSummary, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
+              {summary}
+            </Text>
+          ) : null}
+        </View>
+        {open ? <ChevronUp size={18} color={colors.textMuted} /> : <ChevronDown size={18} color={colors.textMuted} />}
+      </Pressable>
+      {open ? <View style={styles.sectionBody}>{children}</View> : null}
+    </View>
+  );
+}
+
 function CommuteSettings({ card, update }: WidgetSettingsProps) {
   const data = card.data as CommuteData;
   const stops = data.stops ?? [];
   const colors = useColors();
   const fonts = useFontFamily();
   const [adding, setAdding] = useState<'train' | 'bus' | null>(null);
+  const [section, setSection] = useState<SectionId | null>('stops');
+  const toggle = (id: SectionId) => setSection((now) => (now === id ? null : id));
+  const [editingGroup, setEditingGroup] = useState<string | null>(null);
+  const groups = data.groups ?? [];
   const watch = watchedStop(data);
+  const timetable = useCommuteStore((s) => s.timetable);
+  const polling = usePollingStore();
+  const clock = useNow();
 
   const setStops = (next: CommuteStop[]) => {
     update({ stops: next });
@@ -498,75 +657,221 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
   };
   const add = (stop: CommuteStop) => {
     haptics.tick();
-    setStops([...stops, stop]);
+    // Into the group being shown, so adding while looking at "From work" puts it there.
+    setStops([...stops, groups.length > 0 ? { ...stop, group: activeGroupOf(data)?.id } : stop]);
     setAdding(null);
   };
+  /** Moves a stop one place up or down among the stops of its own group (the list order is the order shown). */
+  const moveStop = (id: string, by: -1 | 1) => {
+    const stop = stops.find((s) => s.id === id);
+    if (!stop) return;
+    const mates = stops.filter((s) => (groups.length ? groupOf(data, s)?.id === groupOf(data, stop)?.id : true));
+    const at = mates.findIndex((s) => s.id === id);
+    const other = mates[at + by];
+    if (!other) return;
+    haptics.tick();
+    const next = [...stops];
+    const a = next.findIndex((s) => s.id === id);
+    const b = next.findIndex((s) => s.id === other.id);
+    [next[a], next[b]] = [next[b], next[a]];
+    setStops(next);
+  };
+  const setGroups = (next: CommuteGroup[], patch: Record<string, unknown> = {}) => update({ groups: next.length ? next : undefined, ...patch });
+  const newGroup = (): CommuteGroup => ({ id: newId(), name: `Group ${groups.length + 1}` });
+  /** The first time: two groups, with everything so far in the first. */
+  const startGroups = () => {
+    haptics.tick();
+    const first = { id: newId(), name: 'Group 1' };
+    const second = { id: newId(), name: 'Group 2' };
+    update({ groups: [first, second], activeGroup: first.id, stops: stops.map((s) => ({ ...s, group: first.id })) });
+  };
+  const moveGroup = (id: string, by: -1 | 1) => {
+    const at = groups.findIndex((g) => g.id === id);
+    if (at + by < 0 || at + by >= groups.length) return;
+    haptics.tick();
+    const next = [...groups];
+    [next[at], next[at + by]] = [next[at + by], next[at]];
+    setGroups(next);
+  };
+  const removeGroup = (id: string) => {
+    haptics.tick();
+    const next = groups.filter((g) => g.id !== id);
+    // Its stops go to the first group left (or stay in a plain list once no groups remain).
+    setGroups(next, { activeGroup: next[0]?.id ?? null });
+    setEditingGroup(null);
+  };
+  const stopRow = (stop: CommuteStop, list: CommuteStop[]) => (
+    <StopSetting
+      key={stop.id}
+      stop={stop}
+      groups={groups}
+      groupId={groupOf(data, stop)?.id}
+      first={list[0]?.id === stop.id}
+      last={list[list.length - 1]?.id === stop.id}
+      onMove={(by) => moveStop(stop.id, by)}
+      onChange={(next) => setStops(stops.map((s) => (s.id === stop.id ? next : s)))}
+      onRemove={() => setStops(stops.filter((s) => s.id !== stop.id))}
+    />
+  );
+  const mapSummary = data.map === false ? 'Map off' : `Map on · ${data.mapLayout === 'each' ? 'under each stop' : 'carousel'}`;
+  const realtime = busRealtimeOn(data);
 
   return (
     <>
-      {stops.map((stop) => (
-        <StopSetting
-          key={stop.id}
-          stop={stop}
-          onChange={(next) => setStops(stops.map((s) => (s.id === stop.id ? next : s)))}
-          onRemove={() => setStops(stops.filter((s) => s.id !== stop.id))}
-        />
-      ))}
-      <SettingRow label="Add">
-        <SmallButton selected={adding === 'train'} onPress={() => setAdding(adding === 'train' ? null : 'train')}>
-          <View style={styles.buttonRow}>
-            <TrainFront size={15} color={adding === 'train' ? colors.accentInk : colors.text} />
-            <Text style={[styles.buttonLabel, { color: adding === 'train' ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>Train</Text>
-          </View>
-        </SmallButton>
-        <SmallButton selected={adding === 'bus'} onPress={() => setAdding(adding === 'bus' ? null : 'bus')}>
-          <View style={styles.buttonRow}>
-            <BusFront size={15} color={adding === 'bus' ? colors.accentInk : colors.text} />
-            <Text style={[styles.buttonLabel, { color: adding === 'bus' ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>Bus</Text>
-          </View>
-        </SmallButton>
-      </SettingRow>
-      {adding === 'train' ? <TrainPicker onPick={add} /> : null}
-      {adding === 'bus' ? <BusPicker onPick={add} /> : null}
+      <Section
+        title="Stops"
+        summary={stops.length === 0 ? 'None yet' : `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}${groups.length ? ` · ${groups.length} groups` : ''}`}
+        open={section === 'stops'}
+        onToggle={() => toggle('stops')}
+      >
+        {groups.length === 0 ? stops.map((stop) => stopRow(stop, stops)) : null}
+        {groups.map((group, gi) => {
+          const members = stops.filter((s) => groupOf(data, s)?.id === group.id);
+          const editing = editingGroup === group.id;
+          return (
+            <View key={group.id}>
+              <SettingRow label={`${group.name} · ${members.length}`}>
+                <SmallButton disabled={gi === 0} onPress={() => moveGroup(group.id, -1)}>
+                  <ChevronUp size={16} color={colors.text} />
+                </SmallButton>
+                <SmallButton disabled={gi === groups.length - 1} onPress={() => moveGroup(group.id, 1)}>
+                  <ChevronDown size={16} color={colors.text} />
+                </SmallButton>
+                <SmallButton selected={editing} onPress={() => setEditingGroup(editing ? null : group.id)}>
+                  <Pencil size={15} color={editing ? colors.accentInk : colors.text} />
+                </SmallButton>
+              </SettingRow>
+              {editing ? (
+                <>
+                  <Field label="Name" value={group.name} placeholder="To work, From work…" onSave={(name) => setGroups(groups.map((g) => (g.id === group.id ? { ...g, name: name || g.name } : g)))} />
+                  <SettingRow label="Delete this group">
+                    <SmallButton onPress={() => removeGroup(group.id)}>
+                      <X size={16} color={colors.text} />
+                    </SmallButton>
+                  </SettingRow>
+                </>
+              ) : null}
+              {members.map((stop) => stopRow(stop, members))}
+            </View>
+          );
+        })}
+        <SettingRow label="Add">
+          <SmallButton selected={adding === 'train'} onPress={() => setAdding(adding === 'train' ? null : 'train')}>
+            <View style={styles.buttonRow}>
+              <TrainFront size={15} color={adding === 'train' ? colors.accentInk : colors.text} />
+              <Text style={[styles.buttonLabel, { color: adding === 'train' ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>Train</Text>
+            </View>
+          </SmallButton>
+          <SmallButton selected={adding === 'bus'} onPress={() => setAdding(adding === 'bus' ? null : 'bus')}>
+            <View style={styles.buttonRow}>
+              <BusFront size={15} color={adding === 'bus' ? colors.accentInk : colors.text} />
+              <Text style={[styles.buttonLabel, { color: adding === 'bus' ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>Bus</Text>
+            </View>
+          </SmallButton>
+          <SmallButton onPress={groups.length === 0 ? startGroups : () => setGroups([...groups, newGroup()])}>
+            <View style={styles.buttonRow}>
+              <Plus size={15} color={colors.text} />
+              <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>{groups.length === 0 ? 'Groups' : 'Group'}</Text>
+            </View>
+          </SmallButton>
+        </SettingRow>
+        {adding === 'train' ? <TrainPicker onPick={add} /> : null}
+        {adding === 'bus' ? <BusPicker onPick={add} /> : null}
+        {groups.length === 0 && stops.length > 0 ? (
+          <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>Groups split a card into tabs, like “To work” and “From work”.</Text>
+        ) : null}
+      </Section>
 
       {stops.length > 0 ? (
         <>
-          {BUS_LIVE_SOURCE_ENABLED ? (
-            <>
-            <SettingRow label={stops.some((s) => s.kind === 'bus') ? 'Realtime buses · experimental' : 'Realtime buses · experimental (no bus stops yet)'}>
-              <SmallButton selected={busRealtimeOn(data)} onPress={() => setBusRealtime(card.id, !busRealtimeOn(data))}>
-                <Text style={[styles.buttonLabel, { color: busRealtimeOn(data) ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
-                  {busRealtimeOn(data) ? 'On' : 'Off · timetable'}
+          <Section title="Map" summary={mapSummary} open={section === 'display'} onToggle={() => toggle('display')}>
+            <SettingRow label="Show the map">
+              <SmallButton selected={data.map !== false} onPress={() => update({ map: data.map === false })}>
+                <Text style={[styles.buttonLabel, { color: data.map !== false ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
+                  {data.map !== false ? 'On' : 'Off'}
                 </Text>
               </SmallButton>
             </SettingRow>
-            {busRealtimeOn(data) ? <BusLiveStatus /> : null}
-            </>
-          ) : null}
-          <SettingRow label="Map">
-            <SmallButton selected={data.map !== false} onPress={() => update({ map: data.map === false })}>
-              <Text style={[styles.buttonLabel, { color: data.map !== false ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
-                {data.map !== false ? 'On' : 'Off'}
-              </Text>
-            </SmallButton>
-          </SettingRow>
-          {data.map !== false && stops.length > 1 ? (
-            <ChipRow label="Layout">
-              <Chip label="Carousel" selected={data.mapLayout !== 'each'} onPress={() => update({ mapLayout: 'carousel' })} />
-              <Chip label="Under each stop" selected={data.mapLayout === 'each'} onPress={() => update({ mapLayout: 'each' })} />
-            </ChipRow>
-          ) : null}
-          {data.map !== false && stops.length > 1 && data.mapLayout !== 'each' ? (
-            <ChipRow label="Watch">
-              {stops.map((s) => (
-                <Chip key={s.id} label={stopTitle(s)} selected={watch?.id === s.id} onPress={() => update({ watch: s.id })} icon={Eye} />
-              ))}
-            </ChipRow>
-          ) : null}
+            {data.map !== false && stops.length > 1 ? (
+              <ChipRow label="Layout">
+                <Chip label="Carousel" selected={data.mapLayout !== 'each'} onPress={() => update({ mapLayout: 'carousel' })} />
+                <Chip label="Under each stop" selected={data.mapLayout === 'each'} onPress={() => update({ mapLayout: 'each' })} />
+              </ChipRow>
+            ) : null}
+            {data.map !== false && stops.length > 1 && data.mapLayout !== 'each' ? (
+              <ChipRow label="Watch">
+                {orderedStops(data).map((s) => (
+                  <Chip key={s.id} label={stopTitle(s)} selected={watch?.id === s.id} onPress={() => update({ watch: s.id })} icon={Eye} />
+                ))}
+              </ChipRow>
+            ) : null}
+          </Section>
+
+          <Section
+            title="Transperth"
+            summary={`${polling.liveTrains ? `Live trains · ${POLL_MODES[polling.mode].label.toLowerCase()}` : 'Live trains off'}${timetable.hasData ? ` · timetable checked ${agoLong(clock - timetable.syncedAt)}` : ' · timetable not downloaded'}`}
+            open={section === 'data'}
+            onToggle={() => toggle('data')}
+          >
+            <SettingRow label="Live trains">
+              <SmallButton selected={polling.liveTrains} onPress={() => polling.setLiveTrains(!polling.liveTrains)}>
+                <Text style={[styles.buttonLabel, { color: polling.liveTrains ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{polling.liveTrains ? 'On' : 'Off · timetable'}</Text>
+              </SmallButton>
+            </SettingRow>
+            {polling.liveTrains ? (
+              <>
+                <ChipRow label="Check every">
+                  {(Object.keys(POLL_MODES) as PollMode[]).map((mode) => (
+                    <Chip key={mode} label={`${POLL_MODES[mode].label} · ${POLL_MODES[mode].baseMs / 1000}s`} selected={polling.mode === mode} onPress={() => polling.setMode(mode)} />
+                  ))}
+                </ChipRow>
+                <SettingRow label="Rest between trains">
+                  <SmallButton selected={polling.rest} onPress={() => polling.setRest(!polling.rest)}>
+                    <Text style={[styles.buttonLabel, { color: polling.rest ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{polling.rest ? 'On' : 'Off'}</Text>
+                  </SmallButton>
+                </SettingRow>
+                <SettingRow label="Faster as a train nears">
+                  <SmallButton selected={polling.boost} onPress={() => polling.setBoost(!polling.boost)}>
+                    <Text style={[styles.buttonLabel, { color: polling.boost ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{polling.boost ? 'On' : 'Off'}</Text>
+                  </SmallButton>
+                </SettingRow>
+              </>
+            ) : null}
+            <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+              {`These apply to every Commute card. Leaf asks Transperth about each station every ${POLL_MODES[polling.mode].baseMs / 1000} s${polling.rest ? ', less often (every 3 to 5 minutes) while the timetable says nothing is due for a while' : ''}${polling.boost ? ', and faster as a train gets close while a card is open on Root' : ''}. It never makes more than ${POLL_MODES[polling.mode].perMinute} requests a minute in all. Transperth limits how often it can be asked; when it says it’s busy Leaf waits, and shows the timetable meanwhile.`}
+            </Text>
+            {BUS_LIVE_SOURCE_ENABLED ? (
+              <>
+                <SettingRow label="Realtime buses (experimental)">
+                  <SmallButton selected={realtime} onPress={() => setBusRealtime(card.id, !realtime)}>
+                    <Text style={[styles.buttonLabel, { color: realtime ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{realtime ? 'On' : 'Off'}</Text>
+                  </SmallButton>
+                </SettingRow>
+                {realtime ? <BusLiveStatus /> : null}
+              </>
+            ) : null}
+            <SettingRow label={timetable.busy ? 'Checking the timetable…' : 'Timetable'}>
+              {timetable.busy ? (
+                <ActivityIndicator size="small" color={colors.textMuted} />
+              ) : (
+                <SmallButton onPress={() => void ensureTimetable(false, true)}>
+                  <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Check for updates</Text>
+                </SmallButton>
+              )}
+            </SettingRow>
+            <Text style={[styles.hint, { color: timetable.error ? colors.danger : colors.textMuted, fontFamily: fonts.regular }]}>
+              {timetable.error ??
+                (timetable.hasData
+                  ? `Last checked ${agoLong(clock - timetable.syncedAt)}${timetable.checkedAt && clock - timetable.checkedAt < 3600_000 ? (timetable.updated ? ' · a newer timetable was downloaded' : ' · already the latest') : ''}. It sharpens train and bus times, and stands in when Transperth’s live times can’t be had. Checked by itself weekly.`
+                  : 'Not downloaded yet - it downloads by itself (about 28 MB) once you have a train station or bus stop here.')}
+            </Text>
+          </Section>
+
+          <Section title="Leave alert" summary={data.leave?.enabled ? 'On' : 'Off'} open={section === 'leave'} onToggle={() => toggle('leave')}>
+            <LeaveSettings card={card} data={data} update={update} />
+          </Section>
         </>
       ) : null}
-
-      {stops.length > 0 ? <LeaveSettings card={card} data={data} update={update} /> : null}
 
       <Text style={[styles.attribution, { color: colors.textFaint, fontFamily: fonts.regular }]}>
         Train times live from Transperth. Bus times come from Transperth’s timetable. {SPATIAL_DATA_CREDIT}.
@@ -575,8 +880,28 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
   );
 }
 
-function StopSetting({ stop, onChange, onRemove }: { stop: CommuteStop; onChange: (next: CommuteStop) => void; onRemove: () => void }) {
+/** One stop: a row to reorder it, tapping the pencil opens its details (group, direction, routes, zoom, remove). */
+function StopSetting({
+  stop,
+  groups,
+  groupId,
+  first,
+  last,
+  onMove,
+  onChange,
+  onRemove,
+}: {
+  stop: CommuteStop;
+  groups: CommuteGroup[];
+  groupId?: string;
+  first: boolean;
+  last: boolean;
+  onMove: (by: -1 | 1) => void;
+  onChange: (next: CommuteStop) => void;
+  onRemove: () => void;
+}) {
   const colors = useColors();
+  const [open, setOpen] = useState(false);
   const table = useCommuteStore((state) => (stop.kind === 'bus' ? state.buses[stop.stopId] : null));
   useEffect(() => {
     if (stop.kind === 'bus') void loadBusStops([stop.stopId]);
@@ -587,45 +912,67 @@ function StopSetting({ stop, onChange, onRemove }: { stop: CommuteStop; onChange
   return (
     <>
       <SettingRow label={label}>
-        <SmallButton onPress={onRemove}>
-          <X size={16} color={colors.text} />
+        <SmallButton disabled={first} onPress={() => onMove(-1)}>
+          <ChevronUp size={16} color={colors.text} />
+        </SmallButton>
+        <SmallButton disabled={last} onPress={() => onMove(1)}>
+          <ChevronDown size={16} color={colors.text} />
+        </SmallButton>
+        <SmallButton selected={open} onPress={() => setOpen((v) => !v)}>
+          <Pencil size={15} color={open ? colors.accentInk : colors.text} />
         </SmallButton>
       </SettingRow>
-      {stop.kind === 'train' ? (
-        <ChipRow label="Towards">
-          <Chip label="Any" selected={!stop.towards} onPress={() => onChange({ ...stop, towards: null })} />
-          {(lineEnds(stop.line) ?? [])
-            .filter((end) => end !== stop.station)
-            .map((end) => (
-              <Chip key={end} label={stationLabel(end)} selected={stop.towards === end} onPress={() => onChange({ ...stop, towards: end })} />
-            ))}
-        </ChipRow>
-      ) : table && table.routes.length > 1 ? (
-        <ChipRow label="Routes">
-          {table.routes.map((route) => {
-            const on = stop.routes?.includes(route) ?? false;
-            return (
-              <Chip
-                key={route}
-                label={route}
-                selected={on}
-                onPress={() => {
-                  const next = on ? (stop.routes ?? []).filter((r) => r !== route) : [...(stop.routes ?? []), route];
-                  onChange({ ...stop, routes: next.length ? next : null });
-                }}
-              />
-            );
-          })}
-        </ChipRow>
+      {open ? (
+        <>
+          {groups.length > 1 ? (
+            <ChipRow label="Group">
+              {groups.map((g) => (
+                <Chip key={g.id} label={g.name} selected={g.id === groupId} onPress={() => onChange({ ...stop, group: g.id })} />
+              ))}
+            </ChipRow>
+          ) : null}
+          {stop.kind === 'train' ? (
+            <ChipRow label="Towards">
+              <Chip label="Any" selected={!stop.towards} onPress={() => onChange({ ...stop, towards: null })} />
+              {(lineEnds(stop.line) ?? [])
+                .filter((end) => end !== stop.station)
+                .map((end) => (
+                  <Chip key={end} label={stationLabel(end)} selected={stop.towards === end} onPress={() => onChange({ ...stop, towards: end })} />
+                ))}
+            </ChipRow>
+          ) : table && table.routes.length > 1 ? (
+            <ChipRow label="Routes">
+              {table.routes.map((route) => {
+                const on = stop.routes?.includes(route) ?? false;
+                return (
+                  <Chip
+                    key={route}
+                    label={route}
+                    selected={on}
+                    onPress={() => {
+                      const next = on ? (stop.routes ?? []).filter((r) => r !== route) : [...(stop.routes ?? []), route];
+                      onChange({ ...stop, routes: next.length ? next : null });
+                    }}
+                  />
+                );
+              })}
+            </ChipRow>
+          ) : null}
+          <SettingRow label={`Map zoom · ${stop.zoom ?? 1}×`}>
+            <SmallButton onPress={() => onChange({ ...stop, zoom: MAP_ZOOMS[Math.max(0, zoomIndex - 1)] })}>
+              <Minus size={16} color={colors.text} />
+            </SmallButton>
+            <SmallButton onPress={() => onChange({ ...stop, zoom: MAP_ZOOMS[Math.min(MAP_ZOOMS.length - 1, zoomIndex + 1)] })}>
+              <Plus size={16} color={colors.text} />
+            </SmallButton>
+          </SettingRow>
+          <SettingRow label="Remove this stop">
+            <SmallButton onPress={onRemove}>
+              <X size={16} color={colors.text} />
+            </SmallButton>
+          </SettingRow>
+        </>
       ) : null}
-      <SettingRow label={`Map zoom · ${stop.zoom ?? 1}×`}>
-        <SmallButton onPress={() => onChange({ ...stop, zoom: MAP_ZOOMS[Math.max(0, zoomIndex - 1)] })}>
-          <Minus size={16} color={colors.text} />
-        </SmallButton>
-        <SmallButton onPress={() => onChange({ ...stop, zoom: MAP_ZOOMS[Math.min(MAP_ZOOMS.length - 1, zoomIndex + 1)] })}>
-          <Plus size={16} color={colors.text} />
-        </SmallButton>
-      </SettingRow>
     </>
   );
 }
@@ -874,12 +1221,13 @@ function CommutePinned({ card, update }: { card: RootCard; update: (patch: Recor
   const trains = useCommuteStore((s) => s.trains);
   const buses = useCommuteStore((s) => s.buses);
   const busLive = useCommuteStore((s) => s.busLive);
-  const state = useMemo(() => ({ trains, buses, busLive }), [trains, buses, busLive]);
+  const railStops = useCommuteStore((s) => s.railStops);
+  const state = useMemo(() => ({ trains, buses, busLive, railStops }), [trains, buses, busLive, railStops]);
   const slim = useUiStore((s) => s.slimPinned);
   // The stop you moved to, else the one being tracked live, else the first.
-  const stops = data.stops ?? [];
+  const stops = orderedStops(data);
   const stop = stops.find((s) => s.id === data.pin) ?? stops.find((s) => isTracking(data, s.id, now)) ?? stops[0] ?? null;
-  useCommuteRefresh(stop ? [stop] : [], appActive, busRealtimeOn(data));
+  useCommuteRefresh(stop ? [stop] : [], appActive, busRealtimeOn(data), false);
   if (!stop) return null;
   const position = stops.indexOf(stop);
   const openCard = () => {
@@ -890,7 +1238,8 @@ function CommutePinned({ card, update }: { card: RootCard; update: (patch: Recor
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
   const where = next && stop.kind === 'train' && !next.train?.cancelled ? whereText(stop, next, now) : null;
   const named = data.name?.trim();
-  const heading = named ? `${named} · ${stopTitle(stop)}` : stopTitle(stop);
+  const group = groupOf(data, stop)?.name;
+  const heading = [named, group, stopTitle(stop)].filter(Boolean).join(' · ');
   const detail = next
     ? `${next.route ? `${next.route} ` : ''}to ${next.destination}${next.train?.status ? ` · ${next.train.status}` : ''}`
     : 'Nothing leaving soon';
@@ -959,7 +1308,7 @@ function LiveButton({ cardId, stopId, on }: { cardId: string; stopId: string; on
 
 function summary(card: RootCard): string {
   const data = card.data as CommuteData;
-  const stop = data.stops?.[0];
+  const stop = visibleStops(data)[0];
   if (!stop) return 'Add a station or stop';
   const named = data.name?.trim() ? `${data.name.trim()} · ` : '';
   const now = Date.now();
@@ -1011,6 +1360,23 @@ const styles = StyleSheet.create({
   },
   stop: {
     gap: 6,
+  },
+  tabs: {
+    gap: 6,
+    paddingRight: 4,
+  },
+  tab: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    maxWidth: 200,
+  },
+  tabText: {
+    fontSize: 13,
+  },
+  fresh: {
+    fontSize: 10,
+    marginBottom: -2,
   },
   stopHead: {
     flexDirection: 'row',
@@ -1147,6 +1513,29 @@ const styles = StyleSheet.create({
   fieldInput: {
     fontSize: 14,
     paddingVertical: 0,
+  },
+  section: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    minHeight: 54,
+  },
+  sectionTitles: {
+    flexShrink: 1,
+    gap: 2,
+  },
+  sectionTitle: {
+    fontSize: 16,
+  },
+  sectionSummary: {
+    fontSize: 12,
+  },
+  sectionBody: {
+    paddingBottom: 6,
   },
   attribution: {
     fontSize: 11,

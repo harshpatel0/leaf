@@ -1,5 +1,17 @@
-import { useMemo } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  interpolateColor,
+  scrollTo,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { useServiceKey } from '@/data/connectionsStore';
 import { useColors } from '@/hooks/useColors';
@@ -7,9 +19,14 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import type { NativeMediaSession } from '@/native/notifications';
 import { usePlaybackPosition } from '@/root/live/MediaPlayer';
 import { useSongInfo, type LyricLine } from '@/root/live/songInfo';
+import { Sheet } from '@/ui/Sheet';
 
-/** Lines shown in the card's expanded view. */
+/** Lines visible at once in the expanded card's lyrics window (it scrolls through the rest). */
 const PREVIEW_LINES = 3;
+const LINE_HEIGHT = 21;
+const LINE_GAP = 4;
+/** Full screen shows a taller window. */
+const FULLSCREEN_HEIGHT = 360;
 
 /** The index of the line being sung: the last one that has started. */
 function currentLine(lines: LyricLine[], positionMs: number): number {
@@ -23,76 +40,192 @@ function currentLine(lines: LyricLine[], positionMs: number): number {
 }
 
 /**
- * Under the player: the song's lyrics and a Genius overview. Expanded: three lines of lyrics (following the
- * song when the lyrics are timed) and a short overview; full screen: all of both.
+ * Under the player: the song's lyrics and a Genius overview. The lyrics sit in a small window that jumps to the
+ * line being sung (when they're timed) and follows the song, and can be scrolled through; full screen has a
+ * taller window. The Genius overview is one row that opens a bottom sheet.
  */
 export function SongExtras({ session, fullscreen }: { session: NativeMediaSession; fullscreen: boolean }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const { info, loading } = useSongInfo(session, true);
   const hasGeniusKey = useServiceKey('genius') !== null;
+  const [overviewOpen, setOverviewOpen] = useState(false);
 
   if (loading && !info) return <ActivityIndicator size="small" color={colors.textFaint} style={styles.loading} />;
   if (!info || (!info.lyrics && !info.overview)) {
-    // Say how to get an overview only where there's room for it.
-    return fullscreen && !hasGeniusKey ? (
+    if (!info) return null;
+    // Always say why there's nothing: a failed lookup shows what failed, so it can be told from "not in any catalogue".
+    return (
       <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-        No lyrics found. Add a Genius key in Settings → Connections to see an overview of the song.
+        {info.problems.length > 0
+          ? `Couldn’t load lyrics (${info.problems.join(', ')}). It’s tried again when the card reopens.`
+          : fullscreen && !hasGeniusKey
+            ? 'No lyrics found. Add a Genius key in Settings → Connections to see an overview of the song.'
+            : 'No lyrics found for this song.'}
       </Text>
-    ) : null;
+    );
   }
 
   return (
     <View style={styles.gap}>
       {info.lyrics ? <Lyrics session={session} lines={info.lyrics} fullscreen={fullscreen} /> : null}
       {info.overview ? (
-        <View style={styles.overview}>
-          <Text style={[styles.label, { color: colors.textFaint, fontFamily: fonts.semibold }]}>About this song · Genius</Text>
-          <Text style={[styles.overviewText, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={fullscreen ? undefined : 3}>
-            {info.overview}
-          </Text>
-          {fullscreen && info.geniusUrl ? (
-            <Pressable onPress={() => void Linking.openURL(info.geniusUrl as string)} hitSlop={8}>
-              <Text style={[styles.link, { color: colors.accent, fontFamily: fonts.medium }]}>Read more on Genius</Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <>
+          <Pressable style={styles.overviewRow} onPress={() => setOverviewOpen(true)} hitSlop={6}>
+            <Text style={[styles.label, { color: colors.textFaint, fontFamily: fonts.semibold }]}>About this song · Genius</Text>
+            <ChevronRight size={14} color={colors.textFaint} />
+          </Pressable>
+          <Sheet visible={overviewOpen} onClose={() => setOverviewOpen(false)} title="About this song">
+            <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
+              <Text style={[styles.overviewText, { color: colors.textMuted, fontFamily: fonts.regular }]}>{info.overview}</Text>
+              {info.geniusUrl ? (
+                <Pressable onPress={() => void Linking.openURL(info.geniusUrl as string)} hitSlop={8}>
+                  <Text style={[styles.link, { color: colors.accent, fontFamily: fonts.medium }]}>Read more on Genius</Text>
+                </Pressable>
+              ) : null}
+            </ScrollView>
+          </Sheet>
+        </>
       ) : null}
     </View>
   );
 }
 
-function Lyrics({ session, lines, fullscreen }: { session: NativeMediaSession; lines: LyricLine[]; fullscreen: boolean }) {
+/** How long the window takes to glide to the next line, and a line to fade between plain and highlighted. */
+const GLIDE_MS = 550;
+const FADE_MS = 350;
+/** Left alone this long after a swipe, the window bounces back to the line being sung. */
+const RETURN_AFTER_MS = 1000;
+const BOUNCE_MS = 650;
+
+/** One line: its colour (and weight of presence) fades in and out as it becomes, and stops being, the line being sung. */
+function LyricText({
+  text,
+  isCurrent,
+  fullscreen,
+  onLayout,
+}: {
+  text: string;
+  isCurrent: boolean;
+  fullscreen: boolean;
+  onLayout: (y: number, height: number) => void;
+}) {
   const colors = useColors();
   const fonts = useFontFamily();
+  const progress = useSharedValue(isCurrent ? 1 : 0);
+  useEffect(() => {
+    progress.value = withTiming(isCurrent ? 1 : 0, { duration: FADE_MS, easing: Easing.out(Easing.quad) });
+  }, [isCurrent, progress]);
+  const animated = useAnimatedStyle(() => ({
+    color: interpolateColor(progress.value, [0, 1], [colors.textMuted, colors.accent]),
+    opacity: 0.7 + progress.value * 0.3,
+  }));
+  return (
+    <Animated.Text
+      onLayout={(e) => onLayout(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
+      style={[fullscreen ? styles.lineFull : styles.line, { fontFamily: isCurrent ? fonts.bold : fonts.regular }, animated]}
+      numberOfLines={fullscreen ? undefined : 1}
+    >
+      {text || ' '}
+    </Animated.Text>
+  );
+}
+
+function Lyrics({ session, lines, fullscreen }: { session: NativeMediaSession; lines: LyricLine[]; fullscreen: boolean }) {
   const timed = lines[0]?.at !== null && lines.length > 0;
   const position = usePlaybackPosition(session);
   const current = timed ? currentLine(lines, position) : -1;
+  const scroller = useAnimatedRef<Animated.ScrollView>();
+  const spots = useRef<Record<number, { y: number; h: number }>>({});
+  const placed = useRef(false);
+  const [windowHeight, setWindowHeight] = useState(0);
+  // Where the window is (followed as it's scrolled by hand too) and where it's heading: easing the second moves the first.
+  const offset = useSharedValue(0);
+  const target = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    offset.value = e.contentOffset.y;
+  });
+  useDerivedValue(() => {
+    scrollTo(scroller, 0, target.value, false);
+  });
 
-  // Three lines: the one being sung with the one before and after. Plain lyrics: the first three.
-  const shown = useMemo(() => {
-    const filled = lines.filter((line) => line.text !== '');
-    if (fullscreen) return lines.map((line, index) => ({ line, index }));
-    if (!timed) return filled.slice(0, PREVIEW_LINES).map((line) => ({ line, index: -1 }));
-    const from = Math.max(0, Math.min(current - 1, lines.length - PREVIEW_LINES));
-    return lines.slice(from, from + PREVIEW_LINES).map((line, i) => ({ line, index: from + i }));
-  }, [lines, fullscreen, timed, current]);
+  // Glides so the line being sung sits in the middle of the window - placed at once the first time, then eased line by line.
+  const jump = useCallback(
+    (animated: boolean, bounce = false) => {
+      const spot = spots.current[current];
+      if (!timed || !spot || windowHeight === 0) return;
+      const y = Math.max(0, spot.y + spot.h / 2 - windowHeight / 2);
+      // Start from where the window is now (it may have been scrolled by hand).
+      target.value = offset.value;
+      target.value = animated
+        ? withTiming(y, bounce ? { duration: BOUNCE_MS, easing: Easing.out(Easing.back(1.3)) } : { duration: GLIDE_MS, easing: Easing.inOut(Easing.cubic) })
+        : y;
+      placed.current = true;
+    },
+    [current, timed, windowHeight, offset, target],
+  );
+
+  // Being swiped through: the window stays out of the way - no gliding to new lines - and once it's been left alone
+  // for a second it bounces back to the line being sung.
+  const swiping = useRef(false);
+  const returnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestJump = useRef(jump);
+  useEffect(() => {
+    latestJump.current = jump;
+  });
+  useEffect(() => () => {
+    if (returnTimer.current) clearTimeout(returnTimer.current);
+  }, []);
+  const holdOff = () => {
+    swiping.current = true;
+    if (returnTimer.current) clearTimeout(returnTimer.current);
+    returnTimer.current = null;
+    // Cancel a glide still under way, so the finger isn't fought.
+    target.value = offset.value;
+  };
+  const scheduleReturn = () => {
+    if (!timed) return;
+    if (returnTimer.current) clearTimeout(returnTimer.current);
+    returnTimer.current = setTimeout(() => {
+      swiping.current = false;
+      latestJump.current(true, true);
+    }, RETURN_AFTER_MS);
+  };
+
+  useEffect(() => {
+    if (!swiping.current) jump(placed.current);
+  }, [jump]);
+
+  const height = fullscreen ? FULLSCREEN_HEIGHT : PREVIEW_LINES * LINE_HEIGHT + (PREVIEW_LINES - 1) * LINE_GAP;
 
   return (
-    <View style={styles.lyrics}>
-      {shown.map(({ line, index }, i) => (
-        <Text
-          key={`${index}:${i}`}
-          style={[
-            fullscreen ? styles.lineFull : styles.line,
-            { color: index === current ? colors.accent : colors.textMuted, fontFamily: index === current ? fonts.bold : fonts.regular },
-          ]}
-          numberOfLines={fullscreen ? undefined : 1}
-        >
-          {line.text || ' '}
-        </Text>
+    <Animated.ScrollView
+      ref={scroller}
+      style={{ height }}
+      contentContainerStyle={styles.lyrics}
+      nestedScrollEnabled
+      showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16}
+      onScroll={onScroll}
+      onScrollBeginDrag={holdOff}
+      onScrollEndDrag={scheduleReturn}
+      onMomentumScrollBegin={holdOff}
+      onMomentumScrollEnd={scheduleReturn}
+      onLayout={(e) => setWindowHeight(e.nativeEvent.layout.height)}
+    >
+      {lines.map((line, index) => (
+        <LyricText
+          key={index}
+          text={line.text}
+          isCurrent={index === current}
+          fullscreen={fullscreen}
+          onLayout={(y, h) => {
+            spots.current[index] = { y, h };
+            if (index === current && !placed.current) jump(false);
+          }}
+        />
       ))}
-    </View>
+    </Animated.ScrollView>
   );
 }
 
@@ -109,18 +242,28 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   lyrics: {
-    gap: 4,
+    gap: LINE_GAP,
   },
   line: {
     fontSize: 15,
-    lineHeight: 21,
+    lineHeight: LINE_HEIGHT,
   },
   lineFull: {
     fontSize: 18,
     lineHeight: 28,
   },
-  overview: {
+  overviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
+  },
+  sheetScroll: {
+    flexShrink: 1,
+  },
+  sheetBody: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    gap: 12,
   },
   label: {
     fontSize: 11,
