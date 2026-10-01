@@ -5,6 +5,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { hasPinnedCardRenderer, renderPinnedCard } from '@/components/pinned/registry';
 import { isShelfItem, LIVE_CARD_ID, usePinnedStore, type PinnedFolder, type PinnedShortcut } from '@/data/pinnedStore';
+import { useRootStore, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 
@@ -25,7 +26,15 @@ const GAP_SLIM = 5;
 export function PinnedWidgets({ fold }: { fold?: SharedValue<number> }) {
   const items = usePinnedStore((state) => state.items);
   const autoPinLive = useUiStore((state) => state.autoPinLive);
-  const cards = items.filter((item) => item.kind === 'card' && item.cardId !== LIVE_CARD_ID);
+  const rootCards = useRootStore((state) => state.cards);
+  const disabledWidgets = useRootStore((state) => state.disabledWidgets);
+  const cards = items.filter(
+    (item) =>
+      item.kind === 'card' &&
+      item.cardId !== LIVE_CARD_ID &&
+      // A switched-off widget's pinned card waits out of sight too.
+      !disabledWidgets.includes(rootCards.find((card) => card.id === item.cardId)?.type as WidgetType),
+  );
   // Live things pin themselves (setting on by default), or when pinned by hand.
   const showLive = autoPinLive || items.some((item) => item.kind === 'card' && item.cardId === LIVE_CARD_ID);
   if (!hasPinnedCardRenderer() || (cards.length === 0 && !showLive)) return null;

@@ -1,4 +1,4 @@
-import { CloudSun, Search } from 'lucide-react-native';
+import { CloudRain, CloudSun, LocateFixed, Search, Sun, Sunrise, Sunset, Wind } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -8,8 +8,11 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
-import { fetchForecast, placeDate, searchPlaces, type Forecast, type Place } from '@/root/widgets/weather/api';
+import { fetchForecast, placeDate, searchPlaces, shortRegion, type Forecast, type Place } from '@/root/widgets/weather/api';
 import { describeWeather } from '@/root/widgets/weather/codes';
+import { distanceMetres, locateHere } from '@/root/widgets/weather/location';
+import { MoonIcon } from '@/root/widgets/weather/MoonIcon';
+import { moonPhase } from '@/root/widgets/weather/moon';
 import { TempChart } from '@/root/widgets/weather/TempChart';
 import { Surface } from '@/ui/Surface';
 
@@ -22,6 +25,8 @@ interface WeatherData {
 }
 
 const STALE_MS = 30 * 60 * 1000;
+/** Moved this far and the card follows: a forecast a couple of km away is the same forecast. */
+const MOVED_M = 2000;
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -30,7 +35,7 @@ const toUnit = (celsius: number, unit: 'c' | 'f' = 'c') => (unit === 'f' ? (cels
 const makeDeg = (unit: 'c' | 'f' = 'c') => (celsius: number) => `${Math.round(toUnit(celsius, unit))}°`;
 
 function placeLine(place: Place): string {
-  return [place.name, place.admin, place.country].filter(Boolean).join(', ');
+  return [place.name, shortRegion(place.admin), place.country].filter(Boolean).join(', ');
 }
 
 /**
@@ -50,13 +55,28 @@ function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
   useEffect(() => {
     const place = data.place;
     if (!place || inflight.current) return;
-    if (data.forecast && now - data.forecast.fetchedAt < STALE_MS) return;
+    if (data.forecast && data.forecast.daily.sunrise && now - data.forecast.fetchedAt < STALE_MS) return;
     inflight.current = true;
-    fetchForecast(place)
-      .then((forecast) => {
-        setError(null);
-        update({ forecast });
-      })
+    const refresh = async () => {
+      let target = place;
+      // Following the phone: check where it is now (never prompting), and move the card if it has gone somewhere else.
+      if (place.here) {
+        try {
+          const here = await locateHere({ ask: false });
+          if (distanceMetres(place, here) > MOVED_M || here.name !== place.name) {
+            target = here;
+            update({ place: here });
+          }
+        } catch (e) {
+          // Keep the last place it knew, and say why it couldn't check.
+          setError(e instanceof Error ? e.message : 'Couldn’t find where you are');
+        }
+      }
+      const forecast = await fetchForecast(target);
+      setError(null);
+      update({ forecast });
+    };
+    refresh()
       .catch(() => setError('Couldn’t reach the weather service'))
       .finally(() => {
         inflight.current = false;
@@ -82,9 +102,12 @@ function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
     <View style={styles.top}>
       <View style={styles.topText}>
         {header}
-        <Text style={[styles.place, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
-          {placeLine(data.place)}
-        </Text>
+        <View style={styles.placeRow}>
+          {data.place.here ? <LocateFixed size={14} color={colors.accent} /> : null}
+          <Text style={[styles.place, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
+            {placeLine(data.place)}
+          </Text>
+        </View>
         <Text style={[styles.date, { color: colors.textFaint, fontFamily: fonts.medium }]}>
           {`${WEEKDAY_LONG[today.getUTCDay()]}, ${today.getUTCDate()}`}
         </Text>
@@ -117,6 +140,7 @@ function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
       {forecast ? (
         <ForecastChart forecast={forecast} week={!!data.week} now={now} unit={data.unit} height={fullscreen ? 280 : 150} />
       ) : null}
+      {forecast ? <Details forecast={forecast} now={now} /> : null}
       <View style={styles.footer}>
         <Pressable onPress={() => update({ week: !data.week })} style={styles.weekToggle} hitSlop={8}>
           <Text style={[styles.footerLabel, { color: colors.text, fontFamily: fonts.semibold }]}>Week</Text>
@@ -130,6 +154,76 @@ function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
           </View>
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+/** UV index → its usual name. */
+function uvLabel(uv: number): string {
+  if (uv < 3) return 'Low';
+  if (uv < 6) return 'Moderate';
+  if (uv < 8) return 'High';
+  if (uv < 11) return 'Very high';
+  return 'Extreme';
+}
+
+/** US AQI → its usual name. */
+function aqiLabel(aqi: number): string {
+  if (aqi <= 50) return 'Good';
+  if (aqi <= 100) return 'Moderate';
+  if (aqi <= 150) return 'Unhealthy for sensitive groups';
+  if (aqi <= 200) return 'Unhealthy';
+  if (aqi <= 300) return 'Very unhealthy';
+  return 'Hazardous';
+}
+
+/** Sunrise and sunset, the chance of rain, UV, air quality and the moon - shown when the card is open. */
+function Details({ forecast, now }: { forecast: Forecast; now: number }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const offset = forecast.utcOffsetSeconds;
+  const { sunrise, sunset, uvMax, rainMax } = forecast.daily;
+  const clock = (epoch: number) => {
+    const d = placeDate(epoch, offset);
+    return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  };
+  const moon = moonPhase(now);
+  const uv = uvMax?.[0];
+  const rain = rainMax?.[0];
+  const air = forecast.air;
+
+  const tiles: { key: string; label: string; icon: React.ReactNode; value: string; sub?: string }[] = [];
+  if (sunrise?.[0]) tiles.push({ key: 'rise', label: 'SUNRISE', icon: <Sunrise size={20} color={colors.accent} />, value: clock(sunrise[0]) });
+  if (sunset?.[0]) tiles.push({ key: 'set', label: 'SUNSET', icon: <Sunset size={20} color={colors.accent} />, value: clock(sunset[0]) });
+  if (rain !== undefined) tiles.push({ key: 'rain', label: 'CHANCE OF RAIN', icon: <CloudRain size={20} color={colors.accent} />, value: `${Math.round(rain)}%`, sub: 'today' });
+  if (uv !== undefined) tiles.push({ key: 'uv', label: 'UV INDEX', icon: <Sun size={20} color={colors.accent} />, value: String(Math.round(uv)), sub: uvLabel(uv) });
+  if (air) tiles.push({ key: 'air', label: 'AIR QUALITY', icon: <Wind size={20} color={colors.accent} />, value: String(Math.round(air.aqi)), sub: aqiLabel(air.aqi) });
+  tiles.push({
+    key: 'moon',
+    label: 'MOON',
+    icon: <MoonIcon phase={moon.phase} size={22} lit={colors.accent} dark={colors.borderStrong} />,
+    value: moon.name,
+    sub: `${Math.round(moon.illumination * 100)}% lit`,
+  });
+
+  return (
+    <View style={styles.tiles}>
+      {tiles.map((tile) => (
+        <Surface key={tile.key} material="inset" radius={16} style={styles.tile}>
+          <View style={styles.tileTop}>
+            {tile.icon}
+            <Text style={[styles.tileLabel, { color: colors.textFaint, fontFamily: fonts.bold }]}>{tile.label}</Text>
+          </View>
+          <Text style={[styles.tileValue, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+            {tile.value}
+          </Text>
+          {tile.sub ? (
+            <Text style={[styles.tileSub, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
+              {tile.sub}
+            </Text>
+          ) : null}
+        </Surface>
+      ))}
     </View>
   );
 }
@@ -193,6 +287,17 @@ function PlacePicker({ onPick, onCancel }: { onPick: (place: Place) => void; onC
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Place[]>([]);
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  const useMyLocation = () => {
+    setLocating(true);
+    setLocationError(null);
+    locateHere({ ask: true })
+      .then(onPick)
+      .catch((e: unknown) => setLocationError(e instanceof Error ? e.message : 'Couldn’t find where you are'))
+      .finally(() => setLocating(false));
+  };
 
   // Debounced lookup as you type.
   useEffect(() => {
@@ -216,6 +321,11 @@ function PlacePicker({ onPick, onCancel }: { onPick: (place: Place) => void; onC
 
   return (
     <View style={styles.gap}>
+      <Pressable onPress={useMyLocation} disabled={locating} style={({ pressed }) => [styles.locate, pressed && { backgroundColor: colors.tilePressed }]}>
+        {locating ? <ActivityIndicator size="small" color={colors.accent} /> : <LocateFixed size={18} color={colors.accent} />}
+        <Text style={[styles.resultName, { color: colors.accent, fontFamily: fonts.semibold }]}>Use my location</Text>
+      </Pressable>
+      {locationError ? <Text style={[styles.error, { color: colors.danger, fontFamily: fonts.regular }]}>{locationError}</Text> : null}
       <Surface material="inset" radius={22} style={styles.search}>
         <Search size={16} color={colors.textFaint} />
         <TextInput
@@ -235,13 +345,13 @@ function PlacePicker({ onPick, onCancel }: { onPick: (place: Place) => void; onC
         >
           <Text style={[styles.resultName, { color: colors.text, fontFamily: fonts.semibold }]}>{place.name}</Text>
           <Text style={[styles.resultSub, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
-            {[place.admin, place.country].filter(Boolean).join(', ')}
+            {[shortRegion(place.admin), place.country].filter(Boolean).join(', ')}
           </Text>
         </Pressable>
       ))}
       <View style={styles.footer}>
         <Text style={[styles.privacy, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          Only the city’s coordinates are sent, to Open-Meteo.
+          Only coordinates are sent, to Open-Meteo. Your location is approximate.
         </Text>
         {onCancel ? (
           <Pressable onPress={onCancel} hitSlop={8}>
@@ -262,7 +372,7 @@ function WeatherSettings({ card, update }: WidgetSettingsProps) {
 
   return (
     <>
-      <SettingRow label={data.place ? `City · ${data.place.name}` : 'City'}>
+      <SettingRow label={data.place ? `${data.place.here ? 'Following you' : 'City'} · ${data.place.name}` : 'City'}>
         <SmallButton onPress={() => setPicking((p) => !p)} selected={picking}>
           <Text style={[styles.buttonLabel, { color: picking ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
             Change
@@ -295,6 +405,7 @@ function WeatherSettings({ card, update }: WidgetSettingsProps) {
 }
 
 export const weatherWidget: WidgetDefinition = {
+  polls: true,
   type: 'weather',
   name: 'Weather',
   Icon: CloudSun,
@@ -311,6 +422,46 @@ export const weatherWidget: WidgetDefinition = {
 };
 
 const styles = StyleSheet.create({
+  locate: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  placeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  tiles: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  tile: {
+    width: '48.5%',
+    padding: 12,
+    gap: 2,
+  },
+  tileTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  tileLabel: {
+    flex: 1,
+    fontSize: 10,
+    letterSpacing: 0.8,
+  },
+  tileValue: {
+    fontSize: 19,
+  },
+  tileSub: {
+    fontSize: 12,
+  },
   gap: {
     gap: 12,
   },

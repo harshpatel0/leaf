@@ -1,31 +1,47 @@
+import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { ChevronRight, Search } from 'lucide-react-native';
 import { GoogleLogo, YoutubeLogo } from 'phosphor-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
+import { useConnectionsStore, type ServiceId } from '@/data/connectionsStore';
 import type { RootCard, WidgetType } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
-import { SettingRow, SmallButton } from '@/root/settingsParts';
+import { ConnectionsRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
+import { searchYouTube, videoUrl, searchUrl as youtubeSearchUrl } from '@/root/widgets/youtube/api';
 import { formatAgo } from '@/utils/formatTime';
 import { Surface } from '@/ui/Surface';
+import { haptics } from '@/utils/haptics';
 
 interface Recent {
   q: string;
   at: number;
 }
 
+/** A result shown in the card itself (only for engines with a key: YouTube). */
+interface ResultItem {
+  key: string;
+  title: string;
+  sub: string;
+  thumb: string | null;
+  url: string;
+}
+
 interface QuickSearchData {
   recent?: Recent[];
   /** Keep recent searches on the card. On by default; stored only on this phone. */
   remember?: boolean;
+  /** The last search's results, for engines that show them here. */
+  results?: { q: string; items: ResultItem[]; at: number };
 }
 
 const MAX_RECENT = 5;
 const COLLAPSED_RECENT = 1;
+const COLLAPSED_RESULTS = 2;
 
 interface Engine {
   type: Extract<WidgetType, 'google' | 'youtube'>;
@@ -34,11 +50,18 @@ interface Engine {
   placeholder: string;
   Icon: WidgetDefinition['Icon'];
   url: (query: string) => string;
+  /** With a key for `service`, searches show their results in the card instead of opening the app. */
+  inline?: {
+    service: ServiceId;
+    search: (key: string, query: string) => Promise<ResultItem[]>;
+  };
 }
 
 /**
  * Type-and-go search card (Ratio's "Google search"): a field, plus recent
- * queries to rerun. Searches open in the engine's app / browser.
+ * queries to rerun. Searches open in the engine's app / browser - or, for
+ * engines with a search service and a key (Connections), come back as results
+ * in the card itself.
  */
 function makeQuickSearch(engine: Engine): WidgetDefinition {
   function Body({ card, expanded, header, update }: WidgetBodyProps) {
@@ -49,18 +72,34 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
     const fonts = useFontFamily();
     const now = useNow();
     const [query, setQuery] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    // Always read (hooks can't be conditional); only used by engines that show results here.
+    const key = useConnectionsStore((state) => (engine.inline ? state.keys[engine.inline.service] : undefined));
+    const inline = engine.inline && key ? { search: engine.inline.search, key } : null;
 
     const run = (raw: string) => {
       const q = raw.trim();
       if (!q) return;
-      if (remember) {
-        update({ recent: [{ q, at: Date.now() }, ...recent.filter((r) => r.q !== q)].slice(0, MAX_RECENT) });
-      }
+      const nextRecent = remember ? [{ q, at: Date.now() }, ...recent.filter((r) => r.q !== q)].slice(0, MAX_RECENT) : recent;
       setQuery('');
-      void Linking.openURL(engine.url(q));
+      if (!inline) {
+        if (remember) update({ recent: nextRecent });
+        void Linking.openURL(engine.url(q));
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      inline
+        .search(inline.key, q)
+        .then((items) => update({ recent: nextRecent, results: { q, items, at: Date.now() } }))
+        .catch((e: unknown) => setError(e instanceof Error ? e.message : `${engine.name} didn’t answer`))
+        .finally(() => setBusy(false));
     };
 
     const shown = expanded ? recent : recent.slice(0, COLLAPSED_RECENT);
+    const results = inline ? data.results : undefined;
+    const shownResults = results ? (expanded ? results.items : results.items.slice(0, COLLAPSED_RESULTS)) : [];
 
     return (
       <View style={styles.gap}>
@@ -77,8 +116,45 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
               placeholderTextColor={colors.textFaint}
               style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
             />
+            {busy ? <ActivityIndicator size="small" color={colors.textFaint} /> : null}
           </Surface>
         ) : null}
+
+        {error ? <Text style={[styles.ago, { color: colors.danger, fontFamily: fonts.medium }]}>{error}</Text> : null}
+
+        {results && shownResults.length > 0 ? (
+          <View style={styles.results}>
+            <Text style={[styles.resultsCaption, { color: colors.textFaint, fontFamily: fonts.bold }]} numberOfLines={1}>
+              {`RESULTS FOR “${results.q.toUpperCase()}”`}
+            </Text>
+            {shownResults.map((item) => (
+              <Pressable
+                key={item.key}
+                style={styles.result}
+                onPress={() => {
+                  haptics.select();
+                  void Linking.openURL(item.url);
+                }}
+              >
+                {item.thumb ? <Image source={{ uri: item.thumb }} style={styles.thumb} contentFit="cover" transition={150} cachePolicy="memory-disk" /> : null}
+                <View style={styles.resultText}>
+                  <Text style={[styles.resultTitle, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                  <Text style={[styles.ago, { color: colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={1}>
+                    {item.sub}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+            <Pressable style={styles.seeAll} onPress={() => void Linking.openURL(engine.url(results.q))}>
+              <Search size={14} color={colors.accent} />
+              <Text style={[styles.seeAllLabel, { color: colors.accent, fontFamily: fonts.semibold }]}>All results on {engine.name}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* Recent searches - with results shown, they're what to tap to search again. */}
         {shown.map((item) => (
           <Pressable
             key={item.q}
@@ -98,6 +174,11 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
         {!expanded && recent.length === 0 ? (
           <Text style={[styles.ago, { color: colors.textFaint, fontFamily: fonts.regular }]}>Tap the title to search</Text>
         ) : null}
+        {expanded && engine.inline && !key ? (
+          <Text style={[styles.ago, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+            Searches open in {engine.name}. Add a key in the card’s settings (Connections) to see results right here.
+          </Text>
+        ) : null}
       </View>
     );
   }
@@ -109,6 +190,7 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
     const remember = data.remember !== false;
     return (
       <>
+        {engine.inline ? <ConnectionsRow services={[engine.inline.service]} /> : null}
         <SettingRow label="Remember searches">
           <Switch
             value={remember}
@@ -118,7 +200,7 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
           />
         </SettingRow>
         <SettingRow label="Clear history">
-          <SmallButton disabled={(data.recent ?? []).length === 0} onPress={() => update({ recent: [] })}>
+          <SmallButton disabled={(data.recent ?? []).length === 0 && !data.results} onPress={() => update({ recent: [], results: undefined })}>
             <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Clear</Text>
           </SmallButton>
         </SettingRow>
@@ -134,7 +216,8 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
     Body,
     Settings,
     summary: (card: RootCard) => {
-      const last = (card.data as QuickSearchData).recent?.[0];
+      const data = card.data as QuickSearchData;
+      const last = data.recent?.[0];
       return last ? `Last: “${last.q}”` : engine.placeholder;
     },
   };
@@ -156,7 +239,20 @@ export const youtubeWidget = makeQuickSearch({
   placeholder: 'Search YouTube',
   Icon: YoutubeLogo,
   // An https link, so the YouTube app picks it up when installed.
-  url: (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+  url: youtubeSearchUrl,
+  inline: {
+    service: 'youtube',
+    search: async (key, q) => {
+      const videos = await searchYouTube(key, q);
+      return videos.map((video) => ({
+        key: video.id,
+        title: video.title,
+        sub: [video.channel, video.publishedAt ? formatAgo(video.publishedAt, Date.now()) : null].filter(Boolean).join(' · '),
+        thumb: video.thumb,
+        url: videoUrl(video.id),
+      }));
+    },
+  },
 });
 
 const styles = StyleSheet.create({
@@ -175,6 +271,40 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     paddingVertical: 0,
+  },
+  results: {
+    gap: 12,
+  },
+  resultsCaption: {
+    fontSize: 10,
+    letterSpacing: 0.8,
+  },
+  result: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  thumb: {
+    width: 96,
+    height: 54,
+    borderRadius: 10,
+  },
+  resultText: {
+    flex: 1,
+    gap: 2,
+  },
+  resultTitle: {
+    fontSize: 14,
+    lineHeight: 18,
+  },
+  seeAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 2,
+  },
+  seeAllLabel: {
+    fontSize: 13,
   },
   recent: {
     flexDirection: 'row',

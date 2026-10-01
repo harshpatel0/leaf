@@ -24,6 +24,12 @@ import {
   Search,
   Shapes,
   Shrink,
+  Compass,
+  History,
+  Database,
+  Power,
+  Clock,
+  ListChecks,
   Sparkles,
   Timer,
   Wand2,
@@ -47,6 +53,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AccentSheet } from "@/components/settings/AccentSheet";
 import { AutoCategoriseSheet } from "@/components/settings/AutoCategoriseSheet";
 import { BackgroundSheet } from "@/components/settings/BackgroundSheet";
+import { CardDataSheet, useCardDataEntries } from "@/components/settings/CardDataSheet";
 import { ConnectionsSheet } from "@/components/settings/ConnectionsSheet";
 import {
   DRAWER_POSITION_LABEL,
@@ -77,6 +84,8 @@ import {
 import { PRESET_BACKGROUNDS } from "@/consts/backgrounds";
 import { useBackgroundStore } from "@/data/backgroundStore";
 import { SERVICES, useConnectionsStore } from "@/data/connectionsStore";
+import { useChangelogStore } from "@/components/ChangelogSheet";
+import { useRootSheetStore, useRootStore } from "@/data/rootStore";
 import { useHiddenAppsStore } from "@/data/hiddenAppsStore";
 import { useIconPackStore } from "@/data/iconPackStore";
 import { useUiStore, type IconSource } from "@/data/uiStore";
@@ -103,7 +112,10 @@ type SheetId =
   | "autoCategorise"
   | "liveHidden"
   | "drawerPosition"
-  | "connections";
+  | "connections"
+  | "cardData"
+  | "pauseIdle"
+  | "wakeAt";
 
 const THEME_DESCRIPTION = {
   light: "Your wallpaper under a light tint",
@@ -111,6 +123,34 @@ const THEME_DESCRIPTION = {
   focus: "Pure black, no wallpaper",
   sun: "Pure white, no wallpaper",
 } as const;
+
+const PAUSE_IDLE_OPTIONS: SheetOption<string>[] = [
+  { value: "0", label: "Never", description: "Cards keep updating until you switch them off" },
+  { value: "5", label: "After 5 minutes" },
+  { value: "15", label: "After 15 minutes" },
+  { value: "30", label: "After 30 minutes" },
+  { value: "60", label: "After 1 hour" },
+  { value: "180", label: "After 3 hours" },
+];
+
+const WAKE_AT_OPTIONS: SheetOption<string>[] = [
+  { value: "-1", label: "Don't", description: "They stay off until you turn them on" },
+  ...[5, 6, 7, 8, 9, 12, 17].map((hour) => ({
+    value: String(hour * 60),
+    label: `${hour % 12 || 12}:00 ${hour < 12 ? "am" : "pm"}`,
+  })),
+];
+
+function idleLabel(minutes: number): string {
+  if (minutes <= 0) return "Never";
+  return minutes < 60 ? `${minutes} min` : `${minutes / 60} h`;
+}
+
+function wakeLabel(minutes: number): string {
+  if (minutes < 0) return "Don't";
+  const hour = Math.floor(minutes / 60);
+  return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+}
 
 const SURFACE_OPTIONS: SheetOption<SurfaceStyle>[] = [
   {
@@ -232,6 +272,8 @@ export default function SettingsScreen() {
   const pinnedStripOnRoot = useUiStore((state) => state.pinnedStripOnRoot);
   const searchHiddenApps = useUiStore((state) => state.searchHiddenApps);
   const ownLiveUpdates = useUiStore((state) => state.ownLiveUpdates);
+  const pauseIdleMinutes = useUiStore((state) => state.pauseIdleMinutes);
+  const wakeAtMinutes = useUiStore((state) => state.wakeAtMinutes);
   const searchHiddenShortcuts = useUiStore(
     (state) => state.searchHiddenShortcuts,
   );
@@ -274,6 +316,8 @@ export default function SettingsScreen() {
   const liveHiddenCount = useUiStore(
     (state) => state.liveHiddenPackages.length,
   );
+  const disabledCards = useRootStore((state) => state.disabledWidgets.length);
+  const cardDataCount = useCardDataEntries().length;
   const connectedCount = useConnectionsStore(
     (state) => SERVICES.filter((s) => state.keys[s.id]).length,
   );
@@ -635,8 +679,8 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<KeyRound size={18} color={colors.textMuted} />}
             label="Connections"
-            description="Keys for the services cards use - Google Maps, TomTom, TMDB - shared by every card"
-            keywords="api key keys google maps tomtom tmdb traffic popcorn commute services"
+            description="Keys for the services cards use - Google Maps, TomTom, TMDB, YouTube, Serper, Tavily - shared by every card"
+            keywords="api key keys google maps tomtom tmdb youtube serper tavily traffic popcorn commute services"
             value={
               connectedCount === 0
                 ? "None"
@@ -644,6 +688,47 @@ export default function SettingsScreen() {
             }
             onPress={() => setSheet("connections")}
           />
+
+          <Row
+            variant="nav"
+            icon={<ListChecks size={18} color={colors.textMuted} />}
+            label="Cards"
+            description="Choose which cards Leaf offers - switched-off ones leave the chips, search and Add widget, and their cards leave Root"
+            keywords="cards widgets enable disable hide show turn on off toggle root"
+            value={disabledCards === 0 ? "All on" : `${disabledCards} off`}
+            onPress={() => useRootSheetStore.getState().setCardsOpen(true)}
+          />
+
+          <Row
+            variant="nav"
+            icon={<Database size={18} color={colors.textMuted} />}
+            label="Card data"
+            description="What your cards have saved - notes, lists, what you’ve watched - and clearing it"
+            keywords="card data storage saved notes todo watched clear erase delete forget reset privacy"
+            value={cardDataCount === 0 ? "None" : `${cardDataCount} card${cardDataCount === 1 ? "" : "s"}`}
+            onPress={() => setSheet("cardData")}
+          />
+
+          <Row
+            variant="nav"
+            icon={<Power size={18} color={colors.textMuted} />}
+            label="Switch idle cards off"
+            description="Cards that ask the web (weather, commute, flights...) turn themselves off after you haven't used them for this long, to save battery and requests · off cards keep their place and pin, and come back when expanded"
+            keywords="idle pause deactivate battery polling requests auto off cards"
+            value={idleLabel(pauseIdleMinutes)}
+            onPress={() => setSheet("pauseIdle")}
+          />
+          {pauseIdleMinutes > 0 ? (
+            <Row
+              variant="nav"
+              icon={<Clock size={18} color={colors.textMuted} />}
+              label="Turn them back on at"
+              description="Cards switched off by the timer wake up at this time each day · ones you switched off yourself stay off"
+              keywords="schedule wake reactivate morning time"
+              value={wakeLabel(wakeAtMinutes)}
+              onPress={() => setSheet("wakeAt")}
+            />
+          ) : null}
 
           <Row variant="header" label="Feel" />
           <Row
@@ -767,6 +852,22 @@ export default function SettingsScreen() {
           <Row variant="header" label="Leaf" />
           <Row
             variant="nav"
+            icon={<History size={18} color={colors.textMuted} />}
+            label="What’s new"
+            description="Every change, version by version"
+            keywords="changelog whats new updates release notes versions history changes"
+            onPress={() => useChangelogStore.getState().setOpen(true)}
+          />
+          <Row
+            variant="nav"
+            icon={<Compass size={18} color={colors.textMuted} />}
+            label="Take the tour"
+            description="An overview of everything Leaf can do"
+            keywords="tour features overview guide help tips walkthrough gestures"
+            onPress={() => router.push("/tour")}
+          />
+          <Row
+            variant="nav"
             icon={<Sparkles size={18} color={colors.textMuted} />}
             label="Show the overview again"
             description="Walk through the setup - background, colour, drawers - once more"
@@ -783,6 +884,22 @@ export default function SettingsScreen() {
         </ScrollView>
       </SettingsSearchContext.Provider>
 
+      <OptionSheet
+        visible={sheet === "pauseIdle"}
+        onClose={closeSheet}
+        title="Switch idle cards off"
+        options={PAUSE_IDLE_OPTIONS}
+        selected={String(pauseIdleMinutes)}
+        onSelect={(value) => useUiStore.getState().setPauseIdleMinutes(Number(value))}
+      />
+      <OptionSheet
+        visible={sheet === "wakeAt"}
+        onClose={closeSheet}
+        title="Turn them back on at"
+        options={WAKE_AT_OPTIONS}
+        selected={String(wakeAtMinutes)}
+        onSelect={(value) => useUiStore.getState().setWakeAtMinutes(Number(value))}
+      />
       <OptionSheet
         visible={sheet === "theme"}
         onClose={closeSheet}
@@ -841,6 +958,7 @@ export default function SettingsScreen() {
         visible={sheet === "connections"}
         onClose={closeSheet}
       />
+      <CardDataSheet visible={sheet === "cardData"} onClose={closeSheet} />
     </SafeAreaView>
   );
 }

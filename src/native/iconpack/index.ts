@@ -24,6 +24,21 @@ export async function iconPackCoverage(iconPackPackage: string, apps: IconTarget
   return IconpackModule.coverage(iconPackPackage, apps);
 }
 
+/**
+ * Every icon a pack ships, as names to pass to `renderIconPackIcon`. Empty on a build from
+ * before this existed (the native side needs a rebuild).
+ */
+export async function listIconPackIcons(iconPackPackage: string): Promise<string[]> {
+  if (typeof IconpackModule.listPackIcons !== 'function') return [];
+  return IconpackModule.listPackIcons(iconPackPackage);
+}
+
+/** One of a pack's icons drawn to a `file://` URI, or null. */
+export async function renderIconPackIcon(iconPackPackage: string, drawableName: string): Promise<string | null> {
+  if (typeof IconpackModule.renderPackIcon !== 'function') return null;
+  return IconpackModule.renderPackIcon(iconPackPackage, drawableName);
+}
+
 export function clearIconPackCache(): void {
   IconpackModule.clearCache();
 }

@@ -31,7 +31,7 @@ function MediaBody({ expanded, fullscreen, header, toggleExpanded }: WidgetBodyP
     );
   }
 
-  return <MediaPlayer session={session} expanded={expanded || fullscreen} onToggleExpanded={toggleExpanded} />;
+  return <MediaPlayer session={session} expanded={expanded || fullscreen} fullscreen={fullscreen} onToggleExpanded={toggleExpanded} />;
 }
 
 export const mediaWidget: WidgetDefinition = {

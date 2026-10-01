@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Settings, Trash2, X } from 'lucide-react-native';
+import { ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Power, Settings, Trash2, X } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -13,13 +13,15 @@ import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
+import { activateCard, deactivateCard, setViewing, touchCard } from '@/root/cardActivity';
 import { CardGestureContext } from '@/root/CardGestureContext';
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
 import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import { Portal } from '@/ui/Portal';
-import { PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
+import { retireCard } from '@/root/retireCard';
+import { OnCardContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
 import { formatStamp } from '@/utils/formatTime';
 import { PinGhost, Shake } from '@/ui/micro';
 import { haptics } from '@/utils/haptics';
@@ -58,7 +60,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   const fonts = useFontFamily();
   const now = useNow();
   const pagerGesture = usePagerGesture();
-  const { setCollapsed, updateCardData, removeCard } = useRootStore.getState();
+  const { setCollapsed, updateCardData } = useRootStore.getState();
   const isPinned = usePinnedStore((state) => state.items.some((item) => item.kind === 'card' && item.cardId === card.id));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [ghostRun, setGhostRun] = useState(0);
@@ -68,16 +70,24 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   const [showSettings, setShowSettings] = useState(false);
   const [settingsFull, setSettingsFull] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  // Holding it full screen is use, so the idle timer leaves it be.
+  useEffect(() => {
+    if (!fullscreen) return;
+    setViewing(card.id, true);
+    return () => setViewing(card.id, false);
+  }, [fullscreen, card.id]);
 
   const offset = useSharedValue(0);
   const start = useSharedValue(0);
 
   // Fit the actions to the card's current height: as many rows as fit, then more columns.
   const [cardHeight, setCardHeight] = useState(0);
-  // Even layouts only: one column of four, a 2×2 grid, or (very short) one row of four.
-  const fit = cardHeight > 0 ? Math.floor(cardHeight / MIN_ACTION_ROW) : ACTION_COUNT;
-  const rows = fit >= ACTION_COUNT ? ACTION_COUNT : fit >= 2 ? 2 : 1;
-  const columns = Math.ceil(ACTION_COUNT / rows);
+  // Cards that ask a web source have a fifth action: switch off.
+  const actionCount = def.polls ? ACTION_COUNT + 1 : ACTION_COUNT;
+  // Even layouts only: one column, a 2-row grid, or (very short) one row.
+  const fit = cardHeight > 0 ? Math.floor(cardHeight / MIN_ACTION_ROW) : actionCount;
+  const rows = fit >= actionCount ? actionCount : fit >= 2 ? 2 : 1;
+  const columns = Math.ceil(actionCount / rows);
   const rowHeight = cardHeight > 0 ? Math.min(ACTION_ROW, cardHeight / rows) : ACTION_ROW;
   const columnWidth = columns === 1 ? SINGLE_COLUMN_WIDTH : COLUMN_WIDTH;
   const actionsWidth = columns * columnWidth;
@@ -135,6 +145,10 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   // --- deleting: blur over, slide off to the right, then the gap closes ---
   const { width: screenWidth } = useWindowDimensions();
   const [removing, setRemoving] = useState(false);
+  // Deleted from full screen: it closes as the card slides away.
+  useEffect(() => {
+    if (removing) setFullscreen(false);
+  }, [removing]);
   /** 1 while it's on its way out (hides the actions). */
   const leaving = useSharedValue(0);
   /** The frost washing over it as it goes. */
@@ -157,6 +171,9 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     const store = usePinnedStore.getState();
     // Pinning: a little ghost of it flies off toward Tiles.
     if (!isPinned) setGhostRun((n) => n + 1);
+    // Pinning a switched-off card turns it on first (a pin of an off card would draw nothing).
+    if (!isPinned && card.deactivated) activateCard(card);
+    touchCard(card.id);
     if (isPinned) store.unpinTarget(target);
     else store.pin(target);
     close();
@@ -183,11 +200,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     });
   };
 
-  const finishRemove = () => {
-    usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id });
-    def.onRemove?.(card);
-    removeCard(card.id);
-  };
+  const finishRemove = () => retireCard(card);
 
   const update = (patch: Record<string, unknown>) => updateCardData(card.id, patch);
   const expanded = !card.collapsed;
@@ -276,9 +289,21 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
         animHeight.value = -1;
       }, 400);
     }
+    touchCard(card.id);
     setCollapsed(card.id, expanded);
   };
   const title = cardTitle(card);
+  const switchOff = () => {
+    close();
+    setFullscreen(false);
+    // Folds up first, then goes off, so the height eases like any collapse.
+    if (expanded) toggleExpanded();
+    deactivateCard(card);
+  };
+  const turnOn = () => {
+    haptics.select();
+    activateCard(card);
+  };
 
   const actions: { key: string; onPress: () => void; icon: React.ReactNode }[] = [
     {
@@ -290,6 +315,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       key: 'fullscreen',
       onPress: () => {
         close();
+        if (card.deactivated) activateCard(card);
         setFullscreen(true);
       },
       icon: <Maximize2 size={21} color={colors.onPage} />,
@@ -302,12 +328,52 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       },
       icon: <Settings size={21} color={colors.onPage} />,
     },
+    ...(def.polls
+      ? [
+          {
+            key: 'power',
+            onPress: card.deactivated ? () => { close(); turnOn(); } : switchOff,
+            icon: <Power size={21} color={card.deactivated ? colors.accent : colors.onPage} />,
+          },
+        ]
+      : []),
     {
       key: 'delete',
       onPress: remove,
       icon: (
         <Shake run={shakeRun}>
           <Trash2 size={21} color={confirmDelete ? colors.danger : colors.onPage} />
+        </Shake>
+      ),
+    },
+  ];
+  // The same actions, along the top of the card when it's full screen (beside the X).
+  const fullActions: { key: string; onPress: () => void; icon: React.ReactNode }[] = [
+    {
+      key: 'pin',
+      onPress: togglePin,
+      icon: isPinned ? <PinOff size={18} color={colors.accent} /> : <Pin size={18} color={colors.text} />,
+    },
+    {
+      key: 'settings',
+      onPress: () => setSettingsFull(true),
+      icon: <Settings size={18} color={colors.text} />,
+    },
+    ...(def.polls
+      ? [
+          {
+            key: 'power',
+            onPress: card.deactivated ? turnOn : switchOff,
+            icon: <Power size={18} color={card.deactivated ? colors.accent : colors.text} />,
+          },
+        ]
+      : []),
+    {
+      key: 'delete',
+      onPress: remove,
+      icon: (
+        <Shake run={shakeRun}>
+          <Trash2 size={18} color={confirmDelete ? colors.danger : colors.text} />
         </Shake>
       ),
     },
@@ -351,8 +417,9 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
             style={[styles.card, compact && styles.cardCompact]}
             // Past the height where all four actions fit in one column, the exact height doesn't
             // matter - capped, so a card animating open doesn't re-render every frame.
-            onLayout={(e: LayoutChangeEvent) => setCardHeight(Math.min(ACTION_COUNT * ACTION_ROW, Math.round(e.nativeEvent.layout.height)))}
+            onLayout={(e: LayoutChangeEvent) => setCardHeight(Math.min(actionCount * ACTION_ROW, Math.round(e.nativeEvent.layout.height)))}
           >
+            <OnCardContext.Provider value>
             <Animated.View style={bodyStyle}>
             <View style={measured ? styles.bodyFree : undefined} onLayout={onBodyLayout}>
             <CardGestureContext.Provider value={swipe}>
@@ -365,6 +432,9 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
                   onToggleExpanded={() => setSettingsFull(true)}
                   onDone={() => setShowSettings(false)}
                 />
+              ) : card.deactivated ? (
+                // Not mounted at all: nothing of the widget fetches, polls or ticks while it's off.
+                <SwitchedOff header={header} onTurnOn={turnOn} />
               ) : (
                 <def.Body
                   card={card}
@@ -379,6 +449,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
             </CardGestureContext.Provider>
             </View>
             </Animated.View>
+            </OnCardContext.Provider>
             <ExpandVeil run={veilRun} expanding={expanded} />
             {/* While open, a tap anywhere on the card closes it instead of reaching the widget. */}
             {isOpen ? <Pressable style={StyleSheet.absoluteFill} onPress={close} /> : null}
@@ -397,6 +468,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       {ghostRun > 0 ? <PinGhost key={ghostRun} title={title} onDone={endGhost} /> : null}
       <FullscreenCard
         card={card}
+        actions={fullActions}
         visible={fullscreen}
         onClose={() => {
           setFullscreen(false);
@@ -419,6 +491,23 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     </Animated.View>
   );
 });
+
+/** What a switched-off card shows: its title, that it's off, and a way back on. */
+function SwitchedOff({ header, onTurnOn }: { header: React.ReactNode; onTurnOn: () => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <View style={styles.off}>
+      <View style={styles.fill}>
+        {header}
+        <Text style={[styles.offNote, { color: colors.textFaint, fontFamily: fonts.regular }]}>Off · not updating · expand to turn on</Text>
+      </View>
+      <SmallButton onPress={onTurnOn}>
+        <Power size={16} color={colors.text} />
+      </SmallButton>
+    </View>
+  );
+}
 
 /** Splits the actions into columns of `rows` each (filled top to bottom, then the next column). */
 function chunk<T>(items: T[], rows: number): T[][] {
@@ -498,6 +587,7 @@ function CardSettings({
       </SettingRow>
 
       {LIVE_CARD_TYPES.has(card.type) ? <LiveNotifyRow card={card} update={update} /> : null}
+      {def.polls ? <AutoPauseRow card={card} update={update} /> : null}
 
       {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} /> : null}
     </View>
@@ -555,8 +645,36 @@ function LiveNotifyRow({ card, update }: { card: RootCard; update: (patch: Recor
   );
 }
 
+/**
+ * Whether this card switches itself off when idle (Settings → Switch idle cards off). On unless turned
+ * off here - a card you always want fresh can opt out.
+ */
+function AutoPauseRow({ card, update }: { card: RootCard; update: (patch: Record<string, unknown>) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const minutes = useUiStore((state) => state.pauseIdleMinutes);
+  const on = (card.data as { autoPause?: boolean }).autoPause !== false;
+  return (
+    <SettingRow label={minutes > 0 ? 'Switch off when idle' : 'Switch off when idle · off in Settings'}>
+      <SmallButton selected={on} onPress={() => update({ autoPause: !on })}>
+        <Text style={[styles.toggleLabel, { color: on ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{on ? 'On' : 'Off'}</Text>
+      </SmallButton>
+    </SettingRow>
+  );
+}
+
 /** The widget given the whole screen, always expanded. */
-function FullscreenCard({ card, visible, onClose }: { card: RootCard; visible: boolean; onClose: () => void }) {
+function FullscreenCard({
+  card,
+  actions,
+  visible,
+  onClose,
+}: {
+  card: RootCard;
+  actions: { key: string; onPress: () => void; icon: React.ReactNode }[];
+  visible: boolean;
+  onClose: () => void;
+}) {
   const def = WIDGETS[card.type];
   const colors = useColors();
   const fonts = useFontFamily();
@@ -569,7 +687,7 @@ function FullscreenCard({ card, visible, onClose }: { card: RootCard; visible: b
   );
 
   return (
-    <FullscreenShell visible={visible} onClose={onClose}>
+    <FullscreenShell visible={visible} onClose={onClose} leading={actions}>
       <def.Body
         card={card}
         expanded
@@ -593,11 +711,14 @@ function FullscreenShell({
   visible,
   onClose,
   showClose = true,
+  leading,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
   showClose?: boolean;
+  /** Buttons at the top left, level with the X. */
+  leading?: { key: string; onPress: () => void; icon: React.ReactNode }[];
   children: React.ReactNode;
 }) {
   const colors = useColors();
@@ -638,6 +759,13 @@ function FullscreenShell({
       <SafeAreaView style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>
         {showClose ? (
           <View style={styles.fullBar}>
+            <View style={styles.fullActions}>
+              {leading?.map((action) => (
+                <PressableSurface key={action.key} material="inset" radius={17} onPress={action.onPress} hitSlop={6} style={styles.done}>
+                  {action.icon}
+                </PressableSurface>
+              ))}
+            </View>
             <PressableSurface material="inset" radius={17} onPress={onClose} hitSlop={10} style={styles.done}>
               <X size={18} color={colors.text} />
             </PressableSurface>
@@ -648,7 +776,7 @@ function FullscreenShell({
           contentContainerStyle={[styles.fullContent, !showClose && styles.fullContentTop]}
           keyboardShouldPersistTaps="handled"
         >
-          {children}
+          <OnCardContext.Provider value>{children}</OnCardContext.Provider>
         </KeyboardAwareScrollView>
       </SafeAreaView>
       </Animated.View>
@@ -669,6 +797,15 @@ const styles = StyleSheet.create({
   },
   fill: {
     flex: 1,
+  },
+  off: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  offNote: {
+    fontSize: 12.5,
+    marginTop: 2,
   },
   wrap: {
     marginBottom: 4,
@@ -747,9 +884,14 @@ const styles = StyleSheet.create({
   toggleLabel: {
     fontSize: 13,
   },
+  fullActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
   fullBar: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingTop: 8,
   },

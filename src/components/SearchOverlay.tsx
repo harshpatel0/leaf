@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
+import { useAppSheetStore } from '@/data/appSheetStore';
 import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { useShortcutsStore } from '@/data/shortcutsStore';
@@ -15,7 +16,7 @@ import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { useVisibleApps } from '@/hooks/useVisibleApps';
 import { launchShortcut, type NativeShortcut } from '@/native/shortcuts';
 import { parseCommand, type Command } from '@/root/commands';
-import { cardTitle, WIDGET_ORDER, WIDGETS } from '@/root/registry';
+import { cardTitle, useEnabledWidgets, WIDGETS } from '@/root/registry';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
@@ -34,9 +35,9 @@ export const SEARCH_BAR = { height: 54, side: 14, bottomGap: 10 } as const;
  * - the best match nearest your thumb. On Root it searches widgets (cards
  * there, and widgets to add); everywhere else, apps and their shortcuts.
  *
- * The bar becomes the search field: the field opens exactly where the bar is
- * (the bar fades out as the sheet fades in) and rides up with the keyboard;
- * closing drops the keyboard, so it rides back down into the bar.
+ * The search field is a copy of the bar: it opens exactly where the bar is, opaque so nothing of the
+ * real bar shows through, and rides up with the keyboard; closing drops the keyboard, so it rides back
+ * down over the bar. The real bar itself is never hidden or animated - it is simply underneath.
  */
 export function SearchOverlay({ visible, onClose }: SearchOverlayProps) {
   const close = useCallback(() => {
@@ -82,7 +83,8 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
         <AppResults query={query} onDone={onClose} />
       )}
       {command ? <CommandRow command={command} onRun={runCommand} /> : null}
-      <Surface material="card" radius={SEARCH_BAR.height / 2} style={styles.field}>
+      {/* Opaque (the sheet material), so the bar underneath doesn't show through the copy. */}
+      <Surface material="sheet" radius={SEARCH_BAR.height / 2} style={styles.field}>
         <Search size={18} color={colors.textFaint} />
         <TextInput
           ref={inputRef}
@@ -187,6 +189,17 @@ function ShortcutRow({
         void launchShortcut(shortcut.packageName, shortcut.id);
         onDone();
       }}
+      // Hold: the same sheet as holding its tile.
+      onLongPress={() => {
+        haptics.select();
+        onDone();
+        useAppSheetStore.getState().open({
+          packageName: shortcut.packageName,
+          label: shortcut.longLabel || shortcut.shortLabel,
+          shortcut: { shortcutId: shortcut.id, iconUri: icon ?? null },
+        });
+      }}
+      delayLongPress={350}
     >
       {icon ? <Image source={{ uri: icon }} style={styles.icon} contentFit="contain" transition={0} /> : <View style={styles.icon} />}
       <View style={styles.rowText}>
@@ -214,6 +227,13 @@ function AppRow({ app, onDone }: { app: InstalledApp; onDone: () => void }) {
         launchApp();
         onDone();
       }}
+      // Hold: the same sheet as holding its tile.
+      onLongPress={() => {
+        haptics.select();
+        onDone();
+        useAppSheetStore.getState().open({ packageName: app.packageName, label: app.label });
+      }}
+      delayLongPress={350}
     >
       {iconUri ? <Image source={{ uri: iconUri }} style={styles.icon} contentFit="contain" transition={0} /> : <View style={styles.icon} />}
       <Text style={[styles.rowLabel, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
@@ -253,7 +273,10 @@ function WidgetResults({
   hideEmpty?: boolean;
   onDone: () => void;
 }) {
-  const cards = useRootStore((state) => state.cards);
+  const allCards = useRootStore((state) => state.cards);
+  const disabledWidgets = useRootStore((state) => state.disabledWidgets);
+  const enabledWidgets = useEnabledWidgets();
+  const cards = useMemo(() => allCards.filter((card) => !disabledWidgets.includes(card.type)), [allCards, disabledWidgets]);
   const colors = useColors();
   const fonts = useFontFamily();
 
@@ -266,9 +289,9 @@ function WidgetResults({
         return matches(`${cardTitle(card)} ${def.name} ${def.summary(card)}`);
       })
       .map((card) => ({ kind: 'card', card }));
-    const toAdd: WidgetResult[] = WIDGET_ORDER.filter((type) => matches(WIDGETS[type].name)).map((type) => ({ kind: 'add', type }));
+    const toAdd: WidgetResult[] = enabledWidgets.filter((type) => matches(WIDGETS[type].name)).map((type) => ({ kind: 'add', type }));
     return [...onRoot, ...toAdd];
-  }, [cards, query]);
+  }, [cards, enabledWidgets, query]);
 
   const open = (result: WidgetResult) => {
     const store = useRootStore.getState();

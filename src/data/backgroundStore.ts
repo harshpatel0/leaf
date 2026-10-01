@@ -16,6 +16,7 @@ import {
   type UnsplashCredit,
   type UnsplashPhoto,
 } from '@/data/unsplash';
+import { toast } from '@/ui/toast';
 import { exportSystemWallpaper, hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
 
 /**
@@ -85,19 +86,28 @@ export const useBackgroundStore = create<BackgroundState>()(
         set({ downloadingId: preset.id });
         try {
           const target = new File(Paths.document, `canopy-background-preset-${preset.id}.jpg`);
+          // A copy left empty by an earlier failed try would otherwise be taken for the picture.
+          if (target.exists && target.size === 0) target.delete();
           if (!target.exists) {
             if (preset.source === 'bundled') {
               // Shipped with the app: resolve the bundled picture to a file, then copy it in.
               const asset = await Asset.fromModule(preset.image).downloadAsync();
-              if (!asset.localUri) return false;
+              if (!asset.localUri) throw new Error('the bundled picture has no file');
               new File(asset.localUri).copy(target);
+              if (!target.exists || target.size === 0) throw new Error('the copy came out empty');
             } else {
               await File.downloadFileAsync(presetFullUrl(preset), target);
             }
           }
           replacePhoto(target.uri, preset.id);
           return true;
-        } catch {
+        } catch (e) {
+          // Don't leave half a file behind to be mistaken for the picture next time.
+          try {
+            const partial = new File(Paths.document, `canopy-background-preset-${preset.id}.jpg`);
+            if (partial.exists) partial.delete();
+          } catch {}
+          toast(`Couldn’t set that wallpaper: ${e instanceof Error ? e.message : 'unknown error'}`, true);
           return false;
         } finally {
           set({ downloadingId: null });

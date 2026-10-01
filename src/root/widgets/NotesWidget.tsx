@@ -1,6 +1,6 @@
 import { NotePencil } from 'phosphor-react-native';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -8,6 +8,11 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { PageTabs, pageLabel } from '@/root/PageTabs';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
+import { chooseExportFolder, exportFolderLabel, exportNote, shareNote, useExportFolderStore } from '@/root/widgets/notes/exportNote';
+import { markdownNodes, type MarkdownTheme } from '@/root/widgets/notes/MarkdownText';
+import { titleOf } from '@/root/widgets/notes/markdown';
+import { NoteEditor } from '@/root/widgets/notes/NoteEditor';
+import { toast } from '@/ui/toast';
 
 export interface NotePage {
   id: string;
@@ -21,8 +26,6 @@ interface NotesData {
   /** Index of the page showing. */
   page?: number;
 }
-
-const SAVE_DELAY_MS = 500;
 
 /** The card's pages - an old single note reads as page 1. */
 export function notePages(data: NotesData): NotePage[] {
@@ -108,74 +111,14 @@ function NotesBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
 function NotePreview({ text }: { text: string }) {
   const colors = useColors();
   const fonts = useFontFamily();
+  const theme: MarkdownTheme = useMemo(
+    () => ({ text: colors.text, muted: colors.textMuted, faint: colors.textFaint, accent: colors.accent, regular: fonts.regular, bold: fonts.bold, size: 15 }),
+    [colors.text, colors.textMuted, colors.textFaint, colors.accent, fonts.regular, fonts.bold],
+  );
   return (
     <Text style={[styles.preview, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={3}>
-      {text}
+      {markdownNodes(text, theme, false)}
     </Text>
-  );
-}
-
-function NoteEditor({
-  saved,
-  fullscreen,
-  autoFocus,
-  onSave,
-  onBlur,
-}: {
-  saved: string;
-  fullscreen: boolean;
-  autoFocus: boolean;
-  onSave: (text: string) => void;
-  onBlur: () => void;
-}) {
-  const colors = useColors();
-  const fonts = useFontFamily();
-  const [text, setText] = useState(saved);
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latest = useRef(text);
-  const saveRef = useRef(onSave);
-  useEffect(() => {
-    saveRef.current = onSave;
-  });
-
-  // Pick up edits made elsewhere (the same card open full screen) when not mid-typing.
-  useEffect(() => {
-    if (!pending.current) setText(saved);
-  }, [saved]);
-
-  // Flush unsaved typing when the editor goes away (closed, or another page picked).
-  useEffect(
-    () => () => {
-      if (pending.current) {
-        clearTimeout(pending.current);
-        saveRef.current(latest.current);
-      }
-    },
-    [],
-  );
-
-  const onChange = (next: string) => {
-    setText(next);
-    latest.current = next;
-    if (pending.current) clearTimeout(pending.current);
-    pending.current = setTimeout(() => {
-      pending.current = null;
-      saveRef.current(latest.current);
-    }, SAVE_DELAY_MS);
-  };
-
-  return (
-    <TextInput
-      value={text}
-      onChangeText={onChange}
-      onBlur={onBlur}
-      autoFocus={autoFocus}
-      multiline
-      placeholder="Write something…"
-      placeholderTextColor={colors.textFaint}
-      textAlignVertical="top"
-      style={[styles.input, fullscreen && styles.inputFull, { color: colors.text, fontFamily: fonts.regular }]}
-    />
   );
 }
 
@@ -187,7 +130,35 @@ function NotesSettings({ card, update }: WidgetSettingsProps) {
   const pages = notePages(data);
   const index = currentIndex(data, pages);
   const empty = !pages[index].text;
+  const folderName = useExportFolderStore((state) => state.folderName);
+  const folderUri = useExportFolderStore((state) => state.folderUri);
+  const text = pages[index].text;
   return (
+    <>
+    <SettingRow label="Export as Markdown">
+      <SmallButton
+        disabled={empty}
+        onPress={async () => {
+          const result = await exportNote(titleOf(text, 'Note'), text);
+          toast(result.ok ? `Saved to ${result.where}` : `Couldn’t export: ${result.reason}`, true);
+        }}
+      >
+        <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Export</Text>
+      </SmallButton>
+      <SmallButton disabled={empty} onPress={() => void shareNote(titleOf(text, 'Note'), text)}>
+        <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Share</Text>
+      </SmallButton>
+    </SettingRow>
+    <SettingRow label={`Export folder · ${exportFolderLabel(folderName)}`}>
+      <SmallButton onPress={() => void chooseExportFolder()}>
+        <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Choose</Text>
+      </SmallButton>
+      {folderUri ? (
+        <SmallButton onPress={() => useExportFolderStore.getState().setFolder(null, null)}>
+          <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Reset</Text>
+        </SmallButton>
+      ) : null}
+    </SettingRow>
     <SettingRow label={pages.length > 1 ? 'Clear this page' : 'Clear note'}>
       <SmallButton
         disabled={empty}
@@ -202,6 +173,7 @@ function NotesSettings({ card, update }: WidgetSettingsProps) {
         </Text>
       </SmallButton>
     </SettingRow>
+    </>
   );
 }
 
@@ -215,7 +187,7 @@ export const notesWidget: WidgetDefinition = {
   summary: (card: RootCard) => {
     const data = card.data as NotesData;
     const pages = notePages(data);
-    const text = pages[currentIndex(data, pages)].text.split('\n')[0] || 'Empty note';
+    const text = titleOf(pages[currentIndex(data, pages)].text, 'Empty note');
     return pages.length > 1 ? `${text} · ${pages.length} pages` : text;
   },
 };

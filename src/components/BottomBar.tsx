@@ -1,7 +1,7 @@
 import { router, usePathname } from 'expo-router';
-import { ChevronsDownUp, ChevronsUpDown, Leaf as LeafGlyph, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react-native';
+import { ChevronsDownUp, ChevronsUpDown, Leaf as LeafGlyph, ListChecks, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { Alert, AppState, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   interpolateColor,
@@ -21,15 +21,13 @@ import { THEME_LABEL, THEME_ORDER } from '@/consts/colors';
 import { PageId } from '@/consts/pages';
 import { THEME_ICON } from '@/consts/themeIcons';
 import { useSettingsSearchStore } from '@/context/SettingsSearchContext';
-import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootSheetStore, useRootStore } from '@/data/rootStore';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { SHEET_OPEN_MS } from '@/ui/Sheet';
 import { SurfaceFill } from '@/ui/Surface';
-import { WIDGETS } from '@/root/registry';
+import { retireCard } from '@/root/retireCard';
 import { haptics } from '@/utils/haptics';
 
 // Shared with search, whose field opens right where the bar is.
@@ -59,19 +57,13 @@ interface LeafMenuItem {
  */
 /** Every card off Root (their pins and Android widgets too) - after a confirm, since it can't be undone. */
 function confirmClearRoot() {
-  Alert.alert('Clear Root?', 'Every card on Root is removed, along with its pin. This can’t be undone.', [
+  Alert.alert('Clear Root?', 'Every card on Root is removed, along with its pin. What they held - notes, lists, what you’ve watched - is kept, and comes back if you add the card again.', [
     { text: 'Cancel', style: 'cancel' },
     {
       text: 'Clear',
       style: 'destructive',
       onPress: () => {
-        const { cards, removeCard } = useRootStore.getState();
-        const pins = usePinnedStore.getState();
-        for (const card of cards) {
-          pins.unpinTarget({ kind: 'card', cardId: card.id });
-          WIDGETS[card.type].onRemove?.(card);
-          removeCard(card.id);
-        }
+        for (const card of useRootStore.getState().cards) retireCard(card);
         haptics.confirm();
       },
     },
@@ -81,7 +73,7 @@ function confirmClearRoot() {
 export function BottomBar() {
   const pathname = usePathname();
   const isSettings = pathname === '/settings';
-  const isOnboarding = pathname === '/onboarding';
+  const isOnboarding = pathname === '/onboarding' || pathname === '/tour';
   // The page it has come to rest on, not the one being swiped to: changing this rebuilds the menu
   // (its rows are icons) and the bar's gesture, which used to land in the middle of the slide.
   const currentPage = useUiStore((state) => state.settledPage);
@@ -117,6 +109,7 @@ export function BottomBar() {
       if (hasCards) {
         list.push({ key: 'clear-root', label: 'Clear Root', Icon: Trash2, onSelect: confirmClearRoot });
       }
+      list.push({ key: 'cards', label: 'Cards', Icon: ListChecks, onSelect: () => useRootSheetStore.getState().setCardsOpen(true) });
       list.push({ key: 'root-settings', label: 'Root settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
       list.push({
         key: 'add-widget',
@@ -143,7 +136,11 @@ export function BottomBar() {
   const activeIndex = useSharedValue(-1);
 
   const triggerItem = useCallback((index: number) => items[index]?.onSelect(), [items]);
-  const openSearch = useCallback(() => setSearchVisible(true), []);
+  const openSearch = useCallback(() => {
+    // If search somehow still counts as open with nothing showing, tapping the bar starts it afresh.
+    setSearchVisible(false);
+    requestAnimationFrame(() => setSearchVisible(true));
+  }, []);
   // Subtle: a faint tick passing over items, a light click when the menu opens.
   const tick = useCallback(() => haptics.tick(), []);
   const thud = useCallback(() => haptics.confirm(), []);
@@ -192,12 +189,24 @@ export function BottomBar() {
     opacity: openProgress.value,
     transform: [{ translateY: (1 - openProgress.value) * 16 }],
   }));
-  // Search: the bar hands over to the sheet's field (same spot) and takes back over on close.
-  const barFade = useSharedValue(1);
+  // The bar is never hidden or animated away: the search sheet draws its own opaque copy of the pill over
+  // it and takes it away again, so there is nothing to get stuck. What can still go wrong is search
+  // being left "open" across a trip to another app, so coming back closes it, whatever state it was in.
   useEffect(() => {
-    barFade.value = withTiming(searchVisible ? 0 : 1, { duration: SHEET_OPEN_MS });
-  }, [searchVisible, barFade]);
-  const barStyle = useAnimatedStyle(() => ({ opacity: barFade.value }));
+    let away = false;
+    const change = AppState.addEventListener('change', (state) => {
+      if (state === 'background') {
+        away = true;
+        setSearchVisible(false);
+        console.log('[leaf-bar] went away');
+      } else if (state === 'active' && away) {
+        away = false;
+        setSearchVisible(false);
+        console.log('[leaf-bar] back home: search closed');
+      }
+    });
+    return () => change.remove();
+  }, []);
   const leafBounce = useBounceStyle('leaf');
   const leafStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - openProgress.value * 0.1 }] }));
 
@@ -208,7 +217,7 @@ export function BottomBar() {
       ? 'Tap to type a command'
       : 'Tap to search for apps';
 
-  // First-run setup has its own buttons.
+  // First-run setup and the tour have their own buttons.
   if (isOnboarding) return null;
 
   return (
@@ -239,7 +248,6 @@ export function BottomBar() {
             {
               bottom: insets.bottom + BAR_BOTTOM_GAP,
             },
-            barStyle,
           ]}
         >
           <SurfaceFill material="card" borderRadius={BAR_HEIGHT / 2} />

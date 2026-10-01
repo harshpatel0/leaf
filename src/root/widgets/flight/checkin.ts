@@ -100,7 +100,7 @@ export function startFlightCheckinSync(): () => void {
     const now = Date.now();
     const due = useRootStore.getState().cards.filter((c) => {
       const data = c.data as FlightData;
-      if (c.type !== 'flight' || !isWaiting(data)) return false;
+      if (c.deactivated || c.type !== 'flight' || !isWaiting(data)) return false;
       const every = (data.checkinEveryMin ?? DEFAULT_CHECKIN_EVERY_MIN) * 60_000;
       const last = Math.max(lastTried.get(c.id) ?? 0, data.checkedAt ?? 0);
       return now - last >= every;

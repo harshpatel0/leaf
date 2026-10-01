@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   BackHandler,
   Pressable,
   ScrollView,
@@ -14,6 +15,7 @@ import {
 import { Plus } from 'lucide-react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   Easing,
   interpolate,
   runOnJS,
@@ -23,6 +25,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PageId } from '@/consts/pages';
 import { PinnedApps, PinnedWidgets, TuckVeil } from '@/components/pinned/PinnedStrip';
 import { FolderTile, ShelfOverlays, ShortcutTile } from '@/components/tiles/ShelfTiles';
 import { AppPickerSheet } from '@/components/tiles/AppPickerSheet';
@@ -84,7 +87,7 @@ const VEIL_APPEAR_MS = 300;
 /** Folded away, the pinned cards leave this much at the top (the veil's peeking edge). */
 const FREED_TOP_KEEP = 18;
 /** Frosted room above the tray's tiles. */
-const TRAY_TOP_ROOM = 28;
+const TRAY_TOP_ROOM = 4;
 
 /**
  * Tiles - the home page. Pinned widgets at the top; drawers as big heavy names
@@ -158,10 +161,44 @@ export function TilesPage() {
     [tray, veilFade],
   );
 
+  // Coming back to Leaf (or the page remounting) after a long time away - say from opening an app
+  // off the tray: the shelf's state is split between the shared progress (what's drawn) and this
+  // component's own flags, and either can be the one that got reset. If either says it was up, it
+  // was up: put both back, so no swipe down and up is needed to wake it.
+  useEffect(() => {
+    const restore = () => {
+      if (!trayModeRef.current) return;
+      const wasUp = trayOpenRef.current || tray.value > 0.5;
+      if (!wasUp) return;
+      cancelAnimation(tray);
+      tray.value = 1;
+      veilFade.value = 1;
+      setVeilLive(true);
+      trayOpenRef.current = true;
+      setTrayOpen(true);
+    };
+    restore();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') restore();
+    });
+    return () => sub.remove();
+  }, [tray, veilFade]);
+
   useEffect(() => {
     trayModeRef.current = trayMode;
     if (!trayMode && trayOpenRef.current) setTray(false);
   }, [trayMode, setTray]);
+
+  // Arriving on Tiles from another page brings the tucked-away tiles up by themselves. Coming home from
+  // an app doesn't change the page, so it leaves the tray as it was (the restore above).
+  useEffect(
+    () =>
+      useUiStore.subscribe((state, prev) => {
+        if (state.settledPage === prev.settledPage || state.settledPage !== PageId.Tiles) return;
+        if (trayModeRef.current && !trayOpenRef.current) setTray(true);
+      }),
+    [setTray],
+  );
 
   // Back tucks them away again.
   useEffect(() => {
@@ -310,7 +347,12 @@ export function TilesPage() {
   // drawers get clipped) moves up. Slid on the GPU, not re-laid out.
   const freedTop = stickyStrip && stickySpace ? Math.max(0, stickySpace - FREED_TOP_KEEP) : 0;
   const drawersLiftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -tray.value * freedTop }] }));
-  const contentCounterStyle = useAnimatedStyle(() => ({ transform: [{ translateY: tray.value * freedTop }] }));
+  // Middle and bottom: the content gives the whole lift back, staying where the tray's room puts it.
+  // Top: nothing sits between the cards and the drawers to take up the freed space, so the content
+  // keeps the lift and rides up with it - on the tray's own progress, so it animates with the swipe
+  // (and follows the finger) instead of jumping.
+  const stayShare = drawerVertical === 'top' ? 0 : 1;
+  const contentCounterStyle = useAnimatedStyle(() => ({ transform: [{ translateY: tray.value * freedTop * stayShare }] }));
   // A blur rises from the bottom, fading in behind the tiles.
   const veilStyle = useAnimatedStyle(() => ({
     opacity: tray.value * veilFade.value,

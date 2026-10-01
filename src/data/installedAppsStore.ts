@@ -2,14 +2,21 @@ import * as Application from 'expo-application';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { useAppOverridesStore, type AppOverride } from '@/data/appOverridesStore';
 import { mmkvStorage } from '@/data/storage';
 import { getApps, onPackagesChanged, type NativeAppCategory } from '@/native/apps';
+
+/** What Leaf's own entry in the drawer is called: it opens Leaf's settings. */
+export const LEAF_SETTINGS_LABEL = 'Leaf settings';
 
 /** Canopy's own installed-app shape - decoupled from the native module's `NativeApp`. */
 export interface InstalledApp {
   packageName: string;
   activityName: string | null;
+  /** What's shown: your own name for it if you gave one, else the system's. */
   label: string;
+  /** The name the system gives it (`label` without your rename). */
+  systemLabel?: string;
   /** `file://` URI of the icon PNG rendered natively, or null. */
   iconUri: string | null;
   /** Category the app declares on-device (Android 8+), if any - feeds auto-categorise. */
@@ -25,6 +32,12 @@ interface InstalledAppsState {
   refresh: () => Promise<void>;
 }
 
+/** An app as shown, with your renamed label applied over the system's. */
+function shown(app: InstalledApp, overrides: Record<string, AppOverride>): InstalledApp {
+  const systemLabel = app.systemLabel ?? app.label;
+  return { ...app, systemLabel, label: overrides[app.packageName]?.label ?? systemLabel };
+}
+
 export const useInstalledAppsStore = create<InstalledAppsState>()(
   persist(
     (set) => ({
@@ -36,16 +49,21 @@ export const useInstalledAppsStore = create<InstalledAppsState>()(
         try {
           const nativeApps = await getApps();
           set({
-            apps: nativeApps
-              // Leaf is the launcher - it never lists itself.
-              .filter((app) => app.packageName !== Application.applicationId)
-              .map((app) => ({
-                packageName: app.packageName,
-                activityName: app.activityName,
-                label: app.label,
-                iconUri: app.iconUri,
-                category: app.category ?? null,
-              })),
+            apps: nativeApps.map((app) => {
+              // Leaf itself is listed as "Leaf settings" (its own icon): opening it opens Settings - see useAppActions.
+              const label = app.packageName === Application.applicationId ? LEAF_SETTINGS_LABEL : app.label;
+              return shown(
+                {
+                  packageName: app.packageName,
+                  activityName: app.activityName,
+                  label,
+                  systemLabel: label,
+                  iconUri: app.iconUri,
+                  category: app.category ?? null,
+                },
+                useAppOverridesStore.getState().overrides,
+              );
+            }),
             hasLoaded: true,
             error: null,
           });
@@ -64,6 +82,14 @@ export const useInstalledAppsStore = create<InstalledAppsState>()(
     },
   ),
 );
+
+// Renaming an app relabels it everywhere at once: the one list every page reads from.
+useAppOverridesStore.subscribe((state, prev) => {
+  if (state.overrides === prev.overrides) return;
+  const { apps } = useInstalledAppsStore.getState();
+  const next = apps.map((app) => shown(app, state.overrides));
+  if (next.some((app, i) => app.label !== apps[i].label)) useInstalledAppsStore.setState({ apps: next });
+});
 
 let stopSync: (() => void) | null = null;
 

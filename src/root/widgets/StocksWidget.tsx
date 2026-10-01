@@ -253,6 +253,7 @@ function StocksSettings({ card, update, expanded }: WidgetSettingsProps) {
 }
 
 export const stocksWidget: WidgetDefinition = {
+  polls: true,
   type: 'stocks',
   name: 'Stocks',
   Icon: TrendingUp,

@@ -12,11 +12,15 @@ import {
   Square,
   Trash2,
 } from 'lucide-react-native';
+import * as Application from 'expo-application';
+import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppShortcuts } from '@/components/AppShortcuts';
+import { IconBrowser } from '@/components/IconBrowser';
 import { DRAWER_ICONS } from '@/consts/drawerIcons';
+import { useAppOverridesStore } from '@/data/appOverridesStore';
 import type { SheetApp } from '@/data/appSheetStore';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { folderOf, shortcutKey, usePinnedStore, type PinnedFolder, type ShortcutRef } from '@/data/pinnedStore';
@@ -25,8 +29,11 @@ import { DEFAULT_TILE_SETTINGS, findDrawerOf, useTilesStore, type TileStyle } fr
 import { useAppActions } from '@/hooks/useAppActions';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
+import { listIconPacks, resolveIconPackIcons, type IconPackSummary } from '@/native/iconpack';
 import { Radio, Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
+import { haptics } from '@/utils/haptics';
 
 interface AppActionsSheetProps {
   app: SheetApp | null;
@@ -48,7 +55,7 @@ const STYLE_OPTIONS: { value: TileStyle; label: string }[] = [
 export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
   // Keep the last app around so the sheet can animate out after `app` clears.
   const [shown, setShown] = useState(app);
-  const [mode, setMode] = useState<'main' | 'drawer' | 'folder'>('main');
+  const [mode, setMode] = useState<'main' | 'drawer' | 'folder' | 'custom'>('main');
   useEffect(() => {
     if (app) {
       setShown(app);
@@ -84,7 +91,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
   };
 
   return (
-    <Sheet visible={app !== null} onClose={onClose} title={shortcutRef ? `${shown?.label} · ${appLabel ?? 'Shortcut'}` : shown?.label}>
+    <Sheet visible={app !== null} onClose={onClose} title={shortcutRef ? `${shown?.label} · ${appLabel ?? 'Shortcut'}` : (appLabel ?? shown?.label)}>
       {mode === 'main' ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
           <View style={styles.styles}>
@@ -118,6 +125,17 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
             </Pressable>
             )}
           </View>
+
+          {/* Your own name and icon for the app (not for a shortcut tile - those are the app's own). */}
+          {shortcutRef ? null : (
+            <PressableSurface material="inset" radius={18} onPress={() => setMode('custom')} style={styles.row}>
+              <Text style={[styles.rowLabel, { color: colors.text, fontFamily: fonts.medium }]}>Name & icon</Text>
+              <Text style={[styles.rowValue, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
+                {appLabel ?? shown?.label}
+              </Text>
+              <ChevronRight size={18} color={colors.textFaint} />
+            </PressableSurface>
+          )}
 
           <PressableSurface material="inset" radius={18} onPress={() => setMode('drawer')} style={styles.row}>
             <Text style={[styles.rowLabel, { color: colors.text, fontFamily: fonts.medium }]}>Drawer</Text>
@@ -159,18 +177,23 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
               onPress={() => run(actions.isHidden ? actions.unhideApp : actions.hideApp)}
             />
             <ActionButton icon={<Info size={20} color={colors.text} />} label="Info" onPress={() => run(actions.openAppDetails)} />
-            <ActionButton
-              icon={<Trash2 size={20} color={colors.danger} />}
-              label="Delete"
-              labelColor={colors.danger}
-              onPress={() => run(actions.uninstallApp)}
-            />
+            {/* Leaf's own entry (its settings) is never offered for uninstalling. */}
+            {packageName === Application.applicationId ? null : (
+              <ActionButton
+                icon={<Trash2 size={20} color={colors.danger} />}
+                label="Delete"
+                labelColor={colors.danger}
+                onPress={() => run(actions.uninstallApp)}
+              />
+            )}
           </Surface>
           )}
 
           {/* All of the app's shortcuts, beneath its settings. */}
           {shortcutRef ? null : <AppShortcuts packageName={packageName} onLaunched={onClose} />}
         </ScrollView>
+      ) : mode === 'custom' ? (
+        <CustomiseView packageName={packageName} onBack={() => setMode('main')} />
       ) : mode === 'folder' ? (
         <View style={styles.body}>
           <Pressable onPress={() => setMode('main')} style={styles.back} hitSlop={8}>
@@ -246,6 +269,166 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
         </View>
       )}
     </Sheet>
+  );
+}
+
+/** Give an app your own name and icon. Both are undone here too. */
+function CustomiseView({ packageName, onBack }: { packageName: string; onBack: () => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const app = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName));
+  const override = useAppOverridesStore((state) => state.overrides[packageName]);
+  const iconUri = useResolvedAppIcon(packageName, app?.iconUri ?? null);
+  const systemLabel = app?.systemLabel ?? app?.label ?? '';
+  const [name, setName] = useState(override?.label ?? systemLabel);
+  const changed = name.trim() !== (override?.label ?? systemLabel);
+  const [browsing, setBrowsing] = useState(false);
+
+  // What each installed icon pack has for this app (the packs that don't cover it are left out).
+  const [packIcons, setPackIcons] = useState<{ pack: IconPackSummary; uri: string }[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const target = [{ packageName, activityName: app?.activityName ?? null }];
+    listIconPacks()
+      .then((packs) =>
+        Promise.all(
+          packs.map(async (pack) => {
+            const uri = (await resolveIconPackIcons(pack.packageName, target).catch(() => ({} as Record<string, string>)))[packageName];
+            return uri ? { pack, uri } : null;
+          }),
+        ),
+      )
+      .then((found) => {
+        if (!cancelled) setPackIcons(found.filter((item): item is { pack: IconPackSummary; uri: string } => item !== null));
+      })
+      .catch(() => {
+        if (!cancelled) setPackIcons([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // The app's own icon entry doesn't change while this is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packageName]);
+
+  const saveName = () => {
+    const trimmed = name.trim();
+    // Typing the system's own name back is the same as no rename.
+    useAppOverridesStore.getState().setLabel(packageName, trimmed === systemLabel ? null : trimmed);
+  };
+
+  if (browsing) {
+    return (
+      <IconBrowser
+        onBack={() => setBrowsing(false)}
+        onPick={(uri) => {
+          haptics.select();
+          useAppOverridesStore.getState().setIconFromFile(packageName, uri);
+          setBrowsing(false);
+        }}
+      />
+    );
+  }
+
+  return (
+    <View style={styles.body}>
+      <Pressable onPress={onBack} style={styles.back} hitSlop={8}>
+        <ChevronLeft size={18} color={colors.textMuted} />
+        <Text style={[styles.backLabel, { color: colors.textMuted, fontFamily: fonts.medium }]}>Name & icon</Text>
+      </Pressable>
+
+      <View style={styles.custom}>
+        <Surface material="inset" radius={20} style={styles.customIcon}>
+          {iconUri ? <Image source={{ uri: iconUri }} style={styles.customIconImage} contentFit="contain" transition={0} /> : null}
+        </Surface>
+        <View style={styles.customButtons}>
+          <PressableSurface
+            material="inset"
+            radius={16}
+            style={styles.smallButton}
+            onPress={() => void useAppOverridesStore.getState().pickIcon(packageName)}
+          >
+            <Text style={[styles.smallLabel, { color: colors.text, fontFamily: fonts.medium }]}>From your gallery</Text>
+          </PressableSurface>
+          <PressableSurface material="inset" radius={16} style={styles.smallButton} onPress={() => setBrowsing(true)}>
+            <Text style={[styles.smallLabel, { color: colors.text, fontFamily: fonts.medium }]}>Browse icon packs</Text>
+          </PressableSurface>
+          {override?.iconUri ? (
+            <PressableSurface
+              material="inset"
+              radius={16}
+              style={styles.smallButton}
+              onPress={() => useAppOverridesStore.getState().clearIcon(packageName)}
+            >
+              <Text style={[styles.smallLabel, { color: colors.textMuted, fontFamily: fonts.medium }]}>Use the original icon</Text>
+            </PressableSurface>
+          ) : null}
+        </View>
+      </View>
+
+      {packIcons && packIcons.length > 0 ? (
+        <View style={styles.packs}>
+          <Text style={[styles.packCaption, { color: colors.textFaint, fontFamily: fonts.bold }]}>FROM AN ICON PACK</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.packRow}>
+            {packIcons.map(({ pack, uri }) => (
+              <Pressable
+                key={pack.packageName}
+                style={styles.packOption}
+                onPress={() => {
+                  haptics.select();
+                  useAppOverridesStore.getState().setIconFromFile(packageName, uri);
+                }}
+              >
+                <Surface material="inset" radius={16} style={styles.packIcon}>
+                  <Image source={{ uri }} style={styles.packIconImage} contentFit="contain" transition={0} />
+                </Surface>
+                <Text style={[styles.packName, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
+                  {pack.name}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      <Surface material="inset" radius={18} style={styles.nameField}>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          placeholder={systemLabel}
+          placeholderTextColor={colors.textFaint}
+          returnKeyType="done"
+          onSubmitEditing={saveName}
+          maxLength={40}
+          style={[styles.nameInput, { color: colors.text, fontFamily: fonts.regular }]}
+        />
+      </Surface>
+      <View style={styles.customButtons}>
+        <PressableSurface
+          material={changed ? 'accent' : 'inset'}
+          radius={16}
+          style={styles.smallButton}
+          onPress={changed ? saveName : undefined}
+        >
+          <Text style={[styles.smallLabel, { color: changed ? colors.accentInk : colors.textFaint, fontFamily: fonts.medium }]}>
+            Save name
+          </Text>
+        </PressableSurface>
+        {override?.label ? (
+          <PressableSurface
+            material="inset"
+            radius={16}
+            style={styles.smallButton}
+            onPress={() => {
+              useAppOverridesStore.getState().setLabel(packageName, null);
+              setName(systemLabel);
+            }}
+          >
+            <Text style={[styles.smallLabel, { color: colors.textMuted, fontFamily: fonts.medium }]}>Use “{systemLabel}”</Text>
+          </PressableSurface>
+        ) : null}
+      </View>
+    </View>
   );
 }
 
@@ -395,6 +578,73 @@ const styles = StyleSheet.create({
   },
   drawerList: {
     maxHeight: 380,
+  },
+  custom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  customIcon: {
+    width: 72,
+    height: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  customIconImage: {
+    width: 56,
+    height: 56,
+  },
+  customButtons: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  smallButton: {
+    paddingHorizontal: 16,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  smallLabel: {
+    fontSize: 14,
+  },
+  packs: {
+    gap: 8,
+  },
+  packCaption: {
+    fontSize: 10,
+    letterSpacing: 0.8,
+  },
+  packRow: {
+    gap: 12,
+  },
+  packOption: {
+    width: 64,
+    alignItems: 'center',
+    gap: 4,
+  },
+  packIcon: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  packIconImage: {
+    width: 44,
+    height: 44,
+  },
+  packName: {
+    fontSize: 11,
+  },
+  nameField: {
+    height: 54,
+    paddingHorizontal: 18,
+    justifyContent: 'center',
+  },
+  nameInput: {
+    fontSize: 16,
+    paddingVertical: 0,
   },
   choice: {
     flexDirection: 'row',

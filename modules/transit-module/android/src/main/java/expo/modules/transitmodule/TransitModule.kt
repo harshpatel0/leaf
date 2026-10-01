@@ -17,9 +17,14 @@ private const val FEED_URL = "https://www.transperth.wa.gov.au/TimetablePDFs/Goo
 private const val DIR = "transit"
 private const val FEED_FILE = "google_transit.zip"
 private const val STOPS_FILE = "stops.json"
+private const val RAIL_FILE = "rail-stops.json"
 private const val META_FILE = "meta.json"
-/** GTFS route_type for rail - trains come live from elsewhere, so they're left out here. */
-private const val ROUTE_TYPE_RAIL = "2"
+/** Extracts written before this carry no approach paths; they're rebuilt. */
+private const val EXTRACT_VERSION = 5
+/** How far back along a route the approach path reaches (seconds before the bus arrives). */
+private const val APPROACH_SECONDS = 45 * 60
+/** The most routes a stop's approach paths cover. */
+private const val APPROACH_MAX_ROUTES = 14
 
 /**
  * Transperth's official timetable (GTFS), for bus times. The feed is one big
@@ -53,7 +58,7 @@ class TransitModule : Module() {
         val wanted = stopIds.toSet()
         val have = extractsOnDisk()
         val stopsIndex = File(dir, STOPS_FILE)
-        if (changed || !stopsIndex.exists()) buildStopIndex(zip, stopsIndex)
+        if (changed || !stopsIndex.exists() || !File(dir, RAIL_FILE).exists()) buildStopIndex(zip, stopsIndex)
         val toBuild = if (changed) wanted else wanted - have
         if (toBuild.isNotEmpty()) buildExtracts(zip, toBuild)
         // Stops no longer followed.
@@ -62,6 +67,18 @@ class TransitModule : Module() {
         writeMeta(meta)
       }
       status()
+    }
+
+    AsyncFunction("clear") {
+      synchronized(lock) {
+        dir.listFiles()?.forEach { it.delete() }
+      }
+      status()
+    }
+
+    // The timetable's train platforms for stations ("Claremont Stn" → its platforms), by name.
+    AsyncFunction("findRailStops") { names: List<String> ->
+      findRailStops(names)
     }
 
     AsyncFunction("searchStops") { query: String, limit: Int ->
@@ -83,6 +100,7 @@ class TransitModule : Module() {
       "syncedAt" to meta.optLong("syncedAt", 0L).toDouble(),
       "feedModified" to meta.optString("feedModified", ""),
       "stops" to extractsOnDisk().toList(),
+      "bytes" to (dir.listFiles()?.sumOf { it.length() } ?: 0L).toDouble(),
     )
   }
 
@@ -103,7 +121,8 @@ class TransitModule : Module() {
       val name = file.name
       if (name.startsWith("stop-") && name.endsWith(".json")) {
         try {
-          JSONObject(file.readText()).optString("id").takeIf { it.isNotEmpty() }
+          val json = JSONObject(file.readText())
+          if (json.optInt("v", 1) < EXTRACT_VERSION) null else json.optString("id").takeIf { it.isNotEmpty() }
         } catch (e: Exception) {
           null
         }
@@ -196,12 +215,16 @@ class TransitModule : Module() {
   /** Every boardable bus / ferry stop, for search: [id, code, name, lat, lon]. */
   private fun buildStopIndex(zipFile: File, out: File) {
     val stops = JSONArray()
+    val rail = JSONArray()
     ZipFile(zipFile).use { zip ->
       readCsv(zip, "stops.txt") { c, row ->
         val type = row.col(c, "location_type")
         if (type.isNotEmpty() && type != "0") return@readCsv
-        // Train platforms come from live data, not here.
-        if (row.col(c, "supported_modes") == "Rail") return@readCsv
+        // Train platforms aren't searchable stops (trains come live); they're kept apart, to find a station's first train.
+        if (row.col(c, "supported_modes") == "Rail") {
+          rail.put(JSONArray().put(row.col(c, "stop_id")).put(row.col(c, "stop_name")))
+          return@readCsv
+        }
         stops.put(
           JSONArray()
             .put(row.col(c, "stop_id"))
@@ -213,6 +236,21 @@ class TransitModule : Module() {
       }
     }
     out.writeText(stops.toString())
+    File(dir, RAIL_FILE).writeText(rail.toString())
+  }
+
+  private fun findRailStops(names: List<String>): List<String> {
+    val file = File(dir, RAIL_FILE)
+    if (!file.exists()) return emptyList()
+    val wanted = names.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+    val rail = JSONArray(file.readText())
+    val found = ArrayList<String>()
+    for (i in 0 until rail.length()) {
+      val entry = rail.getJSONArray(i)
+      val name = entry.optString(1).trim().lowercase()
+      if (wanted.any { name == it || name.startsWith("$it platform") }) found.add(entry.optString(0))
+    }
+    return found
   }
 
   private fun searchStops(query: String, limit: Int): List<Map<String, Any>> {
@@ -245,7 +283,7 @@ class TransitModule : Module() {
    * departs there - it's where the bus ends), as are rail trips.
    */
   private fun buildExtracts(zipFile: File, stopIds: Set<String>) {
-    data class Row(val stop: String, val trip: String, val seconds: Int)
+    data class Row(val stop: String, val trip: String, val seconds: Int, val sequence: Int)
 
     val rows = ArrayList<Row>()
     ZipFile(zipFile).use { zip ->
@@ -265,7 +303,7 @@ class TransitModule : Module() {
         if (stop !in stopIds) return@readCsv
         if (row.col(c, "pickup_type") == "1") return@readCsv
         val seconds = parseTime(row.col(c, "departure_time").ifEmpty { row.col(c, "arrival_time") }) ?: return@readCsv
-        rows.add(Row(stop, trip, seconds))
+        rows.add(Row(stop, trip, seconds, row.col(c, "stop_sequence").toIntOrNull() ?: 0))
         lastKeptIndex = rows.size - 1
         lastRowKept = true
       }
@@ -281,7 +319,7 @@ class TransitModule : Module() {
       val routes = HashMap<String, String>() // route → short name; rail left out
       readCsv(zip, "routes.txt") { c, row ->
         val id = row.col(c, "route_id")
-        if (id !in routeIds || row.col(c, "route_type") == ROUTE_TYPE_RAIL) return@readCsv
+        if (id !in routeIds) return@readCsv
         routes[id] = row.col(c, "route_short_name").ifEmpty { row.col(c, "route_long_name") }
       }
       val serviceIds = trips.values.mapTo(HashSet()) { it.second }
@@ -308,10 +346,48 @@ class TransitModule : Module() {
         val key = if (row.col(c, "exception_type") == "1") "add" else "remove"
         service.getJSONArray(key).put(row.col(c, "date"))
       }
+      // One representative trip per stop and route + headsign: its earlier stops are where a bus on
+      // that route is on its way in, for the map. The one furthest along its route wins, so a stop
+      // that only some trips start at still shows the way in.
+      val best = HashMap<Pair<String, String>, Int>()
+      val chosen = HashMap<String, LinkedHashMap<String, Pair<String, String>>>() // stop → "route|headsign" → (route, trip)
+      for (row in rows) {
+        val (routeId, _, headsign) = trips[row.trip] ?: continue
+        val route = routes[routeId] ?: continue
+        val byRoute = chosen.getOrPut(row.stop) { LinkedHashMap() }
+        val key = "$route|$headsign"
+        if (row.sequence > (best[row.stop to key] ?: -1)) {
+          best[row.stop to key] = row.sequence
+          byRoute[key] = route to row.trip
+        }
+      }
+      val wantedTrips = chosen.values.flatMapTo(HashSet()) { byRoute -> byRoute.values.map { it.second } }
+      val tripStops = HashMap<String, ArrayList<Triple<String, Int, Int>>>() // trip → its stops in order, with (departure, arrival) times
+      if (wantedTrips.isNotEmpty()) {
+        readCsv(zip, "stop_times.txt") { c, row ->
+          val trip = row.col(c, "trip_id")
+          if (trip !in wantedTrips) return@readCsv
+          val seconds = parseTime(row.col(c, "departure_time").ifEmpty { row.col(c, "arrival_time") }) ?: return@readCsv
+          tripStops.getOrPut(trip) { ArrayList() }.add(Triple(row.col(c, "stop_id"), seconds, parseTime(row.col(c, "arrival_time")) ?: seconds))
+        }
+      }
+      val needPlaces = HashSet<String>(stopIds)
+      tripStops.values.forEach { list -> list.forEach { needPlaces.add(it.first) } }
+
       val stopInfo = HashMap<String, Pair<String, String>>() // id → (code, name)
+      val places = HashMap<String, Pair<Double, Double>>() // id → (lat, lon)
+      val placeNames = HashMap<String, String>() // id → name
       readCsv(zip, "stops.txt") { c, row ->
         val id = row.col(c, "stop_id")
         if (id in stopIds) stopInfo[id] = row.col(c, "stop_code") to row.col(c, "stop_name")
+        if (id in needPlaces) {
+          val lat = row.col(c, "stop_lat").toDoubleOrNull()
+          val lon = row.col(c, "stop_lon").toDoubleOrNull()
+          if (lat != null && lon != null) {
+            places[id] = lat to lon
+            placeNames[id] = row.col(c, "stop_name")
+          }
+        }
       }
 
       for (stopId in stopIds) {
@@ -336,8 +412,32 @@ class TransitModule : Module() {
             out.put(JSONArray().put(dep.first).put(dep.second).put(dep.third).put(index))
           }
         val (code, name) = stopInfo[stopId] ?: ("" to stopId)
+        val approach = JSONArray()
+        for ((route, tripId) in (chosen[stopId]?.values ?: emptyList<Pair<String, String>>()).take(APPROACH_MAX_ROUTES)) {
+          val list = tripStops[tripId] ?: continue
+          val at = list.indexOfFirst { it.first == stopId }
+          if (at < 0) continue
+          val points = JSONArray()
+          for (i in 0..at) {
+            val before = if (i == at) 0 else maxOf(0, list[at].third - list[i].second) // to this stop's arrival
+            val place = places[list[i].first] ?: continue
+            if (before > APPROACH_SECONDS) continue
+            points.put(JSONArray().put(place.first).put(place.second).put(before).put(placeNames[list[i].first] ?: ""))
+          }
+          // A stop a route starts at has no way in: one point, the stop itself (the bus waits there).
+          if (points.length() < 1) continue
+          val headsign = trips[tripId]?.third ?: ""
+          // A layover at a hub (train or university station): the bus sits here from arriving until departing.
+          val dwell = maxOf(0, list[at].second - list[at].third)
+          approach.put(JSONObject().put("route", route).put("headsign", headsign).put("dwell", dwell).put("points", points))
+        }
+        val here = places[stopId]
         val extract = JSONObject()
+          .put("v", EXTRACT_VERSION)
           .put("id", stopId)
+          .put("lat", here?.first ?: 0.0)
+          .put("lon", here?.second ?: 0.0)
+          .put("approach", approach)
           .put("code", code)
           .put("name", name)
           .put("routes", JSONArray(routeNames.toList()))

@@ -12,6 +12,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNowSeconds } from '@/hooks/useNow';
 import { mediaCommand, type NativeMediaSession } from '@/native/notifications';
 import { useCardGesture } from '@/root/CardGestureContext';
+import { SongExtras } from '@/root/live/SongExtras';
 import { Marquee } from '@/ui/Marquee';
 import { cleanArtist } from '@/utils/mediaArtist';
 import { haptics } from '@/utils/haptics';
@@ -44,10 +45,13 @@ function formatMs(ms: number): string {
 export function MediaPlayer({
   session,
   expanded,
+  fullscreen = false,
   onToggleExpanded,
 }: {
   session: NativeMediaSession;
   expanded: boolean;
+  /** Filling the screen: all the lyrics and the whole overview. */
+  fullscreen?: boolean;
   onToggleExpanded: () => void;
 }) {
   const colors = useColors();
@@ -116,6 +120,7 @@ export function MediaPlayer({
           </View>
         </Pressable>
       ) : null}
+      {expanded ? <SongExtras session={session} fullscreen={fullscreen} /> : null}
       {session.durationMs ? <SeekBar session={session} /> : null}
     </View>
   );

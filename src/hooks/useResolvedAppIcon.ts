@@ -1,3 +1,4 @@
+import { useAppOverridesStore } from '@/data/appOverridesStore';
 import { useIconPackStore } from '@/data/iconPackStore';
 import { useUiStore } from '@/data/uiStore';
 import { useLineArtIcon } from '@/hooks/useLineArtIcon';
@@ -8,9 +9,13 @@ import { useLineArtIcon } from '@/hooks/useLineArtIcon';
  * when none of the chosen packs covers this app.
  */
 export function useResolvedAppIcon(packageName: string, systemIconUri: string | null): string | null {
+  // A picture you chose for this app beats every icon source.
+  const custom = useAppOverridesStore((state) => state.overrides[packageName]?.iconUri);
   const iconSource = useUiStore((state) => state.iconSource);
   const packIcon = useIconPackStore((state) => (iconSource === 'iconpack' ? state.iconsByPackage[packageName] : undefined));
   const lineArtBase64 = useLineArtIcon(iconSource === 'lineart' ? packageName : null);
+
+  if (custom) return custom;
 
   switch (iconSource) {
     case 'lineart':

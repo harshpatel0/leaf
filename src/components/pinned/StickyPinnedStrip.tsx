@@ -11,6 +11,8 @@ import { useUiStore } from '@/data/uiStore';
 
 /** Gap between the strip and the page content under it. */
 const GAP = 8;
+/** The strip's last resting (unfolded) room, kept across it being hidden and shown again. */
+let restingHeight = 0;
 
 /**
  * The pinned strip, sticky: one layer over every home page, held at the top
@@ -26,9 +28,12 @@ export function StickyPinnedStrip() {
   const hasPinnedApps = usePinnedStore((state) => state.items.some(isShelfItem));
   const show = sticky && pathname === '/';
 
-  // Hidden: pages stop leaving room for it.
+  // Hidden (Settings on top): pages stop leaving room for it. Shown again while the tray is still up
+  // (the cards folded away): it can't be measured folded, so it comes back at its last resting size -
+  // without it Tiles has no room to lift the drawers into.
   useEffect(() => {
     if (!show) useStickyStripStore.setState({ height: 0 });
+    else if (trayProgress.value > 0 && restingHeight > 0) useStickyStripStore.setState({ height: restingHeight });
   }, [show]);
 
   if (!show) return null;
@@ -43,6 +48,7 @@ export function StickyPinnedStrip() {
         if (trayProgress.value > 0) return;
         const h = e.nativeEvent.layout.height;
         const height = h > 0 ? h + GAP : 0;
+        restingHeight = height;
         if (useStickyStripStore.getState().height !== height) useStickyStripStore.setState({ height });
       }}
     >

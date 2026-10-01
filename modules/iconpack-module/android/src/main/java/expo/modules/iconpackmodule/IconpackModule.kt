@@ -14,6 +14,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Actions icon-pack apps register an activity for so they can be discovered by a
@@ -39,6 +40,9 @@ class IconpackModule : Module() {
 
   /** packageName -> (app package -> drawableName): any of the app's activities the pack themes. */
   private val packageFallbackCache = mutableMapOf<String, Map<String, String>>()
+
+  /** packageName -> every icon (drawable name) the pack ships, for the icon browser. Read from several threads. */
+  private val packIconNamesCache = ConcurrentHashMap<String, List<String>>()
 
   override fun definition() = ModuleDefinition {
     Name("IconpackModule")
@@ -108,9 +112,22 @@ class IconpackModule : Module() {
       }
     }
 
+    // Every icon the pack ships (not just the ones it maps to apps): the names of its drawables,
+    // sorted. For the icon browser - render one with renderPackIcon.
+    AsyncFunction("listPackIcons") { iconPackPackage: String ->
+      packIconNames(iconPackPackage)
+    }
+
+    // Draws one of the pack's drawables to disk (reused when already drawn) and returns its
+    // file:// URI, or null when the pack has no such drawable.
+    AsyncFunction("renderPackIcon") { iconPackPackage: String, drawableName: String ->
+      renderPackIcon(iconPackPackage, drawableName)
+    }
+
     Function("clearCache") {
       appFilterCache.clear()
       packageFallbackCache.clear()
+      packIconNamesCache.clear()
       File(context.filesDir, ICON_DIR).deleteRecursively()
     }
   }
@@ -167,6 +184,65 @@ class IconpackModule : Module() {
       byPackage
     }
     return fallback[packageName]
+  }
+
+  /**
+   * The pack's icons: what its appfilter maps to apps, plus everything its drawable.xml lists (the
+   * usual index of the whole set). Only names that really are drawables in the pack.
+   */
+  private fun packIconNames(iconPackPackage: String): List<String> {
+    packIconNamesCache[iconPackPackage]?.let { return it }
+
+    val names = sortedSetOf<String>()
+    names.addAll(getAppFilterMap(iconPackPackage).values)
+    val resources = try {
+      packageManager.getResourcesForApplication(iconPackPackage)
+    } catch (e: Exception) {
+      return emptyList()
+    }
+    try {
+      val xmlId = resources.getIdentifier("drawable", "xml", iconPackPackage)
+      if (xmlId != 0) {
+        val parser = resources.getXml(xmlId)
+        var eventType = parser.eventType
+        while (eventType != XmlPullParser.END_DOCUMENT) {
+          if (eventType == XmlPullParser.START_TAG && parser.name == "item") {
+            parser.getAttributeValue(null, "drawable")?.let { names.add(it) }
+          }
+          eventType = parser.next()
+        }
+      }
+    } catch (e: Exception) {
+      // An unreadable index: the appfilter's icons still count.
+    }
+
+    val existing = names.filter { resources.getIdentifier(it, "drawable", iconPackPackage) != 0 }
+    packIconNamesCache[iconPackPackage] = existing
+    return existing
+  }
+
+  private fun renderPackIcon(iconPackPackage: String, drawableName: String): String? {
+    val resources = try {
+      packageManager.getResourcesForApplication(iconPackPackage)
+    } catch (e: Exception) {
+      return null
+    }
+    val dir = File(context.filesDir, "$ICON_DIR/$iconPackPackage/${lastUpdate(iconPackPackage)}/_browse").apply { mkdirs() }
+    val file = File(dir, "${drawableName.replace(Regex("[^A-Za-z0-9_.-]"), "_")}.png")
+    if (!file.exists()) {
+      val resId = resources.getIdentifier(drawableName, "drawable", iconPackPackage)
+      if (resId == 0) return null
+      // Drawn to a temp file and renamed, so two asks for the same icon never read a half-written PNG.
+      val temp = File(dir, "${file.name}.${Thread.currentThread().id}.tmp")
+      try {
+        writePng(resources.getDrawable(resId, null), temp)
+        if (!temp.renameTo(file)) return null
+      } catch (e: Exception) {
+        temp.delete()
+        return null
+      }
+    }
+    return "file://${file.absolutePath}"
   }
 
   /** appfilter.xml commonly ships as an xml resource, occasionally as a raw resource. */

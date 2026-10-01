@@ -45,9 +45,20 @@ export interface WidgetDefinition {
    */
   Pinned?: ComponentType<{ card: RootCard; update: (patch: Record<string, unknown>) => void }>;
   /** The card's full screen was closed (e.g. News leaves the story it was showing). */
+  /**
+   * What to keep of this card's data when the card is deleted (notes, lists, what you've watched...); it
+   * comes back if the card is added again. Return null to keep nothing. Anything that was running
+   * (a timer, a stopwatch) must come back stopped. Default: all of it.
+   */
+  archive?: (data: Record<string, unknown>) => Record<string, unknown> | null;
   onFullscreenClose?: (card: RootCard, update: (patch: Record<string, unknown>) => void) => void;
   /** Clean-up when the card is deleted (e.g. release an Android widget id). */
   onRemove?: (card: RootCard) => void;
+  /**
+   * Asks a web source on a timer or when shown. These cards can be switched off without deleting them
+   * (and are switched off when idle, if Settings says so): nothing of a switched-off card runs.
+   */
+  polls?: boolean;
   /** Hidden from the chip row and Add widget list (added some other way). */
   hiddenFromPicker?: boolean;
 }

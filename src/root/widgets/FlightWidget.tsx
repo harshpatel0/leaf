@@ -30,7 +30,10 @@ import {
   type FlightData,
 } from '@/root/widgets/flight/checkin';
 import { FlightMap, MAP_ATTRIBUTION } from '@/root/widgets/flight/FlightMap';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+
 import { PlaneGlyph } from '@/ui/PlaneGlyph';
+import { ProgressFill, useSmoothFraction } from '@/ui/ProgressFill';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
@@ -336,15 +339,18 @@ function CheckinBody({
 /** The route as a line: filled in the accent up to the plane, which sits where it is now. */
 function RouteBar({ fraction }: { fraction: number }) {
   const colors = useColors();
-  const [width, setWidth] = useState(0);
+  const width = useSharedValue(0);
+  // The fill and the plane glide together as the flight moves.
+  const eased = useSmoothFraction(fraction, 900);
+  const planeStyle = useAnimatedStyle(() => ({ left: Math.max(0, eased.value * width.value - 11) }));
   return (
-    <View style={styles.bar} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+    <View style={styles.bar} onLayout={(e: LayoutChangeEvent) => { width.value = e.nativeEvent.layout.width; }}>
       <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>
-        <View style={[styles.trackFill, { width: `${fraction * 100}%`, backgroundColor: colors.accent }]} />
+        <ProgressFill fraction={fraction} color={colors.accent} style={styles.trackFill} duration={900} />
       </View>
-      <View style={[styles.plane, { left: Math.max(0, fraction * width - 11) }]}>
+      <Animated.View style={[styles.plane, planeStyle]}>
         <PlaneGlyph size={22} color={colors.accent} heading={90} />
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -494,6 +500,7 @@ function FlightSettings({ card, update }: WidgetSettingsProps) {
 }
 
 export const flightWidget: WidgetDefinition = {
+  polls: true,
   type: 'flight',
   name: 'Flight',
   Icon: Plane,

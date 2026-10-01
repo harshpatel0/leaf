@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } fr
 import type { TileStyle } from '@/data/tilesStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useIconEpoch } from '@/hooks/useIconEpoch';
 import { LockTexture } from '@/ui/LockTexture';
 import { PressableSurface, Surface } from '@/ui/Surface';
 
@@ -68,8 +69,10 @@ export const AppTile = memo(function AppTile({
   const faint = onAccent ? colors.accentInk : colors.textFaint;
   const dotColor = onAccent ? colors.accentInk : colors.accent;
 
+  const iconEpoch = useIconEpoch();
   const icon = iconUri ? (
     <Image
+      key={iconEpoch}
       source={{ uri: iconUri }}
       style={wide ? styles.wideIcon : styles.icon}
       contentFit="contain"

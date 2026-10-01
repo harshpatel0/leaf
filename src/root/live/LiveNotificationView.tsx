@@ -8,6 +8,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNowSeconds } from '@/hooks/useNow';
 import { invokeNotificationAction, openNotification, type NativeLiveNotification } from '@/native/notifications';
+import { ProgressFill } from '@/ui/ProgressFill';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -43,6 +44,15 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
 
   return (
     <View style={styles.gap}>
+      {/* Who is broadcasting it: small and quiet, top left - not a card header. */}
+      {!compact ? (
+        <View style={styles.from}>
+          {appIcon ? <Image source={{ uri: appIcon }} style={styles.fromIcon} contentFit="cover" transition={0} /> : null}
+          <Text style={[styles.fromName, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
+            {item.appLabel}
+          </Text>
+        </View>
+      ) : null}
       <Pressable
         onPress={() => {
           haptics.select();
@@ -62,7 +72,7 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
         <View style={styles.text}>
           {/* "Uber: Your driver is shortly arriving" - who's talking, then what it says. */}
           <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={compact ? 1 : 3}>
-            {item.appLabel}: {item.title}
+            {compact ? `${item.appLabel}: ${item.title}` : item.title}
           </Text>
           {item.text && !compact ? (
             <Text style={[styles.body, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={3}>
@@ -86,12 +96,11 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
         <SegmentBar item={item} />
       ) : hasProgress ? (
         <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>
-          <View
-            style={[
-              styles.fill,
-              { backgroundColor: colors.accent, width: item.progressIndeterminate ? '35%' : `${percent ?? 0}%` },
-            ]}
-          />
+          {item.progressIndeterminate ? (
+            <View style={[styles.fill, { backgroundColor: colors.accent, width: '35%' }]} />
+          ) : (
+            <ProgressFill fraction={(percent ?? 0) / 100} color={colors.accent} style={styles.fill} />
+          )}
         </View>
       ) : null}
 
@@ -119,7 +128,7 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
           {item.actions.slice(0, 3).map((action) => (
             <PressableSurface
               key={action.index}
-              material="inset"
+              material="card"
               radius={17}
               style={styles.action}
               onPress={() => {
@@ -152,7 +161,7 @@ function SegmentBar({ item }: { item: NativeLiveNotification }) {
         const filled = Math.min(1, Math.max(0, ((item.progress ?? 0) - from) / segment.length));
         return (
           <View key={i} style={[styles.segment, { flex: segment.length / total, backgroundColor: colors.borderStrong }]}>
-            <View style={[styles.fill, { width: `${filled * 100}%`, backgroundColor: colors.accent }]} />
+            <ProgressFill fraction={filled} color={colors.accent} style={styles.fill} />
           </View>
         );
       })}
@@ -163,6 +172,21 @@ function SegmentBar({ item }: { item: NativeLiveNotification }) {
 const styles = StyleSheet.create({
   gap: {
     gap: 12,
+  },
+  from: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    opacity: 0.6,
+  },
+  fromIcon: {
+    width: 14,
+    height: 14,
+    borderRadius: 4,
+  },
+  fromName: {
+    flexShrink: 1,
+    fontSize: 11,
   },
   top: {
     flexDirection: 'row',

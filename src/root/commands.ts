@@ -5,7 +5,7 @@ import { useLiveStore } from '@/data/liveStore';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { mediaCommand } from '@/native/notifications';
-import { cardName, cardTitle, WIDGET_ORDER, WIDGETS } from '@/root/registry';
+import { cardName, cardTitle, isWidgetEnabled, WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { resetFor } from '@/root/widgets/FlightWidget';
 import { fetchNo } from '@/root/widgets/NoWidget';
 import { withNewPage } from '@/root/widgets/NotesWidget';
@@ -192,6 +192,64 @@ const stopwatch: Parser = (input) => {
     sub: 'From zero',
     run: () => {
       openCard('stopwatch', { startedAt: Date.now(), accumulatedMs: 0, laps: [] });
+    },
+  };
+};
+
+const wikipedia: Parser = (input) => {
+  const m = /^(?:wiki|wikipedia)\s+(.+)$/i.exec(input);
+  if (!m) return null;
+  const q = m[1].trim();
+  return {
+    key: `wiki:${q}`,
+    type: 'wikipedia',
+    title: `Read about ${q}`,
+    sub: 'Wikipedia',
+    run: () => {
+      openCard('wikipedia', { pending: q });
+    },
+  };
+};
+
+const duckDuckGo: Parser = (input) => {
+  const m = /^(?:ddg|duck|duckduckgo|ask)\s+(.+)$/i.exec(input);
+  if (!m) return null;
+  const q = m[1].trim();
+  return {
+    key: `ddg:${q}`,
+    type: 'duckduckgo',
+    title: `Ask DuckDuckGo: ${q}`,
+    sub: 'An instant answer in the card',
+    run: () => {
+      openCard('duckduckgo', { pending: q });
+    },
+  };
+};
+
+const webSearch: Parser = (input) => {
+  const m = /^(?:web|find)\s+(.+)$/i.exec(input);
+  if (!m) return null;
+  const q = m[1].trim();
+  return {
+    key: `web-search:${q}`,
+    type: 'websearch',
+    title: `Search the web: ${q}`,
+    sub: 'Results in the Web search card',
+    run: () => {
+      openCard('websearch', { pending: q });
+    },
+  };
+};
+
+const screenTime: Parser = (input) => {
+  if (!/^(screen ?time|usage)$/i.test(input)) return null;
+  return {
+    key: 'screentime',
+    type: 'screentime',
+    title: `${WIDGETS.screentime.summary({} as RootCard)}`,
+    sub: 'Screen time - opens the card',
+    run: () => {
+      openCard('screentime', {});
     },
   };
 };
@@ -492,20 +550,21 @@ const card: Parser = (input) => {
       run: () => void openCard(found.type, {}, (c) => c.id === found.id),
     };
   }
-  const type = WIDGET_ORDER.find((t) => WIDGETS[t].name.toLowerCase() === q);
+  const type = WIDGET_ORDER.find((t) => WIDGETS[t].name.toLowerCase() === q && isWidgetEnabled(t));
   if (!type) return null;
   return { key: `card:add:${type}`, type, title: `Add ${WIDGETS[type].name}`, sub: 'A new card on Root', run: () => void openCard(type, {}) };
 };
 
 // Order matters: specific keywords first, a card by name next to last, bare maths last.
-const PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
+const PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, wikipedia, duckDuckGo, webSearch, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
 
 export function parseCommand(input: string): Command | null {
   const text = input.trim();
   if (!text) return null;
   for (const parse of PARSERS) {
     const command = parse(text);
-    if (command) return command;
+    // A switched-off widget's commands stay quiet.
+    if (command && isWidgetEnabled(command.type)) return command;
   }
   return null;
 }

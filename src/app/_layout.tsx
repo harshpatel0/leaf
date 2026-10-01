@@ -9,6 +9,9 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppActionsSheet } from '@/components/AppActionsSheet';
+import { CardsSheet } from '@/root/CardsSheet';
+import { ChangelogSheet, showChangelogAfterUpdate } from '@/components/ChangelogSheet';
+import { pruneRemovedCards } from '@/root/pruneRemovedCards';
 import { BottomBar } from '@/components/BottomBar';
 import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
 import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
@@ -30,6 +33,7 @@ import { startNotificationBadgeSync } from '@/hooks/usePackagesWithNotifications
 import { PortalHost } from '@/ui/Portal';
 import { startFlightCheckinSync } from '@/root/widgets/flight/checkin';
 import { startOwnLiveUpdates } from '@/live/ownLiveUpdates';
+import { startCardActivity } from '@/root/cardActivity';
 import { startShortcutPinSync } from '@/data/shortcutTiles';
 import { startHapticsSync } from '@/utils/haptics';
 
@@ -40,6 +44,9 @@ SplashScreen.setOptions({ duration: 150, fade: true });
 
 // Keys typed into cards before Settings → Connections existed move there - before any card fetches.
 adoptCardKeys();
+
+// Before anything is drawn: clear what was saved for widgets that are no longer part of Leaf.
+pruneRemovedCards();
 
 /**
  * Nothing async gates the first render: fonts are embedded at build time
@@ -68,9 +75,11 @@ export default function RootLayout() {
     startLiveSync();
     startFlightCheckinSync();
     startOwnLiveUpdates();
+    startCardActivity();
     startShortcutPinSync();
     startLaunchReturnSync(() => Dimensions.get('window'));
     startDragResetSync();
+    showChangelogAfterUpdate();
     return startUsageSync();
   }, []);
 
@@ -112,6 +121,10 @@ export default function RootLayout() {
               <BottomBar />
               {/* One app sheet for every page (long-press a tile). */}
               <AppActionsSheet app={sheetApp} onClose={closeSheet} />
+              {/* Which cards are on: opened from Leaf on Root, or Settings. */}
+              <CardsSheet />
+              {/* What's new: from Settings, and once after an update. */}
+              <ChangelogSheet />
               <PortalHost />
               {/* A dragged tile and its drop zones, above sheets and the bar. */}
               <DragLayer />

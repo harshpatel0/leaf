@@ -47,3 +47,6 @@ modules/*/android/.cxx/
 
 # Claude Code local state
 .claude/scheduled_tasks.lock
+
+# shared release builds (scripts/serve-builds.mjs)
+/builds/

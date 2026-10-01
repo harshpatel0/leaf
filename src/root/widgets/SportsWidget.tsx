@@ -244,6 +244,7 @@ function SportsSettings({ card, update, expanded }: WidgetSettingsProps) {
 }
 
 export const sportsWidget: WidgetDefinition = {
+  polls: true,
   type: 'sports',
   name: 'Sports',
   Icon: Trophy,

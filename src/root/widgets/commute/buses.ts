@@ -45,3 +45,8 @@ export function nextBusDepartures(table: StopTimetable, from: number, count: num
   }
   return out.sort((a, b) => a.time - b.time).slice(0, count);
 }
+
+/** "Kent St Before Smith Rd" → "Kent St" and "Before Smith Rd" on two lines: where on the road a stop is goes on its own line. */
+export function breakAtLandmark(name: string): string {
+  return name.replace(/\s+(Before|After)\s+/, '\n$1 ');
+}

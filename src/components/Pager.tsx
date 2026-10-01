@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -9,7 +9,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { PageId, PAGE_ORDER } from '@/consts/pages';
+import { DEFAULT_PAGE, PageId, PAGE_ORDER } from '@/consts/pages';
 import { PagerGestureContext } from '@/context/PagerGestureContext';
 import { PagerNavContext } from '@/context/PagerNavContext';
 import { useUiStore } from '@/data/uiStore';
@@ -74,6 +74,19 @@ export function Pager({ pages }: PagerProps) {
     },
     [setCurrentPage],
   );
+
+  // Back (button or gesture) from Root / Drawer returns to Tiles; on Tiles it goes nowhere
+  // (never leaves the launcher). Sheets and editors register their own handlers later, so
+  // they still get back first.
+  const currentPageRef = useRef(currentPage);
+  currentPageRef.current = currentPage;
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (currentPageRef.current !== DEFAULT_PAGE) setCurrentPage(DEFAULT_PAGE);
+      return true;
+    });
+    return () => sub.remove();
+  }, [setCurrentPage]);
 
   const panGesture = useMemo(
     () =>

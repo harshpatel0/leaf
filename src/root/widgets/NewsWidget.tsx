@@ -407,6 +407,7 @@ function NewsSettings({ card, update }: WidgetSettingsProps) {
 }
 
 export const newsWidget: WidgetDefinition = {
+  polls: true,
   type: 'news',
   name: 'News',
   Icon: Newspaper,

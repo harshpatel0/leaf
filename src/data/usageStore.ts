@@ -1,3 +1,4 @@
+import * as Application from 'expo-application';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 
@@ -26,7 +27,11 @@ function sameMinutes(a: Record<string, number>, b: Record<string, number>): bool
 
 async function refresh(): Promise<void> {
   if (!(await hasUsageAccess())) return;
-  const packages = useInstalledAppsStore.getState().apps.map((app) => app.packageName);
+  // Leaf is the home screen itself: its time is all the time, so it's not counted as an app.
+  const packages = useInstalledAppsStore
+    .getState()
+    .apps.map((app) => app.packageName)
+    .filter((pkg) => pkg !== Application.applicationId);
   if (packages.length === 0) return;
   const next = await getUsageMinutes(packages, startOfToday());
   // Publish only on change so every tile's selector doesn't re-run for nothing.

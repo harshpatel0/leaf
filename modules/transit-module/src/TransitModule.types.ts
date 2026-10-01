@@ -18,6 +18,8 @@ export interface TimetableStatus {
   feedModified: string;
   /** Stop ids with a departures extract ready. */
   stops: string[];
+  /** Disk the downloaded timetable and extracts take. */
+  bytes: number;
 }
 
 /** One service calendar (GTFS calendar.txt + calendar_dates.txt) - which days a trip runs. */
@@ -42,6 +44,14 @@ export interface StopTimetable {
   id: string;
   code: string;
   name: string;
+  /** Where the stop is (0 when unknown). */
+  lat?: number;
+  lon?: number;
+  /**
+   * How buses reach this stop, one path per route and headsign: the stops before it, each
+   * [lat, lon, seconds before the bus reaches this stop, stop name], furthest first, ending at the stop (0).
+   */
+  approach?: { route: string; headsign: string; /** Seconds the bus waits at this stop before leaving (a layover); 0 for most. */ dwell?: number; points: [number, number, number, string][] }[];
   routes: string[];
   departures: [number, string, string, number][];
   services: TransitService[];

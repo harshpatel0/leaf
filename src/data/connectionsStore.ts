@@ -10,7 +10,7 @@ import { mmkvStorage } from '@/data/storage';
  * Connections) - so two Traffic cards, or Traffic and Commute, don't each
  * need the Google Maps key typed in.
  */
-export type ServiceId = 'google-maps' | 'tomtom' | 'tmdb' | 'unsplash';
+export type ServiceId = 'google-maps' | 'openrouteservice' | 'tomtom' | 'tmdb' | 'unsplash' | 'youtube' | 'serper' | 'tavily' | 'genius';
 
 /** Where a key is used: a Root card, or Settings → Background. */
 export type ServiceUse = WidgetType | 'background';
@@ -40,11 +40,18 @@ export const SERVICES: Service[] = [
     name: 'Google Maps',
     uses: [
       { card: 'traffic', what: 'Google’s traffic on your drive and Google’s own place search' },
-      { card: 'commute', what: 'travel time to your stop for the leave alert' },
     ],
     howTo: 'A Google Maps Platform key (console.cloud.google.com) with the Routes API on, and Places API (New) for place search. Google bills each lookup past its free allowance.',
     url: 'https://console.cloud.google.com/google/maps-apis',
     placeholder: 'API key',
+  },
+  {
+    id: 'openrouteservice',
+    name: 'OpenRouteService',
+    uses: [{ card: 'commute', what: 'real walking, cycling and driving routes to your stop for the leave alert (without it the time is estimated from distance)' }],
+    howTo: 'Free - openrouteservice.org → sign up → Request a token (Free plan). About 2,000 routes a day, no credit card.',
+    url: 'https://openrouteservice.org/dev/#/signup',
+    placeholder: 'Free token',
   },
   {
     id: 'tmdb',
@@ -61,6 +68,38 @@ export const SERVICES: Service[] = [
     howTo: 'Free - unsplash.com/developers → New Application, then copy its Access Key (not the Secret key).',
     url: 'https://unsplash.com/oauth/applications',
     placeholder: 'Access Key',
+  },
+  {
+    id: 'youtube',
+    name: 'YouTube',
+    uses: [{ card: 'youtube', what: 'search results right in the card - thumbnails, titles and channels' }],
+    howTo: 'Free - console.cloud.google.com → a new project → turn on “YouTube Data API v3” → Credentials → Create credentials → API key. The free allowance covers about a hundred searches a day.',
+    url: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
+    placeholder: 'API key',
+  },
+  {
+    id: 'serper',
+    name: 'Serper',
+    uses: [{ card: 'websearch', what: 'web search results (Google’s) right in the card' }],
+    howTo: 'serper.dev → sign up → copy your API key. You get 2,500 free queries and no credit card is needed, but they don’t renew - once they’re used up it’s paid. Tavily’s free searches come back every month.',
+    url: 'https://serper.dev',
+    placeholder: 'API key',
+  },
+  {
+    id: 'tavily',
+    name: 'Tavily',
+    uses: [{ card: 'websearch', what: 'web search results right in the card' }],
+    howTo: 'app.tavily.com → sign up → copy your API key (it starts with tvly-). The free plan is 1,000 credits a month, no credit card.',
+    url: 'https://app.tavily.com',
+    placeholder: 'API key (tvly-…)',
+  },
+  {
+    id: 'genius',
+    name: 'Genius',
+    uses: [{ card: 'media', what: 'a short overview of the song that’s playing, under its lyrics (the lyrics themselves need no key)' }],
+    howTo: 'Free - genius.com/api-clients → New API Client (any name and URL) → Generate Access Token, and paste the Client Access Token.',
+    url: 'https://genius.com/api-clients',
+    placeholder: 'Client access token',
   },
 ];
 

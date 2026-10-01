@@ -254,6 +254,10 @@ function TimerPinned({ card, update }: { card: RootCard; update: (patch: Record<
 
 export const timerWidget: WidgetDefinition = {
   type: 'timer',
+  // A deleted (or cleared) timer must not ring: its scheduled alarm goes with it.
+  onRemove: (card: RootCard) => void cancelTimerAlarm((card.data as TimerData).alarmId),
+  // Deleted mid-run it must not come back ringing: keep the length, not the run.
+  archive: (data) => ({ ...data, endsAt: null, remainingMs: null, alarmId: null, finishedAt: null }),
   name: 'Timer',
   Icon: Hourglass,
   title: () => 'Timer',

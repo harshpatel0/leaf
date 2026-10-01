@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRootSheetStore, useRootStore } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
+import { useEnabledWidgets, WIDGETS } from '@/root/registry';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface } from '@/ui/Surface';
 
@@ -13,13 +13,14 @@ export function AddWidgetSheet() {
   const open = useRootSheetStore((state) => state.addWidgetOpen);
   const setOpen = useRootSheetStore((state) => state.setAddWidgetOpen);
   const cards = useRootStore((state) => state.cards);
+  const enabledWidgets = useEnabledWidgets();
   const colors = useColors();
   const fonts = useFontFamily();
 
   return (
     <Sheet visible={open} onClose={() => setOpen(false)} title="Add widget">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-        {WIDGET_ORDER.map((type) => {
+        {enabledWidgets.map((type) => {
           const def = WIDGETS[type];
           const count = cards.filter((card) => card.type === type).length;
           return (

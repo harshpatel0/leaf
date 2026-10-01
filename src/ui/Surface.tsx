@@ -38,6 +38,13 @@ interface Paint {
 export const BlurActiveContext = createContext(true);
 
 /**
+ * True inside a Root card. Fields, chips and tiles (`inset`) that sit on a card's frosted glass are painted
+ * like the app drawer's tiles instead of solid black, so the card's glass shows through them.
+ * Everywhere else (sheets, Settings) `inset` stays the solid material.
+ */
+export const OnCardContext = createContext(false);
+
+/**
  * The veil expo-blur used to lay over its blur for each tint (at intensity 60),
  * kept so frost looks as it did.
  */
@@ -58,8 +65,9 @@ function paintFor(
   accent: string,
   canFrost: boolean,
   seeThrough: boolean,
+  onCard: boolean,
 ): Paint {
-  const key = `${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}|${seeThrough ? 1 : 0}`;
+  const key = `${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}|${seeThrough ? 1 : 0}|${onCard ? 1 : 0}`;
   const cached = paintCache.get(key);
   if (cached) return cached;
   const colors = paletteFor(theme, surfaceStyle, accent, seeThrough);
@@ -87,7 +95,12 @@ function paintFor(
       paint = { color: colors.surface, blurTint: null, border: 'transparent' };
       break;
     case 'inset':
-      paint = { color: pressed ? colors.tilePressed : colors.surfaceElevated, blurTint: null, border: 'transparent' };
+      if (onCard) {
+        // On a card's glass, made like the app drawer's tiles: translucent in Glass, flat in Classic - never a solid black slab.
+        paint = { color: pressed ? colors.tilePressed : colors.tile, blurTint: null, border: colors.tileBorder };
+      } else {
+        paint = { color: pressed ? colors.tilePressed : colors.surfaceElevated, blurTint: null, border: 'transparent' };
+      }
       break;
     case 'accent':
       paint = {
@@ -114,7 +127,8 @@ function usePaint(material: SurfaceMaterial, pressed: boolean): Paint {
   const surfaceStyle = useUiStore((state) => state.surfaceStyle);
   const accent = useUiStore((state) => state.accent);
   const blurEnabled = useUiStore((state) => state.blurEnabled);
-  return paintFor(material, pressed, theme, surfaceStyle, accent, blurEnabled && hasBlurTarget, seeThrough);
+  const onCard = useContext(OnCardContext);
+  return paintFor(material, pressed, theme, surfaceStyle, accent, blurEnabled && hasBlurTarget, seeThrough, onCard);
 }
 
 /**

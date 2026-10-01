@@ -8,18 +8,20 @@ import { whereText } from '@/root/widgets/commute/describe';
 import {
   isTracking,
   leaveWindowOpen,
+  busRealtimeOn,
   loadBusStops,
+  refreshBusLive,
   refreshTrains,
   refreshTravel,
-  stopAddress,
+  stopTarget,
   stopTitle,
   upcomingFor,
   useCommuteStore,
   DEFAULT_LEAVE,
   type CommuteData,
+  type BusStop,
   type CommuteStop,
   type LeaveAlert,
-  type TrainStop,
 } from '@/root/widgets/commute/store';
 import { stationLabel } from '@/root/widgets/commute/trains';
 import { flightProgress, isAirborne } from '@/root/widgets/flight/api';
@@ -140,22 +142,41 @@ function sportsSpec(card: RootCard, now: number): LiveUpdateSpec | null {
 }
 
 /** A Commute card's leave alert and the stop it's for, when the alert is on and its window is open. */
-function openLeaveAlert(card: RootCard, now: number): { alert: LeaveAlert; stop: CommuteStop; mapsKey: string } | null {
+function openLeaveAlert(card: RootCard, now: number): { alert: LeaveAlert; stop: CommuteStop; orsKey: string | null } | null {
   const data = card.data as CommuteData;
-  // The leave alert's travel time comes from Google Maps (Settings → Connections).
-  const mapsKey = serviceKey('google-maps');
-  if (!data.leave?.enabled || !mapsKey) return null;
+  // Travel time is routed with an OpenRouteService key (Settings → Connections) when there is one, else estimated.
+  const orsKey = serviceKey('openrouteservice') || null;
+  if (!data.leave?.enabled) return null;
   const alert: LeaveAlert = { ...DEFAULT_LEAVE, ...data.leave };
   if (!alert.from || !leaveWindowOpen(alert, now)) return null;
   const stop = data.stops?.find((s) => s.id === alert.stopId) ?? data.stops?.[0];
-  return stop ? { alert, stop, mapsKey } : null;
+  return stop ? { alert, stop, orsKey } : null;
 }
 
-/** The train stop a Commute card is tracking (its live button), if it still is. */
-function trackedStop(card: RootCard, now: number): TrainStop | null {
+/** The stop a Commute card is tracking (its live button), if it still is. */
+function trackedStop(card: RootCard, now: number): CommuteStop | null {
   const data = card.data as CommuteData;
   const stop = data.stops?.find((s) => s.id === data.track?.stopId);
-  return stop?.kind === 'train' && isTracking(data, stop.id, now) ? stop : null;
+  return stop && isTracking(data, stop.id, now) ? stop : null;
+}
+
+/**
+ * Tracking a bus stop: the next bus and when it's due, from the timetable (buses aren't tracked, so
+ * it's approximate), with a system-ticked countdown. Moves on to the next bus once it's gone.
+ */
+function busTrackSpec(stop: BusStop, now: number): LiveUpdateSpec {
+  const here = stopTitle(stop);
+  const next = upcomingFor(stop, useCommuteStore.getState(), now, 4).find((u) => u.time >= now - 15_000);
+  if (!next) return { kind: 'commute', title: `${here} · next bus`, text: 'Checking the timetable…' };
+  const minutes = Math.max(0, Math.ceil((next.time - now) / 60_000));
+  const route = next.route ? `Bus ${next.route}` : 'Bus';
+  return {
+    kind: 'commute',
+    title: minutes === 0 ? `${route} to ${next.destination} · at ${here} now` : `${route} to ${next.destination} · ${here} in ${next.live ? '' : '~'}${minutes} min`,
+    text: `Leaves ${next.live ? '' : '~'}${formatClock(next.time)} (${next.live ? 'tracked' : 'timetable'})`,
+    chip: `${next.live ? '' : '~'}${minutes}m`,
+    ...(next.time > now ? { chronoBase: next.time, countDown: true } : {}),
+  };
 }
 
 /**
@@ -166,6 +187,7 @@ function trackedStop(card: RootCard, now: number): TrainStop | null {
 function trackSpec(card: RootCard, now: number): LiveUpdateSpec | null {
   const stop = trackedStop(card, now);
   if (!stop) return null;
+  if (stop.kind === 'bus') return busTrackSpec(stop, now);
   const here = stationLabel(stop.station);
   const next = upcomingFor(stop, useCommuteStore.getState(), now, 4).find((u) => !u.train?.cancelled && u.time >= now - 15_000);
   if (!next) return { kind: 'commute', title: `${here} · next train`, text: 'Checking Transperth…' };
@@ -184,7 +206,7 @@ function trackSpec(card: RootCard, now: number): LiveUpdateSpec | null {
 /**
  * Leave alert: counts down to when to set off for the next departure you can
  * still make - its live time for trains (delays included), the timetable's
- * for buses (~) - less the Google Maps travel time and your spare minutes.
+ * for buses (~) - less the travel time and your spare minutes.
  */
 function commuteSpec(card: RootCard, now: number): LiveUpdateSpec | null {
   const open = openLeaveAlert(card, now);
@@ -248,6 +270,7 @@ export function startOwnLiveUpdates(): () => void {
     const wanted = new Map<string, LiveUpdateSpec>();
     if (useUiStore.getState().ownLiveUpdates) {
       for (const card of useRootStore.getState().cards) {
+        if (card.deactivated) continue;
         const spec = specFor(card, now);
         if (spec) wanted.set(card.id, spec);
       }
@@ -282,7 +305,7 @@ export function startOwnLiveUpdates(): () => void {
     const now = Date.now();
     if (!useUiStore.getState().ownLiveUpdates) return;
     for (const card of useRootStore.getState().cards) {
-      if (card.type !== 'sports' || !liveGame(card, now)) continue;
+      if (card.deactivated || card.type !== 'sports' || !liveGame(card, now)) continue;
       const data = card.data as { league?: string; team?: Team | null; checkedAt?: number };
       if (data.checkedAt && now - data.checkedAt < SPORTS_POLL_MS - 5000) continue;
       const league = LEAGUES.find((l) => l.key === data.league) ?? LEAGUES[0];
@@ -300,19 +323,20 @@ export function startOwnLiveUpdates(): () => void {
     const now = Date.now();
     if (!useUiStore.getState().ownLiveUpdates) return;
     for (const card of useRootStore.getState().cards) {
-      if (card.type !== 'commute' || (card.data as { liveNotify?: boolean }).liveNotify === false) continue;
-      // Tracking a train: keep its times fresh.
+      if (card.deactivated || card.type !== 'commute' || (card.data as { liveNotify?: boolean }).liveNotify === false) continue;
+      // Tracking a stop: keep its times fresh.
       const tracked = trackedStop(card, now);
       if (tracked) {
-        await refreshTrains(tracked);
+        if (tracked.kind === 'bus' && busRealtimeOn(card.data as CommuteData)) await refreshBusLive(tracked);
+        await (tracked.kind === 'train' ? refreshTrains(tracked) : loadBusStops([tracked.stopId]));
         continue;
       }
       const open = openLeaveAlert(card, now);
       if (!open) continue;
-      const { alert, stop, mapsKey } = open;
+      const { alert, stop, orsKey } = open;
       await Promise.all([
         stop.kind === 'train' ? refreshTrains(stop) : loadBusStops([stop.stopId]),
-        refreshTravel(card.id, mapsKey, alert, stopAddress(stop)),
+        refreshTravel(card.id, orsKey, alert, stopTarget(stop)),
       ]);
     }
     sync();

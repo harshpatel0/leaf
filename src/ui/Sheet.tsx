@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useColors } from '@/hooks/useColors';
@@ -61,6 +61,20 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, c
       });
     }
   }, [visible, mounted, progress, dragY]);
+
+  // A close that was mid-animation when Leaf went to the background (an app opened from a sheet)
+  // may never have finished: settle it on coming back, so no invisible sheet is left mounted.
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || visibleRef.current) return;
+      cancelAnimation(progress);
+      progress.value = 0;
+      setMounted(false);
+    });
+    return () => sub.remove();
+  }, [progress]);
 
   // Back gesture / button closes the sheet instead of leaving the screen.
   useEffect(() => {

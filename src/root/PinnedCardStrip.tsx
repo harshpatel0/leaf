@@ -12,6 +12,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { mediaCommand, openNotification, type NativeMediaSession } from '@/native/notifications';
 import { usePlaybackPosition } from '@/root/live/MediaPlayer';
+import { touchCard } from '@/root/cardActivity';
 import { PinnedLine } from '@/root/PinnedLine';
 import { cardTitle, WIDGETS } from '@/root/registry';
 import { Surface } from '@/ui/Surface';
@@ -31,6 +32,8 @@ function PinnedCardStrip({ cardId }: PinnedCardRendererProps) {
 function PinnedRootCard({ cardId }: PinnedCardRendererProps) {
   const card = useRootStore((state) => state.cards.find((c) => c.id === cardId));
   const media = useCurrentMedia();
+  // A switched-off card draws nothing and asks nothing (it isn't pinned while off; this is the safety net).
+  if (card?.deactivated) return null;
   // A pinned Media widget is the same rich line the Live strip uses for music.
   if (card?.type === 'media' && media) return <PinnedMediaStrip session={media} />;
   // Widgets with their own pinned look (live timer / stopwatch, Android widgets).
@@ -55,6 +58,7 @@ function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
     <Surface material="card" radius={slim ? 14 : 18} style={[styles.surface, slim && styles.surfaceSlim]}>
     <Pressable
       onPress={() => {
+        touchCard(card.id);
         useRootStore.getState().setFocusCard(card.id);
         useUiStore.getState().setCurrentPage(PageId.Root);
       }}

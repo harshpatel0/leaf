@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
 
-import { useUiStore } from '@/data/uiStore';
-import { useColors } from '@/hooks/useColors';
-import { useFontFamily } from '@/hooks/useFontFamily';
-import { Sheet } from '@/ui/Sheet';
-import { Slider } from '@/ui/Slider';
-import { PressableSurface } from '@/ui/Surface';
-import { getHapticsCapabilities, haptics } from '@/utils/haptics';
+import { useUiStore } from "@/data/uiStore";
+import { useColors } from "@/hooks/useColors";
+import { useFontFamily } from "@/hooks/useFontFamily";
+import { Sheet } from "@/ui/Sheet";
+import { Slider } from "@/ui/Slider";
+import { PressableSurface } from "@/ui/Surface";
+import { getHapticsCapabilities, haptics } from "@/utils/haptics";
 
 /** Save the dragged strength once the finger pauses this long (and on close). */
 const SAVE_DEBOUNCE_MS = 250;
@@ -19,7 +19,13 @@ const PREVIEW_THROTTLE_MS = 70;
  * phone's motor can do. The slider moves a local value; the saved setting
  * (which every haptic and the MMKV store read) is debounced.
  */
-export function HapticsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function HapticsSheet({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
   const saved = useUiStore((state) => state.hapticStrength);
   const setSaved = useUiStore((state) => state.setHapticStrength);
   const [strength, setStrength] = useState(saved);
@@ -38,7 +44,8 @@ export function HapticsSheet({ visible, onClose }: { visible: boolean; onClose: 
   const flush = useCallback(() => {
     if (pending.current) clearTimeout(pending.current);
     pending.current = null;
-    if (latest.current !== useUiStore.getState().hapticStrength) setSaved(latest.current);
+    if (latest.current !== useUiStore.getState().hapticStrength)
+      setSaved(latest.current);
   }, [setSaved]);
 
   // Save whatever is pending when the sheet closes or unmounts.
@@ -65,31 +72,50 @@ export function HapticsSheet({ visible, onClose }: { visible: boolean; onClose: 
   const caps = getHapticsCapabilities();
 
   const motor = !caps.hasVibrator
-    ? 'This phone has no vibration motor.'
+    ? "This phone has no vibration motor."
     : caps.hasRichHaptics
-      ? 'Rich haptics supported - crisp ticks and clicks, scaled precisely.'
+      ? "Rich haptics supported"
       : caps.hasAmplitudeControl
-        ? 'Basic haptics - short pulses at a scaled strength.'
-        : 'Simple motor - strength can’t be varied, so low settings are silent.';
+        ? "Basic haptics"
+        : "Simple motor";
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Haptics">
       <View style={styles.body}>
         <View style={styles.labelRow}>
-          <Text style={[styles.label, { color: colors.text, fontFamily: fonts.medium }]}>Strength</Text>
-          <Text style={[styles.valueText, { color: colors.textMuted, fontFamily: fonts.medium }]}>
-            {strength === 0 ? 'Off' : `${Math.round(strength * 100)}%`}
+          <Text
+            style={[
+              styles.label,
+              { color: colors.text, fontFamily: fonts.medium },
+            ]}
+          >
+            Strength
+          </Text>
+          <Text
+            style={[
+              styles.valueText,
+              { color: colors.textMuted, fontFamily: fonts.medium },
+            ]}
+          >
+            {strength === 0 ? "Off" : `${Math.round(strength * 100)}%`}
           </Text>
         </View>
         <Slider value={strength} onChange={onChange} onStep={onStep} />
-        <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>{motor}</Text>
+        <Text
+          style={[
+            styles.hint,
+            { color: colors.textFaint, fontFamily: fonts.regular },
+          ]}
+        >
+          {motor}
+        </Text>
 
         <View style={styles.tests}>
           {(
             [
-              ['Tick', haptics.tick],
-              ['Select', haptics.select],
-              ['Confirm', haptics.confirm],
+              ["Tick", haptics.tick],
+              ["Select", haptics.select],
+              ["Confirm", haptics.confirm],
             ] as const
           ).map(([label, play]) => (
             <PressableSurface
@@ -102,7 +128,14 @@ export function HapticsSheet({ visible, onClose }: { visible: boolean; onClose: 
               }}
               style={styles.test}
             >
-              <Text style={[styles.testLabel, { color: colors.text, fontFamily: fonts.medium }]}>{label}</Text>
+              <Text
+                style={[
+                  styles.testLabel,
+                  { color: colors.text, fontFamily: fonts.medium },
+                ]}
+              >
+                {label}
+              </Text>
             </PressableSurface>
           ))}
         </View>
@@ -118,9 +151,9 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   labelRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
   },
   label: {
     fontSize: 16,
@@ -133,15 +166,15 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   tests: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 10,
     paddingTop: 8,
   },
   test: {
     flex: 1,
     height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   testLabel: {
     fontSize: 14,

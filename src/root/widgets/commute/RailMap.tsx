@@ -34,6 +34,7 @@ export function RailMap({
   departures,
   now,
   height = 190,
+  zoom = 1,
 }: {
   line: string;
   station: string;
@@ -41,6 +42,8 @@ export function RailMap({
   departures: TrainDeparture[];
   now: number;
   height?: number;
+  /** 1 is framed automatically; 2 is twice as close. */
+  zoom?: number;
 }) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -62,7 +65,8 @@ export function RailMap({
   }, [line, station]);
 
   if (!scene) return null;
-  const { data, order, here, layout, others, reach } = scene;
+  const { data, order, here, layout, others } = scene;
+  const reach = scene.reach / zoom;
   const scale = width > 0 ? Math.min(width, height) / (2 * reach * 1.12) : 0;
   const px = ([x, y]: XY): XY => [width / 2 + x * scale, height / 2 + y * scale];
   const points = (track: XY[]) => track.map((p) => px(p).map((v) => v.toFixed(1)).join(',')).join(' ');

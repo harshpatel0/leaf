@@ -16,6 +16,16 @@ export function syncTimetable(stopIds: string[], force = false): Promise<Timetab
   return TransitModule.sync(stopIds, force);
 }
 
+/** Delete the downloaded timetable and all stop extracts. */
+export function clearTimetable(): Promise<TimetableStatus> {
+  return TransitModule.clear();
+}
+
+/** The timetable's train platforms (GTFS stop ids) for a station like "Claremont Stn"; empty until the timetable is downloaded. */
+export function findRailStops(names: string[]): Promise<string[]> {
+  return TransitModule.findRailStops(names).catch(() => []);
+}
+
 export function searchStops(query: string, limit = 20): Promise<TransitStop[]> {
   return TransitModule.searchStops(query, limit).catch(() => []);
 }

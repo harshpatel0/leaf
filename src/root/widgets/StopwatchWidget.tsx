@@ -1,5 +1,6 @@
 import { Flag, Pause, Play, RotateCcw, Timer } from 'lucide-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -20,6 +21,8 @@ interface StopwatchData {
   accumulatedMs?: number;
   /** Lap split times (total elapsed at each lap), oldest first. */
   laps?: number[];
+  /** What you called each lap, by position (empty = "Lap N"). */
+  lapNames?: string[];
 }
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
@@ -59,11 +62,18 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
   const lapOrReset = () => {
     haptics.tick();
     if (running) update({ laps: [...laps, banked + (Date.now() - (data.startedAt as number))] });
-    else update({ startedAt: null, accumulatedMs: 0, laps: [] });
+    else update({ startedAt: null, accumulatedMs: 0, laps: [], lapNames: [] });
   };
 
   const showControls = expanded || fullscreen;
   const visibleLaps = fullscreen ? laps : laps.slice(-4);
+  const lapNames = data.lapNames ?? [];
+  const renameLap = (index: number, name: string) => {
+    const next = [...lapNames];
+    while (next.length < laps.length) next.push('');
+    next[index - 1] = name.trim();
+    update({ lapNames: next });
+  };
 
   return (
     <View style={styles.gap}>
@@ -103,7 +113,11 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
             const previous = laps[index - 2] ?? 0;
             return (
               <View key={index} style={[styles.lap, { borderTopColor: colors.border }]}>
-                <Text style={[styles.lapLabel, { color: colors.textFaint, fontFamily: fonts.medium }]}>Lap {index}</Text>
+                <LapName
+                  value={lapNames[index - 1] ?? ''}
+                  placeholder={`Lap ${index}`}
+                  onSave={(name) => renameLap(index, name)}
+                />
                 <Text style={[styles.lapValue, { color: colors.textMuted, fontFamily: fonts.medium }]}>+{formatElapsed(split - previous)}</Text>
                 <Text style={[styles.lapValue, { color: colors.text, fontFamily: fonts.semibold }]}>{formatElapsed(split)}</Text>
               </View>
@@ -112,6 +126,29 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** A lap's name: tap it to label the lap ("Warm-up", "Hill 2"); left empty it reads "Lap N". */
+function LapName({ value, placeholder, onSave }: { value: string; placeholder: string; onSave: (name: string) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [text, setText] = useState(value);
+  const save = () => {
+    if (text.trim() !== value) onSave(text);
+  };
+  return (
+    <TextInput
+      value={text}
+      onChangeText={setText}
+      onBlur={save}
+      onSubmitEditing={save}
+      returnKeyType="done"
+      placeholder={placeholder}
+      placeholderTextColor={colors.textFaint}
+      maxLength={24}
+      style={[styles.lapLabel, styles.lapInput, { color: value ? colors.text : colors.textFaint, fontFamily: fonts.medium }]}
+    />
   );
 }
 
@@ -142,6 +179,8 @@ function StopwatchPinned({ card, update }: { card: RootCard; update: (patch: Rec
 
 export const stopwatchWidget: WidgetDefinition = {
   type: 'stopwatch',
+  // Comes back stopped, with what it had counted and its laps.
+  archive: (data) => ({ ...data, startedAt: null }),
   name: 'Stopwatch',
   Icon: Timer,
   title: () => 'Stopwatch',
@@ -204,6 +243,9 @@ const styles = StyleSheet.create({
   lapLabel: {
     flex: 1,
     fontSize: 13,
+  },
+  lapInput: {
+    paddingVertical: 0,
   },
   lapValue: {
     fontSize: 14,

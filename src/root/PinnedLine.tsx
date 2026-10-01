@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { ProgressFill } from '@/ui/ProgressFill';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -42,7 +43,7 @@ export function PinnedLine({
       </Pressable>
       {fraction !== null ? (
         <View style={[styles.edge, { backgroundColor: colors.borderStrong }]}>
-          <View style={[styles.edgeFill, { width: `${Math.min(1, Math.max(0, fraction)) * 100}%`, backgroundColor: colors.accent }]} />
+          <ProgressFill fraction={fraction} color={colors.accent} style={styles.edgeFill} />
         </View>
       ) : null}
     </Surface>

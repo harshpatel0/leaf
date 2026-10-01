@@ -1,4 +1,6 @@
-import type { RootCard, WidgetType } from '@/data/rootStore';
+import { useMemo } from 'react';
+
+import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import type { WidgetDefinition } from '@/root/types';
 import { androidWidget } from '@/root/widgets/AndroidWidget';
 import { calculatorWidget } from '@/root/widgets/CalculatorWidget';
@@ -9,14 +11,20 @@ import { flightWidget } from '@/root/widgets/FlightWidget';
 import { mediaWidget } from '@/root/widgets/MediaWidget';
 import { newsWidget } from '@/root/widgets/NewsWidget';
 import { noWidget } from '@/root/widgets/NoWidget';
+import { screenTimeWidget } from '@/root/widgets/ScreenTimeWidget';
 import { sportsWidget } from '@/root/widgets/SportsWidget';
 import { stocksWidget } from '@/root/widgets/StocksWidget';
 import { notesWidget } from '@/root/widgets/NotesWidget';
 import { popcornWidget } from '@/root/widgets/PopcornWidget';
 import { googleWidget, youtubeWidget } from '@/root/widgets/QuickSearchWidget';
+import { countdownWidget } from '@/root/widgets/CountdownWidget';
+import { duckDuckGoWidget } from '@/root/widgets/DuckDuckGoWidget';
+import { webSearchWidget } from '@/root/widgets/WebSearchWidget';
+import { wikipediaWidget } from '@/root/widgets/WikipediaWidget';
 import { stopwatchWidget } from '@/root/widgets/StopwatchWidget';
 import { timerWidget } from '@/root/widgets/TimerWidget';
 import { trafficWidget } from '@/root/widgets/TrafficWidget';
+import { remindersWidget } from '@/root/widgets/RemindersWidget';
 import { todoWidget } from '@/root/widgets/TodoWidget';
 import { weatherWidget } from '@/root/widgets/WeatherWidget';
 import { worldTimeWidget } from '@/root/widgets/WorldTimeWidget';
@@ -26,6 +34,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   weather: weatherWidget,
   notes: notesWidget,
   todo: todoWidget,
+  reminders: remindersWidget,
   google: googleWidget,
   youtube: youtubeWidget,
   media: mediaWidget,
@@ -43,6 +52,11 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   no: noWidget,
   stocks: stocksWidget,
   sports: sportsWidget,
+  screentime: screenTimeWidget,
+  countdown: countdownWidget,
+  duckduckgo: duckDuckGoWidget,
+  wikipedia: wikipediaWidget,
+  websearch: webSearchWidget,
   android: androidWidget,
 };
 
@@ -58,6 +72,9 @@ export const WIDGET_ORDER: WidgetType[] = [
   'sports',
   'notes',
   'todo',
+  'reminders',
+  'countdown',
+  'screentime',
   'timer',
   'stopwatch',
   'calculator',
@@ -68,6 +85,9 @@ export const WIDGET_ORDER: WidgetType[] = [
   'worldtime',
   'google',
   'youtube',
+  'duckduckgo',
+  'wikipedia',
+  'websearch',
 ];
 
 /** What you've called a card, if anything (Settings → Name). */
@@ -84,4 +104,15 @@ export function cardTitle(card: RootCard): string {
 /** The title it would have without a name - the Name field's placeholder. */
 export function defaultCardTitle(card: RootCard): string {
   return WIDGETS[card.type].title({ ...card, data: { ...card.data, name: undefined } });
+}
+
+/** Whether a widget type is switched on (Leaf → Cards). Outside React. */
+export function isWidgetEnabled(type: WidgetType): boolean {
+  return !useRootStore.getState().disabledWidgets.includes(type);
+}
+
+/** The widget types switched on, in chip order - what the chip row, Add widget and search offer. */
+export function useEnabledWidgets(): WidgetType[] {
+  const disabled = useRootStore((state) => state.disabledWidgets);
+  return useMemo(() => WIDGET_ORDER.filter((type) => !disabled.includes(type)), [disabled]);
 }

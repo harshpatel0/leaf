@@ -64,8 +64,14 @@ interface UiState {
   slimPinned: boolean;
   /** Root cards with less padding and a smaller title. */
   compactCards: boolean;
+  /** Cards that poll a source switch themselves off after this many idle minutes; 0 = never. */
+  pauseIdleMinutes: number;
+  /** Time of day (minutes after midnight) the idle-paused cards switch back on; -1 = no schedule. */
+  wakeAtMinutes: number;
   /** Finished the first-run setup (onboarding). */
   onboarded: boolean;
+  /** The version whose What's new has been offered - a different one on start means Leaf was updated. */
+  lastSeenVersion: string | null;
   /** Setup just finished: offer to make Leaf the home app once, on arriving home. */
   homePromptPending: boolean;
 
@@ -90,6 +96,7 @@ interface UiState {
   setDrawerPosition: (vertical: DrawerVertical, horizontal: DrawerHorizontal) => void;
   setHidePinnedTiles: (hidePinnedTiles: boolean) => void;
   setOnboarded: (onboarded: boolean) => void;
+  setLastSeenVersion: (version: string) => void;
   setHomePromptPending: (homePromptPending: boolean) => void;
   setPinnedStripOnRoot: (pinnedStripOnRoot: boolean) => void;
   setSearchHiddenApps: (searchHiddenApps: boolean) => void;
@@ -98,6 +105,8 @@ interface UiState {
   setCloseAnimation: (closeAnimation: boolean) => void;
   setSlimPinned: (slimPinned: boolean) => void;
   setCompactCards: (compactCards: boolean) => void;
+  setPauseIdleMinutes: (pauseIdleMinutes: number) => void;
+  setWakeAtMinutes: (wakeAtMinutes: number) => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -124,6 +133,7 @@ export const useUiStore = create<UiState>()(
       drawerHorizontal: 'left',
       hidePinnedTiles: true,
       onboarded: false,
+      lastSeenVersion: null,
       homePromptPending: false,
       pinnedStripOnRoot: true,
       searchHiddenApps: false,
@@ -133,6 +143,8 @@ export const useUiStore = create<UiState>()(
       closeAnimation: false,
       slimPinned: false,
       compactCards: false,
+      pauseIdleMinutes: 0,
+      wakeAtMinutes: -1,
 
       setCurrentPage: (currentPage) => set({ currentPage }),
       setSettledPage: (settledPage) => set({ settledPage }),
@@ -157,6 +169,7 @@ export const useUiStore = create<UiState>()(
       setDrawerPosition: (drawerVertical, drawerHorizontal) => set({ drawerVertical, drawerHorizontal }),
       setHidePinnedTiles: (hidePinnedTiles) => set({ hidePinnedTiles }),
       setOnboarded: (onboarded) => set({ onboarded }),
+      setLastSeenVersion: (lastSeenVersion) => set({ lastSeenVersion }),
       setHomePromptPending: (homePromptPending) => set({ homePromptPending }),
       setPinnedStripOnRoot: (pinnedStripOnRoot) => set({ pinnedStripOnRoot }),
       setSearchHiddenApps: (searchHiddenApps) => set({ searchHiddenApps }),
@@ -165,6 +178,8 @@ export const useUiStore = create<UiState>()(
       setCloseAnimation: (closeAnimation) => set({ closeAnimation }),
       setSlimPinned: (slimPinned) => set({ slimPinned }),
       setCompactCards: (compactCards) => set({ compactCards }),
+      setPauseIdleMinutes: (pauseIdleMinutes) => set({ pauseIdleMinutes }),
+      setWakeAtMinutes: (wakeAtMinutes) => set({ wakeAtMinutes }),
       unhideFromLive: (packageName) =>
         set((state) => ({ liveHiddenPackages: state.liveHiddenPackages.filter((pkg) => pkg !== packageName) })),
     }),
@@ -197,6 +212,7 @@ export const useUiStore = create<UiState>()(
         drawerHorizontal: state.drawerHorizontal,
         hidePinnedTiles: state.hidePinnedTiles,
         onboarded: state.onboarded,
+        lastSeenVersion: state.lastSeenVersion,
         homePromptPending: state.homePromptPending,
         pinnedStripOnRoot: state.pinnedStripOnRoot,
         searchHiddenApps: state.searchHiddenApps,
@@ -205,6 +221,8 @@ export const useUiStore = create<UiState>()(
         closeAnimation: state.closeAnimation,
         slimPinned: state.slimPinned,
         compactCards: state.compactCards,
+        pauseIdleMinutes: state.pauseIdleMinutes,
+        wakeAtMinutes: state.wakeAtMinutes,
       }),
     },
   ),

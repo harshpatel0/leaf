@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PAGE_GUTTER } from '@/consts/layout';
 import { usePinnedStore } from '@/data/pinnedStore';
+import { RootJumpMenu } from '@/components/RootJumpMenu';
 import { useRootStore, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
@@ -14,7 +15,7 @@ import { AddWidgetSheet } from '@/root/AddWidgetSheet';
 import { AndroidWidgetPicker } from '@/root/AndroidWidgetPicker';
 import { CardFrame } from '@/root/CardFrame';
 import { LiveCard } from '@/root/live/LiveCard';
-import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
+import { useEnabledWidgets, WIDGETS } from '@/root/registry';
 import '@/root/PinnedCardStrip';
 import { ChipScroll } from '@/ui/ChipScroll';
 import { useStickyStripSpace } from '@/data/pinnedStripStore';
@@ -32,7 +33,11 @@ const CHIPS_GAP = 10;
  * to it.
  */
 export function RootPage() {
-  const allCards = useRootStore((state) => state.cards);
+  const everyCard = useRootStore((state) => state.cards);
+  const disabledWidgets = useRootStore((state) => state.disabledWidgets);
+  const enabledWidgets = useEnabledWidgets();
+  // A switched-off widget's cards wait out of sight, data and all.
+  const allCards = useMemo(() => everyCard.filter((card) => !disabledWidgets.includes(card.type)), [everyCard, disabledWidgets]);
   const pinnedItems = usePinnedStore((state) => state.items);
   const showPinnedInRoot = useUiStore((state) => state.showPinnedInRoot);
   // The sticky pinned strip (Settings) sits over the top: the feed starts beneath it.
@@ -127,7 +132,7 @@ export function RootPage() {
         style={[styles.chips, { bottom: chipsBottom }]}
         contentContainerStyle={styles.chipsContent}
       >
-        {WIDGET_ORDER.map((type) => {
+        {enabledWidgets.map((type) => {
           const def = WIDGETS[type];
           return (
             <PressableSurface key={type} material="card" radius={CHIPS_HEIGHT / 2} style={styles.chip} onPress={() => onChip(type)}>
@@ -140,6 +145,7 @@ export function RootPage() {
         })}
       </ChipScroll>
 
+      <RootJumpMenu cards={cards} />
       <AddWidgetSheet />
       <AndroidWidgetPicker />
     </View>

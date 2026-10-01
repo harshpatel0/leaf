@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useEffect } from 'react';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import { AppState, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { bounce } from '@/launch/bounce';
@@ -42,6 +42,16 @@ function Collapse() {
     progress.value = withTiming(1, { duration: DURATION_MS, easing: Easing.bezier(0.2, 0, 0, 1) }, (finished) => {
       if (finished) runOnJS(done)();
     });
+    // If the slide never finishes (Leaf went back to the background mid-way), the card would stay
+    // put over the bottom bar: clear it anyway, and the moment we leave again.
+    const fallback = setTimeout(() => useLaunchStore.setState({ closing: null }), DURATION_MS + 500);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') useLaunchStore.setState({ closing: null });
+    });
+    return () => {
+      clearTimeout(fallback);
+      sub.remove();
+    };
   }, [progress, intoLeaf, closing.pkg]);
 
   const frame = (p: number) => {

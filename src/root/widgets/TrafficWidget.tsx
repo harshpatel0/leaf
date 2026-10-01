@@ -852,6 +852,7 @@ export function trafficSummary(card: RootCard): string {
 }
 
 export const trafficWidget: WidgetDefinition = {
+  polls: true,
   type: 'traffic',
   name: 'Traffic',
   Icon: Car,

@@ -132,6 +132,8 @@ export function PinnedAndroidWidget({ card }: { card: RootCard }) {
 
 export const androidWidget: WidgetDefinition = {
   type: 'android',
+  // The hosted widget itself is released when the card is deleted; there is nothing to bring back.
+  archive: () => null,
   name: 'Android widget',
   Icon: LayoutGrid,
   title: (card: RootCard) => {

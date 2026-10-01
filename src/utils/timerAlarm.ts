@@ -84,6 +84,30 @@ export async function notifyNow(title: string, body: string): Promise<void> {
   }
 }
 
+const REMINDERS_CHANNEL_ID = 'canopy-reminders';
+let remindersChannelReady = false;
+
+/** Schedules a reminder with the system, so it rings when it's due even if Leaf isn't open. Returns its id, or null. */
+export async function scheduleReminderAlarm(at: number, text: string): Promise<string | null> {
+  try {
+    if (at <= Date.now() || !(await ensurePermission())) return null;
+    if (!remindersChannelReady) {
+      await Notifications.setNotificationChannelAsync(REMINDERS_CHANNEL_ID, {
+        name: 'Reminders',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 300, 150, 300],
+      });
+      remindersChannelReady = true;
+    }
+    return await Notifications.scheduleNotificationAsync({
+      content: { title: 'Reminder', body: text, sound: 'default' },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: REMINDERS_CHANNEL_ID },
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function cancelTimerAlarm(id: string | null | undefined): Promise<void> {
   if (!id) return;
   try {

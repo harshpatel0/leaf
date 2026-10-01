@@ -1,4 +1,6 @@
+import * as Application from 'expo-application';
 import * as IntentLauncher from 'expo-intent-launcher';
+import { router } from 'expo-router';
 import { useCallback } from 'react';
 import type { View } from 'react-native';
 import { useHiddenAppsStore } from '@/data/hiddenAppsStore';
@@ -29,6 +31,11 @@ export function useAppActions(packageName: string): UseAppActionsResult {
 
   const launchApp = useCallback(
     (from?: View | null, iconUri?: string | null) => {
+      // Leaf's own entry in the drawer is its settings, not another copy of Leaf.
+      if (packageName === Application.applicationId) {
+        router.push('/settings');
+        return;
+      }
       const app = useInstalledAppsStore.getState().apps.find((candidate) => candidate.packageName === packageName);
       const activity = app?.activityName ?? null;
       recordLaunch(packageName, iconUri ?? app?.iconUri ?? null);
