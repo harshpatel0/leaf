@@ -18,6 +18,7 @@ import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { BlurTargetContext } from '@/context/BlurTargetContext';
 import { startBackgroundSync, useBackgroundUri } from '@/data/backgroundStore';
 import { adoptCardKeys } from '@/data/connectionsStore';
+import { installRequestLogging } from '@/data/requestLog';
 import { startIconPackSync } from '@/data/iconPackStore';
 import { startInstalledAppsSync } from '@/data/installedAppsStore';
 import { startLiveSync } from '@/data/liveStore';
@@ -47,6 +48,8 @@ adoptCardKeys();
 
 // Before anything is drawn: clear what was saved for widgets that are no longer part of Leaf.
 pruneRemovedCards();
+// Notes each request when Settings → Advanced → Connection log is on (and does nothing otherwise).
+installRequestLogging();
 
 /**
  * Nothing async gates the first render: fonts are embedded at build time

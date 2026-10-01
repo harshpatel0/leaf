@@ -31,6 +31,7 @@ import {
   Power,
   Clock,
   ListChecks,
+  ScrollText,
   Sparkles,
   Timer,
   Wand2,
@@ -61,6 +62,7 @@ import {
   DrawerPositionSheet,
 } from "@/components/settings/DrawerPositionSheet";
 import { HapticsSheet } from "@/components/settings/HapticsSheet";
+import { ConnectionLogSheet } from "@/components/settings/ConnectionLogSheet";
 import { SleepCardsSheet } from "@/components/settings/SleepCardsSheet";
 import { HiddenAppsSheet } from "@/components/settings/HiddenAppsSheet";
 import { LiveHiddenSheet } from "@/components/settings/LiveHiddenSheet";
@@ -117,7 +119,8 @@ type SheetId =
   | "connections"
   | "cardData"
   | "pauseIdle"
-  | "sleepCards";
+  | "sleepCards"
+  | "connectionLog";
 
 const THEME_DESCRIPTION = {
   light: "Your wallpaper under a light tint",
@@ -281,6 +284,7 @@ export default function SettingsScreen() {
   const pauseIdleMinutes = useUiStore((state) => state.pauseIdleMinutes);
   const wakeAtMinutes = useUiStore((state) => state.wakeAtMinutes);
   const sleepTypeCount = useUiStore((state) => state.sleepTypes.length);
+  const connectionLog = useUiStore((state) => state.connectionLog);
   const searchHiddenShortcuts = useUiStore(
     (state) => state.searchHiddenShortcuts,
   );
@@ -885,6 +889,26 @@ export default function SettingsScreen() {
             onPress={confirmRestore}
           />
 
+          <Row variant="header" label="Advanced" />
+          <Row
+            variant="toggle"
+            icon={<ScrollText size={18} color={colors.textMuted} />}
+            label="Connection log"
+            description="Keep a log of every request Leaf makes - what it's for, where it went, how it was started, how long it took and what came back - to see what's asking for what · stays on this phone, keys hidden"
+            keywords="connection log requests network debug api http status polling endpoint advanced"
+            value={connectionLog}
+            onValueChange={(on) => useUiStore.getState().setConnectionLog(on)}
+          />
+          <Row
+            variant="nav"
+            icon={<ScrollText size={18} color={colors.textMuted} />}
+            label="View the connection log"
+            description="Requests, filtered by service, card or purpose, with a summary of who asks the most"
+            keywords="connection log requests view summary filter service purpose debug"
+            value={connectionLog ? "On" : "Off"}
+            onPress={() => setSheet("connectionLog")}
+          />
+
           <Row variant="header" label="Leaf" />
           <Row
             variant="nav"
@@ -929,6 +953,7 @@ export default function SettingsScreen() {
         onSelect={(value) => useUiStore.getState().setPauseIdleMinutes(Number(value))}
       />
       <SleepCardsSheet visible={sheet === "sleepCards"} onClose={closeSheet} />
+      <ConnectionLogSheet visible={sheet === "connectionLog"} onClose={closeSheet} />
       <OptionSheet
         visible={sheet === "theme"}
         onClose={closeSheet}

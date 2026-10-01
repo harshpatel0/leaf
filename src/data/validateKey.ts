@@ -1,4 +1,5 @@
 import type { ServiceId } from '@/data/connectionsStore';
+import { tagged } from '@/data/requestLog';
 
 /** What testing a key found: it works, the service turned it down (with why), or the service couldn't be reached. */
 export type KeyCheck = { state: 'ok' } | { state: 'bad'; message: string } | { state: 'unreachable'; message: string };
@@ -35,7 +36,7 @@ export async function validateKey(id: ServiceId, key: string): Promise<KeyCheck 
   const test = TESTS[id];
   if (!test) return null;
   try {
-    const code = await test(key.trim());
+    const code = await tagged({ invocation: 'manual', purpose: 'Key check' }, () => test(key.trim()));
     if (code >= 200 && code < 300) return { state: 'ok' };
     if (code === 400 || code === 401 || code === 403) return { state: 'bad', message: 'The service rejected this key - check you copied the right one' };
     return { state: 'unreachable', message: `Couldn’t check it (HTTP ${code})` };

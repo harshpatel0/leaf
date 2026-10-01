@@ -70,6 +70,14 @@ interface UiState {
   pauseIdleMinutes: number;
   /** Time of day (minutes after midnight) the idle-paused cards switch back on; -1 = no schedule. */
   wakeAtMinutes: number;
+  /** Settings → Advanced → Connection log: note every request Leaf makes, for debugging. */
+  connectionLog: boolean;
+  /** Most requests the log keeps (the oldest go first), so it can't grow without end. */
+  connectionLogMax: number;
+  /** Turn the log off by itself this long after switching it on (ms); 0 = never. */
+  connectionLogAutoOffMs: number;
+  /** When it will switch itself off (epoch ms); null when it won't. */
+  connectionLogOffAt: number | null;
   /** The kinds of card that go to sleep when idle (only ones that poll a source or use location can); the rest never do. */
   sleepTypes: string[];
   /** Finished the first-run setup (onboarding). */
@@ -113,6 +121,9 @@ interface UiState {
   setPauseIdleMinutes: (pauseIdleMinutes: number) => void;
   setWakeAtMinutes: (wakeAtMinutes: number) => void;
   setSleeps: (type: string, sleeps: boolean) => void;
+  setConnectionLog: (connectionLog: boolean) => void;
+  setConnectionLogMax: (connectionLogMax: number) => void;
+  setConnectionLogAutoOff: (ms: number) => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -154,6 +165,10 @@ export const useUiStore = create<UiState>()(
       wakeAtMinutes: -1,
       // The ones that run on live outside data or your location; weather, news and the like are left awake.
       sleepTypes: ['commute', 'traffic', 'gps'],
+      connectionLog: false,
+      connectionLogMax: 400,
+      connectionLogAutoOffMs: 0,
+      connectionLogOffAt: null,
 
       setCurrentPage: (currentPage) => set({ currentPage }),
       setSettledPage: (settledPage) => set({ settledPage }),
@@ -190,6 +205,11 @@ export const useUiStore = create<UiState>()(
       setCompactCards: (compactCards) => set({ compactCards }),
       setPauseIdleMinutes: (pauseIdleMinutes) => set({ pauseIdleMinutes }),
       setWakeAtMinutes: (wakeAtMinutes) => set({ wakeAtMinutes }),
+      setConnectionLog: (connectionLog) =>
+        set((state) => ({ connectionLog, connectionLogOffAt: connectionLog && state.connectionLogAutoOffMs > 0 ? Date.now() + state.connectionLogAutoOffMs : null })),
+      setConnectionLogMax: (connectionLogMax) => set({ connectionLogMax }),
+      setConnectionLogAutoOff: (connectionLogAutoOffMs) =>
+        set((state) => ({ connectionLogAutoOffMs, connectionLogOffAt: state.connectionLog && connectionLogAutoOffMs > 0 ? Date.now() + connectionLogAutoOffMs : null })),
       setSleeps: (type, sleeps) =>
         set((state) => ({ sleepTypes: sleeps ? [...new Set([...state.sleepTypes, type])] : state.sleepTypes.filter((t) => t !== type) })),
       unhideFromLive: (packageName) =>
@@ -237,6 +257,10 @@ export const useUiStore = create<UiState>()(
         pauseIdleMinutes: state.pauseIdleMinutes,
         wakeAtMinutes: state.wakeAtMinutes,
         sleepTypes: state.sleepTypes,
+        connectionLog: state.connectionLog,
+        connectionLogMax: state.connectionLogMax,
+        connectionLogAutoOffMs: state.connectionLogAutoOffMs,
+        connectionLogOffAt: state.connectionLogOffAt,
       }),
     },
   ),

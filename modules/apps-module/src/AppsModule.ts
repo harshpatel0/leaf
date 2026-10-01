@@ -7,6 +7,8 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   getApps(): Promise<NativeApp[]>;
   /** Whether Canopy may read the system wallpaper (All-files access on Android 11+). */
   hasAllFilesAccess(): boolean;
+  /** Whether the lock screen is up, and whether the screen is on. */
+  getDeviceState(): { locked: boolean; screenOn: boolean };
   /** Opens the system screen to grant All-files access. */
   requestAllFilesAccess(): void;
   /** Copies the system wallpaper to a JPEG; null if unreadable (no access, or a live wallpaper). */

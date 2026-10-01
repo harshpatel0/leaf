@@ -54,6 +54,15 @@ export function setWallpaperBlur(radiusPx: number): Promise<boolean> {
   return AppsModule.setWallpaperBlur(radiusPx);
 }
 
+/** Locked / screen on right now; null on a build from before this existed. */
+export function deviceState(): { locked: boolean; screenOn: boolean } | null {
+  try {
+    return AppsModule.getDeviceState();
+  } catch {
+    return null;
+  }
+}
+
 export function hasAllFilesAccess(): boolean {
   return AppsModule.hasAllFilesAccess();
 }

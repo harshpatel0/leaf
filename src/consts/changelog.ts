@@ -21,6 +21,21 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.9',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'new', text: 'Connection log (Settings → Advanced): when on, a log of every request Leaf makes - its name and what it’s for, the endpoint (keys hidden), Real or Fake API, whether it was manual or polled, the gap since the last one like it, how long it took and what came back. Filter by service, purpose, card or what the phone was doing; a summary shows requests an hour per service, who asks the most, and how many came while nobody was looking.' },
+      { kind: 'new', text: 'Each logged request notes where the app was: which page, whether the card was pinned on Tiles, whether Leaf was in the background, and whether the phone was locked or the screen off. The log is capped (100 to 1000 requests, 400 by default), shows its size, can switch itself off after a time, and can be shared as text.' },
+    ],
+  },
+  {
+    version: '1.4.8',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'improved', text: 'The cards menu on the left edge sits lower, near your thumb, and the cards stack up from the bottom - each one the full width of the screen. The screen frosts over behind it, darkened or lightened to suit your theme.' },
+    ],
+  },
+  {
     version: '1.4.7',
     date: '2026-10-02',
     changes: [

@@ -184,6 +184,27 @@ function Frost({ tint, active }: { tint: 'dark' | 'light' | 'default'; active: b
   );
 }
 
+/**
+ * A frosted veil for the whole screen behind a menu: the blurred background (when Leaf draws one and blur is on)
+ * under a tint - dark on the dark themes, light on the light ones. Without a background to blur it's the tint alone,
+ * a little firmer, so what's behind it still recedes.
+ */
+export function BlurOverlay({ style }: { style?: StyleProp<ViewStyle> }) {
+  const uri = useBackgroundUri();
+  const hasBlurTarget = useBlurTarget() !== null;
+  const blurEnabled = useUiStore((state) => state.blurEnabled);
+  const theme = useUiStore((state) => state.theme);
+  const light = theme === 'light' || theme === 'sun';
+  const frosted = blurEnabled && hasBlurTarget;
+  const tint = light ? (frosted ? 'rgba(248, 248, 246, 0.58)' : 'rgba(248, 248, 246, 0.82)') : frosted ? 'rgba(10, 10, 10, 0.55)' : 'rgba(10, 10, 10, 0.8)';
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
+      {frosted ? <FrostView source={uri} style={StyleSheet.absoluteFill} /> : null}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />
+    </View>
+  );
+}
+
 interface SurfaceBaseProps {
   /** What it's made of - see SurfaceMaterial. Default `card`. */
   material?: SurfaceMaterial;

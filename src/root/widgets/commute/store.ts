@@ -17,6 +17,7 @@ import {
 import { POLL_MODES, trainPollMs, usePollingStore } from '@/root/widgets/commute/pollingStore';
 import { blendBoard, carryMs, delayBucket, observedDelays, plannedBoard, recordDelay, typicalDelay, type Recent } from '@/root/widgets/commute/blend';
 import { fetchTrainDepartures, isLateNight, servesJourney, stationLabel, TransperthError, type TrainDeparture } from '@/root/widgets/commute/trains';
+import { recordRequest, tagged } from '@/data/requestLog';
 import { toast } from '@/ui/toast';
 import { travelTime, type TravelMode, type TravelTarget } from '@/root/widgets/commute/travel';
 
@@ -349,7 +350,8 @@ export async function refreshTrains(stop: TrainStop, maxAgeMs = trainPollMs() - 
   if (!takeRequest() && maxAgeMs > 0) return;
   inFlight.add(key);
   try {
-    const departures = await fetchTrainDepartures(stop.line, stop.station);
+    // A refresh asked for by hand (maxAgeMs 0) is logged as manual; the rest are the polling.
+    const departures = await tagged({ invocation: maxAgeMs === 0 ? 'manual' : 'polled' }, () => fetchTrainDepartures(stop.line, stop.station));
     if (trainGate.wait !== 0 || trainGate.until !== 0) {
       trainGate.wait = 0;
       trainGate.until = 0;
@@ -474,7 +476,7 @@ export async function refreshBusLive(stop: BusStop, maxAgeMs = BUS_LIVE_POLL_MS 
   if (!takeRequest() && maxAgeMs > 0) return;
   inFlight.add(key);
   try {
-    const trips = await fetchBusDepartures(stop.code);
+    const trips = await tagged({ invocation: maxAgeMs === 0 ? 'manual' : 'polled' }, () => fetchBusDepartures(stop.code));
     resetBusLiveGate();
     const now = Date.now();
     const table = useCommuteStore.getState().buses[stop.stopId];
@@ -542,7 +544,7 @@ export async function refreshAlerts(): Promise<void> {
   if (inFlight.has('alerts') || (current && Date.now() - current.at < ALERTS_MAX_AGE_MS)) return;
   inFlight.add('alerts');
   try {
-    useCommuteStore.setState({ alerts: { at: Date.now(), items: await fetchServiceAlerts(), error: null } });
+    useCommuteStore.setState({ alerts: { at: Date.now(), items: await tagged({ invocation: 'polled' }, () => fetchServiceAlerts()), error: null } });
   } catch (e) {
     // Keep what was there; try again on the next tick.
     useCommuteStore.setState({ alerts: { at: Date.now(), items: current?.items ?? [], error: e instanceof Error ? e.message : 'Couldn’t reach Transperth' } });
@@ -622,7 +624,17 @@ export async function ensureTimetable(force = false, check = false): Promise<voi
       return;
     }
     useCommuteStore.setState((s) => ({ timetable: { ...s.timetable, busy: true, error: null } }));
+    const syncStart = Date.now();
     const done = await syncTimetable(stopIds, force);
+    // The download happens in native code, outside `fetch`: noted here.
+    recordRequest({
+      url: 'https://www.transperth.wa.gov.au/TimetablePDFs/GoogleTransit/Production/google_transit.zip',
+      startedAt: syncStart,
+      durationMs: Date.now() - syncStart,
+      status: done.hasData ? 200 : null,
+      tag: { invocation: force || check ? 'manual' : 'polled' },
+      description: 'The official timetable download (native; a 304 means it hadn’t changed).',
+    });
     // The train platforms can be found now (if they couldn't be): sync their extracts too.
     if (unresolved && done.hasData) {
       const again = await followedStopIds();

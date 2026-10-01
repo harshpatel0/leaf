@@ -2,6 +2,7 @@ package expo.modules.appsmodule
 
 import android.Manifest
 import android.app.ActivityOptions
+import android.app.KeyguardManager
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Context
@@ -20,6 +21,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.os.UserHandle
 import android.provider.Settings
@@ -139,6 +141,13 @@ class AppsModule : Module() {
     // Reading the system wallpaper needs All-files access on Android 11+
     // (READ_EXTERNAL_STORAGE before that). Canopy only asks when the user picks
     // "System wallpaper" as its background.
+    // Whether the phone is locked (the lock screen is up) and whether the screen is on - for the connection log.
+    Function("getDeviceState") {
+      val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+      val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+      mapOf("locked" to keyguard.isKeyguardLocked, "screenOn" to power.isInteractive)
+    }
+
     Function("hasAllFilesAccess") {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         Environment.isExternalStorageManager()

@@ -19,7 +19,8 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { PinnedRootCard } from '@/root/PinnedCardStrip';
 import { cardTitle, WIDGETS } from '@/root/registry';
-import { Surface } from '@/ui/Surface';
+import { PAGE_GUTTER } from '@/consts/layout';
+import { BlurOverlay, Surface } from '@/ui/Surface';
 import { getHapticsCapabilities, haptics } from '@/utils/haptics';
 
 /** The tap area around the faint grip on the left edge. */
@@ -35,14 +36,18 @@ const BACK_STAGGER_MS = 28;
 const BACK_MS = 170;
 const FLY_SPRING = { damping: 17, stiffness: 170, mass: 0.85 };
 const EASE = Easing.bezier(0.2, 0, 0, 1);
-const PANEL_WIDTH = 320;
+/** Where the stack and the grip sit: down toward the bottom, above the chips and the bar. */
+const BOTTOM_ROOM = 120;
+/** The grip's centre this far above the room left for the bottom bar. */
+const GRIP_LIFT = 110;
 /** A card's heading is 26 (20 when compact); the title over a pinned strip is half that, in the same weight. */
 const HEADING_SIZE = 26;
 const HEADING_SIZE_COMPACT = 20;
 
 /**
- * Root's cards, one tap away from the left edge of Root: a faint bar on the edge. Tap it and the cards slide out
- * of the edge one by one, fanning out from the middle of the stack; tap a card and Root scrolls there. Each row is
+ * Root's cards, one tap away from the left edge of Root, low down by the thumb: a faint bar on the edge. Tap it and
+ * the screen frosts over and the cards slide out of the edge one by one, nearest the bottom first, each the width
+ * of the screen; tap a card and Root scrolls there. Each row is
  * the card's pinned strip (live info at a glance, under the card's own title) or just its widget's name, as
  * Settings says. Only a faint grip is drawn while it's closed - nothing in the menu runs until it's opened.
  */
@@ -60,6 +65,7 @@ export function RootJumpMenu({ cards }: { cards: RootCard[] }) {
   const unmount = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrim = useSharedValue(0);
   const press = useSharedValue(0);
+  const scroller = useRef<ScrollView>(null);
   const isOpen = useRef(false);
   const clicks = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -108,7 +114,7 @@ export function RootJumpMenu({ cards }: { cards: RootCard[] }) {
     if (cards.length === 0 && open) settle(false, 0);
   }, [cards.length, open, settle]);
 
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value * 0.4 }));
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
   // The grip: faint, and it answers a touch (taller, brighter) so it reads as something to press.
   const gripStyle = useAnimatedStyle(() => ({
     opacity: interpolate(press.value, [0, 1], [0.4, 0.85]),
@@ -123,29 +129,37 @@ export function RootJumpMenu({ cards }: { cards: RootCard[] }) {
     useRootStore.getState().setFocusCard(card.id);
   };
 
-  const panelWidth = Math.min(PANEL_WIDTH, width - 24);
+  // Rows run the width of the screen (the pinned strips full width), stacked up from the bottom.
+  const panelWidth = width - PAGE_GUTTER * 2;
   const top = insets.top + stripSpace + 12;
-  const bottom = insets.bottom + 120;
-  const middle = (cards.length - 1) / 2;
+  const bottom = insets.bottom + BOTTOM_ROOM;
   const labelSize = (compact ? HEADING_SIZE_COMPACT : HEADING_SIZE) / 2;
 
   return (
     <>
-      {/* Behind the rows: a tap anywhere else closes it. */}
-      <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrimStyle]} pointerEvents={open ? 'auto' : 'none'}>
+      {/* Behind the rows: the screen frosted and darkened (or lightened on a light theme); a tap on it closes the menu. */}
+      <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]} pointerEvents={open ? 'auto' : 'none'}>
+        <BlurOverlay />
         <Pressable style={StyleSheet.absoluteFill} onPress={() => settle(false, cards.length)} />
       </Animated.View>
 
       {listed ? (
-        <View style={[styles.rows, { top, bottom, width: panelWidth }]} pointerEvents="box-none">
-          <ScrollView contentContainerStyle={styles.rowsContent} showsVerticalScrollIndicator={false} scrollEnabled={open}>
+        <View style={[styles.rows, { top, bottom, left: PAGE_GUTTER, right: PAGE_GUTTER }]} pointerEvents="box-none">
+          <ScrollView
+            ref={scroller}
+            // Nearest the bottom is the last card; a long list scrolls up from there.
+            contentContainerStyle={styles.rowsContent}
+            showsVerticalScrollIndicator={false}
+            scrollEnabled={open}
+            onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}
+          >
             {cards.map((card, index) => {
-              // The rows nearest the middle of the stack (and of the grip) leave first.
-              const order = Math.round(Math.abs(index - middle));
+              // The rows nearest the bottom - by the grip - leave first.
+              const order = cards.length - 1 - index;
               const def = WIDGETS[card.type];
               const asStrip = pinnedLook && !card.deactivated;
               return (
-                <SlideRow key={card.id} order={order} open={open} distance={panelWidth + 30} onPress={() => jump(card)}>
+                <SlideRow key={card.id} order={order} open={open} distance={panelWidth + PAGE_GUTTER + 30} onPress={() => jump(card)}>
                   {asStrip ? (
                     <View style={styles.stripBlock}>
                       {/* Whose strip it is: the card's own title, half the heading's size and the same weight. */}
@@ -172,7 +186,7 @@ export function RootJumpMenu({ cards }: { cards: RootCard[] }) {
       ) : null}
 
       <Pressable
-        style={[styles.handle, { top: height / 2 - HANDLE_HEIGHT / 2 }]}
+        style={[styles.handle, { top: height - insets.bottom - GRIP_LIFT - HANDLE_HEIGHT - 60 }]}
         onPress={() => settle(!open, cards.length)}
         onPressIn={() => {
           press.value = withTiming(1, { duration: 90 });
@@ -232,9 +246,6 @@ function SlideRow({ order, open, distance, onPress, children }: { order: number;
 }
 
 const styles = StyleSheet.create({
-  scrim: {
-    backgroundColor: '#000000',
-  },
   handle: {
     position: 'absolute',
     left: 0,
@@ -250,11 +261,10 @@ const styles = StyleSheet.create({
   },
   rows: {
     position: 'absolute',
-    left: 10,
   },
   rowsContent: {
     flexGrow: 1,
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     gap: 10,
   },
   fly: {
