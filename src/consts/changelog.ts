@@ -31,6 +31,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'fixed', text: 'Commute bus map: a tracked bus is always drawn on its route, snapped to the nearest point along it, instead of off to the side where a stray GPS fix put it.' },
       { kind: 'improved', text: 'Commute rows show a clearer live or timetable icon, and no longer spell out “Timetable”.' },
       { kind: 'fixed', text: 'Media playing on a Nest Hub or other Google Home device (like “Kitchen display”) is now picked up as a live notification even when Google Home posts its control without a media session or a title. Another go - tell us if it still doesn’t show.' },
+      { kind: 'fixed', text: 'Leaf Assistant understands “tick fruit off the shopping list” (the task first, then off), not just “tick off fruit”.' },
       { kind: 'improved', text: 'Sun mode: lime text is a little darker so it reads on white.' },
       { kind: 'fixed', text: 'GPS card: another go at “Finding you” and “No fix yet” - it now always checks the location permission, and asks for a network position when the GPS stays silent (indoors, say).' },
     ],

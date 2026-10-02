@@ -227,6 +227,8 @@ export function planAction(question: string, now = Date.now()): Plan | null {
   // Tasks already on a list.
   const listAfter = '(?:\\s+(?:on|in|from|off|of)\\s+(?:my|the|our)?\\s*(.+))?';
   if ((m = new RegExp(`^(?:tick|check|cross)\\s+off\\s+(.+?)${listAfter}$`, 'i').exec(t))) return { kind: 'task-op', op: 'done', text: m[1], listHint: m[2] ?? '' };
+  // "tick fruit off the shopping list", "check milk off of my list" - the task first, then off.
+  if ((m = /^(?:tick|check)\s+(.+?)\s+off(?:\s+(?:of|on|from|in)\s+(?:my|the|our)?\s*(.+))?$/i.exec(t))) return { kind: 'task-op', op: 'done', text: m[1], listHint: m[2] ?? '' };
   if ((m = new RegExp(`^(?:mark|set)\\s+(.+?)\\s+(?:as\\s+)?(?:done|complete|completed|finished)${listAfter}$`, 'i').exec(t))) return { kind: 'task-op', op: 'done', text: m[1], listHint: m[2] ?? '' };
   if ((m = new RegExp(`^(?:untick|uncheck|un-?mark)\\s+(.+?)${listAfter}$`, 'i').exec(t)) ?? (m = new RegExp(`^(?:mark|set)\\s+(.+?)\\s+(?:as\\s+)?(?:not done|incomplete|not finished|to do)${listAfter}$`, 'i').exec(t))) return { kind: 'task-op', op: 'undone', text: m[1], listHint: m[2] ?? '' };
   if ((m = /^(?:clear|remove|delete)\s+(?:all\s+)?(?:the\s+)?(?:completed|done|finished|ticked(?:[- ]off)?)(?:\s+(?:tasks?|items?|to-?dos?))?(?:\s+(?:from|on|in|of)\s+(?:my|the|our)?\s*(.+))?$/i.exec(t))) return { kind: 'task-op', op: 'clear-done', text: '', listHint: m[1] ?? '' };
