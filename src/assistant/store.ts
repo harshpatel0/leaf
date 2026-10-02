@@ -34,7 +34,7 @@ interface AssistantState {
   embedding: boolean;
   setEmbedding: (on: boolean) => void;
   /**
-   * Advanced: takes the harness off. A question Leaf Assistant can't place isn't refused but looked up (DuckDuckGo), and the
+   * "Allow Leaf Assistant to search for stuff using DuckDuckGo": a question it can't place isn't refused but looked up, and the
    * answer comes with a warning that it isn't trained on that. Off until asked.
    */
   answerAnything: boolean;

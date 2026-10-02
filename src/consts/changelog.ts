@@ -25,7 +25,7 @@ export const CHANGELOG: Release[] = [
     date: '2026-10-02',
     changes: [
       { kind: 'new', text: 'Leaf Assistant: an optional embedding model (Settings → Leaf Assistant, about 8 MB, unpacked from Leaf when you switch it on, deleted when you switch it off). It runs on the phone, never goes online, and understands many more ways of saying things - like “cross bread off the shopping list” or “i have bought the fruit” - to tick, untick, remove, add or clear tasks.' },
-      { kind: 'new', text: 'Leaf Assistant, Advanced → “answer anything”: takes the harness off, so a question it can’t place is looked up on DuckDuckGo instead of refused - with a note at the bottom saying not to trust that answer, because it isn’t trained on it.' },
+      { kind: 'new', text: 'Leaf Assistant → “Allow Leaf Assistant to search for stuff using DuckDuckGo”: a question it can’t place is looked up on DuckDuckGo instead of refused - with a note at the bottom saying not to trust that answer, because it isn’t trained on it.' },
       { kind: 'improved', text: 'Leaf Assistant’s “Also use deleted cards’ data” is now “Use data from cards that aren’t on Root”, which is what it does: it reads what those cards left saved on your phone.' },
       { kind: 'fixed', text: 'Leaf Assistant understands “tick fruit off the shopping list” (the task first, then off), not just “tick off fruit”.' },
     ],

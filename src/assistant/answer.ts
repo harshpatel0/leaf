@@ -831,12 +831,12 @@ export function ask(question: string): Reply | null {
   if (command) return commandReply(command, false);
   // Nothing of Leaf's fits, but it's asking what something is ("who was Ada Lovelace"): that's DuckDuckGo's.
   if (definitionOf(text)) return duckDuckGoReply(text);
-  // Advanced - the harness is off: anything it couldn't place is looked up instead, with a warning about the answer.
+  // Allowed to search (Settings): anything it couldn't place is looked up on DuckDuckGo instead, with a warning about the answer.
   if (useAssistantStore.getState().answerAnything) return untrusted(duckDuckGoReply(text));
   return { ...reply('unknown', REFUSAL, { unresolved: true }), understood: false };
 }
 
-/** What sits at the bottom of an answer to something Leaf Assistant was never made for (Settings → Leaf Assistant → Answer anything). */
+/** What sits at the bottom of an answer to something Leaf Assistant was never made for (Settings → Leaf Assistant → search using DuckDuckGo). */
 export const UNTRUSTED_NOTE = 'I wouldn’t trust that answer tbh - Leaf Assistant isn’t trained on this';
 
 function untrusted(answer: Reply): Reply {

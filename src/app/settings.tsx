@@ -999,9 +999,9 @@ export default function SettingsScreen() {
               <Row
                 variant="toggle"
                 icon={<Ban size={18} color={colors.textMuted} />}
-                label="Advanced: answer anything"
-                description="Takes the harness off. Instead of saying it can only work with your cards, Leaf Assistant looks any question up on DuckDuckGo and shows what it finds - with a note at the bottom that you shouldn’t trust it, because it isn’t trained on that. It goes online, only when you press go"
-                keywords="assistant advanced harness disable unrestricted random questions answer anything duckduckgo untrusted"
+                label="Allow Leaf Assistant to search for stuff using DuckDuckGo"
+                description="Instead of saying it can only work with your cards, a question Leaf Assistant can’t place is looked up on DuckDuckGo and it shows what it finds - with a note at the bottom that you shouldn’t trust it, because it isn’t trained on that. It goes online, only when you press go"
+                keywords="assistant search stuff duckduckgo web random questions answer anything lookup untrusted"
                 value={assistantAnything}
                 onValueChange={(on) => useAssistantStore.getState().setAnswerAnything(on)}
               />
