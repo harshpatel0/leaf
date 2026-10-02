@@ -336,6 +336,7 @@ export default function SettingsScreen() {
   const disabledCards = useRootStore((state) => state.disabledWidgets.length);
   const assistantOn = useAssistantStore((state) => state.enabled);
   const naasChosen = useAssistantStore((state) => state.naas);
+  const assistantSearch = useAssistantStore((state) => state.replaceSearch);
   // The No card (NaaS) being switched off turns the unresolved-question option off with it.
   const noCardOn = useRootStore((state) => !state.disabledWidgets.includes("no")) && isWidgetEnabled("no");
   const cardDataCount = useCardDataEntries().length;
@@ -934,9 +935,18 @@ export default function SettingsScreen() {
                 variant="nav"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Ask Leaf Assistant"
-                description="Or tap the sparkle in Root’s search bar"
+                description="Or tap the sparkle in a search bar, or find it in the Leaf menu"
                 keywords="assistant try ask question"
                 onPress={() => useAssistantSheet.getState().show()}
+              />
+              <Row
+                variant="toggle"
+                icon={<Sparkles size={18} color={colors.textMuted} />}
+                label="Use it for Root’s search"
+                description="Tapping Root’s search bar opens Leaf Assistant instead. It answers as you type, and commands like “timer 5m” still work"
+                keywords="assistant replace root search bar command line instead"
+                value={assistantSearch}
+                onValueChange={(on) => useAssistantStore.getState().setReplaceSearch(on)}
               />
               <Row
                 variant="toggle"

@@ -50,3 +50,8 @@ modules/*/android/.cxx/
 
 # shared release builds (scripts/serve-builds.mjs)
 /builds/
+
+# build server runtime data (clone, APKs, token)
+build-server/data/
+builds/
+build-server/src/

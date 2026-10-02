@@ -21,6 +21,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.5.1',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'new', text: 'Leaf Assistant answers as you type (a short pause after you stop), and can find any of your cards - ask about movies, traffic, scores, reminders, news or where you are, and it reads the right card. “What time is it in Kenya?” works for any big city or country (it uses World time’s list, nothing is looked up online).' },
+      { kind: 'new', text: 'Leaf Assistant can do things with your cards: “set a timer for 5 minutes”, “add milk to my shopping list”, “take a note that…”, “pause the music”, “start the stopwatch”. Things that only touch your phone happen when you press go; anything that goes online (a flight, a movie, a stock, another city’s weather) waits behind a button you tap.' },
+      { kind: 'improved', text: 'If the card a question needs is switched off - or its kind is turned off in Leaf → Cards, or you haven’t added it - Leaf Assistant says so and gives you a button to turn it on or add it, instead of answering from old data. Commute used to say “nothing is due” while switched off.' },
+      { kind: 'new', text: 'Leaf Assistant is in the Leaf menu (hold the bar) and in Tiles’ and the drawer’s search bar, as well as Root’s. A new setting, “Use it for Root’s search”, makes Root’s search bar open Leaf Assistant instead.' },
+      { kind: 'improved', text: 'The GPS card asks for precise location when Android only allowed approximate: an “Allow precise location” button appears, and if Android won’t ask again it opens its settings. Leaf Assistant offers the same when you ask where you are.' },
+      { kind: 'fixed', text: 'Swiping up from the Leaf button or the search bar on Tiles no longer also pulls out the pinned tiles tray. It’s also harder to bring up by accident: a longer, more deliberate swipe is needed (putting it away is as easy as before).' },
+      { kind: 'improved', text: 'The Commute card does much less work while it’s open: the day’s timetable is no longer searched again on every update, which should stop it slowing the phone down.' },
+    ],
+  },
+  {
     version: '1.5.0',
     date: '2026-10-02',
     changes: [

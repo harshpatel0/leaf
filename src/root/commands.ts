@@ -570,13 +570,26 @@ const assistant: Parser = (input) => {
     type: answer.type ?? 'notes',
     title: answer.say,
     sub: [...answer.lines.slice(0, 2), answer.source].filter(Boolean).join(' · ') || 'Leaf Assistant',
-    run: () => void answer.jump?.(),
+    // Running the row does the thing it offers (start the timer, turn the card on); otherwise it opens the card.
+    run: () => void (answer.act ? answer.act.run() : answer.jump?.()),
     assistant: { icon: Sparkles },
   };
 };
 
 // Order matters: specific keywords first, a card by name next to last, bare maths last.
-const PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, wikipedia, duckDuckGo, webSearch, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc, assistant];
+const CARD_PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, wikipedia, duckDuckGo, webSearch, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
+const PARSERS: Parser[] = [...CARD_PARSERS, assistant];
+
+/** A card's own command for this text, without Leaf Assistant's answer - what the assistant runs when asked to do something. */
+export function parseCardCommand(input: string): Command | null {
+  const text = input.trim();
+  if (!text) return null;
+  for (const parse of CARD_PARSERS) {
+    const command = parse(text);
+    if (command && isWidgetEnabled(command.type)) return command;
+  }
+  return null;
+}
 
 export function parseCommand(input: string): Command | null {
   const text = input.trim();

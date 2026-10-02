@@ -1,5 +1,5 @@
 import { CornerDownLeft, Sparkles } from 'lucide-react-native';
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ask, type Reply } from '@/assistant/answer';
@@ -12,7 +12,7 @@ import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
-const EXAMPLES = ['When’s my next train?', 'What’s on my shopping list?', 'How’s the weather?', 'What’s playing?', 'What can you do?'];
+const EXAMPLES = ['When’s my next train?', 'Is there traffic?', 'What time is it in Kenya?', 'Set a timer for 5 minutes', 'Add milk to my shopping list', 'What can you do?'];
 
 /** The note that goes wherever the assistant is introduced. */
 export const ASSISTANT_NOTE =
@@ -38,13 +38,61 @@ export function AssistantSheet() {
   );
 }
 
+/** How long after the last keystroke the answer updates. The assistant is quick, so this is only to skip mid-word flicker. */
+const LIVE_DELAY_MS = 160;
+
 function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [query, setQuery] = useState(seed);
-  // Opened from the search bar with a question already typed: answered on the first frame.
-  const [reply, setReply] = useState<Reply | null>(() => (seed.trim() ? ask(seed) : null));
+  // What's being answered: follows the field a moment after typing stops, or at once on submit. Opened from the
+  // search bar with a question already typed, it's answered on the first frame.
   const [asked, setAsked] = useState(seed.trim());
+  // The answer read at the moment of submit (fresh from the cards), which stands in for the typing-time one.
+  const [submitted, setSubmitted] = useState<{ q: string; reply: Reply | null } | null>(null);
+  const [done, setDone] = useState<{ q: string; say: string } | null>(null);
+  const [naas, setNaas] = useState<{ q: string; reply: Reply } | null>(null);
+  const typed = useMemo(() => (asked ? ask(asked) : null), [asked]);
+  const live = submitted && submitted.q === asked ? submitted.reply : typed;
+  const reply = naas && naas.q === asked ? naas.reply : live;
+  const finished = done && done.q === asked ? done.say : null;
+
+  // Live answers: typing updates the reply after a short pause. Looking is all it does - anything that DOES
+  // something (a timer, a task) waits for go or a tap.
+  useEffect(() => {
+    const q = query.trim();
+    if (q === asked) return;
+    const timer = setTimeout(() => setAsked(q), q ? LIVE_DELAY_MS : 0);
+    return () => clearTimeout(timer);
+  }, [query, asked]);
+
+  /** Do what the reply offers (start the timer, add the task, turn the card on), then say it's done. */
+  const perform = useCallback(
+    (answer: Reply, question: string) => {
+      const act = answer.act;
+      if (!act) return;
+      haptics.confirm();
+      void Promise.resolve(act.run())
+        .then(() => {
+          setDone({ q: question, say: act.doneSay });
+          if (act.closes) onClose();
+        })
+        .catch(() => setDone({ q: question, say: 'That didn’t work - try opening the card.' }));
+    },
+    [onClose],
+  );
+
+  // Opened with a request already typed ("set a timer for 5 minutes"): it was submitted over there, so do it now.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !seed.trim()) return;
+    seeded.current = true;
+    const answer = ask(seed);
+    if (answer?.autoJump && answer.jump) {
+      answer.jump();
+      onClose();
+    } else if (answer?.act?.auto) perform(answer, seed.trim());
+  }, [seed, onClose, perform]);
 
   const submit = (text: string) => {
     const question = text.trim();
@@ -52,23 +100,27 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
     haptics.tick();
     setQuery(question);
     setAsked(question);
+    setNaas(null);
     const answer = ask(question);
-    setReply(answer);
-    // Can't be resolved, and the setting says to ask the No card (NaaS): its answer replaces the explanation.
-    if (answer?.unresolved && naasActive()) {
-      setReply({ ...answer, say: 'Asking the No card…', lines: [], source: null, jump: null, jumpLabel: null });
-      fetchNo()
-        .then((no) => setReply({ ...answer, say: no, source: 'From the No card (NaaS) - this one came from the internet', understood: true, type: 'no' }))
-        .catch(() => setReply(answer));
-    }
+    setSubmitted({ q: question, reply: answer });
+    // Asked to do something that only touches this phone: do it.
+    if (answer?.act?.auto) perform(answer, question);
     // "Open my notes" is a request to go there.
     if (answer?.autoJump && answer.jump) {
       answer.jump();
       onClose();
     }
+    // Can't be resolved, and the setting says to ask the No card (NaaS): its answer replaces the explanation.
+    if (answer?.unresolved && naasActive()) {
+      setNaas({ q: question, reply: { ...answer, say: 'Asking the No card…', lines: [], source: null, jump: null, jumpLabel: null, act: null } });
+      fetchNo()
+        .then((no) => setNaas({ q: question, reply: { ...answer, say: no, source: 'From the No card (NaaS) - this one came from the internet', understood: true, type: 'no', act: null } }))
+        .catch(() => setNaas(null));
+    }
   };
 
   const Icon = reply?.type ? WIDGETS[reply.type].Icon : Sparkles;
+  const act = reply?.act && !finished ? reply.act : null;
 
   return (
     <View style={styles.body}>
@@ -80,34 +132,45 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
             </Text>
             <View style={styles.sayRow}>
               <Icon size={22} color={reply.understood ? colors.accent : colors.textFaint} />
-              <Text style={[styles.say, { color: reply.understood ? colors.text : colors.textMuted, fontFamily: fonts.bold }]}>{reply.say}</Text>
+              <Text style={[styles.say, { color: reply.understood ? colors.text : colors.textMuted, fontFamily: fonts.bold }]}>{finished ?? reply.say}</Text>
             </View>
-            {reply.lines.map((line) => (
-              <Text key={line} style={[styles.line, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-                {line}
-              </Text>
-            ))}
+            {finished
+              ? null
+              : reply.lines.map((line) => (
+                  <Text key={line} style={[styles.line, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+                    {line}
+                  </Text>
+                ))}
             {reply.source ? <Text style={[styles.source, { color: colors.textFaint, fontFamily: fonts.medium }]}>{reply.source}</Text> : null}
-            {reply.jump && reply.jumpLabel ? (
-              <PressableSurface
-                material="accent"
-                radius={16}
-                style={styles.jump}
-                onPress={() => {
-                  haptics.confirm();
-                  reply.jump?.();
-                  onClose();
-                }}
-              >
-                <Text style={[styles.jumpLabel, { color: colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={1}>
-                  {reply.jumpLabel}
-                </Text>
-              </PressableSurface>
-            ) : null}
+            <View style={styles.buttons}>
+              {act ? (
+                <PressableSurface material="accent" radius={16} style={styles.jump} onPress={() => perform(reply, asked)}>
+                  <Text style={[styles.jumpLabel, { color: colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={1}>
+                    {act.label}
+                  </Text>
+                </PressableSurface>
+              ) : null}
+              {reply.jump && reply.jumpLabel ? (
+                <PressableSurface
+                  material={act ? 'inset' : 'accent'}
+                  radius={16}
+                  style={styles.jump}
+                  onPress={() => {
+                    haptics.confirm();
+                    reply.jump?.();
+                    onClose();
+                  }}
+                >
+                  <Text style={[styles.jumpLabel, { color: act ? colors.text : colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={1}>
+                    {reply.jumpLabel}
+                  </Text>
+                </PressableSurface>
+              ) : null}
+            </View>
           </Surface>
         ) : (
           <View style={styles.examples}>
-            <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>Ask about your cards. Try:</Text>
+            <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>Ask about your cards, or tell them what to do. Try:</Text>
             {EXAMPLES.map((example) => (
               <Pressable key={example} onPress={() => submit(example)} style={({ pressed }) => [styles.example, pressed && styles.pressed]}>
                 <Text style={[styles.exampleText, { color: colors.text, fontFamily: fonts.medium }]}>{example}</Text>
@@ -147,7 +210,8 @@ const styles = StyleSheet.create({
   say: { flex: 1, fontSize: 22, lineHeight: 28 },
   line: { fontSize: 14, lineHeight: 20 },
   source: { fontSize: 11, letterSpacing: 0.4, marginTop: 2 },
-  jump: { alignSelf: 'flex-start', paddingHorizontal: 18, paddingVertical: 11, marginTop: 6 },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+  jump: { alignSelf: 'flex-start', paddingHorizontal: 18, paddingVertical: 11 },
   jumpLabel: { fontSize: 14 },
   examples: { gap: 2 },
   hint: { fontSize: 13, paddingBottom: 6 },

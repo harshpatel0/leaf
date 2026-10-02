@@ -1,5 +1,5 @@
 import { router, usePathname } from 'expo-router';
-import { ChevronsDownUp, ChevronsUpDown, Leaf as LeafGlyph, ListChecks, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react-native';
+import { ChevronsDownUp, ChevronsUpDown, Leaf as LeafGlyph, ListChecks, Plus, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, AppState, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -16,6 +16,7 @@ import { useBounceStyle } from '@/launch/bounce';
 import { registerLeaf } from '@/launch/launchStore';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { assistantReplacesSearch, useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { SEARCH_BAR, SearchOverlay } from '@/components/SearchOverlay';
 import { THEME_LABEL, THEME_ORDER } from '@/consts/colors';
 import { PageId } from '@/consts/pages';
@@ -93,6 +94,8 @@ export function BottomBar() {
   const hasCards = useRootStore((state) => state.cards.length > 0);
   const anyOpen = useRootStore((state) => state.cards.some((card) => !card.collapsed));
   const anyClosed = useRootStore((state) => state.cards.some((card) => card.collapsed));
+  const assistantOn = useAssistantStore((state) => state.enabled);
+  const assistantSearch = useAssistantStore((state) => state.enabled && state.replaceSearch);
   const items: LeafMenuItem[] = useMemo(() => {
     const list: LeafMenuItem[] = [];
 
@@ -124,19 +127,29 @@ export function BottomBar() {
       list.push({ key: 'settings', label: 'Settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
     }
 
+    // Leaf Assistant (when it's on): nearest the thumb, on every page but Settings.
+    if (assistantOn && !isSettings) {
+      list.unshift({ key: 'assistant', label: 'Leaf Assistant', Icon: Sparkles, onSelect: () => useAssistantSheet.getState().show() });
+    }
+
     // Every theme except the one already active, like Ratio.
     for (const themeId of [...THEME_ORDER].reverse()) {
       if (themeId === theme) continue;
       list.push({ key: `theme-${themeId}`, label: THEME_LABEL[themeId], Icon: THEME_ICON[themeId], onSelect: () => setTheme(themeId) });
     }
     return list;
-  }, [isSettings, currentPage, theme, setTheme, hasCards, anyOpen, anyClosed]);
+  }, [isSettings, currentPage, theme, setTheme, hasCards, anyOpen, anyClosed, assistantOn]);
 
   const openProgress = useSharedValue(0);
   const activeIndex = useSharedValue(-1);
 
   const triggerItem = useCallback((index: number) => items[index]?.onSelect(), [items]);
   const openSearch = useCallback(() => {
+    // Settings → Leaf Assistant → "Use for Root's search": Root's bar asks the assistant instead.
+    if (assistantReplacesSearch() && useUiStore.getState().settledPage === PageId.Root) {
+      useAssistantSheet.getState().show();
+      return;
+    }
     // If search somehow still counts as open with nothing showing, tapping the bar starts it afresh.
     setSearchVisible(false);
     requestAnimationFrame(() => setSearchVisible(true));
@@ -214,7 +227,9 @@ export function BottomBar() {
   const placeholder = isSettings
     ? 'Search settings'
     : currentPage === PageId.Root
-      ? 'Tap to type a command'
+      ? assistantSearch
+        ? 'Tap to ask Leaf Assistant'
+        : 'Tap to type a command'
       : 'Tap to search for apps';
 
   // First-run setup and the tour have their own buttons.

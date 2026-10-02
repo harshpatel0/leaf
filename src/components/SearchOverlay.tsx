@@ -98,8 +98,8 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
           onSubmitEditing={runCommand}
           style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
         />
-        {mode === 'widgets' && assistantOn ? (
-          // Leaf Assistant, with what's typed so far.
+        {assistantOn ? (
+          // Leaf Assistant, with what's typed so far - on Root's search and on Tiles' / the drawer's app search alike.
           <Pressable
             hitSlop={12}
             onPress={() => {

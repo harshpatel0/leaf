@@ -31,6 +31,32 @@ function runsOn(service: TransitService, ymd: string, weekday: number): boolean 
  * midnight (a 25:10 departure is 1:10 today).
  */
 export function nextBusDepartures(table: StopTimetable, from: number, count: number, routes?: string[] | null): BusDeparture[] {
+  // The open Commute card asks this several times a second for each stop (the board, the map's "just left", the
+  // buses that left), and every answer used to scan the stop's whole day - three days of it - from scratch. The
+  // list only changes as the clock moves on, so it is worked out once per half minute and trimmed to `from`.
+  const bucket = Math.floor(from / WINDOW_MS) * WINDOW_MS;
+  const wanted = count + WINDOW_SLACK;
+  const key = `${bucket}|${wanted}|${routes?.length ? [...routes].sort().join(',') : ''}`;
+  let perTable = cache.get(table);
+  if (!perTable) cache.set(table, (perTable = new Map()));
+  let list = perTable.get(key);
+  if (!list) {
+    if (perTable.size >= CACHE_PER_TABLE) perTable.clear();
+    perTable.set(key, (list = scan(table, bucket, wanted, routes)));
+  }
+  const out = list.filter((d) => d.time >= from).slice(0, count);
+  // The half minute held more departures than the slack allowed for (a very busy stop): ask properly.
+  if (out.length < count && list.length >= wanted) return scan(table, from, count, routes);
+  return out;
+}
+
+/** Cached lists: how wide a window one answer serves, how many extra departures it carries, how many it keeps per stop. */
+const WINDOW_MS = 30_000;
+const WINDOW_SLACK = 12;
+const CACHE_PER_TABLE = 48;
+const cache = new WeakMap<StopTimetable, Map<string, BusDeparture[]>>();
+
+function scan(table: StopTimetable, from: number, count: number, routes?: string[] | null): BusDeparture[] {
   const only = routes?.length ? new Set(routes) : null;
   const out: BusDeparture[] = [];
   for (const offset of [-1, 0, 1]) {

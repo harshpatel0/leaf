@@ -50,7 +50,9 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const { status, ask } = useGpsFollow(active);
   const fix = useGpsStore((state) => state.fix);
   const place = useGpsStore((state) => state.place);
-  const flights = useNearbyFlights(active && status === 'ready' && data.flights === true);
+  // Approximate still follows you (coarsely); only turning it on and Go need the precise kind.
+  const located = status === 'ready' || status === 'approximate';
+  const flights = useNearbyFlights(active && located && data.flights === true);
 
   // Navigating: the route on the map, the next turn on top, the way to go below. Set up by Go.
   const nav = useNavStore((state) => state.active);
@@ -102,21 +104,27 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           <Text style={[styles.goText, { color: colors.accentInk, fontFamily: fonts.bold }]}>Go</Text>
         </PressableSurface>
       ) : null}
-      {!nav && place && status === 'ready' ? (
+      {!nav && status === 'approximate' ? (
+        <PressableSurface material="accent" radius={999} style={styles.goTop} onPress={ask}>
+          <LocateFixed size={14} color={colors.accentInk} />
+          <Text style={[styles.goText, { color: colors.accentInk, fontFamily: fonts.bold }]}>Allow precise location</Text>
+        </PressableSurface>
+      ) : null}
+      {!nav && place && located ? (
         <Text style={[styles.place, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
           {place}
         </Text>
       ) : null}
 
-      {status !== 'ready' ? (
+      {!located ? (
         <View style={styles.centre}>
           <LocateFixed size={22} color={colors.textMuted} />
           <Text style={[styles.hint, { color: colors.textMuted, fontFamily: fonts.medium }]}>
-            {status === 'denied' ? 'Location is off for Leaf - allow it in Android’s settings' : status === 'needs' ? 'Allow location to follow you on the map' : 'Finding you…'}
+            {status === 'denied' ? 'Location is off for Leaf - allow it in Android’s settings' : status === 'needs' ? 'Allow precise location to follow you on the map' : 'Finding you…'}
           </Text>
-          {status === 'needs' ? (
+          {status === 'needs' || status === 'denied' ? (
             <PressableSurface material="accent" radius={18} style={styles.allow} onPress={ask}>
-              <Text style={[styles.allowText, { color: colors.accentInk, fontFamily: fonts.bold }]}>Allow location</Text>
+              <Text style={[styles.allowText, { color: colors.accentInk, fontFamily: fonts.bold }]}>{status === 'denied' ? 'Open settings' : 'Allow location'}</Text>
             </PressableSurface>
           ) : null}
         </View>

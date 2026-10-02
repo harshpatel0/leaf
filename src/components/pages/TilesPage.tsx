@@ -82,6 +82,16 @@ const TRAY_REVEAL = 140;
 /** Past this share of the way (or a flick), letting go finishes opening / closing. */
 const TRAY_COMMIT = 0.35;
 const TRAY_FLICK = 500;
+/**
+ * Pulling the tray UP is deliberately harder than putting it away, since a stray swipe at the bottom of the page
+ * kept bringing it out: the first stretch of the swipe does nothing, it takes a longer pull to bring it up and to
+ * commit, and a flick only counts when it has also gone a fair way.
+ */
+const TRAY_OPEN_SLACK = 24;
+const TRAY_OPEN_REVEAL = 190;
+const TRAY_OPEN_COMMIT = 0.65;
+const TRAY_OPEN_FLICK = 1200;
+const TRAY_OPEN_FLICK_MIN = 0.35;
 /** The tray's frost rises with it and stays while it's up. */
 const VEIL_APPEAR_MS = 300;
 /** Folded away, the pinned cards leave this much at the top (the veil's peeking edge). */
@@ -106,7 +116,7 @@ export function TilesPage() {
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
   const shadow = usePageTextShadow();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   // A tile held or dragged: the page holds still and its own swipes stand aside.
   const holding = useDragStore((state) => state.holding || state.drag !== null);
 
@@ -276,6 +286,12 @@ export function TilesPage() {
   /** This swipe drives the pinned-tiles tray (up to reveal, down to tuck away). */
   const drivingTray = useRef(false);
   const directionDecided = useRef(false);
+  /** The swipe began on the bottom bar (the search pill or the Leaf button): that's the bar's, never the tray's. */
+  const fromBar = useRef(false);
+  const barTop = useRef(Infinity);
+  useEffect(() => {
+    barTop.current = height - insets.bottom - BOTTOM_BAR_SPACE;
+  }, [height, insets.bottom]);
 
   const clearHold = useCallback(() => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
@@ -289,6 +305,9 @@ export function TilesPage() {
       .activeOffsetY([-15, 15])
       .failOffsetX([-20, 20])
       .simultaneousWithExternalGesture(native)
+      .onBegin((e) => {
+        fromBar.current = e.absoluteY >= barTop.current;
+      })
       .onStart(() => {
         // Which way it's going isn't known yet at activation (translation
         // reads 0 here) - the first movement decides, in onUpdate.
@@ -298,6 +317,8 @@ export function TilesPage() {
         reconcileTray();
       })
       .onUpdate((e) => {
+        // Started on the bar: its own gesture (hold for the Leaf menu, tap for search) has this touch.
+        if (fromBar.current) return;
         if (!directionDecided.current) {
           if (e.translationY === 0) return;
           directionDecided.current = true;
@@ -329,7 +350,9 @@ export function TilesPage() {
           veilFade.value = 1;
           setVeilLive(true);
         }
-        const moved = -e.translationY / TRAY_REVEAL;
+        const moved = trayOpenRef.current
+          ? -e.translationY / TRAY_REVEAL
+          : Math.max(0, -e.translationY - TRAY_OPEN_SLACK) / TRAY_OPEN_REVEAL;
         tray.value = Math.min(1, Math.max(0, (trayOpenRef.current ? 1 : 0) + moved));
       })
       .onEnd((e) => {
@@ -338,8 +361,8 @@ export function TilesPage() {
           drivingTray.current = false;
           const opening = !trayOpenRef.current;
           const share = opening ? tray.value : 1 - tray.value;
-          const flick = opening ? e.velocityY < -TRAY_FLICK : e.velocityY > TRAY_FLICK;
-          const done = share > TRAY_COMMIT || flick;
+          const flick = opening ? e.velocityY < -TRAY_OPEN_FLICK && share > TRAY_OPEN_FLICK_MIN : e.velocityY > TRAY_FLICK;
+          const done = share > (opening ? TRAY_OPEN_COMMIT : TRAY_COMMIT) || flick;
           setTray(opening ? done : !done);
           return;
         }

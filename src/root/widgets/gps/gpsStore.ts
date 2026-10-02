@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
+import { Linking } from 'react-native';
 import { create } from 'zustand';
 
 /** Where the phone is and how it's moving - the GPS card's one source, shared with its summary line. */
@@ -46,11 +47,31 @@ function fixOf(location: Location.LocationObject): GpsFix {
   };
 }
 
-export type GpsStatus = 'checking' | 'needs' | 'denied' | 'ready';
+/** `approximate`: allowed, but only roughly (Android's "Approximate" choice) - it follows you, coarsely, and can ask for precise. */
+export type GpsStatus = 'checking' | 'needs' | 'denied' | 'approximate' | 'ready';
+
+/** Granted - but is it precise? Android lets people allow "Approximate" only; every other platform answer counts as precise. */
+const grantedStatus = (permission: Location.LocationPermissionResponse): GpsStatus => (permission.android?.accuracy === 'coarse' ? 'approximate' : 'ready');
+
+/**
+ * A tap on "Allow location" / "Allow precise location": asks Android (asking again after "Approximate" is its
+ * upgrade to precise), or opens Android's settings when it has stopped asking. Resolves to where that leaves things.
+ */
+export async function askForLocation(): Promise<GpsStatus> {
+  const current = await Location.getForegroundPermissionsAsync();
+  const wantsMore = !current.granted || current.android?.accuracy === 'coarse';
+  if (wantsMore && !current.canAskAgain) {
+    void Linking.openSettings();
+    return current.granted ? grantedStatus(current) : 'denied';
+  }
+  const permission = await Location.requestForegroundPermissionsAsync();
+  return permission.granted ? grantedStatus(permission) : permission.canAskAgain ? 'needs' : 'denied';
+}
 
 /**
  * Follows the phone while `active` (the card is on screen): a fix about every second and a half. Never asks for
- * permission by itself - `ask` is for a tap on the card's button - and stops listening the moment it isn't active.
+ * permission by itself - `ask` is for a tap on the card's button (allow location, or upgrade approximate to precise,
+ * or open Android's settings when it won't ask again) - and stops listening the moment it isn't active.
  */
 export function useGpsFollow(active: boolean): { status: GpsStatus; ask: () => void } {
   const [status, setStatus] = useState<GpsStatus>('checking');
@@ -67,7 +88,7 @@ export function useGpsFollow(active: boolean): { status: GpsStatus; ask: () => v
         setStatus(permission.canAskAgain ? 'needs' : 'denied');
         return;
       }
-      setStatus('ready');
+      setStatus(grantedStatus(permission));
       try {
         // Something to draw straight away while the first real fix comes in.
         const last = await Location.getLastKnownPositionAsync();
@@ -88,8 +109,8 @@ export function useGpsFollow(active: boolean): { status: GpsStatus; ask: () => v
   }, [active, attempt]);
 
   const ask = () => {
-    void Location.requestForegroundPermissionsAsync().then((permission) => {
-      setStatus(permission.granted ? 'ready' : 'denied');
+    void askForLocation().then((next) => {
+      setStatus(next);
       setAttempt((n) => n + 1);
     });
   };

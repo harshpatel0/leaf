@@ -86,6 +86,38 @@ export function cityFor(zone: string): string {
   return CITIES.find((c) => c.zone === zone)?.city ?? zone.split('/').pop()?.replace(/_/g, ' ') ?? zone;
 }
 
+const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** What people call places, to the name the list uses ("usa", "nyc", "turkey"). */
+const PLACE_ALIASES: Record<string, string> = {
+  usa: 'united states', us: 'united states', america: 'united states', states: 'united states', uk: 'united kingdom',
+  britain: 'united kingdom', england: 'united kingdom', 'great britain': 'united kingdom', uae: 'uae', emirates: 'uae',
+  turkey: 'turkiye', korea: 'south korea', holland: 'netherlands', nyc: 'new york', 'new york city': 'new york',
+  la: 'los angeles', sf: 'san francisco', 'ho chi minh': 'ho chi minh city', saigon: 'ho chi minh city', 'kl': 'kuala lumpur',
+  'hk': 'hong kong', 'sth africa': 'south africa', 'new zealand': 'new zealand', nz: 'new zealand', 'sao paulo': 'sao paulo',
+};
+
+/**
+ * The places in the built-in list that a name stands for: a city ("nairobi"), or a country's cities ("kenya",
+ * up to four different zones - "australia" gives Perth, Sydney...). Spelling and accents are forgiven; names it
+ * doesn't know give nothing (it never looks anything up online).
+ */
+export function placesNamed(name: string): (typeof CITIES)[number][] {
+  const typed = plain(name).replace(/^the\s+/, '');
+  const n = PLACE_ALIASES[typed] ?? typed;
+  if (n.length < 2) return [];
+  const pick = (test: (c: (typeof CITIES)[number]) => boolean) => {
+    const seen = new Set<string>();
+    return CITIES.filter(test).filter((c) => (seen.has(c.zone) ? false : (seen.add(c.zone), true))).slice(0, 4);
+  };
+  const exactCity = pick((c) => plain(c.city) === n);
+  if (exactCity.length) return exactCity;
+  const exactCountry = pick((c) => plain(c.country) === n);
+  if (exactCountry.length) return exactCountry;
+  if (n.length < 3) return [];
+  return pick((c) => plain(c.city).startsWith(n)).length ? pick((c) => plain(c.city).startsWith(n)) : pick((c) => plain(c.country).startsWith(n));
+}
+
 /** Wall-clock parts in a zone, via the device's time zone data. */
 export function partsIn(zone: string, at: number): { hour: number; minute: number; dayKey: number } {
   const parts = new Intl.DateTimeFormat('en-GB', {
