@@ -1,6 +1,8 @@
 import { Linking } from 'react-native';
 
 import { PageId } from '@/consts/pages';
+import { useInstalledAppsStore } from '@/data/installedAppsStore';
+import { launchApp } from '@/native/apps';
 import { runAsAssistant } from '@/data/requestLog';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
@@ -573,6 +575,32 @@ function whenWords(at: number, now: number): string {
   return `${label} ${time}`;
 }
 
+const TINDER = 'com.tinder';
+const FLIRT_LINES = [
+  'Flattered, but I’m a launcher assistant - my love life is mostly your to-do list. There’s an app built for this, though.',
+  'I’d say yes, but I live in your phone and I’m terrible at dinner. Maybe try an app made for finding someone?',
+  'You deserve better than a sidekick that lives next to your calendar. There’s an app for that.',
+  'I’m married to my work - mostly your trains and shopping lists. Tinder, on the other hand, is looking for you.',
+];
+
+/** A joke request ("will you marry me"): a light answer, and a button to get Tinder - or open it, when it's already installed. */
+function flirtReply(text: string): Reply {
+  // Picked from the words, so the same question always gets the same answer.
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  const installed = useInstalledAppsStore.getState().apps.some((app) => app.packageName === TINDER);
+  return doing('joke', FLIRT_LINES[hash % FLIRT_LINES.length], {
+    label: installed ? 'Open Tinder' : 'Get Tinder',
+    doneSay: installed ? 'Good luck out there.' : 'Opening Tinder on Google Play. Good luck out there.',
+    auto: false,
+    closes: true,
+    run: () => {
+      if (installed && launchApp(TINDER)) return;
+      void Linking.openURL(`market://details?id=${TINDER}`).catch(() => Linking.openURL(`https://play.google.com/store/apps/details?id=${TINDER}`));
+    },
+  });
+}
+
 function reminderReply(plan: Extract<Plan, { kind: 'reminder' }>): Reply {
   const gate = isWidgetEnabled('reminders') ? null : available('reminder', 'reminders');
   if (gate && 'reply' in gate) return gate.reply;
@@ -754,6 +782,7 @@ export function ask(question: string): Reply | null {
   if (plan?.kind === 'power') return powerReply(plan, matches);
   if (plan?.kind === 'theme') return themeReply(plan.theme);
   if (plan?.kind === 'date') return dateReply();
+  if (plan?.kind === 'flirt') return flirtReply(text);
   const until = untilTarget(text);
   const counted = until ? untilReply(until) : null;
   if (counted) return counted;

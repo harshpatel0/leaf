@@ -20,7 +20,9 @@ export type Plan =
   /** Turn a card on or off (Leaf's Cards switches) or add one. `target` is how the question named it. */
   | { kind: 'power'; op: 'on' | 'off' | 'add'; target: string }
   | { kind: 'theme'; theme: 'light' | 'dark' | 'focus' | 'sun' }
-  | { kind: 'date' };
+  | { kind: 'date' }
+  /** A joke of a request - "will you marry me", "be my girlfriend", "are you single": answered in kind, with a way to get Tinder. */
+  | { kind: 'flirt' };
 
 /** The request without politeness ("can you please…", "hey leaf,") or a closing full stop. */
 export function tidy(question: string): string {
@@ -204,10 +206,26 @@ export function untilTarget(question: string): string | null {
 
 const capitalise = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+/** Asking the assistant out, to marry, or if it's single - each a joke, never a command. (The question is already stripped of "will you", "can you".) */
+const FLIRT = [
+  /^(?:ever\s+)?(?:marry|date|kiss|hug|go out with|go on a date with|be with|love|like|fancy|elope with)\s+me\b/i,
+  /\b(?:be|become)\s+my\s+(?:girlfriend|boyfriend|partner|wife|husband|valentine|date|lover|bae|bff|soulmate)\b/i,
+  /^(?:i|we)\s+(?:love|like|fancy|adore)\s+you\b/i,
+  /^i\s+(?:have|got)\s+a\s+crush\s+on\s+you\b/i,
+  /^do you (?:love|like|fancy|want)\s+me\b/i,
+  /^are you (?:single|taken|seeing anyone|available|free tonight)\b/i,
+  /^(?:do you have|have you got)\s+a\s+(?:girlfriend|boyfriend|partner|crush|date)\b/i,
+  /^(?:wanna|want to|shall we|let'?s)\s+(?:go out|date|go on a date|get married|get hitched|hook up|elope)\b/i,
+  /^(?:marry|date)\s+(?:me|us)\b/i,
+];
+
 export function planAction(question: string, now = Date.now()): Plan | null {
   const t = tidy(question);
   if (!t) return null;
   let m: RegExpExecArray | null;
+
+  // Jokes about dating the assistant ("marry me", "be my girlfriend", "are you single").
+  if (FLIRT.some((pattern) => pattern.test(t))) return { kind: 'flirt' };
 
   // The running timer and stopwatch.
   if (/^(?:pause|hold|freeze)\s+(?:the|my)?\s*timer$/i.test(t)) return { kind: 'timer-op', op: 'pause' };

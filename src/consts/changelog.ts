@@ -25,6 +25,7 @@ export const CHANGELOG: Release[] = [
     date: '2026-10-02',
     changes: [
       { kind: 'new', text: 'First-run setup: turning on Leaf Assistant now opens a three-page tour (what to ask, what it can do, and how to supercharge it with the embedding model and searching DuckDuckGo and Wikipedia). If you already use Leaf Assistant, a one-time prompt after updating offers the same two switches.' },
+      { kind: 'new', text: 'Leaf Assistant takes a joke: ask it to marry or date you, be your girlfriend or boyfriend, or if it’s single, and it answers in kind - with a button to get Tinder (or open it, if you have it).' },
       { kind: 'improved', text: 'The Commute card is now called TransTrack. Your cards, stops and settings are unchanged, and Leaf Assistant still answers to “commute”.' },
       { kind: 'improved', text: 'With the embedding model on, Leaf Assistant’s note describes it as what it then is - a small, hyper-specific natural language processor, still not a chatbot or an LLM - instead of “not an AI”.' },
       { kind: 'improved', text: 'The search option is now “Allow Leaf Assistant to search for stuff using DuckDuckGo and Wikipedia”: a question it can’t place goes to DuckDuckGo first and Wikipedia when DuckDuckGo has nothing, and the answer is marked “From an external source”, since it isn’t Leaf Assistant itself answering.' },
