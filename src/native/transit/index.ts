@@ -1,6 +1,6 @@
-import TransitModule, { type StopTimetable, type TimetableStatus, type TransitService, type TransitStop } from 'transit-module';
+import TransitModule, { type RouteTimetable, type StopTimetable, type TimetableStatus, type TransitService, type TransitStop } from 'transit-module';
 
-export type { StopTimetable, TimetableStatus, TransitService, TransitStop };
+export type { RouteTimetable, StopTimetable, TimetableStatus, TransitService, TransitStop };
 
 /**
  * Sole app-level entry point for transit-module - Transperth's official
@@ -35,6 +35,20 @@ export async function getStopTimetable(stopId: string): Promise<StopTimetable | 
   if (!json) return null;
   try {
     return JSON.parse(json) as StopTimetable;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A bus route's whole timetable by its number on the sign ("950"): every trip with its stop times, for the route finder. The first
+ * ask for a route reads the downloaded timetable (a few seconds); after that it's kept. Null: no timetable yet, or no such route.
+ */
+export async function getRouteTimetable(code: string): Promise<RouteTimetable | null> {
+  const json = await TransitModule.getRouteTimetable(code).catch(() => null);
+  if (!json) return null;
+  try {
+    return JSON.parse(json) as RouteTimetable;
   } catch {
     return null;
   }

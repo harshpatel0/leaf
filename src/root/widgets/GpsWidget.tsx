@@ -1,6 +1,7 @@
 import { LocateFixed, Mountain, Navigation } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PageId } from '@/consts/pages';
 import { usePinnedStore } from '@/data/pinnedStore';
@@ -26,6 +27,9 @@ interface GpsData {
   flights?: boolean;
 }
 
+/** Room above the content in full screen for the close and action buttons that sit over the map. */
+const FULL_BAR_SPACE = 56;
+
 /** Slower than this it counts as standing still (a GPS drifts a little at rest). */
 const MOVING_KMH = 2.5;
 
@@ -43,6 +47,8 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const compact = useUiStore((state) => state.compactCards);
+  const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   const appActive = useAppActive();
   // Listens to the GPS only while the card is on screen.
@@ -71,8 +77,9 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const units = data.units ?? 'kmh';
   const speed = fix ? speedOf(fix.speed, units) : 0;
   const moving = !!fix && toKmh(fix.speed) >= MOVING_KMH;
-  const bleed = fullscreen ? styles.bleedFull : compact ? styles.bleedCompact : styles.bleed;
-  const height = fullscreen ? undefined : nav ? 300 : expanded ? 310 : 170;
+  const bleed = compact ? styles.bleedCompact : styles.bleed;
+  // Navigating, the card is most of the screen (it's what you're looking at while you drive); otherwise a map-sized card.
+  const height = nav ? Math.max(440, Math.round(screenHeight * 0.62)) : expanded ? 310 : 170;
   const over = !!nav && limitKmh !== null && toKmh(fix?.speed ?? 0) > limitKmh + 2;
 
   const speedPill = (
@@ -88,88 +95,105 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
       </Surface>
   );
 
-  return (
-    <View style={[styles.frame, fullscreen ? styles.frameFull : { height }]}>
-      <GpsMap fix={fix} flights={flights} route={route} style={bleed} />
+  const map = <GpsMap fix={fix} flights={flights} route={route} style={fullscreen ? StyleSheet.absoluteFill : bleed} />;
+  const content = (
+    <>
 
-      <View style={styles.top}>{header}</View>
-      {nav ? (
-        <View style={styles.banner}>
-          <NavBanner compact={!expanded && !fullscreen} />
-        </View>
-      ) : null}
-      {!nav && status === 'ready' && (expanded || fullscreen) ? (
-        <PressableSurface material="accent" radius={999} style={styles.goTop} onPress={() => setPlanning(true)}>
-          <Navigation size={14} color={colors.accentInk} />
-          <Text style={[styles.goText, { color: colors.accentInk, fontFamily: fonts.bold }]}>Go</Text>
-        </PressableSurface>
-      ) : null}
-      {!nav && status === 'approximate' ? (
-        <PressableSurface material="accent" radius={999} style={styles.goTop} onPress={ask}>
-          <LocateFixed size={14} color={colors.accentInk} />
-          <Text style={[styles.goText, { color: colors.accentInk, fontFamily: fonts.bold }]}>Allow precise location</Text>
-        </PressableSurface>
-      ) : null}
-      {!nav && place && located ? (
-        <Text style={[styles.place, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-          {place}
-        </Text>
-      ) : null}
-
-      {!located ? (
-        <View style={styles.centre}>
-          <LocateFixed size={22} color={colors.textMuted} />
-          <Text style={[styles.hint, { color: colors.textMuted, fontFamily: fonts.medium }]}>
-            {status === 'denied' ? 'Location is off for Leaf - allow it in Android’s settings' : status === 'needs' ? 'Allow precise location to follow you on the map' : 'Finding you…'}
-          </Text>
-          {status === 'needs' || status === 'denied' ? (
-            <PressableSurface material="accent" radius={18} style={styles.allow} onPress={ask}>
-              <Text style={[styles.allowText, { color: colors.accentInk, fontFamily: fonts.bold }]}>{status === 'denied' ? 'Open settings' : 'Allow location'}</Text>
-            </PressableSurface>
-          ) : null}
-        </View>
-      ) : null}
-
-      <View style={nav ? styles.bottomNav : styles.bottom}>
+        <View style={styles.top}>{header}</View>
         {nav ? (
-          <View style={styles.speedRow}>
-            {speedPill}
-            {limitKmh !== null ? <LimitSign kmh={limitKmh} mph={units === 'mph'} /> : null}
+          <View style={styles.banner}>
+            <NavBanner compact={!expanded && !fullscreen} />
           </View>
-        ) : (
-          speedPill
-        )}
-        {nav ? (
-          <NavFooter />
-        ) : expanded || fullscreen ? (
-          <View style={styles.side}>
-            {fix?.heading != null ? (
-              <Surface material="card" radius={999} style={styles.smallPill}>
-                <Navigation size={12} color={colors.accent} />
-                <Text style={[styles.smallText, { color: colors.text, fontFamily: fonts.medium }]}>{compassPoint(fix.heading)}</Text>
-              </Surface>
-            ) : null}
-            {fix?.altitude != null ? (
-              <Surface material="card" radius={999} style={styles.smallPill}>
-                <Mountain size={12} color={colors.textMuted} />
-                <Text style={[styles.smallText, { color: colors.text, fontFamily: fonts.medium }]}>{Math.round(fix.altitude)} m</Text>
-              </Surface>
-            ) : null}
-            {fix?.accuracy != null ? (
-              <Surface material="card" radius={999} style={styles.smallPill}>
-                <Text style={[styles.smallText, { color: colors.textMuted, fontFamily: fonts.medium }]}>±{Math.round(fix.accuracy)} m</Text>
-              </Surface>
+        ) : null}
+        {!nav && status === 'ready' && (expanded || fullscreen) ? (
+          <PressableSurface material="accent" radius={999} style={styles.goTop} onPress={() => setPlanning(true)}>
+            <Navigation size={14} color={colors.accentInk} />
+            <Text style={[styles.goText, { color: colors.accentInk, fontFamily: fonts.bold }]}>Go</Text>
+          </PressableSurface>
+        ) : null}
+        {!nav && status === 'approximate' ? (
+          <PressableSurface material="accent" radius={999} style={styles.goTop} onPress={ask}>
+            <LocateFixed size={14} color={colors.accentInk} />
+            <Text style={[styles.goText, { color: colors.accentInk, fontFamily: fonts.bold }]}>Allow precise location</Text>
+          </PressableSurface>
+        ) : null}
+        {!nav && place && located ? (
+          <Text style={[styles.place, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+            {place}
+          </Text>
+        ) : null}
+
+        {!located ? (
+          <View style={styles.centre}>
+            <LocateFixed size={22} color={colors.textMuted} />
+            <Text style={[styles.hint, { color: colors.textMuted, fontFamily: fonts.medium }]}>
+              {status === 'denied' ? 'Location is off for Leaf - allow it in Android’s settings' : status === 'needs' ? 'Allow precise location to follow you on the map' : 'Finding you…'}
+            </Text>
+            {status === 'needs' || status === 'denied' ? (
+              <PressableSurface material="accent" radius={18} style={styles.allow} onPress={ask}>
+                <Text style={[styles.allowText, { color: colors.accentInk, fontFamily: fonts.bold }]}>{status === 'denied' ? 'Open settings' : 'Allow location'}</Text>
+              </PressableSurface>
             ) : null}
           </View>
         ) : null}
+
+        <View style={nav ? styles.bottomNav : styles.bottom}>
+          {nav ? (
+            <View style={styles.speedRow}>
+              {speedPill}
+              {limitKmh !== null ? <LimitSign kmh={limitKmh} mph={units === 'mph'} /> : null}
+            </View>
+          ) : (
+            speedPill
+          )}
+          {nav ? (
+            <NavFooter />
+          ) : expanded || fullscreen ? (
+            <View style={styles.side}>
+              {fix?.heading != null ? (
+                <Surface material="card" radius={999} style={styles.smallPill}>
+                  <Navigation size={12} color={colors.accent} />
+                  <Text style={[styles.smallText, { color: colors.text, fontFamily: fonts.medium }]}>{compassPoint(fix.heading)}</Text>
+                </Surface>
+              ) : null}
+              {fix?.altitude != null ? (
+                <Surface material="card" radius={999} style={styles.smallPill}>
+                  <Mountain size={12} color={colors.textMuted} />
+                  <Text style={[styles.smallText, { color: colors.text, fontFamily: fonts.medium }]}>{Math.round(fix.altitude)} m</Text>
+                </Surface>
+              ) : null}
+              {fix?.accuracy != null ? (
+                <Surface material="card" radius={999} style={styles.smallPill}>
+                  <Text style={[styles.smallText, { color: colors.textMuted, fontFamily: fonts.medium }]}>±{Math.round(fix.accuracy)} m</Text>
+                </Surface>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+        <Text style={[styles.credit, { color: colors.textFaint, fontFamily: fonts.regular }]}>{GPS_MAP_CREDIT}</Text>
+        <NavSheet
+          visible={planning}
+          onClose={() => setPlanning(false)}
+          // Navigating isn't a pin: the card stays on Root while it guides you.
+          onStarted={() => usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id })}
+        />
+    </>
+  );
+
+  // Full screen is the whole display: the map fills it, behind the status and navigation bars, and the card's own content
+  // sits inside the safe area (below the close and action buttons the frame draws on top).
+  if (fullscreen) {
+    return (
+      <View style={styles.edge}>
+        {map}
+        <View style={[styles.frame, styles.frameInset, { marginTop: insets.top + FULL_BAR_SPACE, marginBottom: insets.bottom + 14 }]}>{content}</View>
       </View>
-      <Text style={[styles.credit, { color: colors.textFaint, fontFamily: fonts.regular }]}>{GPS_MAP_CREDIT}</Text>
-      <NavSheet
-        visible={planning}
-        onClose={() => setPlanning(false)}
-        // Navigating isn't a pin: the card stays on Root while it guides you.
-        onStarted={() => usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id })}
-      />
+    );
+  }
+  return (
+    <View style={[styles.frame, { height }]}>
+      {map}
+      {content}
     </View>
   );
 }
@@ -224,6 +248,8 @@ export const gpsWidget: WidgetDefinition = {
   title: () => 'GPS',
   Body: GpsBody,
   Settings: GpsSettings,
+  // Full screen is the whole display: the map runs behind the status and navigation bars.
+  edgeToEdge: true,
   // Listens to the GPS and (if asked) a flight tracker: can be switched off, and put to sleep when idle.
   polls: true,
   summary: (card: RootCard) => {
@@ -240,14 +266,17 @@ const styles = StyleSheet.create({
   frame: {
     justifyContent: 'space-between',
   },
-  frameFull: {
+  // Full screen: the map is the whole display; the content sits in a frame inset by the safe area.
+  edge: {
     flex: 1,
-    minHeight: 560,
+  },
+  frameInset: {
+    flex: 1,
+    marginHorizontal: 20,
   },
   // The map fills the whole card behind everything (the card's padding is 20 / 18, compact 16 / 12).
   bleed: { position: 'absolute', left: -20, right: -20, top: -18, bottom: -18 },
   bleedCompact: { position: 'absolute', left: -16, right: -16, top: -12, bottom: -12 },
-  bleedFull: { position: 'absolute', left: -20, right: -20, top: -8, bottom: -32 },
   top: {
     flexDirection: 'row',
     alignItems: 'center',

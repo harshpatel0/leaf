@@ -181,7 +181,9 @@ export interface MediaExtras {
   actions: MediaAction[];
 }
 
-const LIKE_WORDS = /like|heart|favou?rite|liked songs/i;
+// "Add to Collection" / "Save to Your Library" are the same thing as Like (Spotify offers both), so they share the one heart.
+const LIKE_WORDS = /like|heart|favou?rite|liked songs|collection|library/i;
+const COLLECTION_WORDS = /collection|library/i;
 /** Things the card shouldn't offer: the opposite of Like, and hide/block. */
 const AVOID = /dislike|don'?t like|hide|block|not interested|don'?t play/i;
 /** The card has these already (and a notification's close button is no use here). */
@@ -216,8 +218,10 @@ export function useMediaExtras(session: NativeMediaSession): MediaExtras | null 
       ...(session.customActions ?? []).map((c, i) => ({ source: 'session' as const, action: c.action, index: i, title: c.name || c.action })),
       ...(note?.actions ?? []).map((a) => ({ source: 'notification' as const, action: null, index: a.index, title: a.title })),
     ];
+    // The one called Like first: when there's also an "Add to Collection", the heart is the Like and the other is dropped.
+    const ordered = raw.map((a, i) => ({ a, i })).sort((x, y) => Number(COLLECTION_WORDS.test(x.a.title)) - Number(COLLECTION_WORDS.test(y.a.title)) || x.i - y.i).map((x) => x.a);
     const seen = new Set<MediaActionKind>();
-    const actions = raw
+    const actions = ordered
       .map(classify)
       .filter((a): a is MediaAction => {
         if (!a) return false;

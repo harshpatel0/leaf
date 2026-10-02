@@ -61,4 +61,9 @@ export interface WidgetDefinition {
   polls?: boolean;
   /** Hidden from the chip row and Add widget list (added some other way). */
   hiddenFromPicker?: boolean;
+  /**
+   * Full screen is the whole display, behind the status and navigation bars (a map): the frame draws no padding and no scroll, only the
+   * close and action buttons on top, and the widget keeps its own content inside the safe area.
+   */
+  edgeToEdge?: boolean;
 }

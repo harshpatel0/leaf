@@ -51,7 +51,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   const [asked, setAsked] = useState(seed.trim());
   // The answer read at the moment of submit (fresh from the cards), which stands in for the typing-time one.
   const [submitted, setSubmitted] = useState<{ q: string; reply: Reply | null } | null>(null);
-  const [done, setDone] = useState<{ q: string; say: string; lines?: string[]; then?: Act } | null>(null);
+  const [done, setDone] = useState<{ q: string; say: string; lines?: string[]; then?: Act; more?: Act[] } | null>(null);
   // An act whose answer arrives when it finishes (a temporary card) is working on this question.
   const [working, setWorking] = useState<string | null>(null);
   const [naas, setNaas] = useState<{ q: string; reply: Reply } | null>(null);
@@ -96,7 +96,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
       void Promise.resolve(act.run())
         .then((found) => {
           // Some acts report what they found (a temporary card read); the rest just say it's done.
-          setDone({ q: question, say: found?.say ?? act.doneSay, lines: found?.lines, then: found?.then });
+          setDone({ q: question, say: found?.say ?? act.doneSay, lines: found?.lines, then: found?.then, more: found?.more });
           if (act.closes) onClose();
         })
         .catch(() => setDone({ q: question, say: 'That didn’t work - try opening the card.' }))
@@ -172,6 +172,13 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
                   </Text>
                 </PressableSurface>
               ) : null}
+              {(finished?.more ?? []).map((extra) => (
+                <PressableSurface key={extra.label} material="inset" radius={16} style={styles.jump} onPress={() => performAct(extra, asked)}>
+                  <Text style={[styles.jumpLabel, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+                    {extra.label}
+                  </Text>
+                </PressableSurface>
+              ))}
               {act ? (
                 <PressableSurface material="accent" radius={16} style={styles.jump} onPress={() => perform(reply, asked)}>
                   <Text style={[styles.jumpLabel, { color: colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={1}>

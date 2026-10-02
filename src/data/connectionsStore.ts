@@ -10,7 +10,7 @@ import { mmkvStorage } from '@/data/storage';
  * Connections) - so two Traffic cards, or Traffic and Commute, don't each
  * need the Google Maps key typed in.
  */
-export type ServiceId = 'google-maps' | 'openrouteservice' | 'tomtom' | 'tmdb' | 'unsplash' | 'youtube' | 'serper' | 'tavily' | 'genius';
+export type ServiceId = 'google-maps' | 'openrouteservice' | 'tomtom' | 'tmdb' | 'unsplash' | 'youtube' | 'genius';
 
 /** Where a key is used: a Root card, or Settings → Background. */
 export type ServiceUse = WidgetType | 'background';
@@ -76,22 +76,6 @@ export const SERVICES: Service[] = [
     howTo: 'Free - console.cloud.google.com → a new project → turn on “YouTube Data API v3” → Credentials → Create credentials → API key. The free allowance covers about a hundred searches a day.',
     url: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
     placeholder: 'API key',
-  },
-  {
-    id: 'serper',
-    name: 'Serper',
-    uses: [{ card: 'websearch', what: 'web search results (Google’s) right in the card' }],
-    howTo: 'serper.dev → sign up → copy your API key. You get 2,500 free queries and no credit card is needed, but they don’t renew - once they’re used up it’s paid. Tavily’s free searches come back every month.',
-    url: 'https://serper.dev',
-    placeholder: 'API key',
-  },
-  {
-    id: 'tavily',
-    name: 'Tavily',
-    uses: [{ card: 'websearch', what: 'web search results right in the card' }],
-    howTo: 'app.tavily.com → sign up → copy your API key (it starts with tvly-). The free plan is 1,000 credits a month, no credit card.',
-    url: 'https://app.tavily.com',
-    placeholder: 'API key (tvly-…)',
   },
   {
     id: 'genius',

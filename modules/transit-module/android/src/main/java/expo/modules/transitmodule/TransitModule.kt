@@ -21,6 +21,8 @@ private const val RAIL_FILE = "rail-stops.json"
 private const val META_FILE = "meta.json"
 /** Extracts written before this carry no way-out paths; they're rebuilt. */
 private const val EXTRACT_VERSION = 6
+/** Route timetables written by an older version are rebuilt. */
+private const val ROUTE_VERSION = 1
 /** How far on along a route the way-out path reaches (seconds after the bus leaves), and at most this many stops. */
 private const val AWAY_SECONDS = 12 * 60
 private const val AWAY_MAX_STOPS = 3
@@ -66,6 +68,8 @@ class TransitModule : Module() {
         if (toBuild.isNotEmpty()) buildExtracts(zip, toBuild)
         // Stops no longer followed.
         (have - wanted).forEach { stopFile(it).delete() }
+        // A new feed: the route timetables built from the old one are stale.
+        if (changed) dir.listFiles { f -> f.name.startsWith("route-") }?.forEach { it.delete() }
         meta.put("syncedAt", System.currentTimeMillis())
         writeMeta(meta)
       }
@@ -86,6 +90,27 @@ class TransitModule : Module() {
 
     AsyncFunction("searchStops") { query: String, limit: Int ->
       searchStops(query, limit)
+    }
+
+    // Every trip of a bus route, by its number on the sign ("950"), for the route finder: built from the timetable on the first ask
+    // for a route (a pass over the feed - a few seconds), kept until the feed changes. Null: no timetable yet, or no such route.
+    AsyncFunction("getRouteTimetable") { code: String ->
+      synchronized(lock) {
+        val zip = File(dir, FEED_FILE)
+        val key = code.trim().uppercase().replace(Regex("[^A-Z0-9]"), "")
+        if (!zip.exists() || key.isEmpty()) {
+          null
+        } else {
+          val file = File(dir, "route-$key.json")
+          val cached = try {
+            file.exists() && JSONObject(file.readText()).optInt("v", 0) >= ROUTE_VERSION
+          } catch (e: Exception) {
+            false
+          }
+          if (!cached) buildRoute(zip, code.trim(), file)
+          if (file.exists()) file.readText() else null
+        }
+      }
     }
 
     AsyncFunction("getStopTimetable") { stopId: String ->
@@ -457,6 +482,113 @@ class TransitModule : Module() {
           .put("services", serviceList)
         stopFile(stopId).writeText(extract.toString())
       }
+    }
+  }
+
+  /**
+   * One bus route's whole timetable, by its short name: the stops it serves and each trip's times along them (arrival and
+   * departure, seconds after the service day's midnight), with the calendars that say which days a trip runs. One pass over
+   * stop_times for just this route's trips. Nothing is written when there's no such route (rail has no short name).
+   */
+  private fun buildRoute(zipFile: File, code: String, out: File) {
+    out.delete()
+    ZipFile(zipFile).use { zip ->
+      val wanted = code.lowercase()
+      val routeIds = HashSet<String>()
+      val names = LinkedHashSet<String>()
+      readCsv(zip, "routes.txt") { c, row ->
+        val short = row.col(c, "route_short_name")
+        if (short.isNotEmpty() && short.lowercase() == wanted) {
+          routeIds.add(row.col(c, "route_id"))
+          row.col(c, "route_long_name").takeIf { it.isNotEmpty() }?.let { names.add(it) }
+        }
+      }
+      if (routeIds.isEmpty()) return
+
+      data class Trip(val service: String, val headsign: String, val direction: Int)
+      val trips = HashMap<String, Trip>()
+      readCsv(zip, "trips.txt") { c, row ->
+        if (row.col(c, "route_id") in routeIds) {
+          trips[row.col(c, "trip_id")] = Trip(row.col(c, "service_id"), row.col(c, "trip_headsign"), row.col(c, "direction_id").toIntOrNull() ?: 0)
+        }
+      }
+      if (trips.isEmpty()) return
+
+      // Stop times come grouped by trip, in order: (stop, arrival, departure).
+      val times = HashMap<String, ArrayList<Triple<String, Int, Int>>>()
+      readCsv(zip, "stop_times.txt") { c, row ->
+        val trip = row.col(c, "trip_id")
+        if (trip !in trips) return@readCsv
+        val departure = parseTime(row.col(c, "departure_time").ifEmpty { row.col(c, "arrival_time") }) ?: return@readCsv
+        val arrival = parseTime(row.col(c, "arrival_time")) ?: departure
+        times.getOrPut(trip) { ArrayList() }.add(Triple(row.col(c, "stop_id"), arrival, departure))
+      }
+
+      val stopIds = LinkedHashSet<String>()
+      times.values.forEach { list -> list.forEach { stopIds.add(it.first) } }
+      val info = HashMap<String, List<Any>>() // id → [code, name, lat, lon]
+      readCsv(zip, "stops.txt") { c, row ->
+        val id = row.col(c, "stop_id")
+        if (id !in stopIds) return@readCsv
+        val lat = row.col(c, "stop_lat").toDoubleOrNull() ?: return@readCsv
+        val lon = row.col(c, "stop_lon").toDoubleOrNull() ?: return@readCsv
+        info[id] = listOf(row.col(c, "stop_code"), row.col(c, "stop_name"), lat, lon)
+      }
+      val stopIndex = HashMap<String, Int>()
+      val stopList = JSONArray()
+      for (id in stopIds) {
+        val place = info[id] ?: continue
+        stopIndex[id] = stopList.length()
+        stopList.put(JSONArray().put(id).put(place[0]).put(place[1]).put(place[2]).put(place[3]))
+      }
+
+      val serviceIds = trips.values.mapTo(HashSet()) { it.service }
+      val services = HashMap<String, JSONObject>()
+      readCsv(zip, "calendar.txt") { c, row ->
+        val id = row.col(c, "service_id")
+        if (id !in serviceIds) return@readCsv
+        val days = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+          .joinToString("") { row.col(c, it).ifEmpty { "0" } }
+        services[id] = JSONObject().put("days", days).put("start", row.col(c, "start_date")).put("end", row.col(c, "end_date")).put("add", JSONArray()).put("remove", JSONArray())
+      }
+      readCsv(zip, "calendar_dates.txt") { c, row ->
+        val id = row.col(c, "service_id")
+        if (id !in serviceIds) return@readCsv
+        val service = services.getOrPut(id) {
+          JSONObject().put("days", "0000000").put("start", "").put("end", "").put("add", JSONArray()).put("remove", JSONArray())
+        }
+        service.getJSONArray(if (row.col(c, "exception_type") == "1") "add" else "remove").put(row.col(c, "date"))
+      }
+      val serviceIndex = HashMap<String, Int>()
+      val serviceList = JSONArray()
+      for (id in serviceIds) {
+        serviceIndex[id] = serviceList.length()
+        serviceList.put(services[id] ?: JSONObject().put("days", "0000000").put("start", "").put("end", "").put("add", JSONArray()).put("remove", JSONArray()))
+      }
+
+      val tripList = ArrayList<Pair<Int, JSONObject>>()
+      for ((id, trip) in trips) {
+        val list = times[id] ?: continue
+        val stops = JSONArray()
+        for ((stop, arrival, departure) in list) {
+          val index = stopIndex[stop] ?: continue
+          stops.put(JSONArray().put(index).put(arrival).put(departure))
+        }
+        if (stops.length() < 2) continue
+        val first = stops.getJSONArray(0).getInt(2)
+        tripList.add(first to JSONObject().put("s", serviceIndex[trip.service] ?: 0).put("h", trip.headsign).put("d", trip.direction).put("t", stops))
+      }
+      val tripsOut = JSONArray()
+      tripList.sortedBy { it.first }.forEach { tripsOut.put(it.second) }
+
+      val json = JSONObject()
+        .put("v", ROUTE_VERSION)
+        .put("code", code)
+        .put("names", JSONArray(names.toList()))
+        .put("stops", stopList)
+        .put("services", serviceList)
+        .put("trips", tripsOut)
+      out.writeText(json.toString())
     }
   }
 

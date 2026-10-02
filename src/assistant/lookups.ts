@@ -1,13 +1,17 @@
 import * as Location from 'expo-location';
 
-import { destinationIn, flightCodeIn, longestMentioned, stockQuery } from '@/assistant/specifiers';
+import { definitionOf, destinationIn, explicitSearch, flightCodeIn, longestMentioned, stockQuery } from '@/assistant/specifiers';
 import { weatherPlace } from '@/assistant/actions';
 import { assistantUsesDeleted } from '@/assistant/store';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { serviceKey } from '@/data/connectionsStore';
 import { WIDGETS } from '@/root/registry';
+import { getRouteTimetable } from '@/native/transit';
+import { busesOnRoute, describeBus } from '@/root/widgets/commute/routeFinder';
 import { stopTitle, upcomingFor, useCommuteStore, visibleStops, refreshTrains, ensureTimetable, type CommuteData } from '@/root/widgets/commute/store';
 import { fetchTrainDepartures, lineStations, stationLabel, TRAIN_LINES, type TrainDeparture } from '@/root/widgets/commute/trains';
+import { fetchAnswer, hasAnswer, searchUrl } from '@/root/widgets/duckduckgo/api';
+import { fetchSummary, searchWikipedia, type WikiSummary } from '@/root/widgets/wikipedia/api';
 import { fetchAircraft, fetchRoute as fetchFlightRoute, isAirborne, parseQuery } from '@/root/widgets/flight/api';
 import { fetchFeed, PRESET_FEEDS } from '@/root/widgets/news/feed';
 import { fetchScoreboard, LEAGUES, pickGames } from '@/root/widgets/sports/api';
@@ -32,6 +36,8 @@ export interface Looked {
   lines: string[];
   /** The card's data, for "Keep it as a card" - the same card, set up the same way. Null: nothing worth keeping. */
   keep: Record<string, unknown> | null;
+  /** Places to open (a button each): the article it came from, DuckDuckGo's own search. */
+  opens?: { label: string; url: string }[];
 }
 
 export interface Lookup {
@@ -45,6 +51,17 @@ export interface Lookup {
 export interface Needs {
   needs: { say: string; lines: string[] };
 }
+
+/** Words that frame a question without being what it's about. */
+const FRAME_WORDS = new Set('of the a an is was are were in on at who what when where how many much tall high old big far long deep wide heavy invented discovered wrote founded directed painted composed built created did does do and to for'.split(' '));
+
+/** What a question is about, as lowercase words: "capital of peru" → capital, peru. */
+const keyWords = (query: string) =>
+  query
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !FRAME_WORDS.has(w));
 
 export const isNeeds = (found: Lookup | Needs): found is Needs => 'needs' in found;
 
@@ -78,6 +95,36 @@ const STATIONS = (() => {
 
 /** Whether the question names a train station ("from Claremont"). */
 export const namesStation = (question: string): boolean => longestMentioned(question, STATIONS, (s) => s.label) !== null;
+
+/**
+ * "Where is the 950": the route's timetable says where each bus on it should be by the clock, and the lateness live data last showed
+ * for the route (if the experimental live buses are on and a stop has one) moves them along. It isn't tracking - the buses are
+ * placed, not followed - so the answer says so. Transperth's own app is what follows a bus.
+ */
+export function busWhereLookup(code: string): Lookup {
+  return {
+    name: `where the ${code} is`,
+    run: async () => {
+      void ensureTimetable();
+      const table = await getRouteTimetable(code);
+      if (!table) return null;
+      const now = Date.now();
+      // The freshest lateness seen for this route at any stop the Commute card follows.
+      let recent: { sec: number; at: number } | null = null;
+      for (const entry of Object.values(useCommuteStore.getState().busLive)) {
+        const seen = entry.delays?.[code];
+        if (seen && now - seen.at < 10 * 60_000 && (!recent || seen.at > recent.at)) recent = seen;
+      }
+      const lateMs = recent ? recent.sec * 1000 : 0;
+      const buses = busesOnRoute(table, now, lateMs);
+      if (buses.length === 0) return { say: `No ${code} should be running right now.`, lines: ['Going by the timetable.'], keep: null };
+      const lines = buses.slice(0, 5).map((b) => `To ${b.headsign || 'the end of the route'}: ${describeBus(b)}`);
+      const more = buses.length > 5 ? [`And ${buses.length - 5} more on the route.`] : [];
+      const how = recent ? `By the timetable, moved ${Math.abs(Math.round(recent.sec / 60))} min ${recent.sec >= 0 ? 'late' : 'early'} by live data.` : 'By the timetable - Leaf doesn’t track buses.';
+      return { say: `${buses.length === 1 ? 'A' : buses.length} ${code} ${buses.length === 1 ? 'bus is' : 'buses are'} out: ${describeBus(buses[0])}`, lines: [...lines.slice(1), ...more, how], keep: null };
+    },
+  };
+}
 
 export function lookupFor(type: WidgetType, question: string): Lookup | Needs | null {
   const saved = savedFor(type);
@@ -283,6 +330,59 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
           if (typeof accuracy === 'number') lines.push(`Accurate to about ${Math.round(accuracy)} m${permission.android?.accuracy === 'coarse' ? ' - only approximate; the GPS card can ask for precise' : ''}`);
           if (typeof speed === 'number' && speed * 3.6 > 2.5) lines.push(`Moving at ${Math.round(speed * 3.6)} km/h`);
           return { say: place ? `You’re at ${place}` : `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`, lines, keep: {} };
+        },
+      };
+    }
+
+    case 'duckduckgo': {
+      const query = explicitSearch(question) ?? definitionOf(question);
+      if (!query) return { needs: { say: 'What should I look up?', lines: ['Say what - “who is Ada Lovelace?”, “capital of Peru” - or add a DuckDuckGo card.'] } };
+      const search = { label: 'Search DuckDuckGo', url: searchUrl(query) };
+      // A question (what/who/define, "capital of…") rather than "search for…": only those go on to Wikipedia.
+      const factual = definitionOf(question) !== null;
+      /** The first sentence of a paragraph (a sentence is at least 20 characters, so "St." isn't one), else its start. */
+      const sentence = (text: string) => (text.match(/^.{20,220}?[.!?](?=\s|$)/)?.[0] ?? text.slice(0, 200)).trim();
+      const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+      return {
+        name: `“${query}”`,
+        run: async () => {
+          // 1. DuckDuckGo's instant answer - but it only knows TOPICS ("peru", "ada lovelace"), not questions ("capital of peru").
+          try {
+            const answer = await fetchAnswer(query);
+            if (hasAnswer(answer)) {
+              const say = answer.answer ?? (answer.abstract ? sentence(answer.abstract) : (answer.heading ?? query));
+              const lines: string[] = [];
+              if (answer.abstract && say !== answer.abstract) lines.push(clip(answer.abstract, 300));
+              if (answer.source) lines.push(`From ${answer.source} (via DuckDuckGo)`);
+              for (const related of answer.related.slice(0, 2)) lines.push(clip(related.text, 120));
+              return { say, lines, keep: { pending: query }, opens: answer.sourceUrl ? [{ label: `Read on ${answer.source ?? 'the source'}`, url: answer.sourceUrl }, search] : [search] };
+            }
+          } catch {
+            // DuckDuckGo didn't answer: Wikipedia may.
+          }
+          // 2. Wikipedia: its search finds the article a question is about ("capital of peru" → Lima) and the summary says it. Only for a
+          // question (not "search for best pizza", which would get whatever article shares a word). Its ranking is by words, so the
+          // right article isn't always first ("capital of France" ranks "List of capitals of France" and "Capital punishment in France"
+          // above Paris): lists and court cases are passed over, and of the next few the one whose opening sentence holds all the
+          // question's key words wins - the shortest title first, so Paris beats Capital punishment in France.
+          try {
+            const pages = factual ? await searchWikipedia('en', query, 6) : [];
+            const candidates = pages.filter((p) => !/^(?:lists?|index|outline|timeline|glossary|history|geography|demographics)\b/i.test(p.title) && !/\b(?:cases?|disambiguation)\b/i.test(p.title)).slice(0, 4);
+            const summaries = (await Promise.all(candidates.map((p) => fetchSummary('en', p.title).catch(() => null)))).filter(
+              (s): s is WikiSummary => !!s && !!s.extract && !/^this is (?:a|an) (?:\w+ )?list\b/i.test(s.extract),
+            );
+            const words = keyWords(query);
+            const fits = summaries.filter((s) => words.every((w) => sentence(s.extract).toLowerCase().includes(w)));
+            const summary = fits.length ? fits.reduce((best, s) => (s.title.length < best.title.length ? s : best)) : summaries[0];
+            if (summary) {
+              const lines = [clip(summary.extract.slice(sentence(summary.extract).length).trim() || summary.extract, 320), `From Wikipedia: ${summary.title}${summary.description ? ` - ${summary.description}` : ''}`].filter(Boolean);
+              return { say: sentence(summary.extract), lines, keep: null, opens: [{ label: 'Read on Wikipedia', url: summary.url }, search] };
+            }
+          } catch {
+            // Wikipedia didn't answer either.
+          }
+          // 3. Neither: DuckDuckGo's own search, on a tap.
+          return { say: `No quick answer for “${query}”.`, lines: ['Neither DuckDuckGo nor Wikipedia had one - the full search is a tap away.'], keep: null, opens: [search] };
         },
       };
     }

@@ -16,6 +16,8 @@ declare class TransitModule extends NativeModule<{}> {
   searchStops(query: string, limit: number): Promise<TransitStop[]>;
   /** A stop's extract as JSON (see StopTimetable), or null when there's none. */
   getStopTimetable(stopId: string): Promise<string | null>;
+  /** A bus route's whole timetable as JSON (see RouteTimetable), by its number on the sign; null when there's no timetable or no such route. */
+  getRouteTimetable(code: string): Promise<string | null>;
 }
 
 export default requireNativeModule<TransitModule>('TransitModule');

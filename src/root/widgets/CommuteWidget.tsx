@@ -12,12 +12,13 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow, useNowSeconds } from '@/hooks/useNow';
-import { searchStops, type StopTimetable, type TransitStop } from '@/native/transit';
+import { getRouteTimetable, searchStops, type RouteTimetable, type StopTimetable, type TransitStop } from '@/native/transit';
 import { Chip, ChipRow, ConnectionsRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
 import { breakAtLandmark } from '@/root/widgets/commute/buses';
 import { BusMap } from '@/root/widgets/commute/BusMap';
+import { routeDirections } from '@/root/widgets/commute/routeFinder';
 import { BUS_LIVE_SOURCE_ENABLED } from '@/root/widgets/commute/busLive';
 import { POLL_MODES, usePollingStore, type PollMode } from '@/root/widgets/commute/pollingStore';
 import { RailMap } from '@/root/widgets/commute/RailMap';
@@ -1029,13 +1030,41 @@ function BusPicker({ onPick }: { onPick: (stop: BusStop) => void }) {
   const timetable = useCommuteStore((state) => state.timetable);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<TransitStop[]>([]);
+  // "By route": the bus's number on the sign, then one of the stops it serves.
+  const [byRoute, setByRoute] = useState(false);
+  const [route, setRoute] = useState<{ code: string; table: RouteTimetable | null } | 'loading' | null>(null);
+  const [direction, setDirection] = useState(0);
   // Knows whether the timetable's there (search needs it).
   useEffect(() => {
     void ensureTimetable();
   }, []);
 
   useEffect(() => {
-    if (!timetable.hasData || query.trim().length < 2) {
+    if (!byRoute || !timetable.hasData || query.trim().length < 1) {
+      setRoute(null);
+      return;
+    }
+    let cancelled = false;
+    const code = query.trim();
+    // The first ask for a route reads the whole timetable (a few seconds), so wait for the typing to stop.
+    const timer = setTimeout(() => {
+      setRoute('loading');
+      void getRouteTimetable(code).then((table) => {
+        if (cancelled) return;
+        setRoute({ code, table });
+        setDirection(0);
+      });
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, byRoute, timetable.hasData]);
+
+  const directions = useMemo(() => (route && route !== 'loading' && route.table ? routeDirections(route.table) : []), [route]);
+
+  useEffect(() => {
+    if (byRoute || !timetable.hasData || query.trim().length < 2) {
       setResults([]);
       return;
     }
@@ -1049,7 +1078,7 @@ function BusPicker({ onPick }: { onPick: (stop: BusStop) => void }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, timetable.hasData]);
+  }, [query, byRoute, timetable.hasData]);
 
   if (!timetable.hasData) {
     return (
@@ -1072,18 +1101,52 @@ function BusPicker({ onPick }: { onPick: (stop: BusStop) => void }) {
 
   return (
     <View style={styles.picker}>
+      <ChipRow label="Find by">
+        <Chip label="Stop" selected={!byRoute} onPress={() => setByRoute(false)} />
+        <Chip label="Route" selected={byRoute} onPress={() => setByRoute(true)} />
+      </ChipRow>
       <Surface material="inset" radius={17} style={styles.search}>
         <Search size={15} color={colors.textMuted} />
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Stop number or street"
+          autoCapitalize={byRoute ? 'characters' : 'none'}
+          placeholder={byRoute ? 'Bus number, e.g. 950' : 'Stop number or street'}
           placeholderTextColor={colors.textFaint}
           autoCorrect={false}
           style={[styles.searchInput, { color: colors.text, fontFamily: fonts.medium }]}
         />
       </Surface>
-      {results.map((stop) => (
+      {byRoute && route === 'loading' ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+      {byRoute && route && route !== 'loading' && !route.table ? (
+        <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>No bus route {route.code} in the timetable.</Text>
+      ) : null}
+      {byRoute && directions.length > 0 && route && route !== 'loading' && route.table ? (
+        <>
+          <Text style={[styles.hint, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+            Route {route.code}
+            {route.table.names[0] ? ` · ${route.table.names[0]}` : ''}. Pick the stop to add: it shows just this route.
+          </Text>
+          <ChipRow label="Towards">
+            {directions.map((d, i) => (
+              <Chip key={d.headsign} label={d.headsign || 'Route'} selected={direction === i} onPress={() => setDirection(i)} />
+            ))}
+          </ChipRow>
+          {(directions[direction] ?? directions[0]).stops.map((stop) => (
+            <Pressable
+              key={stop.stopId}
+              onPress={() => onPick({ kind: 'bus', id: newId(), stopId: stop.stopId, code: stop.code, name: stop.name, routes: [route.code] })}
+              style={({ pressed }) => [styles.result, { borderTopColor: colors.border }, pressed && { backgroundColor: colors.tilePressed }]}
+            >
+              <Text style={[styles.resultCode, { color: colors.accent, fontFamily: fonts.bold }]}>{stop.code}</Text>
+              <Text style={[styles.resultName, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
+                {stop.name}
+              </Text>
+            </Pressable>
+          ))}
+        </>
+      ) : null}
+      {(byRoute ? [] : results).map((stop) => (
         <Pressable
           key={stop.id}
           onPress={() => onPick({ kind: 'bus', id: newId(), stopId: stop.id, code: stop.code, name: stop.name, routes: null })}

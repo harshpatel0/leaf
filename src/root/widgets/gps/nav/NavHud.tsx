@@ -38,17 +38,17 @@ export function NavBanner({ compact = false }: { compact?: boolean }) {
   if (!route || !dest) return null;
   const step = next !== null ? route.steps[next] : null;
   const icon = step ? maneuverIcon(step.maneuver) : ArrowUp;
-  const size = compact ? 26 : 34;
+  const size = compact ? 20 : 25;
   return (
-    <Surface material="card" radius={compact ? 18 : 22} style={[styles.banner, compact && styles.bannerCompact]}>
-      <View style={[styles.icon, { backgroundColor: colors.accent }]}>
+    <Surface material="card" radius={compact ? 16 : 18} style={[styles.banner, compact && styles.bannerCompact]}>
+      <View style={[styles.icon, compact && styles.iconCompact, { backgroundColor: colors.accent }]}>
         {createElement(icon, { size, color: colors.accentInk, strokeWidth: 2.4 })}
       </View>
       <View style={styles.text}>
         <Text style={[compact ? styles.distanceCompact : styles.distance, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
           {rerouting ? 'Rerouting…' : metres !== null ? shortDistance(metres) : `To ${dest.name}`}
         </Text>
-        <Text style={[styles.message, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={compact ? 1 : 2}>
+        <Text style={[styles.message, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
           {problem ?? (step ? step.message : `Head to ${dest.name}`)}
         </Text>
       </View>
@@ -107,13 +107,14 @@ export function NavFooter() {
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
-  bannerCompact: { padding: 8, gap: 10 },
-  icon: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  text: { flex: 1, gap: 1 },
-  distance: { fontSize: 26 },
-  distanceCompact: { fontSize: 20 },
-  message: { fontSize: 13.5 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 8 },
+  bannerCompact: { paddingVertical: 5, paddingHorizontal: 6, gap: 8 },
+  icon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  iconCompact: { width: 34, height: 34, borderRadius: 11 },
+  text: { flex: 1, gap: 0 },
+  distance: { fontSize: 21 },
+  distanceCompact: { fontSize: 17 },
+  message: { fontSize: 12.5 },
   sign: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   signRing: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 23, borderWidth: 4 },
   signText: { fontSize: 17, includeFontPadding: false },

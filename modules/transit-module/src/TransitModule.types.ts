@@ -59,3 +59,19 @@ export interface StopTimetable {
   departures: [number, string, string, number][];
   services: TransitService[];
 }
+
+/**
+ * One bus route's whole timetable (see TransitModule.getRouteTimetable): the stops it serves and every trip's times along them.
+ * `stops`: [GTFS stop id, the number on the sign, name, lat, lon]. A trip's `t` is its stops in order, each
+ * [index into `stops`, arrival, departure] in seconds after the service day's midnight (may pass 24h).
+ */
+export interface RouteTimetable {
+  v: number;
+  code: string;
+  /** The route's long names ("Perth - Warwick"). */
+  names: string[];
+  stops: [string, string, string, number, number][];
+  services: TransitService[];
+  /** s: index into `services`; h: headsign; d: direction (0 or 1). Earliest first. */
+  trips: { s: number; h: string; d: number; t: [number, number, number][] }[];
+}

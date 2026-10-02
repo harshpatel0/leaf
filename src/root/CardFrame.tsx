@@ -4,7 +4,7 @@ import { BackHandler, Pressable, StyleSheet, Text, TextInput, useWindowDimension
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePagerGesture } from '@/context/PagerGestureContext';
 import { usePinnedStore } from '@/data/pinnedStore';
@@ -714,7 +714,7 @@ function FullscreenCard({
   );
 
   return (
-    <FullscreenShell visible={visible} onClose={onClose} leading={actions}>
+    <FullscreenShell visible={visible} onClose={onClose} leading={actions} edgeToEdge={def.edgeToEdge}>
       <def.Body
         card={card}
         expanded
@@ -739,16 +739,20 @@ function FullscreenShell({
   onClose,
   showClose = true,
   leading,
+  edgeToEdge = false,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
   showClose?: boolean;
+  /** The whole display, status and navigation bars included: no padding or scrolling, the buttons overlay the content. */
+  edgeToEdge?: boolean;
   /** Buttons at the top left, level with the X. */
   leading?: { key: string; onPress: () => void; icon: React.ReactNode }[];
   children: React.ReactNode;
 }) {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const [present, setPresent] = useState(visible);
   if (visible && !present) setPresent(true);
   const grow = useSharedValue(0);
@@ -783,6 +787,30 @@ function FullscreenShell({
     // Portal, not Modal: same window, so the keyboard and blur target reach it.
     <Portal>
       <Animated.View style={[StyleSheet.absoluteFill, pageStyle]} pointerEvents={visible ? 'auto' : 'none'}>
+      {edgeToEdge ? (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid }]}>
+          <View style={styles.fill}>
+            <OnCardContext.Provider value>{children}</OnCardContext.Provider>
+          </View>
+          {/* Over the content, level with the status bar's bottom edge: close and the card's actions. */}
+          <View style={[styles.fullBarOver, { top: insets.top }]} pointerEvents="box-none">
+            {showClose ? (
+              <View style={styles.fullBar}>
+                <View style={styles.fullActions}>
+                  {leading?.map((action) => (
+                    <PressableSurface key={action.key} material="inset" radius={17} onPress={action.onPress} hitSlop={6} style={styles.done}>
+                      {action.icon}
+                    </PressableSurface>
+                  ))}
+                </View>
+                <PressableSurface material="inset" radius={17} onPress={onClose} hitSlop={10} style={styles.done}>
+                  <X size={18} color={colors.text} />
+                </PressableSurface>
+              </View>
+            ) : null}
+          </View>
+        </View>
+      ) : (
       <SafeAreaView style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>
         {showClose ? (
           <View style={styles.fullBar}>
@@ -806,6 +834,7 @@ function FullscreenShell({
           <OnCardContext.Provider value>{children}</OnCardContext.Provider>
         </KeyboardAwareScrollView>
       </SafeAreaView>
+      )}
       </Animated.View>
     </Portal>
   );
@@ -914,6 +943,11 @@ const styles = StyleSheet.create({
   fullActions: {
     flexDirection: 'row',
     gap: 8,
+  },
+  fullBarOver: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
   },
   fullBar: {
     flexDirection: 'row',

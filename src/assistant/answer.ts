@@ -1,3 +1,5 @@
+import { Linking } from 'react-native';
+
 import { PageId } from '@/consts/pages';
 import { runAsAssistant } from '@/data/requestLog';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
@@ -5,8 +7,8 @@ import { useUiStore } from '@/data/uiStore';
 import { fitToCommand, planAction, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
 import { buildEntities, cardIdOf, partOf, typeOfWidgetId } from '@/assistant/catalog';
 import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from '@/assistant/store';
-import { flightCodeIn } from '@/assistant/specifiers';
-import { isNeeds, lookupFor, namesStation, type Lookup, type Needs } from '@/assistant/lookups';
+import { busRouteIn, definitionOf, explicitSearch, flightCodeIn } from '@/assistant/specifiers';
+import { busWhereLookup, isNeeds, lookupFor, namesStation, type Lookup, type Needs } from '@/assistant/lookups';
 import { addReminder, clearDoneTasks, daysUntil, findTask, removeTask, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { topicFor } from '@/assistant/topics';
 import { understand, type AssistantMatch } from '@/native/assistant';
@@ -47,6 +49,8 @@ export interface ActResult {
   lines?: string[];
   /** What to offer next - "Keep it as a Weather card". */
   then?: Act;
+  /** More to offer beside it (a second place to open). */
+  more?: Act[];
 }
 
 export interface Reply {
@@ -204,18 +208,25 @@ function lookupReply(intent: string, type: WidgetType, lookup: Lookup): Reply {
   });
 }
 
+/** The buttons after a lookup: Keep it as a card, then each place to open. The first is the main one, the rest sit beside it. */
+function followUps(type: WidgetType, name: string, keep: Record<string, unknown> | null, opens: { label: string; url: string }[] | undefined): { then?: Act; more?: Act[] } {
+  const acts: Act[] = [];
+  if (keep) acts.push({ label: `Keep it as a ${name} card`, doneSay: `${name} added to Root.`, auto: false, closes: true, run: () => focus(useRootStore.getState().addCard(type, keep)) });
+  for (const open of opens ?? []) acts.push({ label: open.label, doneSay: `Opened ${open.label.replace(/^(?:Read on|Search) /, '')}.`, auto: false, closes: true, run: () => void Linking.openURL(open.url) });
+  return acts.length ? { then: acts[0], more: acts.slice(1) } : {};
+}
+
 async function runLookup(type: WidgetType, lookup: Lookup): Promise<ActResult> {
   try {
     // The connection log marks what this fetches as Leaf Assistant's.
-    const found = await runAsAssistant([type], () => lookup.run());
+    const found = await runAsAssistant(type === 'duckduckgo' ? [type, 'wikipedia'] : [type], () => lookup.run());
     if (!found) return { say: `I couldn’t find ${lookup.name}.`, lines: ['Check the name, or add the card on Root to set it up.'] };
     const name = nameOf(type);
-    const keep = found.keep;
     return {
       say: found.say,
       lines: found.lines,
-      // The answer was one-time; this puts it on Root as a real card, set up the same way.
-      then: keep ? { label: `Keep it as a ${name} card`, doneSay: `${name} added to Root.`, auto: false, closes: true, run: () => focus(useRootStore.getState().addCard(type, keep)) } : undefined,
+      // The answer was one-time: it can be put on Root as a real card (set up the same way), or opened where it came from.
+      ...followUps(type, name, found.keep, found.opens),
     };
   } catch {
     return { say: 'I couldn’t look that up - are you online?' };
@@ -679,6 +690,21 @@ function untilReply(target: string): Reply | null {
   return found.card ? reply('until', say, { lines, ...opener(found.card) }) : reply('until', say, { lines, source: 'A date that comes round every year' });
 }
 
+/** DuckDuckGo for a question: its instant answer, looked up on go - or (with lookups off) the DuckDuckGo card's own command. */
+function duckDuckGoReply(text: string): Reply {
+  if (!isWidgetEnabled('duckduckgo')) {
+    const off = available('duckduckgo', 'duckduckgo');
+    if ('reply' in off) return off.reply;
+  }
+  if (assistantUsesTempCards()) {
+    const found = lookupFor('duckduckgo', text);
+    if (found) return isNeeds(found) ? needsReply('duckduckgo', 'duckduckgo', found) : lookupReply('duckduckgo', 'duckduckgo', found);
+  }
+  const query = explicitSearch(text) ?? definitionOf(text) ?? text;
+  const command = cardCommand(`ddg ${query}`);
+  return command ? commandReply(command, false) : reply('duckduckgo', REFUSAL, { unresolved: true });
+}
+
 function help(): Reply {
   const lines = [
     '“When’s my next train?”',
@@ -687,6 +713,8 @@ function help(): Reply {
     '“What time is it in Kenya?”',
     '“Set a timer for 5 minutes”',
     '“Add milk to my shopping list”',
+    '“Who was Ada Lovelace?”',
+    '“Search the web for black holes”',
     '“News from BBC”',
     '“Look up the movie Inception”',
     '“Remind me to call mum at 5pm”',
@@ -775,16 +803,24 @@ export function ask(question: string): Reply | null {
   // The engine didn't have a phrase for it. "Time in Kenya", a word that belongs to a card ("any good movies on?"),
   // or a command a card already understands - before giving up.
   if (/\btime\b/i.test(text) && timePlace(text)) return timeNow(matches, text);
+  // "Search the web for…", "look up…": DuckDuckGo - its instant answer if it has one, else its search on a tap.
+  const searching = explicitSearch(text);
+  if (searching) return duckDuckGoReply(text);
   // The command line (Root's search) can often do it once the question is in its own words: "stock price of AAPL" →
   // `stock AAPL`, "news from bbc" → `news bbc`. Each form is tried on the real command parsers; the first that fits is offered.
   for (const candidate of fitToCommand(text)) {
     const fitted = cardCommand(candidate);
     if (fitted) return commandReply(fitted, false);
   }
+  // "Where is the 950": where that bus should be by the timetable (and live lateness, if known) - Leaf doesn't track buses.
+  const busRoute = busRouteIn(text);
+  if (busRoute) return lookupReply('bus_where', 'commute', busWhereLookup(busRoute));
   // A flight number with a flight question ("where is QF72", "is BA 15 late") is about the Flight card without saying so.
   const topic = topicFor(text) ?? (flightCodeIn(text) && /\b(?:where|when|status|landed|landing|arrives?|arriving|departs?|delay|delayed|late|on time)\b/i.test(text) ? 'flight' : null);
   if (topic) return aboutType('topic', topic, text, matches, cardFor(matches)?.type === topic ? cardFor(matches)!.card : null);
   const command = cardCommand(text);
   if (command) return commandReply(command, false);
+  // Nothing of Leaf's fits, but it's asking what something is ("who was Ada Lovelace"): that's DuckDuckGo's.
+  if (definitionOf(text)) return duckDuckGoReply(text);
   return { ...reply('unknown', REFUSAL, { unresolved: true }), understood: false };
 }

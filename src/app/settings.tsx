@@ -712,8 +712,8 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<KeyRound size={18} color={colors.textMuted} />}
             label="Connections"
-            description="Keys for the services cards use - Google Maps, TomTom, TMDB, YouTube, Serper, Tavily - shared by every card"
-            keywords="api key keys google maps tomtom tmdb youtube serper tavily traffic popcorn commute services"
+            description="Keys for the services cards use - Google Maps, TomTom, TMDB, YouTube - shared by every card"
+            keywords="api key keys google maps tomtom tmdb youtube traffic popcorn commute services"
             value={
               connectedCount === 0
                 ? "None"

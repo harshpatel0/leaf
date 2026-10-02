@@ -12,14 +12,14 @@ export interface BusDeparture {
 }
 
 /** Perth midnight (epoch ms) of the day `at` falls in, and that day as yyyymmdd + weekday (Monday 0). */
-function perthDay(at: number): { midnight: number; ymd: string; weekday: number } {
+export function perthDay(at: number): { midnight: number; ymd: string; weekday: number } {
   const perth = new Date(at + PERTH_OFFSET_MS);
   const midnight = Date.UTC(perth.getUTCFullYear(), perth.getUTCMonth(), perth.getUTCDate()) - PERTH_OFFSET_MS;
   const ymd = `${perth.getUTCFullYear()}${String(perth.getUTCMonth() + 1).padStart(2, '0')}${String(perth.getUTCDate()).padStart(2, '0')}`;
   return { midnight, ymd, weekday: (perth.getUTCDay() + 6) % 7 };
 }
 
-function runsOn(service: TransitService, ymd: string, weekday: number): boolean {
+export function runsOn(service: TransitService, ymd: string, weekday: number): boolean {
   if (service.remove.includes(ymd)) return false;
   if (service.add.includes(ymd)) return true;
   return service.start <= ymd && ymd <= service.end && service.days[weekday] === '1';

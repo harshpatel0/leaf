@@ -39,8 +39,6 @@ export type WidgetType =
   | 'duckduckgo'
   /** Wikipedia: search, and read articles full screen. */
   | 'wikipedia'
-  /** Web search with results in the card - Serper or Tavily (a key for either). */
-  | 'websearch'
   /** Where you are, on a map that follows you - with your speed. */
   | 'gps'
   /** A real Android home-screen widget, hosted in a card. */

@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { ArrowDown, ArrowRight, Cast, Heart, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Sparkles } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { usePagerGesture } from '@/context/PagerGestureContext';
 import { PageId } from '@/consts/pages';
@@ -17,6 +18,16 @@ import { SongExtras } from '@/root/live/SongExtras';
 import { Marquee } from '@/ui/Marquee';
 import { cleanArtist } from '@/utils/mediaArtist';
 import { haptics } from '@/utils/haptics';
+
+/** What the app already says about where it's playing - "Listening on LIVING-ROOM-PC", "Casting to Kitchen" - is used as it is. */
+const SAYS_WHERE = /^(?:listening|playing|casting|cast|streaming|connected|now playing|on|to)\b/i;
+
+/** The line under the seek bar: the app's own wording when it has some, else "Listening on <name>" / "another device". */
+function deviceLine(where: string | null): string {
+  const text = where?.trim();
+  if (!text) return 'Listening on another device';
+  return SAYS_WHERE.test(text) ? text : `Listening on ${text}`;
+}
 
 /** Where playback is now - extrapolated from the last report while playing, ticking each second. */
 export function usePlaybackPosition(session: NativeMediaSession): number {
@@ -137,7 +148,7 @@ export function MediaPlayer({
         <View style={styles.device}>
           <Cast size={13} color={colors.accent} strokeWidth={2.4} />
           <Text style={[styles.deviceText, { color: colors.accent, fontFamily: fonts.semibold }]} numberOfLines={1}>
-            {extras.where ? `Listening on ${extras.where}` : 'Listening on another device'}
+            {deviceLine(extras.where)}
           </Text>
         </View>
       ) : null}
@@ -169,7 +180,14 @@ export function MediaPlayer({
   );
 }
 
-/** Thin progress line with the position in the accent; drag or tap to seek (when the app allows it). */
+/** The wall clock, read inside a gesture callback (which the compiler can't tell from render code, so it won't take Date.now() there). */
+const wallClock = () => Date.now();
+
+/**
+ * Thin progress line with the position in the accent; drag or tap to seek (when the app allows it). The line moves smoothly: it
+ * is one linear animation on the UI thread from where the song is now to its end, started again whenever the app reports
+ * something new (a seek, a new song, play or pause) - not a bar redrawn once a second. The times above it still tick each second.
+ */
 function SeekBar({ session }: { session: NativeMediaSession }) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -180,33 +198,76 @@ function SeekBar({ session }: { session: NativeMediaSession }) {
   const [scrub, setScrub] = useState<number | null>(null);
   const duration = session.durationMs ?? 1;
   const shown = scrub ?? position;
-  const fraction = Math.min(1, Math.max(0, shown / duration));
+
+  const progress = useSharedValue(0);
+  const trackWidth = useSharedValue(0);
+  const scrubbing = useRef(false);
+  // Where a seek of ours landed, until the app reports its own position (it can take a moment): the bar holds there meanwhile.
+  const seekedTo = useRef<{ ms: number; at: number; stamp: number } | null>(null);
+  const [resync, setResync] = useState(0);
+  const playing = session.state === 'playing';
+
+  useEffect(() => {
+    if (scrubbing.current) return;
+    const local = seekedTo.current && seekedTo.current.stamp === session.capturedAt ? seekedTo.current : null;
+    const base = local ? local.ms : session.positionMs;
+    const at = local ? local.at : session.capturedAt;
+    const ms = Math.min(duration, Math.max(0, base + (playing ? Math.max(0, Date.now() - at) * session.speed : 0)));
+    // Jump to where it is (this also cancels an animation still running), then run on to the end at the song's own speed.
+    progress.value = ms / duration;
+    if (playing && session.speed > 0 && ms < duration) {
+      progress.value = withTiming(1, { duration: (duration - ms) / session.speed, easing: Easing.linear });
+    }
+  }, [session.key, session.positionMs, session.capturedAt, session.speed, playing, duration, resync, progress]);
+
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: progress.value }] }));
+  const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: Math.max(0, progress.value * trackWidth.value - 6) }] }));
 
   const toMs = (x: number) => Math.min(duration, Math.max(0, (x / Math.max(1, width)) * duration));
+  const holdAt = (x: number) => {
+    scrubbing.current = true;
+    cancelAnimation(progress);
+    const ms = toMs(x);
+    progress.value = ms / duration;
+    setScrub(ms);
+  };
 
   let pan = Gesture.Pan()
     .runOnJS(true)
     .enabled(session.canSeek)
     .activeOffsetX([-6, 6])
     .failOffsetY([-14, 14])
-    .onBegin((e) => setScrub(toMs(e.x)))
-    .onUpdate((e) => setScrub(toMs(e.x)))
+    .onBegin((e) => holdAt(e.x))
+    .onUpdate((e) => holdAt(e.x))
     .onEnd((e) => {
       haptics.tick();
-      void mediaCommand(session.key, 'seek', toMs(e.x));
+      const ms = toMs(e.x);
+      seekedTo.current = { ms, at: wallClock(), stamp: session.capturedAt };
+      void mediaCommand(session.key, 'seek', ms);
     })
-    .onFinalize(() => setScrub(null));
+    .onFinalize(() => {
+      scrubbing.current = false;
+      setScrub(null);
+      // Run on from wherever it was left (a seek lands first, so the bar holds there).
+      setResync((n) => n + 1);
+    });
   if (pagerGesture) pan = pan.blocksExternalGesture(pagerGesture);
   if (cardGesture) pan = pan.blocksExternalGesture(cardGesture);
 
   return (
     <View style={styles.seekWrap}>
       <GestureDetector gesture={pan}>
-        <View style={styles.seekHit} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+        <View
+          style={styles.seekHit}
+          onLayout={(e: LayoutChangeEvent) => {
+            setWidth(e.nativeEvent.layout.width);
+            trackWidth.value = e.nativeEvent.layout.width;
+          }}
+        >
           <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>
-            <View style={[styles.fill, { width: `${fraction * 100}%`, backgroundColor: colors.accent }]} />
+            <Animated.View style={[styles.fill, { backgroundColor: colors.accent }, fillStyle]} />
           </View>
-          <View style={[styles.knob, { left: Math.max(0, fraction * width - 6), backgroundColor: colors.accent }]} />
+          <Animated.View style={[styles.knob, { backgroundColor: colors.accent }, knobStyle]} />
         </View>
       </GestureDetector>
       <View style={styles.times}>
@@ -260,7 +321,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexWrap: 'wrap',
-    gap: 22,
+    gap: 12,
     paddingTop: 2,
   },
   action: {
@@ -320,10 +381,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fill: {
+    width: '100%',
     height: 3,
+    transformOrigin: 'left center',
   },
   knob: {
     position: 'absolute',
+    left: 0,
     width: 12,
     height: 12,
     borderRadius: 6,

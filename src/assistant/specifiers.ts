@@ -79,3 +79,37 @@ export function flightCodeIn(question: string): string | null {
   const reg = /\b([A-Z]{1,2}-[A-Z0-9]{3,5})\b/.exec(q);
   return reg?.[1] ?? null;
 }
+
+/**
+ * A bus route in a "where is it" question: "where is the 950", "where's bus 950", "where is route 40 now". The number on the sign
+ * (digits, maybe a letter, or CAT1). Null when the question isn't asking where a bus is.
+ */
+export function busRouteIn(question: string): string | null {
+  const q = clean(question);
+  if (!/\bwhere(?:'s|s| is| are)\b/i.test(q)) return null;
+  const m = /\b(?:bus|route|the)\s+(?:bus\s+|route\s+|number\s+)?(\d{1,3}[a-z]?|cat\s?\d)\b(?!\s*(?:am|pm|:))/i.exec(q);
+  return m ? m[1].replace(/\s+/g, '').toUpperCase() : null;
+}
+
+/** "search the web for black holes", "look up Ada Lovelace", "ddg rust lifetimes" → what to look up; null unless it's an explicit request to search. */
+export function explicitSearch(question: string): string | null {
+  const q = clean(question);
+  const m = /^(?:please\s+)?(?:search(?:\s+(?:the\s+)?(?:web|internet|online|duckduckgo|ddg))?(?:\s+for)?|web\s+search(?:\s+for)?|(?:duckduckgo|ddg)(?:\s+for)?|look\s*up|find out about)\s+(.+)$/i.exec(q);
+  const query = m?.[1]?.replace(/\s+(?:on|with|using)\s+(?:duckduckgo|ddg)$/i, '').trim();
+  return query && query.length >= 2 ? query : null;
+}
+
+/** A question that's asking what something is, said as a definition: "who was Ada Lovelace", "define entropy". Null otherwise. */
+export function definitionOf(question: string): string | null {
+  const q = clean(question);
+  // A bare fact question - "capital of Peru", "population of Australia", "who invented the telephone" - is the query as it stands.
+  const fact = /^(?:what(?:'s| is| was)\s+)?(?:the\s+)?((?:capital|population|currency|president|prime minister|flag|anthem|official language|area|height|founder|inventor|author|director|leader|ceo|tallest|largest|biggest|smallest|longest|highest|oldest|richest)\b.+)$/i.exec(q) ?? /^(who (?:invented|discovered|wrote|founded|directed|painted|composed|built|created)\s+.+|when (?:was|did|is)\s+.+|how (?:tall|old|big|far|long|deep|wide|heavy)\s+(?:is|was|are|were)\s+.+)$/i.exec(q);
+  if (fact) return fact[1].trim();
+  const m =
+    /^(?:who|what)\s+(?:is|was|are|were)\s+(?:a\s+|an\s+|the\s+)?(.+)$/i.exec(q) ??
+    /^(?:define|definition of|meaning of|tell me about|explain)\s+(.+)$/i.exec(q) ??
+    /^what does\s+(.+?)\s+mean$/i.exec(q);
+  const query = m?.[1]?.trim();
+  // About you or your things ("what is my name") isn't something to look up.
+  return query && query.length >= 2 && !/^(?:my|your|our|this|that|it|on|in|at)\b/i.test(query) ? query : null;
+}

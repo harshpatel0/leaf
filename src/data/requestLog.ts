@@ -152,7 +152,6 @@ const RULES: Rule[] = [
   { match: (u) => host(u, 'espn.com'), service: 'ESPN', card: 'sports', purpose: 'Scores', name: 'Live scores', description: 'Scores and fixtures (an unofficial feed).', kind: 'fake', invocation: 'polled' },
   { match: (u) => host(u, 'duckduckgo.com'), service: 'DuckDuckGo', card: 'duckduckgo', purpose: 'Instant answer', name: 'Instant answer', description: 'A quick answer and summary.', kind: 'real', invocation: 'on demand' },
   { match: (u) => host(u, 'wikipedia.org'), service: 'Wikipedia', card: 'wikipedia', purpose: 'Articles', name: 'Wikipedia', description: 'Search and article text.', kind: 'real', invocation: 'on demand' },
-  { match: (u) => host(u, 'serper.dev', 'tavily.com'), service: 'Web search', card: 'websearch', purpose: 'Web search', name: 'Web search', description: 'Search results for the card.', kind: 'real', invocation: 'on demand' },
   { match: (u) => host(u, 'isalman.dev'), service: 'No as a Service', card: 'no', purpose: 'A no', name: 'A fresh no', description: 'A new way to say no.', kind: 'real', invocation: 'on demand' },
   { match: (u) => host(u, 'bbci.co.uk', 'abc.net.au', 'theverge.com', 'hnrss.org', 'arstechnica.com'), service: 'News feeds', card: 'news', purpose: 'News feed', name: 'News feed', description: 'Headlines from a source you follow.', kind: 'real', invocation: 'polled' },
 ];

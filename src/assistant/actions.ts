@@ -174,13 +174,12 @@ export function fitToCommand(question: string): string[] {
   if ((m = /\b(?:movie|film|series|anime|tv show|show)\s+(?:called\s+|named\s+)?(.+)$/i.exec(core)) && !/^(?:to|for|on|about|tonight|today|that|i|we)\b/i.test(m[1])) add(`movie ${m[1]}`);
   if ((m = /^where (?:can|do|could) (?:i|we) (?:watch|stream|see)\s+(.+?)(?:\s+(?:online|for free))?$/i.exec(core))) add(`watch ${m[1]}`);
 
-  // Naming a service: Wikipedia, DuckDuckGo, Google, YouTube, a web search. These open a card or a browser, so they're taps.
+  // Naming a service: Wikipedia, DuckDuckGo, Google, YouTube, a web search (DuckDuckGo). These open a card or a browser, so they're taps.
   if ((m = /\bwiki(?:pedia)?\s+(?:for\s+|about\s+|on\s+)?(.+)$/i.exec(core))) add(`wiki ${m[1]}`);
   if ((m = /^(?:look up|read about|search)\s+(.+?)\s+(?:on|in)\s+wikipedia$/i.exec(core))) add(`wiki ${m[1]}`);
   if ((m = /\b(?:duckduckgo|duck duck go|ddg)\s*(?:for|about)?\s*(.+)$/i.exec(core))) add(`ddg ${m[1]}`);
   if ((m = /\byoutube\s*(?:for|search(?:\s+for)?)?\s*(.+)$/i.exec(core)) ?? (m = /^(?:search|look up|find)\s+(.+?)\s+on\s+youtube$/i.exec(core))) add(`youtube ${m[1]}`);
   if ((m = /\bgoogle\s*(?:for|search(?:\s+for)?)?\s*(.+)$/i.exec(core)) ?? (m = /^(?:search|look up|find)\s+(.+?)\s+on\s+google$/i.exec(core))) add(`google ${m[1]}`);
-  if ((m = /^(?:search(?:\s+the\s+web)?(?:\s+for)?|web search(?:\s+for)?|search online(?:\s+for)?)\s+(.+)$/i.exec(core))) add(`web ${m[1]}`);
 
   // A share price: only for something that looks like a ticker (AAPL, BTC-USD), not a company's name.
   if ((m = /\b(?:stock|share|shares|ticker)\s+(?:price\s+)?(?:of|for)?\s*\$?([A-Za-z][A-Za-z0-9.^=-]{0,11})$/i.exec(core)) && (/[A-Z]/.test(m[1]) || m[1].length <= 4) && !/^(?:market|markets|price|prices|today|now)$/i.test(m[1])) add(`stock ${m[1].toUpperCase()}`);

@@ -177,47 +177,59 @@ export function GpsMap({ fix, flights, route = null, style }: { fix: GpsFix | nu
   return (
     <View style={[style, styles.clip]} pointerEvents="none" onLayout={(e: LayoutChangeEvent) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       {layout ? (
-        <Animated.View style={[StyleSheet.absoluteFill, turnStyle]}>
-        <Animated.View style={[StyleSheet.absoluteFill, layerStyle]}>
+        <>
+          {/*
+            The map itself. Android draws a box with a colour filter or opacity only inside its own bounds, so this box is the card's
+            size and never moves or scales; the tiles are turned, shifted and zoomed INSIDE it. (Filtering the layer that was being
+            scaled shrank the box with it when zooming out, leaving empty bars around the map.)
+          */}
           <View style={[StyleSheet.absoluteFill, { opacity: dark ? 0.55 : 0.7, filter: tileFilter }]}>
-            {layout.under.tiles.map((tile) => (
-              <Image
-                key={tile.key}
-                source={tileSource(layout.under.level, tile.x, tile.y)}
-                cachePolicy="memory-disk"
-                style={[styles.tile, { left: tile.left, top: tile.top, width: layout.under.tileSize, height: layout.under.tileSize }]}
-              />
-            ))}
-            {layout.tiles.map((tile) => (
-              <Image
-                key={tile.key}
-                source={tileSource(layout.zi, tile.x, tile.y)}
-                cachePolicy="memory-disk"
-                transition={250}
-                style={[styles.tile, { left: tile.left, top: tile.top, width: layout.tileSize, height: layout.tileSize }]}
-              />
-            ))}
+            <Animated.View style={[StyleSheet.absoluteFill, turnStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, layerStyle]}>
+                {layout.under.tiles.map((tile) => (
+                  <Image
+                    key={tile.key}
+                    source={tileSource(layout.under.level, tile.x, tile.y)}
+                    cachePolicy="memory-disk"
+                    style={[styles.tile, { left: tile.left, top: tile.top, width: layout.under.tileSize, height: layout.under.tileSize }]}
+                  />
+                ))}
+                {layout.tiles.map((tile) => (
+                  <Image
+                    key={tile.key}
+                    source={tileSource(layout.zi, tile.x, tile.y)}
+                    cachePolicy="memory-disk"
+                    transition={250}
+                    style={[styles.tile, { left: tile.left, top: tile.top, width: layout.tileSize, height: layout.tileSize }]}
+                  />
+                ))}
+              </Animated.View>
+            </Animated.View>
           </View>
-          {drawn ? (
-            <Svg width={size.width} height={size.height} style={StyleSheet.absoluteFill}>
-              {drawn.runs.map((run, i) => (
-                <Polyline key={`c${i}`} points={run.points} fill="none" stroke={colors.backgroundSolid} strokeWidth={9} strokeLinejoin="round" strokeLinecap="round" opacity={0.85} />
-              ))}
-              {drawn.runs.map((run, i) => (
-                <Polyline key={i} points={run.points} fill="none" stroke={TRAFFIC_COLORS[run.level] ?? colors.accent} strokeWidth={5.5} strokeLinejoin="round" strokeLinecap="round" />
-              ))}
-              {drawn.cameras.map(([x, y], i) => (
-                <Circle key={`cam${i}`} cx={x} cy={y} r={5} fill={colors.danger} stroke={colors.backgroundSolid} strokeWidth={2} />
-              ))}
-              <Circle cx={drawn.end[0]} cy={drawn.end[1]} r={7} fill={colors.backgroundSolid} stroke={colors.accent} strokeWidth={3} />
-            </Svg>
-          ) : null}
-          {flights.map((flight) => {
-            const [x, y] = layout.place(flight.lat, flight.lon);
-            return <FlightMarker key={flight.id} flight={flight} x={x} y={y} scale={scale} turn={turn} />;
-          })}
-        </Animated.View>
-        </Animated.View>
+          {/* The route, cameras and flights ride the same turn and zoom, unfiltered. */}
+          <Animated.View style={[StyleSheet.absoluteFill, turnStyle]}>
+            <Animated.View style={[StyleSheet.absoluteFill, layerStyle]}>
+            {drawn ? (
+              <Svg width={size.width} height={size.height} style={StyleSheet.absoluteFill}>
+                {drawn.runs.map((run, i) => (
+                  <Polyline key={`c${i}`} points={run.points} fill="none" stroke={colors.backgroundSolid} strokeWidth={9} strokeLinejoin="round" strokeLinecap="round" opacity={0.85} />
+                ))}
+                {drawn.runs.map((run, i) => (
+                  <Polyline key={i} points={run.points} fill="none" stroke={TRAFFIC_COLORS[run.level] ?? colors.accent} strokeWidth={5.5} strokeLinejoin="round" strokeLinecap="round" />
+                ))}
+                {drawn.cameras.map(([x, y], i) => (
+                  <Circle key={`cam${i}`} cx={x} cy={y} r={5} fill={colors.danger} stroke={colors.backgroundSolid} strokeWidth={2} />
+                ))}
+                <Circle cx={drawn.end[0]} cy={drawn.end[1]} r={7} fill={colors.backgroundSolid} stroke={colors.accent} strokeWidth={3} />
+              </Svg>
+            ) : null}
+            {flights.map((flight) => {
+              const [x, y] = layout.place(flight.lat, flight.lon);
+              return <FlightMarker key={flight.id} flight={flight} x={x} y={y} scale={scale} turn={turn} />;
+            })}
+            </Animated.View>
+          </Animated.View>
+        </>
       ) : null}
 
       {/* A Leaf wash: the map dims toward the card's own colour at the top and bottom, where the title and the pill sit. */}
