@@ -50,6 +50,8 @@ interface UiState {
   drawerHorizontal: DrawerHorizontal;
   /** Pinned tiles wait below the screen until a gentle swipe up on Tiles. */
   hidePinnedTiles: boolean;
+  /** The pull-out pinned tiles stay as they were left (up or tucked) across pages and apps. Off: they tuck themselves away. */
+  rememberPullOut: boolean;
   /** The pinned strip (live items + pinned cards) also sits at the top of Root. */
   pinnedStripOnRoot: boolean;
   /** Search finds hidden apps too (they stay out of Tiles and the Drawer). */
@@ -109,6 +111,7 @@ interface UiState {
   unhideFromLive: (packageName: string) => void;
   setDrawerPosition: (vertical: DrawerVertical, horizontal: DrawerHorizontal) => void;
   setHidePinnedTiles: (hidePinnedTiles: boolean) => void;
+  setRememberPullOut: (rememberPullOut: boolean) => void;
   setOnboarded: (onboarded: boolean) => void;
   setSettingsTourSeen: (seen: boolean) => void;
   setLastSeenVersion: (version: string) => void;
@@ -152,6 +155,7 @@ export const useUiStore = create<UiState>()(
       drawerVertical: 'bottom',
       drawerHorizontal: 'left',
       hidePinnedTiles: true,
+      rememberPullOut: false,
       onboarded: false,
       lastSeenVersion: null,
       settingsTourSeen: false,
@@ -196,6 +200,7 @@ export const useUiStore = create<UiState>()(
         ),
       setDrawerPosition: (drawerVertical, drawerHorizontal) => set({ drawerVertical, drawerHorizontal }),
       setHidePinnedTiles: (hidePinnedTiles) => set({ hidePinnedTiles }),
+      setRememberPullOut: (rememberPullOut) => set({ rememberPullOut }),
       setOnboarded: (onboarded) => set({ onboarded }),
       setSettingsTourSeen: (settingsTourSeen) => set({ settingsTourSeen }),
       setLastSeenVersion: (lastSeenVersion) => set({ lastSeenVersion }),
@@ -248,6 +253,7 @@ export const useUiStore = create<UiState>()(
         drawerVertical: state.drawerVertical,
         drawerHorizontal: state.drawerHorizontal,
         hidePinnedTiles: state.hidePinnedTiles,
+        rememberPullOut: state.rememberPullOut,
         onboarded: state.onboarded,
         lastSeenVersion: state.lastSeenVersion,
         settingsTourSeen: state.settingsTourSeen,

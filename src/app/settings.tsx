@@ -329,6 +329,7 @@ export default function SettingsScreen() {
   };
   const progressAsLive = useUiStore((state) => state.progressAsLive);
   const hidePinnedTiles = useUiStore((state) => state.hidePinnedTiles);
+  const rememberPullOut = useUiStore((state) => state.rememberPullOut);
   const setHidePinnedTiles = useUiStore((state) => state.setHidePinnedTiles);
   const setAutoPinLive = useUiStore((state) => state.setAutoPinLive);
   const liveHiddenCount = useUiStore(
@@ -635,6 +636,17 @@ export default function SettingsScreen() {
             value={hidePinnedTiles}
             onValueChange={setHidePinnedTiles}
           />
+          {hidePinnedTiles ? (
+            <Row
+              variant="toggle"
+              icon={<ChevronsUp size={18} color={colors.textMuted} />}
+              label="Remember pull out drawer state"
+              description="On: the pinned tiles stay as you left them - up or tucked - across pages and apps. Off: they tuck themselves away when you change page or come back from an app"
+              keywords="remember pull out drawer tray pinned tiles tuck state auto open close"
+              value={rememberPullOut}
+              onValueChange={(on) => useUiStore.getState().setRememberPullOut(on)}
+            />
+          ) : null}
 
           <Row variant="header" label="Performance" />
           <Row

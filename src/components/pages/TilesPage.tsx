@@ -175,7 +175,8 @@ export function TilesPage() {
   // Coming back to Leaf (or the page remounting) after a long time away - say from opening an app
   // off the tray: the shelf's state is split between the shared progress (what's drawn) and this
   // component's own flags, and either can be the one that got reset. If either says it was up, it
-  // was up: put both back, so no swipe down and up is needed to wake it.
+  // was up: put both back, so no swipe down and up is needed to wake it. (Settings → Remember pull out drawer state; off, it
+  // comes back tucked away instead.)
   useEffect(() => {
     const restore = () => {
       if (!trayModeRef.current) return;
@@ -188,21 +189,27 @@ export function TilesPage() {
       trayOpenRef.current = true;
       setTrayOpen(true);
     };
-    restore();
+    const returned = () => {
+      if (useUiStore.getState().rememberPullOut) return restore();
+      // Not remembered: whatever was up comes back tucked away.
+      if (!trayModeRef.current || (!trayOpenRef.current && tray.value < 0.02)) return;
+      setTray(false, true);
+    };
+    returned();
     let retries: ReturnType<typeof setTimeout>[] = [];
     const sub = AppState.addEventListener('change', (state) => {
       retries.forEach(clearTimeout);
       retries = [];
       if (state !== 'active') return;
-      restore();
+      returned();
       // The first write can land while the UI thread is still waking: say it again a moment later.
-      retries = [setTimeout(restore, 120), setTimeout(restore, 450)];
+      retries = [setTimeout(returned, 120), setTimeout(returned, 450)];
     });
     return () => {
       retries.forEach(clearTimeout);
       sub.remove();
     };
-  }, [tray, veilFade]);
+  }, [tray, veilFade, setTray]);
 
   /**
    * What's drawn and what the flags say can disagree (the shelf got put away without the flags hearing,
@@ -227,9 +234,8 @@ export function TilesPage() {
   }, [trayMode, setTray]);
 
   // Changing page - arriving on Tiles from Root, the Drawer or Back, or leaving it - tucks the pinned tiles away, so they never
-  // sit up by themselves (and the cards over the other pages fold back out). The exception: a tile being dragged over from the
-  // Drawer, which needs the tray up to be dropped onto. Coming home from an app doesn't change the page, so it leaves the tray
-  // as it was (the restore above).
+  // sit up by themselves (and the cards over the other pages fold back out); with "Remember pull out drawer state" on they stay as
+  // they were instead. Either way a tile being dragged over from the Drawer brings the tray up: it needs it to be dropped onto.
   useEffect(
     () =>
       useUiStore.subscribe((state, prev) => {
@@ -238,6 +244,7 @@ export function TilesPage() {
           if (!trayOpenRef.current) setTray(true);
           return;
         }
+        if (state.rememberPullOut) return;
         if (trayOpenRef.current) setTray(false, true);
       }),
     [setTray],
