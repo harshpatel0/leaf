@@ -1,4 +1,4 @@
-import { BusFront, ChevronDown, ChevronUp, Eye, GripVertical, Minus, Pencil, Plus, Radio, Search, TrainFront, TriangleAlert, X } from 'lucide-react-native';
+import { BusFront, ChevronDown, ChevronUp, CalendarClock, Eye, GripVertical, Minus, Pencil, Plus, Radio, Search, Signal, TrainFront, TriangleAlert, X } from 'lucide-react-native';
 import * as Linking from 'expo-linking';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
@@ -555,6 +555,8 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
   const status = train?.status ? { text: train.status, bad: train.cancelled || (delay !== null && delay !== 0) } : bus;
   // A train that isn't being tracked yet (timetable only), or a board that's gone stale, can be off: marked ~ like buses.
   const approx = row.kind === 'bus' ? !row.live : !!train && (stale || !train.live) && !train.cancelled;
+  // Where the time comes from: tracked (live icon) or the timetable (calendar icon).
+  const tracked = row.kind === 'bus' ? !!row.live : !!train && train.live && !stale;
   const details = train
     ? [
         `${approx ? '~' : ''}${formatClock(row.time)}`,
@@ -589,11 +591,14 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
           <Text style={[styles.destination, { color: colors.text, fontFamily: fonts.semibold }, train?.cancelled && styles.struck]} numberOfLines={1}>
             {`to ${row.destination}`}
           </Text>
-          {status ? (
-            <Text style={[styles.status, { color: status.bad ? colors.danger : colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-              {status.text}
-            </Text>
-          ) : null}
+          <View style={styles.statusBox}>
+            {train?.cancelled ? null : tracked ? <Signal size={11} color={colors.textFaint} style={styles.source} /> : <CalendarClock size={11} color={colors.textFaint} style={styles.source} />}
+            {status ? (
+              <Text style={[styles.status, { color: status.bad ? colors.danger : colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+                {status.text}
+              </Text>
+            ) : null}
+          </View>
         </View>
         <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
           {details}
@@ -1627,9 +1632,17 @@ const styles = StyleSheet.create({
     fontSize: 14,
     flexShrink: 1,
   },
+  statusBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginLeft: 'auto',
+  },
+  source: {
+    opacity: 0.55,
+  },
   status: {
     fontSize: 11,
-    marginLeft: 'auto',
   },
   struck: {
     textDecorationLine: 'line-through',
