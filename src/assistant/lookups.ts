@@ -72,7 +72,7 @@ const unsaved = (type: WidgetType, data: Data): RootCard => ({ id: 'lookup', typ
 
 /**
  * What a DELETED card was last set up with (kept when a card is deleted, erased in Settings → Card data). Only used
- * when "Also use deleted cards’ data" is on; otherwise it's as if there were none.
+ * when "Use data from cards that aren’t on Root" is on; otherwise it's as if there were none.
  */
 const savedFor = (type: WidgetType): Data => (assistantUsesDeleted() ? ((useRootStore.getState().archived[type] ?? {}) as Data) : {});
 

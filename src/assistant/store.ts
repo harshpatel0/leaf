@@ -27,6 +27,18 @@ interface AssistantState {
    */
   useDeleted: boolean;
   setUseDeleted: (on: boolean) => void;
+  /**
+   * The optional embedding model: a small on-phone model that understands more ways of saying things. Its file is unpacked
+   * from the app when this is switched on and deleted when it's switched off. Never goes online.
+   */
+  embedding: boolean;
+  setEmbedding: (on: boolean) => void;
+  /**
+   * Advanced: takes the harness off. A question Leaf Assistant can't place isn't refused but looked up (DuckDuckGo), and the
+   * answer comes with a warning that it isn't trained on that. Off until asked.
+   */
+  answerAnything: boolean;
+  setAnswerAnything: (on: boolean) => void;
 }
 
 export const useAssistantStore = create<AssistantState>()(
@@ -42,11 +54,15 @@ export const useAssistantStore = create<AssistantState>()(
       setTempCards: (tempCards) => set({ tempCards }),
       useDeleted: false,
       setUseDeleted: (useDeleted) => set({ useDeleted }),
+      embedding: false,
+      setEmbedding: (embedding) => set({ embedding }),
+      answerAnything: false,
+      setAnswerAnything: (answerAnything) => set({ answerAnything }),
     }),
     {
       name: 'canopy.assistant.v1',
       storage: createJSONStorage(() => mmkvStorage),
-      partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted }),
+      partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted, embedding: s.embedding, answerAnything: s.answerAnything }),
     },
   ),
 );

@@ -104,6 +104,7 @@ import { OptionSheet, type SheetOption } from "@/ui/OptionSheet";
 import { Row } from "@/ui/Row";
 import { ASSISTANT_NOTE } from "@/assistant/AssistantSheet";
 import { useAssistantSheet, useAssistantStore } from "@/assistant/store";
+import { embeddingState, setEmbeddingModel } from "@/native/assistant";
 import { isWidgetEnabled } from "@/root/registry";
 import { toast } from "@/ui/toast";
 import { PressableSurface } from "@/ui/Surface";
@@ -339,6 +340,24 @@ export default function SettingsScreen() {
   const assistantSearch = useAssistantStore((state) => state.replaceSearch);
   const assistantTemp = useAssistantStore((state) => state.tempCards);
   const assistantDeleted = useAssistantStore((state) => state.useDeleted);
+  const assistantEmbedding = useAssistantStore((state) => state.embedding);
+  const assistantAnything = useAssistantStore((state) => state.answerAnything);
+  // The embedding model ships inside the app and is unpacked only when this is switched on.
+  const [embeddingBytes] = useState(() => embeddingState()?.shippedBytes ?? 0);
+  const embeddingDescription =
+    embeddingBytes <= 0
+      ? "Understands more ways of saying things (“cross bread off the shopping list”). This build of Leaf doesn’t include it"
+      : `A small model that understands more ways of saying things (“cross bread off the shopping list”). About ${(embeddingBytes / 1_000_000).toFixed(1)} MB, unpacked from Leaf when you switch it on and deleted when you switch it off. It runs on this phone and never goes online`;
+  const switchEmbedding = (on: boolean) => {
+    if (!on) {
+      setEmbeddingModel(false);
+      useAssistantStore.getState().setEmbedding(false);
+      return;
+    }
+    if (embeddingBytes <= 0) return toast("This build of Leaf doesn’t include the embedding model");
+    if (!setEmbeddingModel(true)) return toast("Couldn’t unpack the embedding model");
+    useAssistantStore.getState().setEmbedding(true);
+  };
   // The No card (NaaS) being switched off turns the unresolved-question option off with it.
   const noCardOn = useRootStore((state) => !state.disabledWidgets.includes("no")) && isWidgetEnabled("no");
   const cardDataCount = useCardDataEntries().length;
@@ -962,11 +981,29 @@ export default function SettingsScreen() {
               <Row
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
-                label="Also use deleted cards’ data"
-                description="Off: Leaf Assistant only uses the cards on Root and what you say (“next train from Claremont”, “traffic to Fremantle”), and tells you when it needs one. On: it can also use what deleted cards kept - your saved drive, stations, stocks. You can erase that any time in Settings → Card data"
-                keywords="assistant deleted cards saved data archive remembered privacy card data erase"
+                label="Use data from cards that aren’t on Root"
+                description="Off: Leaf Assistant only uses the cards on Root and what you say (“next train from Claremont”, “traffic to Fremantle”), and tells you when it needs one. On: it can also read what cards that aren’t on Root left saved on this phone - your saved drive, stations, stocks. Nothing is recovered from anywhere else, and you can erase what’s kept in Settings → Card data"
+                keywords="assistant cards not on root deleted saved data archive remembered privacy card data erase"
                 value={assistantDeleted}
                 onValueChange={(on) => useAssistantStore.getState().setUseDeleted(on)}
+              />
+              <Row
+                variant="toggle"
+                icon={<Sparkles size={18} color={colors.textMuted} />}
+                label="Embedding model"
+                description={embeddingDescription}
+                keywords="assistant embedding model understand phrasing wording tick off shopping list smarter on device"
+                value={assistantEmbedding}
+                onValueChange={switchEmbedding}
+              />
+              <Row
+                variant="toggle"
+                icon={<Ban size={18} color={colors.textMuted} />}
+                label="Advanced: answer anything"
+                description="Takes the harness off. Instead of saying it can only work with your cards, Leaf Assistant looks any question up on DuckDuckGo and shows what it finds - with a note at the bottom that you shouldn’t trust it, because it isn’t trained on that. It goes online, only when you press go"
+                keywords="assistant advanced harness disable unrestricted random questions answer anything duckduckgo untrusted"
+                value={assistantAnything}
+                onValueChange={(on) => useAssistantStore.getState().setAnswerAnything(on)}
               />
               <Row
                 variant="toggle"

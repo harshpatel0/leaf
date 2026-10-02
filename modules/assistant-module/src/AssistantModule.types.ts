@@ -22,4 +22,6 @@ export interface AssistantUnderstanding {
   confidence: number;
   /** The names the question mentioned, best first. */
   matches: AssistantMatch[];
+  /** Who decided: the plain word-matching, or the optional embedding model (older builds: absent). */
+  via?: 'rules' | 'embedding';
 }

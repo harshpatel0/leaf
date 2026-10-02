@@ -7,8 +7,12 @@ import { groupOf, stopTitle, type CommuteData } from '@/root/widgets/commute/sto
 import { stationLabel } from '@/root/widgets/commute/trains';
 import { notePages } from '@/root/widgets/NotesWidget';
 import { plainTitle } from '@/root/widgets/notes/markdown';
+import { useAssistantStore } from '@/assistant/store';
 import { todoLists } from '@/root/widgets/TodoWidget';
 import { cityFor } from '@/root/widgets/WorldTimeWidget';
+
+/** Tasks of a to-do list handed over as names the question can mention (embedding model on). */
+const MAX_TASK_NAMES = 40;
 
 /** What kind of thing an [AssistantEntity] id points at: `cardId` or `cardId|part`. */
 export const cardIdOf = (id: string) => id.split('|')[0];
@@ -35,6 +39,12 @@ export function buildEntities(): AssistantEntity[] {
     if (card.type === 'todo') {
       for (const list of todoLists(card.data as Parameters<typeof todoLists>[0])) {
         if (list.name.trim()) out.push({ kind: 'list', id: `${card.id}|${list.id}`, names: [list.name.trim()] });
+        // With the embedding model on, each task can be named too ("cross bread off the list"): the first few dozen of a list.
+        if (useAssistantStore.getState().embedding) {
+          for (const item of list.items.slice(0, MAX_TASK_NAMES)) {
+            if (item.text.trim()) out.push({ kind: 'task', id: `${card.id}|${list.id}|${item.id}`, names: [item.text.trim()] });
+          }
+        }
       }
     } else if (card.type === 'notes') {
       // Each page of notes is called by its first line ("Shopping list").

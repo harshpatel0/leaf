@@ -11,7 +11,7 @@ import { busRouteIn, definitionOf, explicitSearch, flightCodeIn } from '@/assist
 import { busWhereLookup, isNeeds, lookupFor, namesStation, type Lookup, type Needs } from '@/assistant/lookups';
 import { addReminder, clearDoneTasks, daysUntil, findTask, removeTask, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { topicFor } from '@/assistant/topics';
-import { understand, type AssistantMatch } from '@/native/assistant';
+import { syncEmbedding, understand, type AssistantMatch } from '@/native/assistant';
 import { THEME_LABEL } from '@/consts/colors';
 import { activateCard, canDeactivate, deactivateCard } from '@/root/cardActivity';
 import type { Command } from '@/root/commands';
@@ -738,6 +738,8 @@ export function ask(question: string): Reply | null {
   if (!useAssistantStore.getState().enabled) return null;
   const text = question.trim();
   if (!text) return null;
+  // The optional embedding model is loaded (or dropped) to match its setting.
+  syncEmbedding(useAssistantStore.getState().embedding);
   const understood = understand(text, buildEntities());
   if (!understood) return null;
   const { intent, matches } = understood;
@@ -796,6 +798,13 @@ export function ask(question: string): Reply | null {
       return reply(intent, 'Hi. Ask me about your cards - try “when’s my next train?”');
     case 'thanks':
       return reply(intent, 'Any time.');
+    // Only the embedding model knows these: things to do to the tasks on a list ("cross bread off the shopping list").
+    case 'task_done':
+    case 'task_undone':
+    case 'task_remove':
+    case 'task_add':
+    case 'task_clear':
+      return taskFromIntent(intent, text, matches);
     default:
       break;
   }
@@ -822,5 +831,37 @@ export function ask(question: string): Reply | null {
   if (command) return commandReply(command, false);
   // Nothing of Leaf's fits, but it's asking what something is ("who was Ada Lovelace"): that's DuckDuckGo's.
   if (definitionOf(text)) return duckDuckGoReply(text);
+  // Advanced - the harness is off: anything it couldn't place is looked up instead, with a warning about the answer.
+  if (useAssistantStore.getState().answerAnything) return untrusted(duckDuckGoReply(text));
   return { ...reply('unknown', REFUSAL, { unresolved: true }), understood: false };
+}
+
+/** What sits at the bottom of an answer to something Leaf Assistant was never made for (Settings → Leaf Assistant → Answer anything). */
+export const UNTRUSTED_NOTE = 'I wouldn’t trust that answer tbh - Leaf Assistant isn’t trained on this';
+
+function untrusted(answer: Reply): Reply {
+  return { ...answer, understood: true, source: answer.source ? `${answer.source} · ${UNTRUSTED_NOTE}` : UNTRUSTED_NOTE };
+}
+
+/**
+ * The item and the list in "add bananas to my shopping list", "i need to buy bread", "put eggs on the list" - for when the embedding
+ * model knows it's adding a task but the patterns didn't catch the wording. Null when there's no item to be found.
+ */
+function taskToAdd(text: string): { item: string; listHint: string } | null {
+  const m = /^(?:please\s+)?(?:(?:can|could) you\s+)?(?:add|put|buy|get|remember(?: to)?|note|write down|create|stick|we need|i need(?: to)?(?: buy| get)?|i have to(?: buy| get)?|do not forget|don'?t forget|we are out of|i am out of|i'?m out of)\s+(?:(?:a |the |new )?task\s+)?(.+?)(?:\s+(?:to|on|onto|into|in)\s+(?:my|the|our)?\s*(.+?))?[.!?]*$/i.exec(text.trim());
+  const item = m?.[1]?.trim();
+  return item ? { item, listHint: m?.[2]?.trim() ?? '' } : null;
+}
+
+/** A task intent from the embedding model, turned into the same replies the patterns give: the task is whichever one on a list the question names. */
+function taskFromIntent(intent: string, text: string, matches: AssistantMatch[]): Reply {
+  if (intent === 'task_clear') return taskOpReply({ kind: 'task-op', op: 'clear-done', text: '', listHint: '' }, matches);
+  if (intent === 'task_add') {
+    const found = taskToAdd(text);
+    return found ? addTask(found.item, found.listHint, matches) : reply('task', 'What should I add? Say it like “add milk to my shopping list”.', { unresolved: true });
+  }
+  const task = matches.find((m) => m.kind === 'task');
+  if (!task) return reply('task', 'Which task? Say its name, like “tick off milk”.', { unresolved: true });
+  const op = intent === 'task_done' ? 'done' : intent === 'task_undone' ? 'undone' : 'remove';
+  return taskOpReply({ kind: 'task-op', op, text: task.name, listHint: '' }, matches);
 }
