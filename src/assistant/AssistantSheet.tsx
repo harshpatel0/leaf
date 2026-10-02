@@ -4,6 +4,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 
 import { ask, type Act, type Reply } from '@/assistant/answer';
 import { naasActive, useAssistantSheet } from '@/assistant/store';
+import { runAsAssistant } from '@/data/requestLog';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { WIDGETS } from '@/root/registry';
@@ -75,7 +76,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   useEffect(() => {
     if (!wantsNaas || !base || naasDone) return;
     let cancelled = false;
-    fetchNo()
+    runAsAssistant(['no'], () => fetchNo())
       .then((no) => {
         if (!cancelled) setNaas({ q: asked, reply: { ...base, say: no, source: 'From the No card (NaaS) - this one came from the internet', understood: true, type: 'no', act: null } });
       })

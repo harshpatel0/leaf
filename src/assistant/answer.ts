@@ -1,9 +1,11 @@
 import { PageId } from '@/consts/pages';
+import { runAsAssistant } from '@/data/requestLog';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { planAction, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
+import { fitToCommand, planAction, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
 import { buildEntities, cardIdOf, partOf, typeOfWidgetId } from '@/assistant/catalog';
 import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from '@/assistant/store';
+import { flightCodeIn } from '@/assistant/specifiers';
 import { isNeeds, lookupFor, namesStation, type Lookup, type Needs } from '@/assistant/lookups';
 import { addReminder, clearDoneTasks, daysUntil, findTask, removeTask, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { topicFor } from '@/assistant/topics';
@@ -204,7 +206,8 @@ function lookupReply(intent: string, type: WidgetType, lookup: Lookup): Reply {
 
 async function runLookup(type: WidgetType, lookup: Lookup): Promise<ActResult> {
   try {
-    const found = await lookup.run();
+    // The connection log marks what this fetches as Leaf Assistant's.
+    const found = await runAsAssistant([type], () => lookup.run());
     if (!found) return { say: `I couldn’t find ${lookup.name}.`, lines: ['Check the name, or add the card on Root to set it up.'] };
     const name = nameOf(type);
     const keep = found.keep;
@@ -339,7 +342,7 @@ function commandReply(command: Command, auto: boolean): Reply {
     lines: [command.sub],
     type: command.type,
     source: `With your ${nameOf(command.type)} card`,
-    act: { label: command.title, doneSay: `Done · ${command.title}`, auto, closes: !auto, run: command.run },
+    act: { label: command.title, doneSay: `Done · ${command.title}`, auto, closes: !auto, run: () => runAsAssistant([command.type], async () => void (await command.run())) },
   });
 }
 
@@ -684,6 +687,8 @@ function help(): Reply {
     '“What time is it in Kenya?”',
     '“Set a timer for 5 minutes”',
     '“Add milk to my shopping list”',
+    '“News from BBC”',
+    '“Look up the movie Inception”',
     '“Remind me to call mum at 5pm”',
     '“Tick off milk”',
     '“Pause the timer”',
@@ -770,7 +775,14 @@ export function ask(question: string): Reply | null {
   // The engine didn't have a phrase for it. "Time in Kenya", a word that belongs to a card ("any good movies on?"),
   // or a command a card already understands - before giving up.
   if (/\btime\b/i.test(text) && timePlace(text)) return timeNow(matches, text);
-  const topic = topicFor(text);
+  // The command line (Root's search) can often do it once the question is in its own words: "stock price of AAPL" →
+  // `stock AAPL`, "news from bbc" → `news bbc`. Each form is tried on the real command parsers; the first that fits is offered.
+  for (const candidate of fitToCommand(text)) {
+    const fitted = cardCommand(candidate);
+    if (fitted) return commandReply(fitted, false);
+  }
+  // A flight number with a flight question ("where is QF72", "is BA 15 late") is about the Flight card without saying so.
+  const topic = topicFor(text) ?? (flightCodeIn(text) && /\b(?:where|when|status|landed|landing|arrives?|arriving|departs?|delay|delayed|late|on time)\b/i.test(text) ? 'flight' : null);
   if (topic) return aboutType('topic', topic, text, matches, cardFor(matches)?.type === topic ? cardFor(matches)!.card : null);
   const command = cardCommand(text);
   if (command) return commandReply(command, false);

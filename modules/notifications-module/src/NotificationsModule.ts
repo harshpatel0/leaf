@@ -19,6 +19,8 @@ declare class NotificationsModule extends NativeModule<NotificationsModuleEvents
   invokeNotificationAction(key: string, index: number): Promise<boolean>;
   getMediaSessions(): Promise<NativeMediaSession[]>;
   getMediaNotifications(): Promise<NativeMediaNotification[]>;
+  /** Presses one of a session's own buttons (its `customActions`). */
+  mediaCustomAction(sessionKey: string, action: string): Promise<boolean>;
   /** `argument` is the position in ms for "seek". */
   mediaCommand(sessionKey: string, command: MediaCommand, argument: number | null): Promise<boolean>;
 }

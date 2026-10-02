@@ -169,6 +169,15 @@ class NotificationsModule : Module() {
         .mapNotNull(::sessionToMap)
     }
 
+    // A button the app put on its media session itself (Shuffle, Repeat, Like...): pressed through the session, the way
+    // the system's own media controls do. `action` is the id from the session's customActions.
+    AsyncFunction("mediaCustomAction") { sessionKey: String, action: String ->
+      val controller = controllers[sessionKey]?.first ?: return@AsyncFunction false
+      val extras = controller.playbackState?.customActions?.firstOrNull { it.action == action }?.extras
+      controller.transportControls.sendCustomAction(action, extras)
+      true
+    }
+
     AsyncFunction("mediaCommand") { sessionKey: String, command: String, argument: Double? ->
       val controller = controllers[sessionKey]?.first ?: return@AsyncFunction false
       val controls = controller.transportControls
@@ -441,6 +450,8 @@ class NotificationsModule : Module() {
       "canPrevious" to ((actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0L),
       "canNext" to ((actions and PlaybackState.ACTION_SKIP_TO_NEXT) != 0L),
       "canSeek" to ((actions and PlaybackState.ACTION_SEEK_TO) != 0L && duration > 0),
+      // The app's own buttons on the session: id and name (the icon belongs to the app and isn't readable from here).
+      "customActions" to (state?.customActions?.map { mapOf("action" to it.action, "name" to (it.name?.toString() ?: "")) } ?: emptyList<Map<String, Any>>()),
     )
   }
 

@@ -42,6 +42,10 @@ export function getMediaSessions(): Promise<NativeMediaSession[]> {
   return NotificationsModule.getMediaSessions();
 }
 
+export function mediaCustomAction(sessionKey: string, action: string): Promise<boolean> {
+  return NotificationsModule.mediaCustomAction(sessionKey, action);
+}
+
 export function getMediaNotifications(): Promise<NativeMediaNotification[]> {
   return NotificationsModule.getMediaNotifications();
 }

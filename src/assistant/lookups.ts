@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 
-import { destinationIn, longestMentioned, stockQuery } from '@/assistant/specifiers';
+import { destinationIn, flightCodeIn, longestMentioned, stockQuery } from '@/assistant/specifiers';
 import { weatherPlace } from '@/assistant/actions';
 import { assistantUsesDeleted } from '@/assistant/store';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
@@ -8,6 +8,7 @@ import { serviceKey } from '@/data/connectionsStore';
 import { WIDGETS } from '@/root/registry';
 import { stopTitle, upcomingFor, useCommuteStore, visibleStops, refreshTrains, ensureTimetable, type CommuteData } from '@/root/widgets/commute/store';
 import { fetchTrainDepartures, lineStations, stationLabel, TRAIN_LINES, type TrainDeparture } from '@/root/widgets/commute/trains';
+import { fetchAircraft, fetchRoute as fetchFlightRoute, isAirborne, parseQuery } from '@/root/widgets/flight/api';
 import { fetchFeed, PRESET_FEEDS } from '@/root/widgets/news/feed';
 import { fetchScoreboard, LEAGUES, pickGames } from '@/root/widgets/sports/api';
 import { changeOf, fetchQuote, formatPrice, searchSymbols } from '@/root/widgets/stocks/api';
@@ -231,6 +232,57 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
           if (picked.length === 0) return null;
           const line = (g: (typeof picked)[number]) => `${g.away.short} ${g.state === 'pre' ? 'v' : `${g.away.score ?? '–'}–${g.home.score ?? '–'}`} ${g.home.short} · ${g.detail}`;
           return { say: line(picked[0]), lines: named ? picked.slice(1).map(line) : note(picked.slice(1).map(line)), keep: { ...(named ? {} : saved), league: league.key } };
+        },
+      };
+    }
+
+    case 'flight': {
+      const code = flightCodeIn(question);
+      const query = code ? parseQuery(code) : null;
+      if (!code || !query) return { needs: { say: 'Which flight?', lines: ['Say a flight number - “where is QF72?” - or add a Flight card.'] } };
+      return {
+        name: code,
+        run: async () => {
+          const aircraft = await fetchAircraft(query);
+          if (!aircraft) {
+            return {
+              say: `${code} isn’t in the air right now.`,
+              lines: ['It isn’t on the tracker - it may be on the ground, or not have left yet.'],
+              keep: { query: code, mode: 'track', departedAt: null, routeTried: false },
+            };
+          }
+          const route = aircraft.callsign ? await fetchFlightRoute(aircraft.callsign).catch(() => null) : null;
+          const data: Data = { query: code, mode: 'track', departedAt: null, routeTried: true, aircraft, route: route ?? undefined, checkedAt: Date.now() };
+          const lines: string[] = [];
+          if (isAirborne(aircraft)) lines.push(`${Math.round(aircraft.altitudeFt ?? 0).toLocaleString()} ft · ${Math.round(aircraft.groundSpeedKt ?? 0)} kt`);
+          else lines.push('On the ground');
+          const what = [aircraft.type, aircraft.registration].filter(Boolean).join(' · ');
+          if (what) lines.push(what);
+          if (route) lines.push(`${route.origin.city} → ${route.destination.city}`);
+          return { say: WIDGETS.flight.summary(unsaved('flight', data)), lines, keep: data };
+        },
+      };
+    }
+
+    case 'gps': {
+      return {
+        name: 'where you are',
+        run: async () => {
+          const permission = await Location.getForegroundPermissionsAsync();
+          if (!permission.granted) return { say: 'I need your location to tell you where you are.', lines: ['Allow location for Leaf - the GPS card has the button.'], keep: {} };
+          const fix = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+          const { latitude, longitude, accuracy, speed } = fix.coords;
+          let place: string | null = null;
+          try {
+            const [found] = await Location.reverseGeocodeAsync({ latitude, longitude });
+            place = found?.street ? [found.street, found.district ?? found.city].filter(Boolean).join(', ') : (found?.district ?? found?.city ?? found?.name ?? null);
+          } catch {
+            // No geocoder: the coordinates will do.
+          }
+          const lines: string[] = [];
+          if (typeof accuracy === 'number') lines.push(`Accurate to about ${Math.round(accuracy)} m${permission.android?.accuracy === 'coarse' ? ' - only approximate; the GPS card can ask for precise' : ''}`);
+          if (typeof speed === 'number' && speed * 3.6 > 2.5) lines.push(`Moving at ${Math.round(speed * 3.6)} km/h`);
+          return { say: place ? `You’re at ${place}` : `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`, lines, keep: {} };
         },
       };
     }

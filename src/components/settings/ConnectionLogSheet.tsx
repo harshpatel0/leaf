@@ -25,6 +25,7 @@ const formatSize = (chars: number) => (chars < 1024 ? `${chars} B` : chars < 102
 
 /** The "while" filter: where the app was when it asked. */
 const STATES: { id: string; label: string; test: (e: LoggedRequest) => boolean }[] = [
+  { id: 'assistant', label: 'Asked by Leaf Assistant', test: (e) => e.context?.via === 'assistant' },
   { id: 'open', label: 'App open', test: (e) => e.context?.app === 'foreground' && e.context.locked !== true && e.context.screenOn !== false },
   { id: 'unseen', label: 'Nobody looking', test: isUnseen },
   { id: 'background', label: 'App in background', test: (e) => e.context?.app === 'background' },

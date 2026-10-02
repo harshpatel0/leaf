@@ -65,3 +65,17 @@ export function longestMentioned<T>(question: string, items: T[], nameOf: (item:
   }
   return best?.item ?? null;
 }
+
+/**
+ * A flight in the question: "flight QF72", "where is QF72", "is BA 15 late", or a registration (VH-ABC). Null when none is named.
+ * Letters-then-digits alone count only in capitals (or after the word "flight"), so "in 20 minutes" isn't a flight.
+ */
+export function flightCodeIn(question: string): string | null {
+  const q = clean(question);
+  const named = /\bflight\s+([a-z0-9]{2,3}\s?\d{1,4}[a-z]?)\b/i.exec(q);
+  if (named) return named[1].replace(/\s+/g, '').toUpperCase();
+  const caps = /\b([A-Z]{2,3})\s?(\d{1,4}[A-Z]?)\b/.exec(q);
+  if (caps) return caps[1] + caps[2];
+  const reg = /\b([A-Z]{1,2}-[A-Z0-9]{3,5})\b/.exec(q);
+  return reg?.[1] ?? null;
+}

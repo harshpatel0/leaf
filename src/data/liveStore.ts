@@ -152,30 +152,85 @@ export function useCurrentMedia(): NativeMediaSession | null {
   return useLiveStore((state) => state.media.find((session) => session.state !== 'stopped' && session.state !== 'none') ?? null);
 }
 
+export type MediaActionKind = 'like' | 'shuffle' | 'repeat' | 'other';
+
+/** One of the music app's own buttons, read from its notification and sorted into what it does. */
+export interface MediaAction {
+  /** Where it comes from: a button on the app's media session (pressed through the session) or on its notification. */
+  source: 'session' | 'notification';
+  /** The session's custom action id (source 'session'). */
+  action: string | null;
+  /** The notification action to press (source 'notification'). */
+  index: number;
+  /** As the app words it ("Like", "Turn shuffle off"). */
+  title: string;
+  kind: MediaActionKind;
+  /** It's switched on right now, going by the wording; null when the title doesn't say. */
+  on: boolean | null;
+  /** Repeat one rather than all. */
+  one: boolean;
+}
+
 export interface MediaExtras {
   /** Playing on another device (Spotify Connect, a cast), and where when the app says. */
   remote: boolean;
   where: string | null;
-  /** The app's own Like / Unlike button, when it has one. */
-  like: { key: string; index: number; liked: boolean; title: string } | null;
+  /** The notification to press the actions on. */
+  key: string;
+  /** The app's buttons beyond the card's own transport controls: Like, Shuffle, Repeat, and a few others. */
+  actions: MediaAction[];
 }
 
 const LIKE_WORDS = /like|heart|favou?rite|liked songs/i;
-const NOT_LIKE = /dislike|don'?t like|hide/i;
-const IS_LIKED = /unlike|remove|saved|liked|added|undo/i;
+/** Things the card shouldn't offer: the opposite of Like, and hide/block. */
+const AVOID = /dislike|don'?t like|hide|block|not interested|don'?t play/i;
+/** The card has these already (and a notification's close button is no use here). */
+const TRANSPORT = /^(?:play|pause|previous|prev|next|skip(?: to)? (?:next|previous)|stop|close|dismiss)\b/i;
+// Says it is liked NOW (the button would undo it): "Unlike", "Remove from Liked Songs". "Add to Liked Songs" says the opposite.
+const IS_LIKED = /\b(?:unlike|remove|undo|saved|added)\b/i;
+const SAYS_OFF = /\b(?:off|disable|turn off|stop|don'?t)\b/i;
+const SAYS_ON = /\b(?:on|enable|turn on)\b/i;
 
-/** What the media app's notification adds to a session: where it's playing, and its Like button. Null when nothing. */
+/** Sorts a notification action by its wording. Wording is all there is, so what it can't tell (is shuffle on?) is left null. */
+function classify(action: { source: 'session' | 'notification'; action: string | null; index: number; title: string }): MediaAction | null {
+  const title = action.title.trim();
+  if (!title || TRANSPORT.test(title) || AVOID.test(title)) return null;
+  if (/shuffle/i.test(title)) return { ...action, kind: 'shuffle', on: SAYS_OFF.test(title) ? true : SAYS_ON.test(title) ? false : null, one: false };
+  if (/repeat|loop/i.test(title)) {
+    const one = /\b(?:one|track|song|1)\b/i.test(title);
+    return { ...action, kind: 'repeat', on: SAYS_OFF.test(title) ? true : null, one };
+  }
+  if (LIKE_WORDS.test(title)) return { ...action, kind: 'like', on: IS_LIKED.test(title), one: false };
+  return { ...action, kind: 'other', on: null, one: false };
+}
+
+/**
+ * What the media app's notification adds to a session: where it's playing, and its own buttons (Like, Shuffle, Repeat...).
+ * One of each kind (the first), the rest in the app's order. Null when there's nothing.
+ */
 export function useMediaExtras(session: NativeMediaSession): MediaExtras | null {
   const note = useLiveStore((state) => state.mediaNotes.find((n) => n.packageName === session.packageName) ?? null);
   return useMemo(() => {
-    if (!note) return null;
-    const action = note.actions.find((a) => LIKE_WORDS.test(a.title) && !NOT_LIKE.test(a.title));
-    const where = note.remote && note.subText && note.subText !== session.appLabel ? note.subText : null;
-    if (!note.remote && !action) return null;
-    return {
-      remote: note.remote,
-      where,
-      like: action ? { key: note.key, index: action.index, liked: IS_LIKED.test(action.title), title: action.title } : null,
-    };
-  }, [note, session.appLabel]);
+    // The session's own buttons first (they're the app's real controls), then the notification's: one of each kind, the first seen.
+    const raw = [
+      ...(session.customActions ?? []).map((c, i) => ({ source: 'session' as const, action: c.action, index: i, title: c.name || c.action })),
+      ...(note?.actions ?? []).map((a) => ({ source: 'notification' as const, action: null, index: a.index, title: a.title })),
+    ];
+    const seen = new Set<MediaActionKind>();
+    const actions = raw
+      .map(classify)
+      .filter((a): a is MediaAction => {
+        if (!a) return false;
+        if (a.kind !== 'other') {
+          if (seen.has(a.kind)) return false;
+          seen.add(a.kind);
+        }
+        return true;
+      })
+      .slice(0, 6);
+    const remote = note?.remote ?? false;
+    const where = remote && note?.subText && note.subText !== session.appLabel ? note.subText : null;
+    if (!remote && actions.length === 0) return null;
+    return { remote, where, key: note?.key ?? '', actions };
+  }, [note, session.customActions, session.appLabel]);
 }

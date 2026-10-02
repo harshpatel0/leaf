@@ -27,6 +27,8 @@ export interface RequestTag {
   service?: string;
   purpose?: string;
   invocation?: Invocation;
+  /** Who started it, when it wasn't a card on its own schedule. */
+  via?: 'assistant';
 }
 
 /** What the phone and the app were doing when the request was made. */
@@ -41,6 +43,8 @@ export interface RequestContext {
   locked: boolean | null;
   /** The screen was on; null when this build can't tell. */
   screenOn: boolean | null;
+  /** Leaf Assistant started it: a lookup it ran, a quote it fetched, a command it carried out. Missing otherwise. */
+  via?: 'assistant';
 }
 
 export interface LoggedRequest {
@@ -258,11 +262,14 @@ export function recordRequest(input: {
   description?: string;
   /** Taken when the request started; the log takes it now if not given. */
   context?: Omit<RequestContext, 'pinned'>;
+  /** Leaf Assistant started it. */
+  via?: 'assistant';
 }): void {
   if (!loggingOn()) return;
   const { url, endpoint } = endpointOf(input.url);
   const info = classify(url);
   const tag = input.tag ?? {};
+  const via = input.via ?? tag.via;
   const service = tag.service ?? info.service;
   const purpose = tag.purpose ?? info.purpose;
   const entries = useRequestLog.getState().entries;
@@ -281,7 +288,8 @@ export function recordRequest(input: {
     endpoint,
     method: (input.method ?? 'GET').toUpperCase(),
     kind: info.kind,
-    invocation: tag.invocation ?? info.invocation ?? 'unknown',
+    // Asked of the assistant, so a person's doing - not the card's own schedule.
+    invocation: tag.invocation ?? (via ? 'manual' : (info.invocation ?? 'unknown')),
     service,
     purpose,
     card: tag.card ?? info.card,
@@ -292,12 +300,35 @@ export function recordRequest(input: {
     context: (() => {
       const base = input.context ?? snapshotContext();
       const card = tag.card ?? info.card;
-      return { ...base, pinned: base.page === 'Tiles' && card !== '-' ? pinnedKind(card) : null };
+      return { ...base, pinned: base.page === 'Tiles' && card !== '-' ? pinnedKind(card) : null, ...(via ? { via } : {}) };
     })(),
   });
 }
 
 // ------------------------------------------------------------------ saying what a request is for
+
+/**
+ * Requests Leaf Assistant is making right now, by the card they're for ("weather"): while its work runs, a request to that
+ * card's services is marked as the assistant's. (`tagged` only covers a request made on the spot; a lookup makes several, one
+ * after another.) A card polling the same service at the same moment would be marked too - rare, and only while it runs.
+ */
+const assistantScopes = new Map<string, number>();
+
+/** Runs `work` (the assistant's lookup, quote or command) and marks the requests it makes to `cards`' services as the assistant's. */
+export async function runAsAssistant<T>(cards: string[], work: () => T | Promise<T>): Promise<T> {
+  for (const c of cards) assistantScopes.set(c, (assistantScopes.get(c) ?? 0) + 1);
+  try {
+    return await work();
+  } finally {
+    for (const c of cards) {
+      const left = (assistantScopes.get(c) ?? 1) - 1;
+      if (left <= 0) assistantScopes.delete(c);
+      else assistantScopes.set(c, left);
+    }
+  }
+}
+
+const assistantAsked = (url: string): boolean => assistantScopes.size > 0 && assistantScopes.has(classify(endpointOf(url).url).card);
 
 let pending: RequestTag | null = null;
 
@@ -330,12 +361,14 @@ export function installRequestLogging(): void {
     const context = snapshotContext();
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
     const method = init?.method ?? (typeof input === 'object' && 'method' in input ? (input as Request).method : 'GET');
+    // Decided now, when it starts: the assistant's scope may be over by the time the answer comes back.
+    const asked = tag?.via === 'assistant' || assistantAsked(url);
     try {
       const response = await original(input, init);
-      recordRequest({ url, method, startedAt, durationMs: Date.now() - startedAt, status: response.status, tag, context });
+      recordRequest({ url, method, startedAt, durationMs: Date.now() - startedAt, status: response.status, tag, context, via: asked ? 'assistant' : undefined });
       return response;
     } catch (e) {
-      recordRequest({ url, method, startedAt, durationMs: Date.now() - startedAt, status: null, error: e instanceof Error ? e.message : 'Failed', tag, context });
+      recordRequest({ url, method, startedAt, durationMs: Date.now() - startedAt, status: null, error: e instanceof Error ? e.message : 'Failed', tag, context, via: asked ? 'assistant' : undefined });
       throw e;
     }
   }) as typeof fetch;
@@ -392,6 +425,7 @@ export const isUnseen = (e: LoggedRequest) => !!e.context && (e.context.app === 
 export function contextWords(c: RequestContext | undefined): string[] {
   if (!c) return [];
   const words: string[] = [c.page === 'Tiles' && c.pinned !== null ? `Tiles (${c.pinned ? 'card pinned' : 'card not pinned'})` : c.page];
+  if (c.via === 'assistant') words.push('asked by Leaf Assistant');
   if (c.app === 'background') words.push('app in background');
   else if (c.app === 'inactive') words.push('app inactive');
   if (c.locked) words.push('phone locked');

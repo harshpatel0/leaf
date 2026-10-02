@@ -73,6 +73,8 @@ export interface NativeMediaSession {
   canPrevious: boolean;
   canNext: boolean;
   canSeek: boolean;
+  /** Buttons the app put on its media session itself (Shuffle, Repeat, Like...): the id to press, and the app's name for it. */
+  customActions: { action: string; name: string }[];
 }
 
 export type MediaCommand = 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'seek' | 'open';

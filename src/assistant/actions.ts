@@ -135,6 +135,67 @@ export function parseWhen(text: string, now: number): { at: number; rest: string
   return { at, rest: rest.replace(/\s+/g, ' ').trim() };
 }
 
+/**
+ * A question put into the command line's own words, when it fits one: "what's the weather in Kenya" → `weather Kenya`,
+ * "what is 100 usd in eur" → `convert 100 usd to eur`, "news from bbc" → `news bbc`. Candidates, best first, for the caller
+ * to try against the real command parsers - the first one a parser accepts is used, so a candidate that doesn't fit is harmless.
+ * Plain pattern matching, no guessing: a question that names nothing the command line does gives none.
+ */
+export function fitToCommand(question: string): string[] {
+  const t = tidy(question);
+  if (!t) return [];
+  // The question frame ("what's the", "show me", "tell me about") dropped: what's left is what is being asked about.
+  const core = t
+    .replace(/^(?:what(?:'s| is| are| were)|how(?:'s| is| are)|tell me(?: about)?|show me|give me|find me|get me|i (?:want|need|would like) to (?:see|know|check)|i'd like to (?:see|know|check)|can i (?:see|get)|check|look at)\s+/i, '')
+    .replace(/^(?:the|a|an|my)\s+/i, '')
+    .trim();
+  const out: string[] = [];
+  const add = (s: string) => {
+    const c = s.trim().replace(/\s+/g, ' ');
+    if (c && !out.includes(c)) out.push(c);
+  };
+  // A place or topic without the time words said after it ("Sydney tomorrow", "Perth Airport now").
+  const clip = (s: string) => s.replace(/\s+(?:today|tomorrow|tonight|now|right now|at the moment|this (?:week|weekend|morning|afternoon|evening)|please)$/i, '');
+  let m: RegExpExecArray | null;
+
+  // Weather somewhere.
+  if ((m = /\b(?:weather|forecast|temperature)\b.*?\b(?:in|for|at)\s+(.+)$/i.exec(core))) add(`weather ${clip(m[1])}`);
+  else if ((m = /\b(?:is it|will it|going to)\s+(?:be\s+)?(?:raining|rain|snow|snowing|sunny|hot|cold|warm|windy)\b.*?\b(?:in|at)\s+(.+)$/i.exec(core))) add(`weather ${clip(m[1])}`);
+
+  // Conversions: "100 usd in eur", "5 km as miles".
+  if ((m = /(-?\d+(?:\.\d+)?)\s*([a-z°$€£¥/]+(?:\s[a-z]+)?)\s+(?:to|in|into|as)\s+([a-z°$€£¥/]+)\s*$/i.exec(core))) add(`convert ${m[1]} ${m[2]} to ${m[3]}`);
+
+  // News from a source, scores for a league or team.
+  if ((m = /\b(?:news|headlines?)\b.*?\b(?:from|on|by)\s+(.+)$/i.exec(core))) add(`news ${m[1]}`);
+  if ((m = /^(?:scores?|results?|fixtures?)\s+(?:for|of|from)\s+(.+)$/i.exec(core))) add(`scores ${m[1]}`);
+  if (/^(.+?)\s+(?:scores?|results?|fixtures?|game|match)$/i.test(core)) add(core);
+
+  // Films and shows.
+  if ((m = /\b(?:movie|film|series|anime|tv show|show)\s+(?:called\s+|named\s+)?(.+)$/i.exec(core)) && !/^(?:to|for|on|about|tonight|today|that|i|we)\b/i.test(m[1])) add(`movie ${m[1]}`);
+  if ((m = /^where (?:can|do|could) (?:i|we) (?:watch|stream|see)\s+(.+?)(?:\s+(?:online|for free))?$/i.exec(core))) add(`watch ${m[1]}`);
+
+  // Naming a service: Wikipedia, DuckDuckGo, Google, YouTube, a web search. These open a card or a browser, so they're taps.
+  if ((m = /\bwiki(?:pedia)?\s+(?:for\s+|about\s+|on\s+)?(.+)$/i.exec(core))) add(`wiki ${m[1]}`);
+  if ((m = /^(?:look up|read about|search)\s+(.+?)\s+(?:on|in)\s+wikipedia$/i.exec(core))) add(`wiki ${m[1]}`);
+  if ((m = /\b(?:duckduckgo|duck duck go|ddg)\s*(?:for|about)?\s*(.+)$/i.exec(core))) add(`ddg ${m[1]}`);
+  if ((m = /\byoutube\s*(?:for|search(?:\s+for)?)?\s*(.+)$/i.exec(core)) ?? (m = /^(?:search|look up|find)\s+(.+?)\s+on\s+youtube$/i.exec(core))) add(`youtube ${m[1]}`);
+  if ((m = /\bgoogle\s*(?:for|search(?:\s+for)?)?\s*(.+)$/i.exec(core)) ?? (m = /^(?:search|look up|find)\s+(.+?)\s+on\s+google$/i.exec(core))) add(`google ${m[1]}`);
+  if ((m = /^(?:search(?:\s+the\s+web)?(?:\s+for)?|web search(?:\s+for)?|search online(?:\s+for)?)\s+(.+)$/i.exec(core))) add(`web ${m[1]}`);
+
+  // A share price: only for something that looks like a ticker (AAPL, BTC-USD), not a company's name.
+  if ((m = /\b(?:stock|share|shares|ticker)\s+(?:price\s+)?(?:of|for)?\s*\$?([A-Za-z][A-Za-z0-9.^=-]{0,11})$/i.exec(core)) && (/[A-Z]/.test(m[1]) || m[1].length <= 4) && !/^(?:market|markets|price|prices|today|now)$/i.test(m[1])) add(`stock ${m[1].toUpperCase()}`);
+
+  // Driving: the traffic command takes "traffic to X" and "drive to X".
+  if ((m = /\b(?:traffic|drive|driving|commute)\b.*?\b(?:to|towards)\s+(.+)$/i.exec(core))) {
+    add(`traffic to ${clip(m[1])}`);
+    add(`drive to ${clip(m[1])}`);
+  }
+
+  // The words as they are, minus the frame ("what's the stopwatch" → "stopwatch").
+  if (core && core !== t) add(core);
+  return out;
+}
+
 /** "how many days until christmas" → "christmas"; null when it isn't asking for a day count. */
 export function untilTarget(question: string): string | null {
   const m = /^(?:how (?:many )?(?:days?|long|much time)(?: is it| are there| do i have| left)?|days?|when is)\s+(?:until|till|to|before|left until|left till)?\s*(?:the\s+|my\s+)?(.+?)\s*$/i.exec(tidy(question));
@@ -225,7 +286,7 @@ export function planAction(question: string, now = Date.now()): Plan | null {
   if ((m = /^(?:convert\s+)?(-?\d+(?:\.\d+)?\s*[a-z°$€£¥/]+(?:\s[a-z]+)?\s+(?:to|in|into)\s+[a-z°$€£¥/]+)$/i.exec(t))) return { kind: 'command', command: `convert ${m[1]}`, auto: false };
 
   // Lookups that go online once the card opens - a button, never automatic.
-  if ((m = /^(?:track|follow|where(?:'s| is)|find)\s+(?:my\s+)?(?:flight\s+)?([a-z]{2}\s?\d{1,4}[a-z]?)$/i.exec(t))) return { kind: 'command', command: `flight ${m[1]}`, auto: false };
+  if ((m = /^(?:track|follow)\s+(?:my\s+)?(?:flight\s+)?([a-z]{2}\s?\d{1,4}[a-z]?)$/i.exec(t))) return { kind: 'command', command: `flight ${m[1]}`, auto: false };
   if ((m = /^check\s*-?\s*in\s+(?:to\s+|for\s+)?(?:flight\s+)?(.+)$/i.exec(t))) return { kind: 'command', command: `check in ${m[1]}`, auto: false };
   if ((m = /^(?:look\s*up|find|search(?:\s+for)?|tell me about|what(?:'s| is))\s+(?:the\s+)?(?:movie|film|show|series|tv show|anime)\s+(.+)$/i.exec(t))) return { kind: 'command', command: `movie ${m[1]}`, auto: false };
   if ((m = /^(?:follow|add|track|watch)\s+(?:the\s+)?(?:stock|ticker|shares?)\s+(?:of\s+)?([a-z0-9.^=-]{1,12})$/i.exec(t))) return { kind: 'command', command: `stock ${m[1]}`, auto: false };

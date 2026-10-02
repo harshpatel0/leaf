@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { ArrowDown, ArrowRight, Cast, Heart, Pause, Play, SkipBack, SkipForward, Sparkles } from 'lucide-react-native';
+import { ArrowDown, ArrowRight, Cast, Heart, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -10,8 +10,8 @@ import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNowSeconds } from '@/hooks/useNow';
-import { invokeNotificationAction, mediaCommand, type NativeMediaSession } from '@/native/notifications';
-import { refreshMediaSoon, useMediaExtras } from '@/data/liveStore';
+import { invokeNotificationAction, mediaCommand, mediaCustomAction, type NativeMediaSession } from '@/native/notifications';
+import { refreshMediaSoon, useMediaExtras, type MediaAction } from '@/data/liveStore';
 import { useCardGesture } from '@/root/CardGestureContext';
 import { SongExtras } from '@/root/live/SongExtras';
 import { Marquee } from '@/ui/Marquee';
@@ -67,10 +67,12 @@ export function MediaPlayer({
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   // The app's own Like button and where it's playing, borrowed from its notification.
   const extras = useMediaExtras(session);
-  const like = () => {
-    if (!extras?.like) return;
+  const press = (action: MediaAction) => {
+    if (!extras) return;
     haptics.select();
-    void invokeNotificationAction(extras.like.key, extras.like.index).then(refreshMediaSoon);
+    // The app flips the button itself (Like → Unlike, Shuffle on/off); it's read again soon after to show it.
+    if (action.source === 'session' && action.action) void mediaCustomAction(session.key, action.action).then(refreshMediaSoon);
+    else if (extras.key) void invokeNotificationAction(extras.key, action.index).then(refreshMediaSoon);
   };
 
   return (
@@ -101,7 +103,7 @@ export function MediaPlayer({
           </View>
         </View>
         {/* A recommendation label from the app isn't an artist - a sparkle says it instead. */}
-        {artist || recommended || extras ? (
+        {artist || recommended ? (
           <View style={styles.artistRow}>
             {artist ? (
               <Text style={[styles.artist, styles.artistText, { color: colors.textFaint, fontFamily: fonts.semibold }]} numberOfLines={1}>
@@ -109,19 +111,6 @@ export function MediaPlayer({
               </Text>
             ) : null}
             {recommended ? <Sparkles size={15} color={colors.accent} style={styles.sparkle} /> : null}
-            {extras?.remote ? (
-              <View style={styles.device}>
-                <Cast size={13} color={colors.accent} strokeWidth={2.4} />
-                <Text style={[styles.deviceText, { color: colors.accent, fontFamily: fonts.semibold }]} numberOfLines={1}>
-                  {extras.where ? `On ${extras.where}` : 'On another device'}
-                </Text>
-              </View>
-            ) : null}
-            {extras?.like ? (
-              <Pressable onPress={like} hitSlop={12} style={styles.like} accessibilityLabel={extras.like.title}>
-                <Heart size={20} color={extras.like.liked ? colors.accent : colors.textFaint} fill={extras.like.liked ? colors.accent : 'none'} strokeWidth={2.2} />
-              </Pressable>
-            ) : null}
           </View>
         ) : null}
       </View>
@@ -143,6 +132,39 @@ export function MediaPlayer({
       ) : null}
       {expanded ? <SongExtras session={session} fullscreen={fullscreen} /> : null}
       {session.durationMs ? <SeekBar session={session} /> : null}
+      {/* Playing on another device (Spotify Connect, a cast): said under the seek bar. */}
+      {extras?.remote ? (
+        <View style={styles.device}>
+          <Cast size={13} color={colors.accent} strokeWidth={2.4} />
+          <Text style={[styles.deviceText, { color: colors.accent, fontFamily: fonts.semibold }]} numberOfLines={1}>
+            {extras.where ? `Listening on ${extras.where}` : 'Listening on another device'}
+          </Text>
+        </View>
+      ) : null}
+      {/* The music app's own buttons - Like, Shuffle, Repeat and what else it offers - at the bottom, out of the way of the controls. */}
+      {extras && extras.actions.length > 0 ? (
+        <View style={styles.actionsRow}>
+          {extras.actions.map((action) => {
+            const active = action.on === true;
+            const tint = active ? colors.accent : colors.textMuted;
+            return (
+              <Pressable key={`${action.source}-${action.index}-${action.title}`} onPress={() => press(action)} hitSlop={10} accessibilityLabel={action.title} style={styles.action}>
+                {action.kind === 'like' ? (
+                  <Heart size={22} color={active ? colors.accent : colors.textMuted} fill={active ? colors.accent : 'none'} strokeWidth={2.2} />
+                ) : action.kind === 'shuffle' ? (
+                  <Shuffle size={21} color={tint} strokeWidth={2.2} />
+                ) : action.kind === 'repeat' ? (
+                  action.one ? <Repeat1 size={21} color={tint} strokeWidth={2.2} /> : <Repeat size={21} color={tint} strokeWidth={2.2} />
+                ) : (
+                  <Text style={[styles.actionLabel, { color: colors.textMuted, borderColor: colors.border, fontFamily: fonts.medium }]} numberOfLines={1}>
+                    {action.title}
+                  </Text>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -227,16 +249,31 @@ const styles = StyleSheet.create({
   device: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
-    flexShrink: 1,
+    justifyContent: 'center',
+    gap: 5,
   },
   deviceText: {
     fontSize: 12,
   },
-  like: {
-    marginLeft: 'auto',
-    marginTop: 3,
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 22,
+    paddingTop: 2,
+  },
+  action: {
+    minHeight: 28,
+    justifyContent: 'center',
+  },
+  actionLabel: {
+    fontSize: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    maxWidth: 140,
   },
   sparkle: {
     marginTop: 4,
