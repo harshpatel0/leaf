@@ -11,9 +11,7 @@ import {
   Image as ImageIcon,
   KeyRound,
   Layers,
-  ChevronsDown,
   ChevronsUp,
-  Hand,
   LayoutGrid,
   Minimize2,
   Palette,
@@ -103,14 +101,6 @@ import { isLockAccessEnabled, openAccessibilitySettings, restartApp } from "@/na
 import { hasNotificationAccess } from "@/native/notifications";
 import { hasUsageAccess } from "@/native/usageStats";
 import { OptionSheet, type SheetOption } from "@/ui/OptionSheet";
-import {
-  actionsFor,
-  GESTURE_ACTION_LABEL,
-  GESTURE_KEYS,
-  GESTURE_LABEL,
-  useGestureStore,
-  type GestureKey,
-} from "@/data/gestureStore";
 import { Row } from "@/ui/Row";
 import { ASSISTANT_NOTE } from "@/assistant/AssistantSheet";
 import { useAssistantSheet, useAssistantStore } from "@/assistant/store";
@@ -135,8 +125,7 @@ type SheetId =
   | "cardData"
   | "pauseIdle"
   | "sleepCards"
-  | "connectionLog"
-  | `gesture:${GestureKey}`;
+  | "connectionLog";
 
 const THEME_DESCRIPTION = {
   light: "Your wallpaper under a light tint",
@@ -317,7 +306,6 @@ export default function SettingsScreen() {
   const autoPinLive = useUiStore((state) => state.autoPinLive);
   const useDrawers = useUiStore((state) => state.useDrawers);
   const doubleTapLock = useUiStore((state) => state.doubleTapLock);
-  const gestures = useGestureStore((state) => state.gestures);
   const [lockAccess, setLockAccess] = useState(() => isLockAccessEnabled());
   // Switched on in Android's settings, then back here: re-check.
   useEffect(() => {
@@ -627,28 +615,6 @@ export default function SettingsScreen() {
             value={hidePinnedTiles}
             onValueChange={setHidePinnedTiles}
           />
-
-          <Row variant="header" label="Gestures" />
-          {GESTURE_KEYS.map((key) => (
-            <Row
-              key={key}
-              variant="nav"
-              icon={
-                key.startsWith("swipeUp") ? (
-                  <ChevronsUp size={18} color={colors.textMuted} />
-                ) : key.startsWith("swipeDown") ? (
-                  <ChevronsDown size={18} color={colors.textMuted} />
-                ) : (
-                  <Hand size={18} color={colors.textMuted} />
-                )
-              }
-              label={GESTURE_LABEL[key]}
-              description={key === "tap" ? "On a blank spot of Tiles - never on a tile, drawer or card, which keep their own" : undefined}
-              keywords="gesture swipe tap double tap hold blank space"
-              value={GESTURE_ACTION_LABEL[gestures[key]]}
-              onPress={() => setSheet(`gesture:${key}`)}
-            />
-          ))}
 
           <Row variant="header" label="Performance" />
           <Row
@@ -1124,17 +1090,6 @@ export default function SettingsScreen() {
         visible={sheet === "connections"}
         onClose={closeSheet}
       />
-      {GESTURE_KEYS.map((key) => (
-        <OptionSheet
-          key={key}
-          visible={sheet === `gesture:${key}`}
-          onClose={closeSheet}
-          title={GESTURE_LABEL[key]}
-          options={actionsFor(key).map((value) => ({ value, label: GESTURE_ACTION_LABEL[value] }))}
-          selected={gestures[key]}
-          onSelect={(value) => useGestureStore.getState().setGesture(key, value)}
-        />
-      ))}
       <CardDataSheet visible={sheet === "cardData"} onClose={closeSheet} />
     </SafeAreaView>
   );

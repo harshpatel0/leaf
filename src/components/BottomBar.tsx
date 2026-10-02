@@ -16,7 +16,6 @@ import { useBounceStyle } from '@/launch/bounce';
 import { registerLeaf } from '@/launch/launchStore';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useSearchRequest } from '@/data/gestureActions';
 import { assistantReplacesSearch, useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { SEARCH_BAR, SearchOverlay } from '@/components/SearchOverlay';
 import { THEME_LABEL, THEME_ORDER } from '@/consts/colors';
@@ -155,8 +154,6 @@ export function BottomBar() {
     setSearchVisible(false);
     requestAnimationFrame(() => setSearchVisible(true));
   }, []);
-  // A Tiles gesture (Settings → Gestures) set to "Open search".
-  useEffect(() => useSearchRequest.subscribe(() => openSearch()), [openSearch]);
   // Subtle: a faint tick passing over items, a light click when the menu opens.
   const tick = useCallback(() => haptics.tick(), []);
   const thud = useCallback(() => haptics.confirm(), []);
