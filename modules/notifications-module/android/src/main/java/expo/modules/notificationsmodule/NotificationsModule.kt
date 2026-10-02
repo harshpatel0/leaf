@@ -214,10 +214,16 @@ class NotificationsModule : Module() {
     val n = sbn.notification
     if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return false
     val extras = n.extras
-    if (extras.getCharSequence(Notification.EXTRA_TITLE).isNullOrBlank()) return false
+    // A cast host's control (Google Home's "Kitchen display") can have its text and no title.
+    val castHost = sbn.packageName in CAST_HOSTS
+    if (extras.getCharSequence(Notification.EXTRA_TITLE).isNullOrBlank() &&
+      !(castHost && !extras.getCharSequence(Notification.EXTRA_TEXT).isNullOrBlank())
+    ) return false
     // Media playing here is the media player's; media cast to another device
     // (a Nest Hub, a Chromecast) isn't, so it shows as a live notification.
     if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return isRemoteMedia(sbn)
+    // The cast host's own playback control, even without a session token on it: media style, or the transport category.
+    if (castHost && (n.category == Notification.CATEGORY_TRANSPORT || extras.getCharSequence(Notification.EXTRA_TEMPLATE)?.toString()?.endsWith("MediaStyle") == true)) return true
 
     val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0 || (n.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
     val promoted = extras.getBoolean("android.requestPromotedOngoing", false)
