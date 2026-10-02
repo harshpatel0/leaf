@@ -1,6 +1,6 @@
 import { NotePencil } from 'phosphor-react-native';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -45,15 +45,13 @@ export function withNewPage(data: NotesData, text: string): Partial<NotesData> {
   return { pages: [...pages, { id: `p_${Date.now()}`, text }], page: pages.length, text: undefined };
 }
 
-/** Notes, in pages. Collapsed shows the page's first lines; expanded (or full screen) edits it. */
+/** Notes, in pages. Collapsed shows the whole page as rendered Markdown; expanded (or full screen) edits it. */
 function NotesBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
   const data = card.data as NotesData;
   const pages = notePages(data);
   const index = currentIndex(data, pages);
   const page = pages[index];
-  const colors = useColors();
-  const [editing, setEditing] = useState(false);
-  const showEditor = expanded || editing;
+  const showEditor = expanded || fullscreen;
 
   // Pages are always written whole (and the old single `text` dropped).
   const savePage = (id: string, text: string) => {
@@ -68,11 +66,6 @@ function NotesBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
     <View style={styles.gap}>
       <View style={styles.headerRow}>
         <View style={styles.headerTitle}>{header}</View>
-        {!showEditor ? (
-          <Pressable onPress={() => setEditing(true)} hitSlop={10}>
-            <NotePencil size={24} color={colors.text} />
-          </Pressable>
-        ) : null}
       </View>
       {showEditor || pages.length > 1 ? (
         <PageTabs
@@ -80,10 +73,7 @@ function NotesBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
           labels={pages.map((p, i) => pageLabel(p.text, i, 'Page'))}
           current={index}
           onSelect={(i) => update({ page: i })}
-          onAdd={() => {
-            update({ pages: [...pages, { id: `p_${Date.now()}`, text: '' }], page: pages.length, text: undefined });
-            setEditing(true);
-          }}
+          onAdd={() => update({ pages: [...pages, { id: `p_${Date.now()}`, text: '' }], page: pages.length, text: undefined })}
           onRemove={(i) => {
             // The only page: empty it (a card always has one).
             if (pages.length < 2) return update({ pages: [{ ...pages[0], text: '' }], page: 0, text: undefined });
@@ -98,9 +88,7 @@ function NotesBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
           key={page.id}
           saved={page.text}
           fullscreen={fullscreen}
-          autoFocus={editing}
           onSave={(text) => savePage(page.id, text)}
-          onBlur={() => setEditing(false)}
         />
       ) : page.text ? (
         <NotePreview text={page.text} />
@@ -117,7 +105,7 @@ function NotePreview({ text }: { text: string }) {
     [colors.text, colors.textMuted, colors.textFaint, colors.accent, fonts.regular, fonts.bold],
   );
   return (
-    <Text style={[styles.preview, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={3}>
+    <Text style={[styles.preview, { color: colors.textMuted, fontFamily: fonts.regular }]}>
       {markdownNodes(text, theme, false)}
     </Text>
   );

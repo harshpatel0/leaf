@@ -1,4 +1,4 @@
-import { Check, Plus, X } from 'lucide-react-native';
+import { Check, Pencil, Plus, X } from 'lucide-react-native';
 import { ListChecks } from 'phosphor-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -111,9 +111,8 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
         />
       ) : null}
 
-      {expanded && lists.length > 1 ? (
-        <ListName key={list.id} name={list.name} placeholder={listLabel(list, index)} onSave={(name) => setList({ name })} />
-      ) : null}
+      {/* Always there, collapsed or expanded: the list's name, tap to rename it. */}
+      <ListName key={list.id} name={list.name} placeholder={lists.length > 1 ? listLabel(list, index) : 'To do'} onSave={(name) => setList({ name })} />
 
       {visible.map((item) => (
         <View key={item.id} style={styles.item}>
@@ -175,22 +174,39 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
   );
 }
 
-/** The list's name, edited in place; saved when you're done typing. */
+/** The list's name in medium bold with a pencil: tap it to rename in place; saved when you're done typing. */
 function ListName({ name, placeholder, onSave }: { name: string; placeholder: string; onSave: (name: string) => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [text, setText] = useState(name);
+  const [editing, setEditing] = useState(false);
+  const finish = () => {
+    setEditing(false);
+    if (text.trim() !== name) onSave(text.trim());
+  };
+  if (editing) {
+    return (
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        onBlur={finish}
+        onSubmitEditing={finish}
+        autoFocus
+        selectTextOnFocus
+        returnKeyType="done"
+        placeholder={placeholder}
+        placeholderTextColor={colors.textFaint}
+        style={[styles.listName, { color: colors.text, fontFamily: fonts.bold }]}
+      />
+    );
+  }
   return (
-    <TextInput
-      value={text}
-      onChangeText={setText}
-      onBlur={() => text !== name && onSave(text.trim())}
-      onSubmitEditing={() => text !== name && onSave(text.trim())}
-      returnKeyType="done"
-      placeholder={`Name this list - ${placeholder}`}
-      placeholderTextColor={colors.textFaint}
-      style={[styles.listName, { color: colors.text, fontFamily: fonts.semibold }]}
-    />
+    <Pressable onPress={() => setEditing(true)} hitSlop={8} style={styles.nameRow}>
+      <Text style={[styles.listName, { color: name.trim() ? colors.text : colors.textMuted, fontFamily: fonts.bold }]} numberOfLines={1}>
+        {name.trim() || placeholder}
+      </Text>
+      <Pencil size={15} color={colors.textMuted} />
+    </Pressable>
   );
 }
 
@@ -238,12 +254,7 @@ export const todoWidget: WidgetDefinition = {
   type: 'todo',
   name: 'To do',
   Icon: ListChecks,
-  title: (card: RootCard) => {
-    const data = card.data as TodoData;
-    const lists = todoLists(data);
-    const index = currentIndex(data, lists);
-    return lists.length > 1 || lists[index].name.trim() ? listLabel(lists[index], index) : 'To do';
-  },
+  title: () => 'To do',
   Body: TodoBody,
   Settings: TodoSettings,
   summary: (card: RootCard) => {
@@ -320,9 +331,16 @@ const styles = StyleSheet.create({
     fontSize: 15,
     paddingVertical: 0,
   },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+  },
   listName: {
-    fontSize: 15,
+    fontSize: 18,
     paddingVertical: 2,
+    flexShrink: 1,
   },
   buttonLabel: {
     fontSize: 13,

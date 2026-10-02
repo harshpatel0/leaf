@@ -13,7 +13,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { Plus } from 'lucide-react-native';
-import { Gesture, GestureDetector, type GestureType } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -49,7 +49,10 @@ import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { DEFAULT_TILE_SETTINGS, useTilesStore, type Drawer } from '@/data/tilesStore';
 import { useUiStore, type DrawerHorizontal } from '@/data/uiStore';
 import { registerDropTarget, useDragStore, type DragSource } from '@/drag/dragStore';
-import { useBlankSwipe } from '@/hooks/useBlankSwipe';
+import { runGestureAction } from '@/data/gestureActions';
+import { useGestureStore, type GestureAction } from '@/data/gestureStore';
+import { isBlankSpot, registerBusyArea } from '@/data/busyAreas';
+import { useBlankTaps } from '@/hooks/useBlankTaps';
 import { useAppDragGesture } from '@/drag/useAppDragGesture';
 import { useBounceStyle } from '@/launch/bounce';
 import { registerAppTile } from '@/launch/launchStore';
@@ -84,6 +87,13 @@ const TRAY_FLICK = 500;
 /** The handle's touch area (taller than the grip you see) and how far above the tray's top it sits once it's up. */
 const HANDLE_ZONE = 44;
 const HANDLE_LIFT = 22;
+/** A drag starting this close to the handle's centre (across, above, below - px) is the handle's. */
+const HANDLE_REACH_X = 100;
+const HANDLE_REACH_UP = 40;
+const HANDLE_REACH_DOWN = 20;
+/** A swipe held this long (without lifting) counts as "and hold"; a plain swipe has to travel at least MIN_SWIPE_DISTANCE. */
+const HOLD_MS = 420;
+const MIN_SWIPE_DISTANCE = 40;
 /** The tray's frost rises with it and stays while it's up. */
 const VEIL_APPEAR_MS = 300;
 /** Folded away, the pinned cards leave this much at the top (the veil's peeking edge). */
@@ -108,7 +118,7 @@ export function TilesPage() {
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
   const shadow = usePageTextShadow();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   // A tile held or dragged: the page holds still and its own swipes stand aside.
   const holding = useDragStore((state) => state.holding || state.drag !== null);
 
@@ -271,23 +281,79 @@ export function TilesPage() {
     [insets.top],
   );
 
-  // --- the user's swipes (Settings -> Gestures) work on blank spots only; see BlankSpace ---
+  // --- swipes. One pan over the page: it drives the pinned tray when it starts on the tray's handle, and otherwise does the
+  // user's own swipes (Settings -> Gestures) - but only from a blank spot (see busyAreas), so anything that handles touches
+  // itself (tiles, drawers, cards) keeps them.
   const scroll = useMemo(() => Gesture.Native(), []);
   const togglePinned = useCallback(() => {
     if (!trayModeRef.current) return;
     reconcileTray();
     setTray(!trayOpenRef.current);
   }, [reconcileTray, setTray]);
+  const togglePinnedRef = useRef(togglePinned);
+  useEffect(() => {
+    togglePinnedRef.current = togglePinned;
+  }, [togglePinned]);
+  // Where the handle is on screen right now (it rides up with the tray), for deciding whether a touch began on it.
+  const handleHit = useRef<(x: number, y: number) => boolean>(() => false);
+  useEffect(() => {
+    handleHit.current = (x, y) => {
+      if (!trayModeRef.current) return false;
+      const centreY = height - (insets.bottom + BOTTOM_BAR_SPACE + 6) - tray.value * (trayHeight + HANDLE_LIFT);
+      return Math.abs(x - width / 2) <= HANDLE_REACH_X && y >= centreY - HANDLE_REACH_UP && y <= centreY + HANDLE_REACH_DOWN;
+    };
+  }, [height, width, insets.bottom, trayHeight, tray]);
 
-  // --- the pinned tiles' handle: the tray follows a drag from it (up to bring them up, down to tuck them away), tap toggles ---
-  const handle = useMemo(() => {
+  const swipe = useMemo(() => {
+    let mode: 'handle' | 'user' = 'user';
     let driving = false;
-    const pan = Gesture.Pan()
+    let blank = false;
+    let touch = 0;
+    let direction: 'up' | 'down' | null = null;
+    let held = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let peekSnapshot: string[] | null = null;
+    let scrollAtStart = 0;
+
+    const clearTimer = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    const endPeek = () => {
+      if (!peekSnapshot) return;
+      useTilesStore.getState().endPeekAllDrawers(peekSnapshot);
+      peekSnapshot = null;
+    };
+    const scrolled = () => Math.abs(scrollY.current - scrollAtStart) > 8;
+    const busy = () => {
+      const dragState = useDragStore.getState();
+      return dragState.holding || dragState.drag !== null;
+    };
+    const run = (action: GestureAction) => runGestureAction(action, () => togglePinnedRef.current());
+
+    return Gesture.Pan()
       .runOnJS(true)
-      .activeOffsetY([-8, 8])
-      .failOffsetX([-40, 40])
+      .activeOffsetY([-12, 12])
+      .failOffsetX([-20, 20])
+      .simultaneousWithExternalGesture(scroll)
+      .onBegin((e) => {
+        touch += 1;
+        const mine = touch;
+        blank = false;
+        scrollAtStart = scrollY.current;
+        mode = handleHit.current(e.absoluteX, e.absoluteY) ? 'handle' : 'user';
+        // Is this spot blank? Measured as the finger lands, so it's known well before the swipe is.
+        if (mode === 'user') {
+          void isBlankSpot(e.absoluteX, e.absoluteY).then((isBlank) => {
+            if (mine === touch) blank = isBlank;
+          });
+        }
+      })
       .onStart(() => {
-        driving = true;
+        direction = null;
+        held = false;
+        driving = mode === 'handle' && !busy();
+        if (!driving) return;
         reconcileTray();
         // Pulling it up: the frost rises with the finger. Always restored here - a quick swipe back up can land
         // while the last one's frost was still clearing (or its blur being switched off).
@@ -298,33 +364,58 @@ export function TilesPage() {
         }
       })
       .onUpdate((e) => {
-        if (!driving) return;
-        tray.value = Math.min(1, Math.max(0, (trayOpenRef.current ? 1 : 0) - e.translationY / TRAY_REVEAL));
+        if (driving) {
+          tray.value = Math.min(1, Math.max(0, (trayOpenRef.current ? 1 : 0) - e.translationY / TRAY_REVEAL));
+          return;
+        }
+        // Which way it's going isn't known at activation (translation reads 0): the first movement decides.
+        if (mode !== 'user' || direction || e.translationY === 0) return;
+        direction = e.translationY < 0 ? 'up' : 'down';
+        const hold = useGestureStore.getState().gestures[direction === 'up' ? 'swipeUpHold' : 'swipeDownHold'];
+        if (hold === 'none') return;
+        timer = setTimeout(() => {
+          timer = null;
+          if (!blank || busy() || scrolled()) return;
+          held = true;
+          if (hold === 'peekDrawers') {
+            peekSnapshot = useTilesStore.getState().openDrawerIds;
+            useTilesStore.getState().peekAllDrawers();
+          } else {
+            run(hold);
+          }
+          haptics.select();
+        }, HOLD_MS);
       })
-      .onEnd((e) => {
-        if (!driving) return;
-        driving = false;
-        const opening = !trayOpenRef.current;
-        const share = opening ? tray.value : 1 - tray.value;
-        const flick = opening ? e.velocityY < -TRAY_FLICK : e.velocityY > TRAY_FLICK;
-        const done = share > TRAY_COMMIT || flick;
-        setTray(opening ? done : !done);
+      .onEnd((e, success) => {
+        clearTimer();
+        if (driving) {
+          driving = false;
+          const opening = !trayOpenRef.current;
+          const share = opening ? tray.value : 1 - tray.value;
+          const flick = opening ? e.velocityY < -TRAY_FLICK : e.velocityY > TRAY_FLICK;
+          const done = share > TRAY_COMMIT || flick;
+          setTray(opening ? done : !done);
+          return;
+        }
+        if (held) {
+          endPeek();
+          return;
+        }
+        if (!success || mode !== 'user' || !direction || !blank || busy() || scrolled()) return;
+        const travelled = direction === 'up' ? -e.translationY : e.translationY;
+        if (travelled < MIN_SWIPE_DISTANCE) return;
+        run(useGestureStore.getState().gestures[direction === 'up' ? 'swipeUp' : 'swipeDown']);
       })
       .onFinalize(() => {
+        clearTimer();
+        endPeek();
         // Cancelled mid-drag: settle back where it was.
-        if (!driving) return;
-        driving = false;
-        setTray(trayOpenRef.current);
+        if (driving) {
+          driving = false;
+          setTray(trayOpenRef.current);
+        }
       });
-    const tap = Gesture.Tap()
-      .runOnJS(true)
-      .onEnd((_e, success) => {
-        if (!success) return;
-        reconcileTray();
-        setTray(!trayOpenRef.current);
-      });
-    return Gesture.Exclusive(pan, tap);
-  }, [reconcileTray, setTray, tray, veilFade]);
+  }, [reconcileTray, setTray, scroll, tray, veilFade]);
 
   const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
   // Drawers move up by the tray's height, into the space the widgets left.
@@ -385,7 +476,7 @@ export function TilesPage() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.container}>
+      <GestureDetector gesture={swipe}>
         <View style={styles.container}>
           <Animated.View style={[styles.container, drawersLiftStyle]}>
           <GestureDetector gesture={scroll}>
@@ -417,18 +508,20 @@ export function TilesPage() {
               {/* With the tray tucking pinned tiles away, pulling it up folds these away card by card.
                   Sticky (Settings): the strip is drawn over every page instead, and the scroll starts below it. */}
               {stickyStrip ? null : (
-                trayMode ? (
-                  <TuckVeil progress={tray} reachUp={insets.top + 8}>
-                    <PinnedWidgets fold={tray} />
-                  </TuckVeil>
-                ) : (
-                  <PinnedWidgets />
-                )
+                <View ref={(view) => registerBusyArea('widgets', view)} collapsable={false}>
+                  {trayMode ? (
+                    <TuckVeil progress={tray} reachUp={insets.top + 8}>
+                      <PinnedWidgets fold={tray} />
+                    </TuckVeil>
+                  ) : (
+                    <PinnedWidgets />
+                  )}
+                </View>
               )}
               {/* Drawer position (Settings): spacers above / below place the drawers top, middle or bottom. */}
-              {!useDrawers || drawerVertical !== 'top' ? <BlankSpace scroll={scroll} togglePinned={togglePinned} /> : null}
+              {!useDrawers || drawerVertical !== 'top' ? <BlankSpace togglePinned={togglePinned} /> : null}
               {isEmpty ? (
-                <View style={styles.empty}>
+                <View style={styles.empty} ref={(view) => registerBusyArea('empty', view)} collapsable={false}>
                   <Text style={[styles.emptyTitle, shadow, { color: colors.onPage, fontFamily: fonts.heavy }]}>No drawers yet</Text>
                   <Text style={[styles.emptyText, shadow, { color: colors.onPageMuted, fontFamily: fonts.regular }]}>
                     Drawers group your apps. Make one here, or hold Leaf and pick New drawer.
@@ -460,10 +553,10 @@ export function TilesPage() {
                   </Animated.View>
                 ))
               ) : null}
-              {useDrawers && drawerVertical !== 'bottom' ? <BlankSpace scroll={scroll} togglePinned={togglePinned} /> : null}
+              {useDrawers && drawerVertical !== 'bottom' ? <BlankSpace togglePinned={togglePinned} /> : null}
               {/* Pinned apps sit at the bottom, just above the bar - unless tucked away. */}
               {trayMode ? <Animated.View style={trayRoomStyle} /> : (
-                <View style={styles.pinned}>
+                <View style={styles.pinned} ref={(view) => registerBusyArea('pinned', view)} collapsable={false}>
                   <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} />
                 </View>
               )}
@@ -488,18 +581,20 @@ export function TilesPage() {
                 pointerEvents={trayOpen ? 'box-none' : 'none'}
                 onLayout={(e: LayoutChangeEvent) => setTrayHeight(e.nativeEvent.layout.height)}
               >
-                <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} />
+                <View ref={(view) => registerBusyArea('tray', view)} collapsable={false}>
+                  <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} />
+                </View>
               </Animated.View>
-              {/* The pinned tiles' handle: the tray follows its drags. */}
-              <GestureDetector gesture={handle}>
-                <Animated.View collapsable={false} style={[styles.handleZone, { bottom: trayBottom - HANDLE_ZONE / 2 }, handleZoneStyle]}>
+              {/* The pinned tiles' handle: a drag that starts on it (see the swipe above) pulls the tray; a tap toggles it. */}
+              <Animated.View style={[styles.handleZone, { bottom: trayBottom - HANDLE_ZONE / 2 }, handleZoneStyle]}>
+                <Pressable style={styles.handlePress} onPress={togglePinned}>
                   <Animated.View style={[styles.trayHandle, { backgroundColor: colors.onPageFaint }, handleStyle]} />
-                </Animated.View>
-              </GestureDetector>
+                </Pressable>
+              </Animated.View>
             </>
           ) : null}
         </View>
-      </View>
+      </GestureDetector>
 
       <DrawerEditorSheet />
       <AppPickerSheet />
@@ -509,10 +604,10 @@ export function TilesPage() {
   );
 }
 
-/** A blank stretch of Tiles: the one place the user's own swipes (Settings -> Gestures) work. */
-function BlankSpace({ scroll, togglePinned }: { scroll: GestureType; togglePinned: () => void }) {
-  const swipe = useBlankSwipe(scroll, togglePinned);
-  return <LockTapArea style={styles.spacer} swipe={swipe} />;
+/** A blank stretch of Tiles: where the user's tap and double tap (Settings -> Gestures) work. */
+function BlankSpace({ togglePinned }: { togglePinned: () => void }) {
+  const taps = useBlankTaps(togglePinned);
+  return <LockTapArea style={styles.spacer} swipe={taps} />;
 }
 
 const DrawerSection = memo(function DrawerSection({
@@ -611,7 +706,13 @@ const DrawerSection = memo(function DrawerSection({
 
   return (
     // The whole drawer (name and grid) is a drop target: dropped here, a tile joins it.
-    <View ref={(view) => registerDropTarget(`drawer:${drawer.id}`, view, 0)} collapsable={false}>
+    <View
+      ref={(view) => {
+        registerDropTarget(`drawer:${drawer.id}`, view, 0);
+        registerBusyArea(`drawer:${drawer.id}`, view);
+      }}
+      collapsable={false}
+    >
       <Pressable
         onPress={() => onToggle(drawer.id)}
         onLongPress={() => onEdit(drawer.id)}
@@ -929,6 +1030,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
+  },
+  handlePress: {
+    flex: 1,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   handleZone: {
     position: 'absolute',

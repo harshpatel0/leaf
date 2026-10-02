@@ -79,9 +79,9 @@ export function NoteEditor({
 }: {
   saved: string;
   fullscreen: boolean;
-  autoFocus: boolean;
+  autoFocus?: boolean;
   onSave: (text: string) => void;
-  onBlur: () => void;
+  onBlur?: () => void;
 }) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -214,7 +214,7 @@ export function NoteEditor({
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
-            onBlur();
+            onBlur?.();
           }}
           selection={forced ?? undefined}
           autoFocus={autoFocus}
