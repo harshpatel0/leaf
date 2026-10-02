@@ -39,10 +39,13 @@ function currentLine(lines: LyricLine[], positionMs: number): number {
   return current;
 }
 
+/** The article's first paragraph (Genius separates paragraphs with a blank line). */
+const firstParagraph = (text: string) => text.split(/\n\s*\n/)[0].trim();
+
 /**
  * Under the player: the song's lyrics and a Genius overview. The lyrics sit in a small window that jumps to the
  * line being sung (when they're timed) and follows the song, and can be scrolled through; full screen has a
- * taller window. The Genius overview is one row that opens a bottom sheet.
+ * taller window. Under them: the first paragraph of Genius's article on the song, and "Read more on Genius" opens the whole article in a bottom sheet.
  */
 export function SongExtras({ session, fullscreen }: { session: NativeMediaSession; fullscreen: boolean }) {
   const colors = useColors();
@@ -71,16 +74,20 @@ export function SongExtras({ session, fullscreen }: { session: NativeMediaSessio
       {info.lyrics ? <Lyrics session={session} lines={info.lyrics} fullscreen={fullscreen} /> : null}
       {info.overview ? (
         <>
-          <Pressable style={styles.overviewRow} onPress={() => setOverviewOpen(true)} hitSlop={6}>
+          <View style={styles.about}>
             <Text style={[styles.label, { color: colors.textFaint, fontFamily: fonts.semibold }]}>About this song · Genius</Text>
-            <ChevronRight size={14} color={colors.textFaint} />
-          </Pressable>
+            <Text style={[styles.overviewText, { color: colors.textMuted, fontFamily: fonts.regular }]}>{firstParagraph(info.overview)}</Text>
+            <Pressable style={styles.overviewRow} onPress={() => setOverviewOpen(true)} hitSlop={8}>
+              <Text style={[styles.link, { color: colors.accentText, fontFamily: fonts.medium }]}>Read more on Genius</Text>
+              <ChevronRight size={14} color={colors.accent} />
+            </Pressable>
+          </View>
           <Sheet visible={overviewOpen} onClose={() => setOverviewOpen(false)} title="About this song">
             <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
               <Text style={[styles.overviewText, { color: colors.textMuted, fontFamily: fonts.regular }]}>{info.overview}</Text>
               {info.geniusUrl ? (
                 <Pressable onPress={() => void Linking.openURL(info.geniusUrl as string)} hitSlop={8}>
-                  <Text style={[styles.link, { color: colors.accent, fontFamily: fonts.medium }]}>Read more on Genius</Text>
+                  <Text style={[styles.link, { color: colors.accentText, fontFamily: fonts.medium }]}>Open on genius.com</Text>
                 </Pressable>
               ) : null}
             </ScrollView>
@@ -117,7 +124,7 @@ function LyricText({
     progress.value = withTiming(isCurrent ? 1 : 0, { duration: FADE_MS, easing: Easing.out(Easing.quad) });
   }, [isCurrent, progress]);
   const animated = useAnimatedStyle(() => ({
-    color: interpolateColor(progress.value, [0, 1], [colors.textMuted, colors.accent]),
+    color: interpolateColor(progress.value, [0, 1], [colors.textMuted, colors.accentText]),
     opacity: 0.7 + progress.value * 0.3,
   }));
   return (
@@ -253,10 +260,14 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 28,
   },
+  about: {
+    gap: 6,
+  },
   overviewRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
+    alignSelf: 'flex-start',
   },
   sheetScroll: {
     flexShrink: 1,
@@ -277,6 +288,5 @@ const styles = StyleSheet.create({
   },
   link: {
     fontSize: 13,
-    marginTop: 4,
   },
 });

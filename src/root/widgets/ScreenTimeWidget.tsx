@@ -85,7 +85,7 @@ function ScreenTimeBody({ card, expanded, fullscreen, header }: WidgetBodyProps)
       <View style={styles.top}>
         <View style={styles.headerCol}>{header}</View>
         {access ? (
-          <Text style={[styles.total, { color: colors.accent, fontFamily: fonts.bold }]}>{formatMinutes(total)}</Text>
+          <Text style={[styles.total, { color: colors.accentText, fontFamily: fonts.bold }]}>{formatMinutes(total)}</Text>
         ) : null}
       </View>
 

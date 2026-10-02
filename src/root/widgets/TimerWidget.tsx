@@ -111,7 +111,7 @@ function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
           // Idle and open: the time is three number fields - hours, minutes, seconds.
           <DurationFields ms={duration} large={fullscreen} onChange={(ms) => update({ durationMs: ms })} />
         ) : (
-          <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accent : colors.text, fontFamily: fonts.bold }]}>
+          <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accentText : colors.text, fontFamily: fonts.bold }]}>
             {formatCountdown(left)}
           </Text>
         )}

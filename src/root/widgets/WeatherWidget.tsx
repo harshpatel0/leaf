@@ -115,8 +115,8 @@ function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
       {forecast && current ? (
         <View style={styles.tempBlock}>
           <View style={styles.tempRow}>
-            <Text style={[styles.temp, { color: colors.accent, fontFamily: fonts.bold }]}>{Math.round(toUnit(forecast.current.temp, data.unit))}</Text>
-            <Text style={[styles.unit, { color: colors.accent, fontFamily: fonts.medium }]}>{data.unit === 'f' ? '°F' : '°C'}</Text>
+            <Text style={[styles.temp, { color: colors.accentText, fontFamily: fonts.bold }]}>{Math.round(toUnit(forecast.current.temp, data.unit))}</Text>
+            <Text style={[styles.unit, { color: colors.accentText, fontFamily: fonts.medium }]}>{data.unit === 'f' ? '°F' : '°C'}</Text>
             <current.Icon size={36} color={colors.accent} strokeWidth={1.8} />
           </View>
           {expanded ? (
@@ -323,7 +323,7 @@ function PlacePicker({ onPick, onCancel }: { onPick: (place: Place) => void; onC
     <View style={styles.gap}>
       <Pressable onPress={useMyLocation} disabled={locating} style={({ pressed }) => [styles.locate, pressed && { backgroundColor: colors.tilePressed }]}>
         {locating ? <ActivityIndicator size="small" color={colors.accent} /> : <LocateFixed size={18} color={colors.accent} />}
-        <Text style={[styles.resultName, { color: colors.accent, fontFamily: fonts.semibold }]}>Use my location</Text>
+        <Text style={[styles.resultName, { color: colors.accentText, fontFamily: fonts.semibold }]}>Use my location</Text>
       </Pressable>
       {locationError ? <Text style={[styles.error, { color: colors.danger, fontFamily: fonts.regular }]}>{locationError}</Text> : null}
       <Surface material="inset" radius={22} style={styles.search}>

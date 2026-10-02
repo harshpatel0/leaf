@@ -78,17 +78,24 @@ export function useGpsFollow(active: boolean): { status: GpsStatus; ask: () => v
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!active) return;
     let cancelled = false;
     let subscription: Location.LocationSubscription | null = null;
     void (async () => {
-      const permission = await Location.getForegroundPermissionsAsync();
+      // Permission is read even while not listening, so the card never sits on "Finding you" for want of a check.
+      let permission: Location.LocationPermissionResponse;
+      try {
+        permission = await Location.getForegroundPermissionsAsync();
+      } catch {
+        if (!cancelled) setStatus('needs');
+        return;
+      }
       if (cancelled) return;
       if (!permission.granted) {
         setStatus(permission.canAskAgain ? 'needs' : 'denied');
         return;
       }
       setStatus(grantedStatus(permission));
+      if (!active) return;
       try {
         // Something to draw straight away while the first real fix comes in.
         const last = await Location.getLastKnownPositionAsync();
@@ -98,6 +105,17 @@ export function useGpsFollow(active: boolean): { status: GpsStatus; ask: () => v
           (location) => useGpsStore.getState().setFix(fixOf(location)),
         );
         if (cancelled) subscription.remove();
+        // Indoors the GPS can stay silent: after a few seconds without a fix, ask for a network position too.
+        if (!cancelled && !useGpsStore.getState().fix) {
+          setTimeout(() => {
+            if (cancelled || useGpsStore.getState().fix) return;
+            Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })
+              .then((location) => {
+                if (!cancelled && !useGpsStore.getState().fix) useGpsStore.getState().setFix(fixOf(location));
+              })
+              .catch(() => {});
+          }, 6000);
+        }
       } catch {
         if (!cancelled) setStatus('denied');
       }

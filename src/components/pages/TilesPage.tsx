@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
   BackHandler,
@@ -13,7 +13,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { Plus } from 'lucide-react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, type GestureType } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -21,6 +21,7 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -48,6 +49,7 @@ import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { DEFAULT_TILE_SETTINGS, useTilesStore, type Drawer } from '@/data/tilesStore';
 import { useUiStore, type DrawerHorizontal } from '@/data/uiStore';
 import { registerDropTarget, useDragStore, type DragSource } from '@/drag/dragStore';
+import { useBlankSwipe } from '@/hooks/useBlankSwipe';
 import { useAppDragGesture } from '@/drag/useAppDragGesture';
 import { useBounceStyle } from '@/launch/bounce';
 import { registerAppTile } from '@/launch/launchStore';
@@ -66,32 +68,22 @@ import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 import { formatDurationMinutes } from '@/utils/formatDuration';
 import { GrowInX } from '@/ui/micro';
 import { trayProgress, useStickyStripSpace } from '@/data/pinnedStripStore';
-import { haptics } from '@/utils/haptics';
+import { getHapticsCapabilities, haptics } from '@/utils/haptics';
 
 const COLUMNS = 5;
 const CELL_PAD = 4;
-/** Swipe-down held this long (without lifting) peeks every drawer open. */
-const HOLD_MS = 420;
-const MIN_SWIPE_DISTANCE = 40;
 const PINNED_SOURCE: DragSource = { kind: 'pinned' };
 
 /** A drawer holds apps, and shortcut tiles moved into it. */
 type DrawerMember = { kind: 'app'; key: string; app: InstalledApp } | { kind: 'shortcut'; key: string; ref: ShortcutRef };
-/** A gentle swipe: this far up brings the tucked-away pinned tiles fully up. */
+/** Dragging the handle this far brings the tucked-away pinned tiles fully up (or puts them away). */
 const TRAY_REVEAL = 140;
 /** Past this share of the way (or a flick), letting go finishes opening / closing. */
 const TRAY_COMMIT = 0.35;
 const TRAY_FLICK = 500;
-/**
- * Pulling the tray UP is deliberately harder than putting it away, since a stray swipe at the bottom of the page
- * kept bringing it out: the first stretch of the swipe does nothing, it takes a longer pull to bring it up and to
- * commit, and a flick only counts when it has also gone a fair way.
- */
-const TRAY_OPEN_SLACK = 24;
-const TRAY_OPEN_REVEAL = 190;
-const TRAY_OPEN_COMMIT = 0.65;
-const TRAY_OPEN_FLICK = 1200;
-const TRAY_OPEN_FLICK_MIN = 0.35;
+/** The handle's touch area (taller than the grip you see) and how far above the tray's top it sits once it's up. */
+const HANDLE_ZONE = 44;
+const HANDLE_LIFT = 22;
 /** The tray's frost rises with it and stays while it's up. */
 const VEIL_APPEAR_MS = 300;
 /** Folded away, the pinned cards leave this much at the top (the veil's peeking edge). */
@@ -116,7 +108,7 @@ export function TilesPage() {
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
   const shadow = usePageTextShadow();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   // A tile held or dragged: the page holds still and its own swipes stand aside.
   const holding = useDragStore((state) => state.holding || state.drag !== null);
 
@@ -279,114 +271,60 @@ export function TilesPage() {
     [insets.top],
   );
 
-  // --- swipe down: collapse/restore; swipe down and hold: peek all ---
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const peekSnapshot = useRef<string[] | null>(null);
-  const startedAtTop = useRef(true);
-  /** This swipe drives the pinned-tiles tray (up to reveal, down to tuck away). */
-  const drivingTray = useRef(false);
-  const directionDecided = useRef(false);
-  /** The swipe began on the bottom bar (the search pill or the Leaf button): that's the bar's, never the tray's. */
-  const fromBar = useRef(false);
-  const barTop = useRef(Infinity);
-  useEffect(() => {
-    barTop.current = height - insets.bottom - BOTTOM_BAR_SPACE;
-  }, [height, insets.bottom]);
+  // --- the user's swipes (Settings -> Gestures) work on blank spots only; see BlankSpace ---
+  const scroll = useMemo(() => Gesture.Native(), []);
+  const togglePinned = useCallback(() => {
+    if (!trayModeRef.current) return;
+    reconcileTray();
+    setTray(!trayOpenRef.current);
+  }, [reconcileTray, setTray]);
 
-  const clearHold = useCallback(() => {
-    if (holdTimer.current) clearTimeout(holdTimer.current);
-    holdTimer.current = null;
-  }, []);
-
-  const swipe = useMemo(() => {
-    const native = Gesture.Native();
+  // --- the pinned tiles' handle: the tray follows a drag from it (up to bring them up, down to tuck them away), tap toggles ---
+  const handle = useMemo(() => {
+    let driving = false;
     const pan = Gesture.Pan()
       .runOnJS(true)
-      .activeOffsetY([-15, 15])
-      .failOffsetX([-20, 20])
-      .simultaneousWithExternalGesture(native)
-      .onBegin((e) => {
-        fromBar.current = e.absoluteY >= barTop.current;
-      })
+      .activeOffsetY([-8, 8])
+      .failOffsetX([-40, 40])
       .onStart(() => {
-        // Which way it's going isn't known yet at activation (translation
-        // reads 0 here) - the first movement decides, in onUpdate.
-        directionDecided.current = false;
-        drivingTray.current = false;
-        startedAtTop.current = false;
+        driving = true;
         reconcileTray();
-      })
-      .onUpdate((e) => {
-        // Started on the bar: its own gesture (hold for the Leaf menu, tap for search) has this touch.
-        if (fromBar.current) return;
-        if (!directionDecided.current) {
-          if (e.translationY === 0) return;
-          directionDecided.current = true;
-          const dragState = useDragStore.getState();
-          if (dragState.holding || dragState.drag) return;
-          const up = e.translationY < 0;
-          const atBottom = scrollY.current + viewportH.current >= contentH.current - 2;
-          // Up from the bottom of the page brings the tray up; down while it's up tucks it away.
-          drivingTray.current = trayModeRef.current && (up ? !trayOpenRef.current && atBottom : trayOpenRef.current);
-          if (!drivingTray.current && !up) {
-            // Down: collapse / restore drawers on release, or hold to peek them all.
-            startedAtTop.current = scrollY.current <= 1;
-            if (startedAtTop.current) {
-              holdTimer.current = setTimeout(() => {
-                holdTimer.current = null;
-                peekSnapshot.current = useTilesStore.getState().openDrawerIds;
-                useTilesStore.getState().peekAllDrawers();
-                haptics.select();
-              }, HOLD_MS);
-            }
-          }
-        }
-        if (!drivingTray.current) return;
-        // Pulling it up: the frost rises with the finger. Pushing it down: no frost.
-        // Always restored here - a quick swipe back up can land while the last
-        // one's frost was still clearing (or its blur being switched off).
+        // Pulling it up: the frost rises with the finger. Always restored here - a quick swipe back up can land
+        // while the last one's frost was still clearing (or its blur being switched off).
         if (!trayOpenRef.current && (veilFade.value !== 1 || !veilLiveRef.current)) {
           veilLiveRef.current = true;
           veilFade.value = 1;
           setVeilLive(true);
         }
-        const moved = trayOpenRef.current
-          ? -e.translationY / TRAY_REVEAL
-          : Math.max(0, -e.translationY - TRAY_OPEN_SLACK) / TRAY_OPEN_REVEAL;
-        tray.value = Math.min(1, Math.max(0, (trayOpenRef.current ? 1 : 0) + moved));
+      })
+      .onUpdate((e) => {
+        if (!driving) return;
+        tray.value = Math.min(1, Math.max(0, (trayOpenRef.current ? 1 : 0) - e.translationY / TRAY_REVEAL));
       })
       .onEnd((e) => {
-        clearHold();
-        if (drivingTray.current) {
-          drivingTray.current = false;
-          const opening = !trayOpenRef.current;
-          const share = opening ? tray.value : 1 - tray.value;
-          const flick = opening ? e.velocityY < -TRAY_OPEN_FLICK && share > TRAY_OPEN_FLICK_MIN : e.velocityY > TRAY_FLICK;
-          const done = share > (opening ? TRAY_OPEN_COMMIT : TRAY_COMMIT) || flick;
-          setTray(opening ? done : !done);
-          return;
-        }
-        if (peekSnapshot.current) {
-          useTilesStore.getState().endPeekAllDrawers(peekSnapshot.current);
-          peekSnapshot.current = null;
-        } else if (startedAtTop.current && e.translationY > MIN_SWIPE_DISTANCE) {
-          useTilesStore.getState().collapseOrRestoreDrawers();
-        }
+        if (!driving) return;
+        driving = false;
+        const opening = !trayOpenRef.current;
+        const share = opening ? tray.value : 1 - tray.value;
+        const flick = opening ? e.velocityY < -TRAY_FLICK : e.velocityY > TRAY_FLICK;
+        const done = share > TRAY_COMMIT || flick;
+        setTray(opening ? done : !done);
       })
       .onFinalize(() => {
-        clearHold();
         // Cancelled mid-drag: settle back where it was.
-        if (drivingTray.current) {
-          drivingTray.current = false;
-          setTray(trayOpenRef.current);
-        }
-        if (peekSnapshot.current) {
-          useTilesStore.getState().endPeekAllDrawers(peekSnapshot.current);
-          peekSnapshot.current = null;
-        }
+        if (!driving) return;
+        driving = false;
+        setTray(trayOpenRef.current);
       });
-    return { native, pan };
-  }, [clearHold, reconcileTray, setTray, tray, veilFade]);
+    const tap = Gesture.Tap()
+      .runOnJS(true)
+      .onEnd((_e, success) => {
+        if (!success) return;
+        reconcileTray();
+        setTray(!trayOpenRef.current);
+      });
+    return Gesture.Exclusive(pan, tap);
+  }, [reconcileTray, setTray, tray, veilFade]);
 
   const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
   // Drawers move up by the tray's height, into the space the widgets left.
@@ -413,7 +351,9 @@ export function TilesPage() {
     opacity: interpolate(tray.value, [0, 0.4, 1], [0, 0.8, 1]),
     transform: [{ translateY: (1 - tray.value) * (trayHeight + trayBottom) }],
   }));
-  const handleStyle = useAnimatedStyle(() => ({ opacity: 1 - tray.value }));
+  // The handle rides on the tray's top edge once it's up, so the same grip puts it away.
+  const handleZoneStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -tray.value * (trayHeight + HANDLE_LIFT) }] }));
+  const handleStyle = useAnimatedStyle(() => ({ opacity: interpolate(tray.value, [0, 1], [1, 0.5]) }));
 
   const renderPinnedApp = useCallback(
     (packageName: string) => {
@@ -445,10 +385,10 @@ export function TilesPage() {
 
   return (
     <View style={styles.container}>
-      <GestureDetector gesture={swipe.pan}>
+      <View style={styles.container}>
         <View style={styles.container}>
           <Animated.View style={[styles.container, drawersLiftStyle]}>
-          <GestureDetector gesture={swipe.native}>
+          <GestureDetector gesture={scroll}>
             <ScrollView
               ref={scrollRef}
               onScroll={onScroll}
@@ -486,7 +426,7 @@ export function TilesPage() {
                 )
               )}
               {/* Drawer position (Settings): spacers above / below place the drawers top, middle or bottom. */}
-              {!useDrawers || drawerVertical !== 'top' ? <LockTapArea style={styles.spacer} /> : null}
+              {!useDrawers || drawerVertical !== 'top' ? <BlankSpace scroll={scroll} togglePinned={togglePinned} /> : null}
               {isEmpty ? (
                 <View style={styles.empty}>
                   <Text style={[styles.emptyTitle, shadow, { color: colors.onPage, fontFamily: fonts.heavy }]}>No drawers yet</Text>
@@ -520,7 +460,7 @@ export function TilesPage() {
                   </Animated.View>
                 ))
               ) : null}
-              {useDrawers && drawerVertical !== 'bottom' ? <LockTapArea style={styles.spacer} /> : null}
+              {useDrawers && drawerVertical !== 'bottom' ? <BlankSpace scroll={scroll} togglePinned={togglePinned} /> : null}
               {/* Pinned apps sit at the bottom, just above the bar - unless tucked away. */}
               {trayMode ? <Animated.View style={trayRoomStyle} /> : (
                 <View style={styles.pinned}>
@@ -550,12 +490,16 @@ export function TilesPage() {
               >
                 <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} />
               </Animated.View>
-              {/* A faint hint that something waits below. */}
-              <Animated.View pointerEvents="none" style={[styles.trayHandle, { bottom: trayBottom - 2, backgroundColor: colors.onPageFaint }, handleStyle]} />
+              {/* The pinned tiles' handle: the tray follows its drags. */}
+              <GestureDetector gesture={handle}>
+                <Animated.View collapsable={false} style={[styles.handleZone, { bottom: trayBottom - HANDLE_ZONE / 2 }, handleZoneStyle]}>
+                  <Animated.View style={[styles.trayHandle, { backgroundColor: colors.onPageFaint }, handleStyle]} />
+                </Animated.View>
+              </GestureDetector>
             </>
           ) : null}
         </View>
-      </GestureDetector>
+      </View>
 
       <DrawerEditorSheet />
       <AppPickerSheet />
@@ -563,6 +507,12 @@ export function TilesPage() {
       <ShelfOverlays />
     </View>
   );
+}
+
+/** A blank stretch of Tiles: the one place the user's own swipes (Settings -> Gestures) work. */
+function BlankSpace({ scroll, togglePinned }: { scroll: GestureType; togglePinned: () => void }) {
+  const swipe = useBlankSwipe(scroll, togglePinned);
+  return <LockTapArea style={styles.spacer} swipe={swipe} />;
 }
 
 const DrawerSection = memo(function DrawerSection({
@@ -615,6 +565,47 @@ const DrawerSection = memo(function DrawerSection({
   const mounted = useProgressiveCount(members.length, isOpen);
   const wideSet = useTilesStore((state) => state.tileSettings);
 
+  // Just opened (for the fade-in: set while rendering, so the first tiles already know), and the faint click for each of the first rows that fade in.
+  const [opening, setOpening] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(isOpen);
+  if (isOpen !== prevOpen) {
+    setPrevOpen(isOpen);
+    setOpening(isOpen);
+  }
+  const clicks = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => {
+    clicks.current.forEach(clearTimeout);
+    clicks.current = [];
+    if (!opening || members.length === 0) return;
+    clicks.current.push(setTimeout(() => setOpening(false), OPENING_MS));
+    if (!getHapticsCapabilities().hasRichHaptics) {
+      haptics.tick();
+      return;
+    }
+    const rows = Math.min(FADE_ROWS, Math.ceil(members.length / COLUMNS));
+    for (let r = 0; r < rows; r += 1) clicks.current.push(setTimeout(() => haptics.faint(), r * ROW_STAGGER_MS));
+  }, [opening, members.length]);
+  useEffect(
+    () => () => {
+      clicks.current.forEach(clearTimeout);
+    },
+    [],
+  );
+  // Which row each member lands on (a wide tile takes two columns).
+  const rowOf = useMemo(() => {
+    let used = 0;
+    let row = 0;
+    return members.map((member) => {
+      const span = wideSet[member.key]?.wide ? 2 : 1;
+      if (used + span > COLUMNS) {
+        row += 1;
+        used = 0;
+      }
+      used += span;
+      return row;
+    });
+  }, [members, wideSet]);
+
   const usage = formatDurationMinutes(minutes);
   const source = useMemo(() => ({ kind: 'drawer', drawerId: drawer.id }) as const, [drawer.id]);
 
@@ -631,7 +622,7 @@ const DrawerSection = memo(function DrawerSection({
           {/* Open (or targeted by a drag) drawers light their glyph in the accent. */}
           <Glyph size={17} color={isOpen || targeted ? colors.accent : colors.onPageMuted} strokeWidth={2.2} />
         </View>
-        <Text style={[styles.name, shadow, { color: targeted ? colors.accent : colors.onPage, fontFamily: fonts.heavy }]} numberOfLines={1}>
+        <Text style={[styles.name, shadow, { color: targeted ? colors.accentText : colors.onPage, fontFamily: fonts.heavy }]} numberOfLines={1}>
           {drawer.name}
         </Text>
         {hasNotification ? <GrowInX style={[styles.dash, { backgroundColor: colors.accent }]} /> : null}
@@ -646,7 +637,7 @@ const DrawerSection = memo(function DrawerSection({
         <View style={styles.grid}>
           {members.map((member, index) =>
             index < mounted ? (
-              <Fragment key={member.key}>
+              <RowFade key={member.key} row={rowOf[index]} animate={opening && rowOf[index] < FADE_ROWS}>
                 {member.kind === 'app' ? (
                   <TileCell app={member.app} cell={cell} source={source} targetId={`cell:${drawer.id}:${member.key}`} />
                 ) : (
@@ -659,7 +650,7 @@ const DrawerSection = memo(function DrawerSection({
                     targetId={`cell:${drawer.id}:${member.key}`}
                   />
                 )}
-              </Fragment>
+              </RowFade>
             ) : (
               <View
                 key={member.key}
@@ -688,14 +679,21 @@ const DrawerSection = memo(function DrawerSection({
   );
 });
 
-/** A drawer's grid fades in / out this fast - its space appears and goes at once. */
-const FADE_IN_MS = 110;
+/** Opening a drawer: its apps fade in from the top, a row at a time. Rows past this many just appear. */
+const FADE_ROWS = 4;
+const ROW_STAGGER_MS = 50;
+const ROW_FADE_MS = 170;
+const ROW_DROP = 12;
+/** A tile mounting this soon after its drawer opened is part of the opening (the rest of a big drawer mounts a few frames later). */
+const OPENING_MS = 500;
+
+/** A drawer's grid fades out this fast - its space appears and goes at once. */
 const FADE_OUT_MS = 80;
 
 /**
  * A drawer's grid opening and closing. Instant: the grid takes its place at its
- * full height on the very first frame (the drawers below move at once) and only
- * fades - no height animation to wait on, no measuring pass. Closed, it unmounts.
+ * full height on the very first frame (the drawers below move at once); only closing fades - no height animation to
+ * wait on, no measuring pass. Closed, it unmounts.
  */
 function Collapse({ open, children }: { open: boolean; children: React.ReactNode }) {
   const [present, setPresent] = useState(open);
@@ -708,7 +706,8 @@ function Collapse({ open, children }: { open: boolean; children: React.ReactNode
 
   useEffect(() => {
     if (open) {
-      shown.value = withTiming(1, { duration: FADE_IN_MS, easing: Easing.out(Easing.quad) });
+      // In at once: the apps fade in row by row themselves (RowFade).
+      shown.value = 1;
       return;
     }
     shown.value = withTiming(0, { duration: FADE_OUT_MS });
@@ -720,6 +719,18 @@ function Collapse({ open, children }: { open: boolean; children: React.ReactNode
   const style = useAnimatedStyle(() => ({ opacity: shown.value }));
 
   if (!present) return null;
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
+/** One app (or shortcut) in an opening drawer: fades in from the top after its row's turn.  */
+function RowFade({ row, animate, children }: { row: number; animate: boolean; children: React.ReactNode }) {
+  const progress = useSharedValue(animate ? 0 : 1);
+  useEffect(() => {
+    if (!animate) return;
+    progress.value = withDelay(row * ROW_STAGGER_MS, withTiming(1, { duration: ROW_FADE_MS, easing: Easing.out(Easing.quad) }));
+  }, [animate, row, progress]);
+  const style = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ translateY: (progress.value - 1) * ROW_DROP }] }));
+  // Always the same wrapper (even once the opening is over), so the tiles inside are never remounted.
   return <Animated.View style={style}>{children}</Animated.View>;
 }
 
@@ -919,9 +930,15 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
   },
-  trayHandle: {
+  handleZone: {
     position: 'absolute',
     alignSelf: 'center',
+    width: 160,
+    height: HANDLE_ZONE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trayHandle: {
     width: 36,
     height: 4,
     borderRadius: 2,

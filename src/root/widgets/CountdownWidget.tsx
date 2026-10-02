@@ -115,8 +115,8 @@ function CountdownBody({ card, expanded, fullscreen, header, update }: WidgetBod
         {/* Collapsed: the soonest event, right on the header line. */}
         {!open && next && headline ? (
           <View style={styles.headline}>
-            <Text style={[styles.big, { color: colors.accent, fontFamily: fonts.bold }]}>{headline.big}</Text>
-            {headline.small ? <Text style={[styles.small, { color: colors.accent, fontFamily: fonts.medium }]}>{headline.small}</Text> : null}
+            <Text style={[styles.big, { color: colors.accentText, fontFamily: fonts.bold }]}>{headline.big}</Text>
+            {headline.small ? <Text style={[styles.small, { color: colors.accentText, fontFamily: fonts.medium }]}>{headline.small}</Text> : null}
           </View>
         ) : null}
       </View>
@@ -148,7 +148,7 @@ function CountdownBody({ card, expanded, fullscreen, header, update }: WidgetBod
                 </View>
                 <View style={styles.rowDays}>
                   <Text
-                    style={[styles.rowBig, { color: gone ? colors.textFaint : days === 0 ? colors.accent : colors.text, fontFamily: fonts.bold }]}
+                    style={[styles.rowBig, { color: gone ? colors.textFaint : days === 0 ? colors.accentText : colors.text, fontFamily: fonts.bold }]}
                   >
                     {label.big}
                   </Text>

@@ -89,7 +89,7 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
       </Pressable>
 
       {clock || percent !== null ? (
-        <Text style={[styles.clock, { color: colors.accent, fontFamily: fonts.bold }]}>{clock ?? `${percent}%`}</Text>
+        <Text style={[styles.clock, { color: colors.accentText, fontFamily: fonts.bold }]}>{clock ?? `${percent}%`}</Text>
       ) : null}
 
       {item.segments && item.segments.length > 1 ? (

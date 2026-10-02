@@ -592,7 +592,7 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
             {`to ${row.destination}`}
           </Text>
           <View style={styles.statusBox}>
-            {train?.cancelled ? null : tracked ? <Signal size={11} color={colors.textFaint} style={styles.source} /> : <CalendarClock size={11} color={colors.textFaint} style={styles.source} />}
+            {train?.cancelled ? null : tracked ? <Signal size={14} color={colors.textMuted} style={styles.source} /> : <CalendarClock size={14} color={colors.textMuted} style={styles.source} />}
             {status ? (
               <Text style={[styles.status, { color: status.bad ? colors.danger : colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
                 {status.text}
@@ -604,7 +604,7 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
           {details}
         </Text>
         {where && showWhere ? (
-          <Text style={[styles.detail, { color: colors.accent, fontFamily: fonts.medium }]} numberOfLines={2}>
+          <Text style={[styles.detail, { color: colors.accentText, fontFamily: fonts.medium }]} numberOfLines={2}>
             {where}
           </Text>
         ) : null}
@@ -1257,7 +1257,7 @@ function BusPicker({ onPick }: { onPick: (stop: BusStop) => void }) {
               onPress={() => onPick({ kind: 'bus', id: newId(), stopId: stop.stopId, code: stop.code, name: stop.name, routes: [route.code] })}
               style={({ pressed }) => [styles.result, { borderTopColor: colors.border }, pressed && { backgroundColor: colors.tilePressed }]}
             >
-              <Text style={[styles.resultCode, { color: colors.accent, fontFamily: fonts.bold }]}>{stop.code}</Text>
+              <Text style={[styles.resultCode, { color: colors.accentText, fontFamily: fonts.bold }]}>{stop.code}</Text>
               <Text style={[styles.resultName, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
                 {stop.name}
               </Text>
@@ -1271,7 +1271,7 @@ function BusPicker({ onPick }: { onPick: (stop: BusStop) => void }) {
           onPress={() => onPick({ kind: 'bus', id: newId(), stopId: stop.id, code: stop.code, name: stop.name, routes: null })}
           style={({ pressed }) => [styles.result, { borderTopColor: colors.border }, pressed && { backgroundColor: colors.tilePressed }]}
         >
-          <Text style={[styles.resultCode, { color: colors.accent, fontFamily: fonts.bold }]}>{stop.code}</Text>
+          <Text style={[styles.resultCode, { color: colors.accentText, fontFamily: fonts.bold }]}>{stop.code}</Text>
           <Text style={[styles.resultName, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
             {stop.name}
           </Text>
@@ -1442,7 +1442,7 @@ function CommutePinned({ card, update }: { card: RootCard; update: (patch: Recor
           <Text style={[styles.pinnedText, styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
             <Text style={{ color: colors.text, fontFamily: fonts.bold }}>{`${heading}  `}</Text>
             {stops.length > 1 ? <Text style={{ color: colors.textFaint }}>{`${position + 1}/${stops.length}  `}</Text> : null}
-            <Text style={where ? { color: colors.accent } : undefined}>{where ?? detail}</Text>
+            <Text style={where ? { color: colors.accentText } : undefined}>{where ?? detail}</Text>
           </Text>
         ) : (
           <View style={styles.pinnedText}>
@@ -1454,7 +1454,7 @@ function CommutePinned({ card, update }: { card: RootCard; update: (patch: Recor
               {detail}
             </Text>
             {where ? (
-              <Text style={[styles.detail, { color: colors.accent, fontFamily: fonts.medium }]} numberOfLines={2}>
+              <Text style={[styles.detail, { color: colors.accentText, fontFamily: fonts.medium }]} numberOfLines={2}>
                 {where}
               </Text>
             ) : null}
@@ -1639,7 +1639,7 @@ const styles = StyleSheet.create({
     marginLeft: 'auto',
   },
   source: {
-    opacity: 0.55,
+    opacity: 0.9,
   },
   status: {
     fontSize: 11,

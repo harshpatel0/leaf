@@ -1,5 +1,6 @@
 import {
   BASE_PALETTE_BY_THEME,
+  darken,
   inkFor,
   pageBackground,
   SEE_THROUGH_GLASS_TILES,
@@ -32,6 +33,8 @@ export function paletteFor(theme: ThemeId, surfaceStyle: SurfaceStyle, accent: s
       ...(tinted ?? TILE_FILLS[theme][surfaceStyle]),
       background: pageBackground(theme, surfaceStyle),
       accent,
+      // Sun is pure white: a light lime as text is hard to read there, so it's a little darker.
+      accentText: theme === 'sun' ? darken(accent, 0.28) : accent,
       accentInk: inkFor(accent),
     };
     cache.set(key, palette);

@@ -178,7 +178,7 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
             <Surface key={route.id} material="inset" radius={20} style={styles.route}>
               <View style={styles.routeMain}>
                 <View style={styles.routeTimes}>
-                  <Text style={[styles.routeMinutes, { color: i === 0 ? colors.accent : colors.text, fontFamily: fonts.heavy }]}>{minutesText(route.seconds)}</Text>
+                  <Text style={[styles.routeMinutes, { color: i === 0 ? colors.accentText : colors.text, fontFamily: fonts.heavy }]}>{minutesText(route.seconds)}</Text>
                   <Text style={[styles.routeMeta, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
                     {[shortDistance(route.meters), route.via ? `via ${route.via}` : null].filter(Boolean).join(' · ')}
                   </Text>

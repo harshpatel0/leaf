@@ -104,7 +104,7 @@ function paintFor(
       break;
     case 'accent':
       paint = {
-        color: colors.accent,
+        color: colors.accentText,
         blurTint: null,
         border: 'transparent',
         pressedOverlay: pressed ? PRESSED_ON_ACCENT : undefined,

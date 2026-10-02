@@ -58,7 +58,7 @@ export function ChangelogSheet() {
                 <Text
                   style={[
                     styles.kind,
-                    { color: change.kind === 'new' ? colors.accent : change.kind === 'removed' ? colors.danger : colors.textFaint, fontFamily: fonts.bold },
+                    { color: change.kind === 'new' ? colors.accentText : change.kind === 'removed' ? colors.danger : colors.textFaint, fontFamily: fonts.bold },
                   ]}
                 >
                   {KIND_LABEL[change.kind]}

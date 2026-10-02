@@ -21,6 +21,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.5.6',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'new', text: 'Settings → Gestures: choose what a tap, double tap, swipe up, swipe up and hold, swipe down and swipe down and hold do on a blank spot of Tiles - close or reopen drawers, peek every drawer, pinned tiles up or away, search, Leaf Assistant, lock the screen or settings. They only work on empty space: anything that handles touches itself (tiles, drawers, cards) keeps its own.' },
+      { kind: 'improved', text: 'The pinned tiles pull-out now follows your finger from its handle (drag it up or down, or tap it), and the handle rides on the tray’s edge once it’s up. Swiping up anywhere no longer brings it out by itself - set Swipe up to “Pinned tiles up / away” for that.' },
+      { kind: 'improved', text: 'Media card: under the lyrics you now see the first paragraph of Genius’s article on the song, and “Read more on Genius” opens the whole article in a bottom sheet.' },
+      { kind: 'improved', text: 'Commute rows show a clearer live or timetable icon, and no longer spell out “Timetable”.' },
+      { kind: 'improved', text: 'Sun mode: lime text is a little darker so it reads on white.' },
+      { kind: 'fixed', text: 'GPS card: another go at “Finding you” and “No fix yet” - it now always checks the location permission, and asks for a network position when the GPS stays silent (indoors, say).' },
+    ],
+  },
+  {
     version: '1.5.5',
     date: '2026-10-02',
     changes: [

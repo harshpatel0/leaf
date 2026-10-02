@@ -297,7 +297,7 @@ function TrafficBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
           {header}
           {drive ? (
             <Text style={[styles.headline, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
-              <Text style={{ color: colors.accent, fontFamily: fonts.bold }}>{`${mins(drive.seconds)} min`}</Text>
+              <Text style={{ color: colors.accentText, fontFamily: fonts.bold }}>{`${mins(drive.seconds)} min`}</Text>
               {`  ${trafficWord(drive)}`}
             </Text>
           ) : null}
@@ -369,7 +369,7 @@ function WeatherBadge({ weather }: { weather: RoadWeather | null }) {
   const { Icon } = describeWeather(spot.now.code, spot.now.isDay);
   return (
     <View style={styles.badge}>
-      <Text style={[styles.badgeTemp, { color: colors.accent, fontFamily: fonts.bold }]}>{`${Math.round(spot.now.temp)}°`}</Text>
+      <Text style={[styles.badgeTemp, { color: colors.accentText, fontFamily: fonts.bold }]}>{`${Math.round(spot.now.temp)}°`}</Text>
       <Icon size={26} color={colors.accent} strokeWidth={1.8} />
     </View>
   );
@@ -407,7 +407,7 @@ function WaysList({ data, drives, picked, onPick }: { data: TrafficData; drives:
               ) : null}
             </View>
             {drive ? (
-              <Text style={[styles.wayTime, { color: drive.seconds === quickest ? colors.accent : colors.text, fontFamily: fonts.bold }]}>
+              <Text style={[styles.wayTime, { color: drive.seconds === quickest ? colors.accentText : colors.text, fontFamily: fonts.bold }]}>
                 {`${mins(drive.seconds)} min`}
               </Text>
             ) : null}
@@ -531,7 +531,7 @@ function RoadWeatherSection({ weather, now, title }: { weather: RoadWeather | nu
         );
       })}
       {changes.slice(0, 3).map((change, i) => (
-        <Text key={i} style={[styles.detail, { color: change.clearing ? colors.textMuted : colors.accent, fontFamily: fonts.medium }]}>
+        <Text key={i} style={[styles.detail, { color: change.clearing ? colors.textMuted : colors.accentText, fontFamily: fonts.medium }]}>
           {change.clearing
             ? `${change.condition.label} clearing by ${formatClock(change.time)} near ${change.label}`
             : `${change.condition.label} from ${formatClock(change.time)} near ${change.label}`}
@@ -822,7 +822,7 @@ function TrafficPinned({ card }: { card: RootCard; update: (patch: Record<string
               {trafficTitle(card)}
             </Text>
             <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-              <Text style={{ color: colors.accent }}>{head}</Text>
+              <Text style={{ color: colors.accentText }}>{head}</Text>
               {rest.length ? ` · ${rest.join(' · ')}` : ''}
             </Text>
           </View>

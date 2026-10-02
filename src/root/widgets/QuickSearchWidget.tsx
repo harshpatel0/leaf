@@ -149,7 +149,7 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
             ))}
             <Pressable style={styles.seeAll} onPress={() => void Linking.openURL(engine.url(results.q))}>
               <Search size={14} color={colors.accent} />
-              <Text style={[styles.seeAllLabel, { color: colors.accent, fontFamily: fonts.semibold }]}>All results on {engine.name}</Text>
+              <Text style={[styles.seeAllLabel, { color: colors.accentText, fontFamily: fonts.semibold }]}>All results on {engine.name}</Text>
             </Pressable>
           </View>
         ) : null}

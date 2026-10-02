@@ -34,6 +34,8 @@ export interface ColorPalette {
 
   /** User-chosen accent (Ratio lime by default). */
   accent: string;
+  /** The accent as text: the same as `accent`, a little darker in Sun mode so it reads on white. */
+  accentText: string;
   /** Text/icon color that reads on top of `accent`. */
   accentInk: string;
   danger: string;
@@ -43,7 +45,7 @@ export interface ColorPalette {
 }
 
 /** A theme's palette minus the user-driven bits (accent, surface style). */
-export type BasePalette = Omit<ColorPalette, 'accent' | 'accentInk' | 'tile' | 'tilePressed' | 'tileBorder' | 'tileBright'>;
+export type BasePalette = Omit<ColorPalette, 'accent' | 'accentText' | 'accentInk' | 'tile' | 'tilePressed' | 'tileBorder' | 'tileBright'>;
 
 export type SurfaceStyle = 'classic' | 'glass';
 
@@ -313,6 +315,15 @@ export const ACCENT_PRESETS: { name: string; value: string }[] = [
 ];
 
 /** Black or white, whichever reads better on `hex` (WCAG relative luminance). */
+/** `hex` mixed toward black by `amount` (0-1). */
+export function darken(hex: string, amount: number): string {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!match) return hex;
+  const n = parseInt(match[1], 16);
+  const channel = (shift: number) => Math.round(((n >> shift) & 255) * (1 - amount)).toString(16).padStart(2, '0');
+  return `#${channel(16)}${channel(8)}${channel(0)}`;
+}
+
 export function inkFor(hex: string): string {
   const match = /^#?([0-9a-f]{6})$/i.exec(hex);
   if (!match) return '#000000';

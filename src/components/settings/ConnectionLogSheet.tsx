@@ -156,7 +156,7 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
             <Surface material="inset" radius={16} style={styles.block}>
               {summary.services.map((s) => (
                 <Pressable key={s.service} onPress={() => pickService(service === s.service ? null : s.service)} style={styles.summaryRow}>
-                  <Text style={[styles.summaryName, { color: service === s.service ? colors.accent : colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
+                  <Text style={[styles.summaryName, { color: service === s.service ? colors.accentText : colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
                     {s.service}
                   </Text>
                   <Text style={[styles.summaryFigures, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={2}>
@@ -170,7 +170,7 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
 
             <Surface material="inset" radius={16} style={styles.block}>
               <Pressable onPress={() => (setState(state === 'unseen' ? null : 'unseen'), setShown(PAGE))} style={styles.summaryRow}>
-                <Text style={[styles.summaryName, { color: state === 'unseen' ? colors.accent : colors.text, fontFamily: fonts.semibold }]}>While nobody was looking</Text>
+                <Text style={[styles.summaryName, { color: state === 'unseen' ? colors.accentText : colors.text, fontFamily: fonts.semibold }]}>While nobody was looking</Text>
                 <Text style={[styles.summaryFigures, { color: colors.textMuted, fontFamily: fonts.medium }]}>
                   {summary.hour.total ? `${summary.hour.unseen} of ${summary.hour.total} · ${Math.round((summary.hour.unseen / summary.hour.total) * 100)}%` : '-'}
                 </Text>
@@ -184,7 +184,7 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
               ) : (
                 summary.consumers.slice(0, 6).map((c, index) => (
                   <Pressable key={c.card} onPress={() => (setCard(card === c.card ? null : c.card), setShown(PAGE))} style={styles.summaryRow}>
-                    <Text style={[styles.summaryName, { color: card === c.card ? colors.accent : colors.text, fontFamily: index === 0 ? fonts.bold : fonts.semibold }]} numberOfLines={1}>
+                    <Text style={[styles.summaryName, { color: card === c.card ? colors.accentText : colors.text, fontFamily: index === 0 ? fonts.bold : fonts.semibold }]} numberOfLines={1}>
                       {c.card === '-' ? 'No card' : c.card}
                     </Text>
                     <Text style={[styles.summaryFigures, { color: colors.textMuted, fontFamily: fonts.medium }]}>{`${c.count} · ${Math.round(c.share * 100)}%`}</Text>
@@ -261,7 +261,7 @@ function Entry({ entry: e, open, onPress }: { entry: LoggedRequest; open: boolea
           <Text style={[styles.entryName, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
             {e.name}
           </Text>
-          <Text style={[styles.entryStatus, { color: failed ? colors.danger : colors.accent, fontFamily: fonts.bold }]}>{e.status ?? 'ERR'}</Text>
+          <Text style={[styles.entryStatus, { color: failed ? colors.danger : colors.accentText, fontFamily: fonts.bold }]}>{e.status ?? 'ERR'}</Text>
         </View>
         <Text style={[styles.entryEndpoint, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={open ? undefined : 1}>
           {`${e.method} ${e.endpoint}`}

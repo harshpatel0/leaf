@@ -92,7 +92,7 @@ function CalculatorBody({ card, expanded, fullscreen, header, update }: WidgetBo
         >
           {expr || '0'}
         </Text>
-        <Text style={[styles.preview, { color: colors.accent, fontFamily: fonts.bold }]} numberOfLines={1}>
+        <Text style={[styles.preview, { color: colors.accentText, fontFamily: fonts.bold }]} numberOfLines={1}>
           {preview !== null && expr && !/^−?[0-9.]+$/.test(expr) ? `= ${formatNumber(preview)}` : ' '}
         </Text>
       </View>
@@ -116,7 +116,7 @@ function CalculatorBody({ card, expanded, fullscreen, header, update }: WidgetBo
                       style={[
                         styles.keyLabel,
                         {
-                          color: key === '=' ? colors.accentInk : isOp ? colors.accent : colors.text,
+                          color: key === '=' ? colors.accentInk : isOp ? colors.accentText : colors.text,
                           fontFamily: fonts.semibold,
                         },
                       ]}

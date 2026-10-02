@@ -215,7 +215,7 @@ function FlightBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
         {loading && !aircraft ? <ActivityIndicator color={colors.textFaint} /> : null}
         {progress?.remainingMs != null ? (
           <View style={styles.leftBlock}>
-            <Text style={[styles.left, { color: colors.accent, fontFamily: fonts.bold }]}>{formatLeft(progress.remainingMs)}</Text>
+            <Text style={[styles.left, { color: colors.accentText, fontFamily: fonts.bold }]}>{formatLeft(progress.remainingMs)}</Text>
             <Text style={[styles.leftLabel, { color: colors.textFaint, fontFamily: fonts.medium }]}>left</Text>
           </View>
         ) : null}

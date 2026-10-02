@@ -96,7 +96,7 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
         {header}
         <Text style={[styles.collapsed, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
           {`${amountText} ${unitLabel(category, from)} = `}
-          <Text style={{ color: colors.accent, fontFamily: fonts.bold }}>{resultText}</Text>
+          <Text style={{ color: colors.accentText, fontFamily: fonts.bold }}>{resultText}</Text>
           {` ${unitLabel(category, to)}`}
         </Text>
       </View>
@@ -154,7 +154,7 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
       </View>
 
       <Surface material="inset" radius={18} style={styles.field}>
-        <Text style={[styles.amount, { color: colors.accent, fontFamily: fonts.bold }]} numberOfLines={1} adjustsFontSizeToFit>
+        <Text style={[styles.amount, { color: colors.accentText, fontFamily: fonts.bold }]} numberOfLines={1} adjustsFontSizeToFit>
           {resultText}
         </Text>
         <UnitButton label={unitLabel(category, to)} onPress={() => setPicking('to')} />

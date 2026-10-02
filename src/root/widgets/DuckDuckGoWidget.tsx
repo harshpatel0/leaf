@@ -96,7 +96,7 @@ function DuckDuckGoBody({ card, expanded, fullscreen, header, update }: WidgetBo
             {`“${result.q.toUpperCase()}”`}
           </Text>
 
-          {answer.answer ? <Text style={[styles.answer, { color: colors.accent, fontFamily: fonts.bold }]}>{answer.answer}</Text> : null}
+          {answer.answer ? <Text style={[styles.answer, { color: colors.accentText, fontFamily: fonts.bold }]}>{answer.answer}</Text> : null}
 
           {answer.abstract ? (
             <View style={styles.summaryRow}>
@@ -112,7 +112,7 @@ function DuckDuckGoBody({ card, expanded, fullscreen, header, update }: WidgetBo
 
           {open && answer.sourceUrl ? (
             <Pressable onPress={() => void Linking.openURL(answer.sourceUrl as string)}>
-              <Text style={[styles.small, { color: colors.accent, fontFamily: fonts.semibold }]}>More from {answer.source ?? 'the source'}</Text>
+              <Text style={[styles.small, { color: colors.accentText, fontFamily: fonts.semibold }]}>More from {answer.source ?? 'the source'}</Text>
             </Pressable>
           ) : null}
 

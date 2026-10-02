@@ -78,7 +78,7 @@ function ServiceBlock({ service }: { service: Service }) {
         ) : saved ? (
           <View style={styles.status}>
             <Check size={14} color={colors.accent} />
-            <Text style={[styles.statusText, { color: colors.accent, fontFamily: fonts.medium }]}>{check && typeof check === 'object' && check.state === 'ok' ? 'Connected' : 'Saved'}</Text>
+            <Text style={[styles.statusText, { color: colors.accentText, fontFamily: fonts.medium }]}>{check && typeof check === 'object' && check.state === 'ok' ? 'Connected' : 'Saved'}</Text>
           </View>
         ) : (
           <Text style={[styles.statusText, { color: colors.textFaint, fontFamily: fonts.medium }]}>Not set</Text>

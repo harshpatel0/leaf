@@ -33,10 +33,11 @@ export function whereText(stop: TrainStop, row: Upcoming, now: number): string |
  * How a bus is running, for the card: tracked buses against the timetable ("On time", "3 min late"), a timetable bus
  * shifted by lateness seen on the route ("~2 min late"), else plain "Timetable". `bad` marks anything off the timetable.
  */
-export function busStatus(row: Upcoming): { text: string; bad: boolean } {
+export function busStatus(row: Upcoming): { text: string; bad: boolean } | null {
   const minutes = row.scheduled == null ? 0 : Math.round((row.time - row.scheduled) / 60_000);
   const guess = row.live ? '' : '~';
-  if (minutes === 0) return row.live ? { text: 'On time', bad: false } : { text: 'Timetable', bad: false };
+  // On the timetable and on time there's nothing to say: the row's source icon already tells it.
+  if (minutes === 0) return row.live ? { text: 'On time', bad: false } : null;
   return { text: `${guess}${Math.abs(minutes)} min ${minutes > 0 ? 'late' : 'early'}`, bad: true };
 }
 

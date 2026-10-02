@@ -208,12 +208,12 @@ function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
                 <Text
                   style={[
                     styles.dayName,
-                    { color: isSelected ? colors.accent : day === today ? colors.text : colors.textMuted, fontFamily: fonts.medium },
+                    { color: isSelected ? colors.accentText : day === today ? colors.text : colors.textMuted, fontFamily: fonts.medium },
                   ]}
                 >
                   {WEEKDAYS[d.getDay()].slice(0, 3)}
                 </Text>
-                <Text style={[styles.dayNumber, { color: isSelected ? colors.accent : colors.text, fontFamily: fonts.semibold }]}>
+                <Text style={[styles.dayNumber, { color: isSelected ? colors.accentText : colors.text, fontFamily: fonts.semibold }]}>
                   {d.getDate()}
                 </Text>
                 <View style={[styles.dot, { backgroundColor: hasEvents ? colors.accent : 'transparent' }]} />

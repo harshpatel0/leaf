@@ -89,7 +89,7 @@ export function NavFooter() {
         </Surface>
       ) : null}
       <Surface material="card" radius={999} style={styles.footer}>
-        <Text style={[styles.eta, { color: colors.accent, fontFamily: fonts.heavy }]}>{clockText(now + seconds * 1000)}</Text>
+        <Text style={[styles.eta, { color: colors.accentText, fontFamily: fonts.heavy }]}>{clockText(now + seconds * 1000)}</Text>
         <Text style={[styles.etaMeta, { color: colors.textMuted, fontFamily: fonts.medium }]}>{`${minutesText(seconds)} · ${shortDistance(metres)}`}</Text>
         <Pressable
           hitSlop={8}

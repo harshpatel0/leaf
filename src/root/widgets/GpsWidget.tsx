@@ -86,7 +86,7 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
       <Surface material="card" radius={999} style={styles.pill}>
         {moving ? (
           <>
-            <Text style={[styles.speed, { color: over ? colors.danger : colors.accent, fontFamily: fonts.heavy }]}>{Math.round(speed)}</Text>
+            <Text style={[styles.speed, { color: over ? colors.danger : colors.accentText, fontFamily: fonts.heavy }]}>{Math.round(speed)}</Text>
             <Text style={[styles.unit, { color: colors.textMuted, fontFamily: fonts.medium }]}>{units === 'mph' ? 'mph' : 'km/h'}</Text>
           </>
         ) : (

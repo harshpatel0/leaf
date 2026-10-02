@@ -391,7 +391,7 @@ function FeatureRow({ title }: { title: SavedTitle }) {
         {title.list === 'watching' && title.type === 'tv' && title.progress ? (
           <WatchingLines title={title} overviewLines={2} />
         ) : episodes ? (
-          <Text style={[styles.meta, { color: colors.accent, fontFamily: fonts.semibold }]} numberOfLines={1}>
+          <Text style={[styles.meta, { color: colors.accentText, fontFamily: fonts.semibold }]} numberOfLines={1}>
             {episodes}
           </Text>
         ) : (
@@ -415,7 +415,7 @@ function WatchingLines({ title, overviewLines }: { title: SavedTitle; overviewLi
   const nextInfo = next ? episodeOf(title, next.season, next.episode) : null;
   return (
     <View style={styles.watching}>
-      <Text style={[styles.meta, { color: colors.accent, fontFamily: fonts.semibold }]} numberOfLines={1}>
+      <Text style={[styles.meta, { color: colors.accentText, fontFamily: fonts.semibold }]} numberOfLines={1}>
         {episodeLine(title)}
       </Text>
       {next ? (
@@ -499,7 +499,7 @@ function PosterGrid({ titles, columns, onPress, emptyText }: { titles: SavedTitl
           <Text style={[styles.gridName, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
             {t.name}
           </Text>
-          <Text style={[styles.gridSub, { color: t.list === 'watching' && t.progress ? colors.accent : colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={1}>
+          <Text style={[styles.gridSub, { color: t.list === 'watching' && t.progress ? colors.accentText : colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={1}>
             {t.list === 'watching' && t.progress ? `S${t.progress.season} E${t.progress.episode}` : t.stars ? '★'.repeat(t.stars) : [t.year, typeLabel(t)].filter(Boolean).join(' · ')}
           </Text>
         </Pressable>
@@ -641,7 +641,7 @@ function DetailView({
           <Rating value={shown.rating} votes={shown.votes} />
           {shown.status ? <Text style={[styles.meta, { color: colors.textFaint, fontFamily: fonts.medium }]}>{shown.status}</Text> : null}
           {shown.nextEpisode ? (
-            <Text style={[styles.meta, { color: colors.accent, fontFamily: fonts.semibold }]}>
+            <Text style={[styles.meta, { color: colors.accentText, fontFamily: fonts.semibold }]}>
               {`S${shown.nextEpisode.season} E${shown.nextEpisode.episode} out ${airLabel(shown.nextEpisode.airDate)}`}
             </Text>
           ) : null}
@@ -765,7 +765,7 @@ function DetailView({
               ))}
               {!fullscreen && (allEpisodes.length > episodes.length || seasonCount > 1) && openFullscreen ? (
                 <Pressable onPress={openFullscreen} hitSlop={6} style={({ pressed }) => [styles.allEpisodes, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}>
-                  <Text style={[styles.meta, { color: colors.accent, fontFamily: fonts.semibold }]}>
+                  <Text style={[styles.meta, { color: colors.accentText, fontFamily: fonts.semibold }]}>
                     {seasonCount > 1 ? `All ${seasonCount} seasons and every episode · full screen` : `All ${allEpisodes.length} episodes · full screen`}
                   </Text>
                 </Pressable>
@@ -813,12 +813,12 @@ function EpisodeRow({ ep, current, detailed, onPress }: { ep: EpisodeInfo; curre
       <Text style={[styles.onText, { color: colors.accentInk, fontFamily: fonts.heavy }]}>ON</Text>
     </Surface>
   ) : null;
-  const nameStyle = [styles.episodeName, { color: current ? colors.accent : colors.text, fontFamily: current ? fonts.bold : fonts.medium }];
+  const nameStyle = [styles.episodeName, { color: current ? colors.accentText : colors.text, fontFamily: current ? fonts.bold : fonts.medium }];
 
   if (!detailed) {
     return (
       <Pressable onPress={onPress} style={({ pressed }) => [styles.episode, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}>
-        <Text style={[styles.episodeNumber, { color: current ? colors.accent : colors.textFaint, fontFamily: fonts.bold }]}>{`E${ep.episode}`}</Text>
+        <Text style={[styles.episodeNumber, { color: current ? colors.accentText : colors.textFaint, fontFamily: fonts.bold }]}>{`E${ep.episode}`}</Text>
         <Text style={nameStyle} numberOfLines={1}>
           {ep.name}
         </Text>

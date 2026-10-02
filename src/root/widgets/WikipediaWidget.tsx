@@ -310,7 +310,7 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
                   }}
                 >
                   <Maximize2 size={14} color={colors.accent} />
-                  <Text style={[styles.moreLabel, { color: colors.accent, fontFamily: fonts.semibold }]}>Read the whole article</Text>
+                  <Text style={[styles.moreLabel, { color: colors.accentText, fontFamily: fonts.semibold }]}>Read the whole article</Text>
                 </Pressable>
               ) : null}
             </>
@@ -388,7 +388,7 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
                     disabled={!event.page}
                     onPress={() => event.page && show(event.page)}
                   >
-                    <Text style={[styles.year, { color: colors.accent, fontFamily: fonts.bold }]}>{event.year}</Text>
+                    <Text style={[styles.year, { color: colors.accentText, fontFamily: fonts.bold }]}>{event.year}</Text>
                     <Text style={[styles.eventText, { color: colors.text, fontFamily: fonts.regular }]} numberOfLines={fullscreen ? 4 : 3}>
                       {event.text}
                     </Text>

@@ -150,7 +150,7 @@ export function TempChart({
                   pointerEvents="none"
                   style={[
                     styles.axisLabel,
-                    { left: points[i][0] - 20, color: i === index ? colors.accent : colors.textFaint, fontFamily: fonts.medium },
+                    { left: points[i][0] - 20, color: i === index ? colors.accentText : colors.textFaint, fontFamily: fonts.medium },
                   ]}
                 >
                   {text}

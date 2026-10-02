@@ -147,7 +147,7 @@ export function MediaPlayer({
       {extras?.remote ? (
         <View style={styles.device}>
           <Cast size={13} color={colors.accent} strokeWidth={2.4} />
-          <Text style={[styles.deviceText, { color: colors.accent, fontFamily: fonts.semibold }]} numberOfLines={1}>
+          <Text style={[styles.deviceText, { color: colors.accentText, fontFamily: fonts.semibold }]} numberOfLines={1}>
             {deviceLine(extras.where)}
           </Text>
         </View>

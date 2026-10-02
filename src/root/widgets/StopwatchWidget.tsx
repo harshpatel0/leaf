@@ -79,7 +79,7 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
     <View style={styles.gap}>
       <View style={styles.top}>
         <View style={styles.headerCol}>{header}</View>
-        <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accent : colors.text, fontFamily: fonts.bold }]}>
+        <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accentText : colors.text, fontFamily: fonts.bold }]}>
           {formatElapsed(elapsed)}
         </Text>
       </View>
