@@ -123,8 +123,9 @@ function LyricText({
   return (
     <Animated.Text
       onLayout={(e) => onLayout(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
+      // A long line wraps onto the next row (it was cut off with … in the small window). The window measures each line as it is,
+      // so the line being sung is still centred.
       style={[fullscreen ? styles.lineFull : styles.line, { fontFamily: isCurrent ? fonts.bold : fonts.regular }, animated]}
-      numberOfLines={fullscreen ? undefined : 1}
     >
       {text || ' '}
     </Animated.Text>

@@ -24,6 +24,7 @@ export const CHANGELOG: Release[] = [
     version: '1.5.4',
     date: '2026-10-02',
     changes: [
+      { kind: 'improved', text: 'Lyric lines wrap onto the next row instead of being cut off with … in the small lyrics window.' },
       { kind: 'new', text: 'Leaf Assistant uses the command line: a question that can be put in its words is run as the command - “weather in Kenya” (weather Kenya), “what is 100 usd in eur”, “news from bbc”, “tell me about the movie Inception”, “search the web for…”, “stock price of AAPL”. Anything that goes online is a button you tap.' },
       { kind: 'new', text: 'Leaf Assistant answers “where is QF72?” / “is BA 15 late?” (the route, time left, altitude and speed) and “where am I?” (the place, how accurate it is, your speed) without adding a Flight or GPS card, with a Keep it as a card button afterwards.' },
       { kind: 'new', text: 'The Media card shows more of the music app’s own buttons - Like, Shuffle, Repeat and the rest the app offers - in a row at the bottom, under the seek bar. “Listening on <device>” sits under the seek bar too.' },
