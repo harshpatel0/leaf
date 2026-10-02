@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ask, type Act, type Reply } from '@/assistant/answer';
-import { naasActive, useAssistantSheet } from '@/assistant/store';
+import { naasActive, useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { runAsAssistant } from '@/data/requestLog';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -18,6 +18,15 @@ const EXAMPLES = ['When’s my next train?', 'Is there traffic?', 'What time is 
 /** The note that goes wherever the assistant is introduced. */
 export const ASSISTANT_NOTE =
   'Leaf Assistant is not an AI or an LLM. It matches your words against a short fixed list of things it can do, entirely on this phone. It never connects to the internet by itself, and it only reads what’s already on your cards.';
+
+/** With the embedding model on, the plain "not an AI" wording is no longer the whole story: it's a tiny natural language processor. */
+export const ASSISTANT_NOTE_NLP =
+  'Leaf Assistant is a small, hyper-specific natural language processor - not a chatbot or an LLM, and it can’t write anything. It turns your words into numbers and matches them against a short fixed list of things it can do, entirely on this phone. It never connects to the internet by itself, and it only reads what’s already on your cards.';
+
+/** The note to show: the embedding model's wording while that's on, the plain one otherwise. */
+export function useAssistantNote(): string {
+  return useAssistantStore((state) => state.embedding) ? ASSISTANT_NOTE_NLP : ASSISTANT_NOTE;
+}
 
 /**
  * Ask your cards a question. The answer is a fixed sentence filled in from a card (never written by the
@@ -43,6 +52,7 @@ export function AssistantSheet() {
 const LIVE_DELAY_MS = 160;
 
 function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void }) {
+  const note = useAssistantNote();
   const colors = useColors();
   const fonts = useFontFamily();
   const [query, setQuery] = useState(seed);
@@ -214,7 +224,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
             ))}
           </View>
         )}
-        <Text style={[styles.note, { color: colors.textFaint, fontFamily: fonts.regular }]}>{ASSISTANT_NOTE}</Text>
+        <Text style={[styles.note, { color: colors.textFaint, fontFamily: fonts.regular }]}>{note}</Text>
       </ScrollView>
       <Surface material="inset" radius={26} style={styles.field}>
         <Sparkles size={18} color={colors.textFaint} />

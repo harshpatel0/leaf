@@ -3,7 +3,7 @@ import { Power, Sparkles } from 'lucide-react-native';
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { create } from 'zustand';
 
-import { ASSISTANT_NOTE } from '@/assistant/AssistantSheet';
+import { useAssistantNote } from '@/assistant/AssistantSheet';
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { useChangelogStore } from '@/components/ChangelogSheet';
 import type { WidgetType } from '@/data/rootStore';
@@ -40,6 +40,7 @@ export function ExploreSettingsSheet() {
   const colors = useColors();
   const fonts = useFontFamily();
   const assistantOn = useAssistantStore((s) => s.enabled);
+  const note = useAssistantNote();
 
   // However it's closed, it's been seen.
   const close = () => {
@@ -79,7 +80,7 @@ export function ExploreSettingsSheet() {
               thumbColor={assistantOn ? colors.accentInk : colors.text}
             />
           </View>
-          <Text style={[styles.note, { color: colors.textFaint, fontFamily: fonts.regular }]}>{ASSISTANT_NOTE}</Text>
+          <Text style={[styles.note, { color: colors.textFaint, fontFamily: fonts.regular }]}>{note}</Text>
           {assistantOn ? (
             <PressableSurface material="accent" radius={16} style={styles.action} onPress={then(() => useAssistantSheet.getState().show())}>
               <Text style={[styles.actionLabel, { color: colors.accentInk, fontFamily: fonts.bold }]}>Try it</Text>

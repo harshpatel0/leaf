@@ -102,7 +102,7 @@ import { hasNotificationAccess } from "@/native/notifications";
 import { hasUsageAccess } from "@/native/usageStats";
 import { OptionSheet, type SheetOption } from "@/ui/OptionSheet";
 import { Row } from "@/ui/Row";
-import { ASSISTANT_NOTE } from "@/assistant/AssistantSheet";
+import { useAssistantNote } from "@/assistant/AssistantSheet";
 import { useAssistantSheet, useAssistantStore } from "@/assistant/store";
 import { embeddingState, setEmbeddingModel } from "@/native/assistant";
 import { isWidgetEnabled } from "@/root/registry";
@@ -341,6 +341,7 @@ export default function SettingsScreen() {
   const assistantTemp = useAssistantStore((state) => state.tempCards);
   const assistantDeleted = useAssistantStore((state) => state.useDeleted);
   const assistantEmbedding = useAssistantStore((state) => state.embedding);
+  const assistantNote = useAssistantNote();
   const assistantAnything = useAssistantStore((state) => state.answerAnything);
   // The embedding model ships inside the app and is unpacked only when this is switched on.
   const [embeddingBytes] = useState(() => embeddingState()?.shippedBytes ?? 0);
@@ -945,7 +946,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Sparkles size={18} color={colors.textMuted} />}
             label="Leaf Assistant"
-            description={ASSISTANT_NOTE}
+            description={assistantNote}
             keywords="assistant ask questions voice help cards next train shopping list leaf ai llm"
             value={assistantOn}
             onValueChange={(on) => useAssistantStore.getState().setEnabled(on)}

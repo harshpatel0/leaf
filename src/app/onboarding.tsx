@@ -32,7 +32,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ASSISTANT_NOTE } from "@/assistant/AssistantSheet";
+import { useAssistantNote } from "@/assistant/AssistantSheet";
 import { AssistantTour } from "@/assistant/AssistantTour";
 import { useAssistantStore } from "@/assistant/store";
 import { AccentGrid } from "@/components/settings/AccentSheet";
@@ -570,6 +570,7 @@ function TuckToggle() {
  */
 function AssistantChoice() {
   const on = useAssistantStore((state) => state.enabled);
+  const note = useAssistantNote();
   const colors = useColors();
   const fonts = useFontFamily();
   // The tour below covers what the 1.6 update prompt would tell an existing user: no need to show them that as well.
@@ -585,7 +586,7 @@ function AssistantChoice() {
       <Surface material="inset" radius={18} style={styles.noteBox}>
         <Sparkles size={20} color={colors.accent} />
         <Text style={[styles.choiceSub, styles.noteText, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-          {ASSISTANT_NOTE}
+          {note}
         </Text>
       </Surface>
       <PressableSurface material="inset" radius={18} style={styles.choice} onPress={() => pick(true)}>
