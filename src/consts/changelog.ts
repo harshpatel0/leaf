@@ -21,6 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.6.0',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'new', text: 'Leaf Assistant: an optional embedding model (Settings → Leaf Assistant, about 8 MB, unpacked from Leaf when you switch it on, deleted when you switch it off). It runs on the phone, never goes online, and understands many more ways of saying things - like “cross bread off the shopping list” or “i have bought the fruit” - to tick, untick, remove, add or clear tasks.' },
+      { kind: 'new', text: 'Leaf Assistant, Advanced → “answer anything”: takes the harness off, so a question it can’t place is looked up on DuckDuckGo instead of refused - with a note at the bottom saying not to trust that answer, because it isn’t trained on it.' },
+      { kind: 'improved', text: 'Leaf Assistant’s “Also use deleted cards’ data” is now “Use data from cards that aren’t on Root”, which is what it does: it reads what those cards left saved on your phone.' },
+      { kind: 'fixed', text: 'Leaf Assistant understands “tick fruit off the shopping list” (the task first, then off), not just “tick off fruit”.' },
+    ],
+  },
+  {
     version: '1.5.6',
     date: '2026-10-02',
     changes: [
@@ -31,10 +41,6 @@ export const CHANGELOG: Release[] = [
       { kind: 'fixed', text: 'Commute bus map: a tracked bus is always drawn on its route, snapped to the nearest point along it, instead of off to the side where a stray GPS fix put it.' },
       { kind: 'improved', text: 'Commute rows show a clearer live or timetable icon, and no longer spell out “Timetable”.' },
       { kind: 'fixed', text: 'Media playing on a Nest Hub or other Google Home device (like “Kitchen display”) is now picked up as a live notification even when Google Home posts its control without a media session or a title. Another go - tell us if it still doesn’t show.' },
-      { kind: 'new', text: 'Leaf Assistant: an optional embedding model (Settings → Leaf Assistant, about 8 MB, unpacked from Leaf when you switch it on, deleted when you switch it off). It runs on the phone, never goes online, and understands many more ways of saying things - like “cross bread off the shopping list” or “i have bought the fruit” - to tick, untick, remove, add or clear tasks.' },
-      { kind: 'new', text: 'Leaf Assistant, Advanced → “answer anything”: takes the harness off, so a question it can’t place is looked up on DuckDuckGo instead of refused - with a note at the bottom saying not to trust that answer, because it isn’t trained on it.' },
-      { kind: 'improved', text: 'Leaf Assistant’s “Also use deleted cards’ data” is now “Use data from cards that aren’t on Root”, which is what it does: it reads what those cards left saved on your phone.' },
-      { kind: 'fixed', text: 'Leaf Assistant understands “tick fruit off the shopping list” (the task first, then off), not just “tick off fruit”.' },
       { kind: 'improved', text: 'Sun mode: lime text is a little darker so it reads on white.' },
       { kind: 'fixed', text: 'GPS card: another go at “Finding you” and “No fix yet” - it now always checks the location permission, and asks for a network position when the GPS stays silent (indoors, say).' },
     ],
