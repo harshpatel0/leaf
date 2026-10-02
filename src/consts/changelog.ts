@@ -21,7 +21,7 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
-    version: '1.5.1',
+    version: '1.5.2',
     date: '2026-10-02',
     changes: [
       { kind: 'fixed', text: 'Spotify (or any music app) playing on another device no longer shows up as a Live card as well as on the Media card. And hiding an app from Live no longer takes it off the Media card - it said “nothing playing” after you did.' },
@@ -31,6 +31,12 @@ export const CHANGELOG: Release[] = [
       { kind: 'improved', text: 'When Leaf Assistant can’t resolve a question and “Resolve unknown responses using NaaS” is on, the NaaS quote now appears by itself instead of waiting for Enter.' },
       { kind: 'new', text: 'More things Leaf Assistant can do: tick off, untick or remove a task (“tick off milk”), clear done tasks, set a reminder with a time (“remind me to call mum at 5pm”, “in 20 minutes”, “tomorrow at 9”), pause, resume or cancel the timer, stop, lap or reset the stopwatch, turn a card on or off or add one (“turn off the commute card”), switch theme (“switch to light”), say the date, count days (“how many days until Christmas” - your Countdown events, or Christmas, New Year, Halloween and a few more), and work out percentages (“15% of 80”). Asking to add a task with no To do card now makes the card.' },
       { kind: 'new', text: 'To do lists can be renamed from the card’s settings (the cog): a “Rename list” option for the list showing, which also works when there is only one list - it then shows its name as the card’s title. Leaf Assistant knows lists by these names.' },
+    ],
+  },
+  {
+    version: '1.5.1',
+    date: '2026-10-02',
+    changes: [
       { kind: 'new', text: 'Leaf Assistant answers as you type (a short pause after you stop), and can find any of your cards - ask about movies, traffic, scores, reminders, news or where you are, and it reads the right card. “What time is it in Kenya?” works for any big city or country (it uses World time’s list, nothing is looked up online).' },
       { kind: 'new', text: 'Leaf Assistant can do things with your cards: “set a timer for 5 minutes”, “add milk to my shopping list”, “take a note that…”, “pause the music”, “start the stopwatch”. Things that only touch your phone happen when you press go; anything that goes online (a flight, a movie, a stock, another city’s weather) waits behind a button you tap.' },
       { kind: 'improved', text: 'If the card a question needs is switched off - or its kind is turned off in Leaf → Cards, or you haven’t added it - Leaf Assistant says so and gives you a button to turn it on or add it, instead of answering from old data. Commute used to say “nothing is due” while switched off.' },
