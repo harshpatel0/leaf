@@ -21,13 +21,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.6.0.2',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'fixed', text: 'The pinned tiles no longer pop up by themselves when you arrive on Tiles. New setting, Settings → Tuck pinned tiles away → “Remember pull out drawer state”: off (the default), the pull-out tucks itself away when you change page or come back from an app; on, it stays as you left it. Dragging an app over from the Drawer always brings it up, so you can drop it there.' },
+      { kind: 'new', text: 'Leaf Assistant can work your Popcorn card: “next episode of Severance” (or “I watched an episode of…”), “go back an episode”, “I’m on season 2 episode 5 of…”, “mark Dune as watched” (or “tick off Dune”), “add Dune to my watchlist”, “start watching Andor”, “remove Dune from my watchlist”. Anything that only touches the card happens at once; adding a title you haven’t saved looks it up on TMDB, so it waits for a tap.' },
+      { kind: 'new', text: 'Leaf Assistant takes a joke: ask it to marry or date you, be your girlfriend or boyfriend, or if it’s single, and it answers in kind - with a button to get Tinder (or open it, if you have it).' },
+    ],
+  },
+  {
     version: '1.6.0.1',
     date: '2026-10-02',
     changes: [
       { kind: 'new', text: 'First-run setup: turning on Leaf Assistant now opens a three-page tour (what to ask, what it can do, and how to supercharge it with the embedding model and searching DuckDuckGo and Wikipedia). If you already use Leaf Assistant, a one-time prompt after updating offers the same two switches.' },
-      { kind: 'fixed', text: 'The pinned tiles no longer pop up by themselves when you arrive on Tiles. New setting, Settings → Tuck pinned tiles away → “Remember pull out drawer state”: off (the default), the pull-out tucks itself away when you change page or come back from an app; on, it stays as you left it. Dragging an app over from the Drawer always brings it up, so you can drop it there.' },
-      { kind: 'new', text: 'Leaf Assistant can work your Popcorn card: “next episode of Severance” (or “I watched an episode of…”), “go back an episode”, “I’m on season 2 episode 5 of…”, “mark Dune as watched” (or “tick off Dune”), “add Dune to my watchlist”, “start watching Andor”, “remove Dune from my watchlist”. Anything that only touches the card happens at once; adding a title you haven’t saved looks it up on TMDB, so it waits for a tap.' },
-      { kind: 'new', text: 'Leaf Assistant takes a joke: ask it to marry or date you, be your girlfriend or boyfriend, or if it’s single, and it answers in kind - with a button to get Tinder (or open it, if you have it).' },
       { kind: 'improved', text: 'The Commute card is now called TransTrack. Your cards, stops and settings are unchanged, and Leaf Assistant still answers to “commute”.' },
       { kind: 'improved', text: 'With the embedding model on, Leaf Assistant’s note describes it as what it then is - a small, hyper-specific natural language processor, still not a chatbot or an LLM - instead of “not an AI”.' },
       { kind: 'improved', text: 'The search option is now “Allow Leaf Assistant to search for stuff using DuckDuckGo and Wikipedia”: a question it can’t place goes to DuckDuckGo first and Wikipedia when DuckDuckGo has nothing, and the answer is marked “From an external source”, since it isn’t Leaf Assistant itself answering.' },
