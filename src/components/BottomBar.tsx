@@ -89,6 +89,10 @@ export function BottomBar() {
 
   const [rootHeight, setRootHeight] = useState(0);
   const [searchVisible, setSearchVisible] = useState(false);
+  // Search owns the keyboard while it's open: pages behind it (Root's scroll view) leave it alone.
+  useEffect(() => {
+    useUiStore.getState().setIsSearching(searchVisible);
+  }, [searchVisible]);
 
   // items[0] sits closest to the bar; the list grows upward from there.
   const hasCards = useRootStore((state) => state.cards.length > 0);

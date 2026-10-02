@@ -25,6 +25,7 @@ export const CHANGELOG: Release[] = [
     date: '2026-10-02',
     changes: [
       { kind: 'fixed', text: 'The pinned tiles no longer pop up by themselves when you arrive on Tiles. New setting, Settings → Tuck pinned tiles away → “Remember pull out drawer state”: off (the default), the pull-out tucks itself away when you change page or come back from an app; on, it stays as you left it. Dragging an app over from the Drawer always brings it up, so you can drop it there.' },
+      { kind: 'fixed', text: 'Root: a blank gap under the cards after using the assistant or search (about the height of the keyboard). Root now makes room for the keyboard only when you type in one of its own cards; a keyboard from the assistant, the search bar, another page or Settings no longer leaves room behind. My best read of the cause - tell us if the gap still shows up.' },
       { kind: 'new', text: 'Leaf Assistant can work your Popcorn card: “next episode of Severance” (or “I watched an episode of…”), “go back an episode”, “I’m on season 2 episode 5 of…”, “mark Dune as watched” (or “tick off Dune”), “add Dune to my watchlist”, “start watching Andor”, “remove Dune from my watchlist”. Anything that only touches the card happens at once; adding a title you haven’t saved looks it up on TMDB, so it waits for a tap.' },
       { kind: 'new', text: 'Leaf Assistant takes a joke: ask it to marry or date you, be your girlfriend or boyfriend, or if it’s single, and it answers in kind - with a button to get Tinder (or open it, if you have it).' },
     ],

@@ -1,3 +1,4 @@
+import { usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Keyboard, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
@@ -6,7 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PAGE_GUTTER } from '@/consts/layout';
 import { usePinnedStore } from '@/data/pinnedStore';
 import { RootJumpMenu } from '@/components/RootJumpMenu';
-import { useRootStore, type WidgetType } from '@/data/rootStore';
+import { useAssistantSheet } from '@/assistant/store';
+import { PageId } from '@/consts/pages';
+import { useRootSheetStore, useRootStore, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -54,6 +57,16 @@ export function RootPage() {
   const insets = useSafeAreaInsets();
   const shadow = usePageTextShadow();
   const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
+  // The feed makes room for the keyboard only for a keyboard of its own (a note or task being typed on Root). A keyboard from the
+  // assistant, the search bar, another page or Settings used to push room into this scroll view too, and when the keyboard's hide
+  // never reached it, that room stayed - a blank gap under the cards.
+  const onRootPage = useUiStore((state) => state.settledPage === PageId.Root);
+  const searching = useUiStore((state) => state.isSearching);
+  const assistantOpen = useAssistantSheet((state) => state.open);
+  const addWidgetOpen = useRootSheetStore((state) => state.addWidgetOpen);
+  const cardsOpen = useRootSheetStore((state) => state.cardsOpen);
+  const pathname = usePathname();
+  const keyboardIsMine = onRootPage && pathname === '/' && !searching && !assistantOpen && !addWidgetOpen && !cardsOpen;
   // The feed is anchored to the bottom: open (and stay) scrolled to the newest
   // cards until the user scrolls up themselves.
   const userScrolled = useRef(false);
@@ -89,6 +102,7 @@ export function RootPage() {
       <KeyboardAwareScrollView
         ref={scrollRef}
         bottomOffset={CHIPS_HEIGHT + 24}
+        enabled={keyboardIsMine}
         // Under the sticky pinned strip, cards clip at its edge instead of sliding beneath it.
         style={stripSpace ? { marginTop: insets.top + stripSpace } : undefined}
         onScrollBeginDrag={() => {
