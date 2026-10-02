@@ -7,7 +7,7 @@ import type { RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { PageTabs } from '@/root/PageTabs';
-import { SettingRow, SmallButton } from '@/root/settingsParts';
+import { SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { Surface } from '@/ui/Surface';
 
@@ -202,22 +202,35 @@ function TodoSettings({ card, update }: WidgetSettingsProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const doneCount = items.filter((item) => item.done).length;
+  const list = lists[index];
   return (
-    <SettingRow label="Clear completed">
-      <SmallButton
-        disabled={doneCount === 0}
-        onPress={() =>
-          update({
-            lists: lists.map((l, i) => (i === index ? { ...l, items: l.items.filter((item) => !item.done) } : l)),
-            items: undefined,
-          })
-        }
-      >
-        <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>
-          {doneCount > 0 ? `Clear ${doneCount}` : 'Nothing done'}
-        </Text>
-      </SmallButton>
-    </SettingRow>
+    <>
+      {/* The list showing - switch lists on the card to rename another. Keyed so the field follows the list. */}
+      <TextSetting
+        key={list.id}
+        label={lists.length > 1 ? `Rename ${listLabel(list, index)}` : 'Rename list'}
+        value={list.name}
+        placeholder={lists.length > 1 ? listLabel(list, index) : 'To do'}
+        capitalize
+        width={170}
+        onSave={(name) => update({ lists: lists.map((l, i) => (i === index ? { ...l, name } : l)), items: undefined })}
+      />
+      <SettingRow label="Clear completed">
+        <SmallButton
+          disabled={doneCount === 0}
+          onPress={() =>
+            update({
+              lists: lists.map((l, i) => (i === index ? { ...l, items: l.items.filter((item) => !item.done) } : l)),
+              items: undefined,
+            })
+          }
+        >
+          <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>
+            {doneCount > 0 ? `Clear ${doneCount}` : 'Nothing done'}
+          </Text>
+        </SmallButton>
+      </SettingRow>
+    </>
   );
 }
 
@@ -229,7 +242,7 @@ export const todoWidget: WidgetDefinition = {
     const data = card.data as TodoData;
     const lists = todoLists(data);
     const index = currentIndex(data, lists);
-    return lists.length > 1 ? listLabel(lists[index], index) : 'To do';
+    return lists.length > 1 || lists[index].name.trim() ? listLabel(lists[index], index) : 'To do';
   },
   Body: TodoBody,
   Settings: TodoSettings,

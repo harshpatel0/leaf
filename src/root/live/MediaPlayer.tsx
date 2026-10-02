@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { ArrowDown, ArrowRight, Pause, Play, SkipBack, SkipForward, Sparkles } from 'lucide-react-native';
+import { ArrowDown, ArrowRight, Cast, Heart, Pause, Play, SkipBack, SkipForward, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -10,7 +10,8 @@ import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNowSeconds } from '@/hooks/useNow';
-import { mediaCommand, type NativeMediaSession } from '@/native/notifications';
+import { invokeNotificationAction, mediaCommand, type NativeMediaSession } from '@/native/notifications';
+import { refreshMediaSoon, useMediaExtras } from '@/data/liveStore';
 import { useCardGesture } from '@/root/CardGestureContext';
 import { SongExtras } from '@/root/live/SongExtras';
 import { Marquee } from '@/ui/Marquee';
@@ -64,6 +65,13 @@ export function MediaPlayer({
   const Arrow = expanded ? ArrowDown : ArrowRight;
   const { artist, recommended } = cleanArtist(session.artist);
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
+  // The app's own Like button and where it's playing, borrowed from its notification.
+  const extras = useMediaExtras(session);
+  const like = () => {
+    if (!extras?.like) return;
+    haptics.select();
+    void invokeNotificationAction(extras.like.key, extras.like.index).then(refreshMediaSoon);
+  };
 
   return (
     <View style={styles.gap}>
@@ -93,7 +101,7 @@ export function MediaPlayer({
           </View>
         </View>
         {/* A recommendation label from the app isn't an artist - a sparkle says it instead. */}
-        {artist || recommended ? (
+        {artist || recommended || extras ? (
           <View style={styles.artistRow}>
             {artist ? (
               <Text style={[styles.artist, styles.artistText, { color: colors.textFaint, fontFamily: fonts.semibold }]} numberOfLines={1}>
@@ -101,6 +109,19 @@ export function MediaPlayer({
               </Text>
             ) : null}
             {recommended ? <Sparkles size={15} color={colors.accent} style={styles.sparkle} /> : null}
+            {extras?.remote ? (
+              <View style={styles.device}>
+                <Cast size={13} color={colors.accent} strokeWidth={2.4} />
+                <Text style={[styles.deviceText, { color: colors.accent, fontFamily: fonts.semibold }]} numberOfLines={1}>
+                  {extras.where ? `On ${extras.where}` : 'On another device'}
+                </Text>
+              </View>
+            ) : null}
+            {extras?.like ? (
+              <Pressable onPress={like} hitSlop={12} style={styles.like} accessibilityLabel={extras.like.title}>
+                <Heart size={20} color={extras.like.liked ? colors.accent : colors.textFaint} fill={extras.like.liked ? colors.accent : 'none'} strokeWidth={2.2} />
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -202,6 +223,20 @@ const styles = StyleSheet.create({
   },
   artistText: {
     flexShrink: 1,
+  },
+  device: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+    flexShrink: 1,
+  },
+  deviceText: {
+    fontSize: 12,
+  },
+  like: {
+    marginLeft: 'auto',
+    marginTop: 3,
   },
   sparkle: {
     marginTop: 4,

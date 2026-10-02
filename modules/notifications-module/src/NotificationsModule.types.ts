@@ -42,6 +42,19 @@ export interface NativeLiveNotification {
 
 export type MediaPlaybackState = 'playing' | 'paused' | 'buffering' | 'stopped' | 'none';
 
+/** A media app's own notification: its buttons (Like...) and whether it's playing on another device. Never shown as a notification. */
+export interface NativeMediaNotification {
+  key: string;
+  packageName: string;
+  title: string | null;
+  text: string | null;
+  subText: string | null;
+  category: string | null;
+  /** The playback is on another device (Spotify Connect, a cast). */
+  remote: boolean;
+  actions: { index: number; title: string }[];
+}
+
 export interface NativeMediaSession {
   key: string;
   packageName: string;

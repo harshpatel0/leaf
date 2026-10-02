@@ -2,10 +2,10 @@ import * as Linking from 'expo-linking';
 import { Sparkles, type LucideIcon } from 'lucide-react-native';
 
 import { ask } from '@/assistant/answer';
+import { useAssistantSheet } from '@/assistant/store';
 import { serviceKey } from '@/data/connectionsStore';
 import { useLiveStore } from '@/data/liveStore';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
-import { useUiStore } from '@/data/uiStore';
 import { mediaCommand } from '@/native/notifications';
 import { cardName, cardTitle, isWidgetEnabled, WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { resetFor } from '@/root/widgets/FlightWidget';
@@ -422,8 +422,7 @@ const web: Parser = (input) => {
 
 /** What's playing (or paused) that the Media card would show. */
 function currentMedia() {
-  const hidden = useUiStore.getState().liveHiddenPackages;
-  return useLiveStore.getState().media.find((m) => m.state !== 'stopped' && m.state !== 'none' && !hidden.includes(m.packageName)) ?? null;
+  return useLiveStore.getState().media.find((m) => m.state !== 'stopped' && m.state !== 'none') ?? null;
 }
 
 const MEDIA_WORDS: Record<string, 'play' | 'pause' | 'next' | 'previous' | 'show'> = {
@@ -571,7 +570,8 @@ const assistant: Parser = (input) => {
     title: answer.say,
     sub: [...answer.lines.slice(0, 2), answer.source].filter(Boolean).join(' · ') || 'Leaf Assistant',
     // Running the row does the thing it offers (start the timer, turn the card on); otherwise it opens the card.
-    run: () => void (answer.act ? answer.act.run() : answer.jump?.()),
+    // An act that answers when it finishes (a temporary card) needs the sheet to show what it found.
+    run: () => void (answer.act?.shows ? useAssistantSheet.getState().show(text) : answer.act ? answer.act.run() : answer.jump?.()),
     assistant: { icon: Sparkles },
   };
 };

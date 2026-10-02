@@ -1,12 +1,15 @@
 import { PageId } from '@/consts/pages';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { planAction, timePlace, weatherPlace } from '@/assistant/actions';
+import { planAction, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
 import { buildEntities, cardIdOf, partOf, typeOfWidgetId } from '@/assistant/catalog';
-import { useAssistantStore } from '@/assistant/store';
+import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from '@/assistant/store';
+import { isNeeds, lookupFor, namesStation, type Lookup, type Needs } from '@/assistant/lookups';
+import { addReminder, clearDoneTasks, daysUntil, findTask, removeTask, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { topicFor } from '@/assistant/topics';
 import { understand, type AssistantMatch } from '@/native/assistant';
-import { activateCard } from '@/root/cardActivity';
+import { THEME_LABEL } from '@/consts/colors';
+import { activateCard, canDeactivate, deactivateCard } from '@/root/cardActivity';
 import type { Command } from '@/root/commands';
 import { cardTitle, isWidgetEnabled, WIDGETS } from '@/root/registry';
 import { askForLocation, useGpsStore } from '@/root/widgets/gps/gpsStore';
@@ -31,7 +34,17 @@ export interface Act {
   auto: boolean;
   /** It opens a card (a lookup), so the sheet gets out of the way after it. */
   closes: boolean;
-  run: () => void | Promise<void>;
+  /** Its answer arrives when it finishes (it returns an [ActResult]): the sheet shows it, so run it there, not from a command row. */
+  shows?: boolean;
+  run: () => void | ActResult | Promise<void | ActResult>;
+}
+
+/** What an act found out, to put in place of the question's reply. */
+export interface ActResult {
+  say: string;
+  lines?: string[];
+  /** What to offer next - "Keep it as a Weather card". */
+  then?: Act;
 }
 
 export interface Reply {
@@ -92,19 +105,31 @@ function findCard(id: string): RootCard | null {
 
 const nameOf = (type: WidgetType) => WIDGETS[type].name;
 
-const opener = (card: RootCard, patch?: Record<string, unknown>) => ({
-  type: card.type,
-  source: `From your ${nameOf(card.type)} card`,
-  jump: () => focus(card.id, patch),
-  jumpLabel: `Open ${cardTitle(card)}`,
-});
+/** The stand-in for a deleted card whose saved data is being read (Settings → Leaf Assistant → deleted cards' data). Never on Root. */
+const DELETED_ID = 'deleted-card';
+
+const opener = (card: RootCard, patch?: Record<string, unknown>) =>
+  card.id === DELETED_ID
+    ? {
+        type: card.type,
+        source: `From a deleted ${nameOf(card.type)} card - Settings → Card data erases it`,
+        // Bringing the card back restores exactly what it kept.
+        jump: () => focus(useRootStore.getState().addCard(card.type)),
+        jumpLabel: `Bring back ${nameOf(card.type)}`,
+      }
+    : {
+        type: card.type,
+        source: `From your ${nameOf(card.type)} card`,
+        jump: () => focus(card.id, patch),
+        jumpLabel: `Open ${cardTitle(card)}`,
+      };
 
 /**
  * The card that can answer for `type` - or, when none can, a reply that says why and offers the fix: the card kind
  * is switched off (Leaf → Cards), there is no card of it yet, or the card itself is switched off (Turn on).
  * `preferred` is the card the question named, if any.
  */
-function available(intent: string, type: WidgetType, preferred?: RootCard | null): { card: RootCard } | { reply: Reply } {
+function available(intent: string, type: WidgetType, preferred?: RootCard | null, ask?: { question: string }, reading = false): { card: RootCard } | { reply: Reply } {
   const name = nameOf(type);
   if (!isWidgetEnabled(type)) {
     return {
@@ -116,7 +141,19 @@ function available(intent: string, type: WidgetType, preferred?: RootCard | null
     };
   }
   const own = useRootStore.getState().cards.filter((c) => c.type === type);
+  if (own.length === 0 && reading && assistantUsesDeleted() && WIDGETS[type].polls !== true) {
+    // Read-only questions can use what a deleted card kept (when that's switched on): never changed, never put on Root.
+    const kept = useRootStore.getState().archived[type];
+    if (kept && Object.keys(kept).length > 0) return { card: { id: DELETED_ID, type, collapsed: true, updatedAt: 0, data: kept } };
+  }
   if (own.length === 0) {
+    // Settings → Leaf Assistant → look things up without a card: the answer is fetched, never a card to add first.
+    if (ask && WIDGETS[type].polls === true) {
+      const found = lookupFor(type, ask.question);
+      // Not knowing what to look up is said either way; the fetching itself is the setting's.
+      if (found && isNeeds(found)) return { reply: needsReply(intent, type, found) };
+      if (found && assistantUsesTempCards()) return { reply: lookupReply(intent, type, found) };
+    }
     return {
       reply: reply(intent, `You haven’t added a ${name} card yet.`, {
         type,
@@ -145,6 +182,43 @@ function available(intent: string, type: WidgetType, preferred?: RootCard | null
   return { card: pick };
 }
 
+// ------------------------------------------------------------------ one-time answers, no card
+
+/**
+ * The reply that offers a lookup - the sentence it will fetch - and, when the question is submitted, runs it. Nothing
+ * is added to Root: it reads the same data the card would (see lookups.ts). It goes online, so it waits for go.
+ */
+/** No card and nothing in the question to go on: it doesn't know, and says what would tell it. */
+function needsReply(intent: string, type: WidgetType, found: Needs): Reply {
+  return reply(intent, found.needs.say, { lines: found.needs.lines, type });
+}
+
+function lookupReply(intent: string, type: WidgetType, lookup: Lookup): Reply {
+  return reply(intent, `Looking up ${lookup.name}`, {
+    lines: ['Fetched just for this answer - no card is added.'],
+    type,
+    source: 'Press go - this goes online',
+    act: { label: `Look up ${lookup.name}`, doneSay: '', auto: true, closes: false, shows: true, run: () => runLookup(type, lookup) },
+  });
+}
+
+async function runLookup(type: WidgetType, lookup: Lookup): Promise<ActResult> {
+  try {
+    const found = await lookup.run();
+    if (!found) return { say: `I couldn’t find ${lookup.name}.`, lines: ['Check the name, or add the card on Root to set it up.'] };
+    const name = nameOf(type);
+    const keep = found.keep;
+    return {
+      say: found.say,
+      lines: found.lines,
+      // The answer was one-time; this puts it on Root as a real card, set up the same way.
+      then: keep ? { label: `Keep it as a ${name} card`, doneSay: `${name} added to Root.`, auto: false, closes: true, run: () => focus(useRootStore.getState().addCard(type, keep)) } : undefined,
+    };
+  } catch {
+    return { say: 'I couldn’t look that up - are you online?' };
+  }
+}
+
 // ------------------------------------------------------------------ the answers
 
 const minutesTo = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 60_000));
@@ -153,7 +227,12 @@ const inMinutes = (m: number, approx: boolean) => (m <= 0 ? 'now' : `in ${approx
 function nextDeparture(question: string, matches: AssistantMatch[]): Reply {
   const named = firstOf(matches, 'stop');
   const namedCard = named ? findCard(cardIdOf(named.id)) : null;
-  const gate = available('next_departure', 'commute', namedCard);
+  // A station you name that isn't one of the card's stops ("next train from Perth"): that station, not the card's first.
+  if (!named && assistantUsesTempCards() && namesStation(question)) {
+    const found = lookupFor('commute', question);
+    if (found && !isNeeds(found)) return lookupReply('next_departure', 'commute', found);
+  }
+  const gate = available('next_departure', 'commute', namedCard, { question });
   if ('reply' in gate) return gate.reply;
   const card = gate.card;
   let stop: CommuteStop | null = null;
@@ -186,14 +265,14 @@ function readList(matches: AssistantMatch[]): Reply {
   const note = firstOf(matches, 'note');
   if (!list && note) {
     const noteCard = findCard(cardIdOf(note.id));
-    const gate = available('read_list', 'notes', noteCard);
+    const gate = available('read_list', 'notes', noteCard, undefined, true);
     if ('reply' in gate) return gate.reply;
     const pages = notePages(gate.card.data as Parameters<typeof notePages>[0]);
     const index = Math.max(0, pages.findIndex((p) => p.id === partOf(note.id)));
     const body = (pages[index]?.text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
     return reply('read_list', note.name, { lines: body.slice(1, 7), ...opener(gate.card, { page: index }) });
   }
-  const gate = available('read_list', 'todo', list ? findCard(cardIdOf(list.id)) : null);
+  const gate = available('read_list', 'todo', list ? findCard(cardIdOf(list.id)) : null, undefined, true);
   if ('reply' in gate) return gate.reply;
   const card = gate.card;
   const data = card.data as Parameters<typeof todoLists>[0];
@@ -212,6 +291,13 @@ function readList(matches: AssistantMatch[]): Reply {
 /** Add a task: to the list the question names, or the one showing. Runs as soon as it's submitted. */
 function addTask(text: string, listHint: string, matches: AssistantMatch[]): Reply {
   const listMatch = firstOf(matches, 'list');
+  // No To do card yet: it holds your own tasks, so it's made for real, with this one on it.
+  if (isWidgetEnabled('todo') && !useRootStore.getState().cards.some((c) => c.type === 'todo')) {
+    return reply('add_task', `Add “${text}” to a new To do card`, {
+      type: 'todo',
+      act: { label: 'Add it', doneSay: `Added “${text}” - there’s a To do card on Root now.`, auto: true, closes: false, run: () => void focus(useRootStore.getState().addCard('todo', withNewTask({}, text))) },
+    });
+  }
   const gate = available('add_task', 'todo', listMatch ? findCard(cardIdOf(listMatch.id)) : null);
   if ('reply' in gate) return gate.reply;
   const card = gate.card;
@@ -343,18 +429,35 @@ function timeIn(place: string, world: RootCard | null): Reply {
   });
 }
 
+/** A Weather card's answer: its place and what it's like. */
+function readWeather(card: RootCard): Reply {
+  const place = (card.data as { place?: { name: string } }).place?.name;
+  const summary = WIDGETS.weather.summary(card);
+  return reply('weather', place ? `${place}: ${summary}` : summary, { ...opener(card) });
+}
+
 function weatherAnswer(question: string, matches: AssistantMatch[]): Reply {
   const placeMatch = firstOf(matches, 'place');
-  const gate = available('weather', 'weather', placeMatch ? findCard(cardIdOf(placeMatch.id)) : null);
-  if ('reply' in gate) return gate.reply;
   const asked = weatherPlace(question);
-  const current = (gate.card.data as { place?: { name: string } }).place?.name ?? '';
-  // Another place than the card's: that's a lookup (it goes online when the card opens), so it's a button.
-  if (asked && !placeMatch && current && !current.toLowerCase().includes(asked.toLowerCase())) {
+  if (!isWidgetEnabled('weather')) {
+    const off = available('weather', 'weather');
+    if ('reply' in off) return off.reply;
+  }
+  const cards = useRootStore.getState().cards.filter((c) => c.type === 'weather' && !c.deactivated);
+  const showsAsked = (c: RootCard) => !!asked && ((c.data as { place?: { name: string } }).place?.name ?? '').toLowerCase().includes(asked.toLowerCase());
+  // A place no card shows ("weather in Nairobi"): looked up on its own - no card to add - or, with that switched off, a button.
+  if (asked && !placeMatch && !cards.some(showsAsked)) {
+    if (assistantUsesTempCards()) {
+      const found = lookupFor('weather', question);
+      if (found && !isNeeds(found)) return lookupReply('weather', 'weather', found);
+    }
     const command = cardCommand(`weather ${asked}`);
     if (command) return commandReply(command, false);
   }
-  return reply('weather', WIDGETS.weather.summary(gate.card), { ...opener(gate.card) });
+  const preferred = placeMatch ? findCard(cardIdOf(placeMatch.id)) : asked ? (cards.find(showsAsked) ?? null) : null;
+  const gate = available('weather', 'weather', preferred, { question });
+  if ('reply' in gate) return gate.reply;
+  return readWeather(gate.card);
 }
 
 type PopcornTitle = { name: string; list?: string; progress?: { season: number; episode: number } };
@@ -437,10 +540,140 @@ function aboutType(intent: string, type: WidgetType, question: string, matches: 
   if (type === 'todo') return readList(preferred ? [...matches.filter((m) => m.kind !== 'card'), ...(matches.some((m) => m.kind === 'list') ? [] : [{ kind: 'card', id: preferred.id, name: cardTitle(preferred), score: 1 } as AssistantMatch])] : matches);
   if (type === 'worldtime') return timeNow(matches, question);
   if (type === 'weather') return weatherAnswer(question, matches);
-  const gate = available(intent, type, preferred);
+  const gate = available(intent, type, preferred, { question }, true);
   if ('reply' in gate) return gate.reply;
   const answer = readCard(gate.card, intent);
   return patch && answer.jump ? { ...answer, jump: () => focus(gate.card.id, patch) } : answer;
+}
+
+// ---- things to do: each is shown as a sentence first (the preview while typing) and done when it's submitted
+
+const doing = (intent: string, say: string, act: Act, rest: Partial<Reply> = {}) => reply(intent, say, { act, ...rest });
+
+/** "Today 5:00 pm", "Tomorrow 9:00 am", "Fri 3:00 pm". */
+function whenWords(at: number, now: number): string {
+  const day = (x: number) => new Date(new Date(x).getFullYear(), new Date(x).getMonth(), new Date(x).getDate()).getTime();
+  const diff = Math.round((day(at) - day(now)) / 86_400_000);
+  const time = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+  const label = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : new Date(at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  return `${label} ${time}`;
+}
+
+function reminderReply(plan: Extract<Plan, { kind: 'reminder' }>): Reply {
+  const gate = isWidgetEnabled('reminders') ? null : available('reminder', 'reminders');
+  if (gate && 'reply' in gate) return gate.reply;
+  const when = whenWords(plan.at, Date.now());
+  return doing('reminder', `Remind you to ${plan.text.charAt(0).toLowerCase()}${plan.text.slice(1)}`, { label: 'Set the reminder', doneSay: `Reminder set · ${when}`, auto: true, closes: false, run: () => addReminder(plan.text, plan.at) }, { lines: [when], type: 'reminders', source: 'With your Reminders card' });
+}
+
+function taskOpReply(plan: Extract<Plan, { kind: 'task-op' }>, matches: AssistantMatch[]): Reply {
+  const listMatch = firstOf(matches, 'list');
+  const gate = available('task', 'todo', listMatch ? findCard(cardIdOf(listMatch.id)) : null);
+  if ('reply' in gate) return gate.reply;
+  const card = gate.card;
+  const data = card.data as Parameters<typeof todoLists>[0];
+  const lists = todoLists(data);
+  const showing = Math.min(Math.max(0, data.list ?? 0), lists.length - 1);
+  let only: number | null = null;
+  if (listMatch && findCard(cardIdOf(listMatch.id))?.id === card.id) only = Math.max(0, lists.findIndex((l) => l.id === partOf(listMatch.id)));
+  const nameOfList = (i: number) => lists[i].name.trim() || 'your to-do list';
+  const base = opener(card, { list: only ?? showing });
+
+  if (plan.op === 'clear-done') {
+    const at = only ?? showing;
+    const count = lists[at].items.filter((i) => i.done).length;
+    if (count === 0) return reply('task', `Nothing ticked off on ${nameOfList(at)}.`, base);
+    return doing('task', `Clear ${count} done task${count === 1 ? '' : 's'} from ${nameOfList(at)}`, { label: 'Clear them', doneSay: `Cleared ${count} from ${nameOfList(at)}.`, auto: true, closes: false, run: () => clearDoneTasks(card.id, at) }, base);
+  }
+
+  const wantDone = plan.op === 'undone' ? 'done' : 'open';
+  const hit = findTask(lists, plan.text, wantDone, showing, only);
+  if (!hit) {
+    const left = lists[only ?? showing].items.filter((i) => !i.done).map((i) => i.text);
+    return reply('task', `I can’t find “${plan.text}” on ${nameOfList(only ?? showing)}.`, { lines: left.slice(0, 5), ...base });
+  }
+  const where = nameOfList(hit.list);
+  if (plan.op === 'done') {
+    if (hit.done) return reply('task', `“${hit.text}” is already ticked off.`, base);
+    return doing('task', `Tick off “${hit.text}”`, { label: 'Tick it off', doneSay: `Ticked off “${hit.text}”.`, auto: true, closes: false, run: () => setTaskDone(card.id, hit, true) }, { lines: [where], ...base });
+  }
+  if (plan.op === 'undone') {
+    if (!hit.done) return reply('task', `“${hit.text}” isn’t ticked off.`, base);
+    return doing('task', `Untick “${hit.text}”`, { label: 'Untick it', doneSay: `“${hit.text}” is back on the list.`, auto: true, closes: false, run: () => setTaskDone(card.id, hit, false) }, { lines: [where], ...base });
+  }
+  return doing('task', `Remove “${hit.text}” from ${where}`, { label: 'Remove it', doneSay: `Removed “${hit.text}”.`, auto: true, closes: false, run: () => removeTask(card.id, hit) }, base);
+}
+
+function timerReply(op: 'pause' | 'resume' | 'reset'): Reply {
+  const gate = available('timer', 'timer');
+  if ('reply' in gate) return gate.reply;
+  const card = useRootStore.getState().cards.find((c) => c.type === 'timer' && timerState(c) !== 'idle') ?? gate.card;
+  const state = timerState(card);
+  const base = opener(card);
+  if (state === 'idle') return reply('timer', 'No timer is running.', base);
+  if (op === 'pause') return state === 'paused' ? reply('timer', 'The timer is already paused.', base) : doing('timer', 'Pause the timer', { label: 'Pause it', doneSay: 'Timer paused.', auto: true, closes: false, run: () => timerAction(card.id, 'pause') }, base);
+  if (op === 'resume') return state === 'running' ? reply('timer', 'The timer is already running.', base) : doing('timer', 'Resume the timer', { label: 'Resume it', doneSay: 'Timer running again.', auto: true, closes: false, run: () => timerAction(card.id, 'resume') }, base);
+  return doing('timer', 'Cancel the timer', { label: 'Cancel it', doneSay: 'Timer cancelled.', auto: true, closes: false, run: () => timerAction(card.id, 'reset') }, base);
+}
+
+function stopwatchReply(op: 'stop' | 'lap' | 'reset'): Reply {
+  const gate = available('stopwatch', 'stopwatch');
+  if ('reply' in gate) return gate.reply;
+  const card = gate.card;
+  const base = opener(card);
+  const running = stopwatchRunning(card);
+  if (op === 'reset') return doing('stopwatch', 'Reset the stopwatch', { label: 'Reset it', doneSay: 'Stopwatch reset.', auto: true, closes: false, run: () => stopwatchAction(card.id, 'reset') }, base);
+  if (!running) return reply('stopwatch', 'The stopwatch isn’t running.', base);
+  return op === 'stop'
+    ? doing('stopwatch', 'Stop the stopwatch', { label: 'Stop it', doneSay: 'Stopwatch stopped.', auto: true, closes: false, run: () => stopwatchAction(card.id, 'stop') }, base)
+    : doing('stopwatch', 'Mark a lap', { label: 'Lap', doneSay: 'Lap marked.', auto: true, closes: false, run: () => stopwatchAction(card.id, 'lap') }, base);
+}
+
+function themeReply(theme: 'light' | 'dark' | 'focus' | 'sun'): Reply {
+  const label = THEME_LABEL[theme];
+  if (useUiStore.getState().theme === theme) return reply('theme', `Already using the ${label} theme.`);
+  return doing('theme', `Switch to the ${label} theme`, { label: `Use ${label}`, doneSay: `Now using the ${label} theme.`, auto: true, closes: false, run: () => useUiStore.getState().setTheme(theme) });
+}
+
+/** Turn a card on or off (Leaf's Cards switches, or a card's own Turn on), or add one. */
+function powerReply(plan: Extract<Plan, { kind: 'power' }>, matches: AssistantMatch[]): Reply {
+  const type = cardFor(matches)?.type ?? topicFor(plan.target);
+  if (!type) return reply('power', `I couldn’t find a card called “${plan.target}”.`, { unresolved: true });
+  const name = nameOf(type);
+  const { cards } = useRootStore.getState();
+  const own = cards.filter((c) => c.type === type);
+  const kindOn = isWidgetEnabled(type);
+
+  if (plan.op === 'add') {
+    if (WIDGETS[type].hiddenFromPicker) return reply('power', `${name} cards are added from Add widget.`, { type });
+    return doing('power', `Add a ${name} card`, { label: `Add ${name}`, doneSay: `${name} added to Root.`, auto: true, closes: false, run: () => { if (!kindOn) useRootStore.getState().setWidgetEnabled(type, true); focus(useRootStore.getState().addCard(type)); } }, { type });
+  }
+  if (plan.op === 'on') {
+    if (!kindOn) return doing('power', `Turn on ${name}`, { label: `Turn on ${name}`, doneSay: `${name} is on.`, auto: true, closes: false, run: () => useRootStore.getState().setWidgetEnabled(type, true) }, { type });
+    const asleep = own.filter((c) => c.deactivated);
+    if (asleep.length === 0) return reply('power', own.length ? `${name} is already on.` : `${name} is on - you haven’t added a card yet.`, { type });
+    return doing('power', `Turn on ${name}`, { label: `Turn on ${name}`, doneSay: `${name} is on.`, auto: true, closes: false, run: () => asleep.forEach((c) => activateCard(c)) }, { type });
+  }
+  if (!kindOn) return reply('power', `${name} is already switched off.`, { type });
+  // Cards that ask the web can be switched off one by one (they keep their place and wake with a tap); the rest, as a kind.
+  const awake = own.filter((c) => !c.deactivated && canDeactivate(c));
+  if (awake.length > 0) return doing('power', `Turn off ${name}`, { label: `Turn off ${name}`, doneSay: `${name} is off - it won’t fetch or notify until you turn it on.`, auto: true, closes: false, run: () => awake.forEach((c) => deactivateCard(c)) }, { type });
+  if (own.length > 0 && own.every((c) => c.deactivated)) return reply('power', `${name} is already off.`, { type });
+  return doing('power', `Turn off ${name}`, { label: `Turn off ${name}`, doneSay: `${name} is switched off (Leaf → Cards turns it back on).`, auto: true, closes: false, run: () => useRootStore.getState().setWidgetEnabled(type, false) }, { type, lines: ['Its cards are kept, with what they hold.'] });
+}
+
+function dateReply(): Reply {
+  const now = new Date();
+  return reply('date', now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), { lines: [String(now.getFullYear())], source: 'From your phone’s clock' });
+}
+
+/** "How many days until…": one of the Countdown card's events, or a date that comes round every year. Null when it isn't one. */
+function untilReply(target: string): Reply | null {
+  const found = daysUntil(target, Date.now());
+  if (!found) return null;
+  const say = found.days === 0 ? `${found.name} is today` : found.days === 1 ? `${found.name} is tomorrow` : `${found.name} in ${found.days} days`;
+  const lines = [found.date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })];
+  return found.card ? reply('until', say, { lines, ...opener(found.card) }) : reply('until', say, { lines, source: 'A date that comes round every year' });
 }
 
 function help(): Reply {
@@ -451,7 +684,13 @@ function help(): Reply {
     '“What time is it in Kenya?”',
     '“Set a timer for 5 minutes”',
     '“Add milk to my shopping list”',
+    '“Remind me to call mum at 5pm”',
+    '“Tick off milk”',
+    '“Pause the timer”',
     '“Pause the music”',
+    '“How many days until Christmas?”',
+    '“Turn off the commute card”',
+    '“Switch to the light theme”',
     '“Open my notes”',
   ];
   return reply('help', 'I work with your cards. Try:', { lines, source: 'Nothing leaves your phone' });
@@ -473,6 +712,16 @@ export function ask(question: string): Reply | null {
   // Something to DO ("set a timer for 5 minutes", "add milk to my list") comes before the engine's guess at a question.
   const plan = planAction(text);
   if (plan?.kind === 'task') return addTask(plan.text, plan.listHint, matches);
+  if (plan?.kind === 'task-op') return taskOpReply(plan, matches);
+  if (plan?.kind === 'reminder') return reminderReply(plan);
+  if (plan?.kind === 'timer-op') return timerReply(plan.op);
+  if (plan?.kind === 'stopwatch-op') return stopwatchReply(plan.op);
+  if (plan?.kind === 'power') return powerReply(plan, matches);
+  if (plan?.kind === 'theme') return themeReply(plan.theme);
+  if (plan?.kind === 'date') return dateReply();
+  const until = untilTarget(text);
+  const counted = until ? untilReply(until) : null;
+  if (counted) return counted;
   if (plan?.kind === 'command') {
     const command = cardCommand(plan.command);
     if (command) return commandReply(command, plan.auto);

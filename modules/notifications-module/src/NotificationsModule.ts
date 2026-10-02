@@ -4,6 +4,7 @@ import type {
   MediaCommand,
   NativeActiveNotification,
   NativeLiveNotification,
+  NativeMediaNotification,
   NativeMediaSession,
   NotificationsModuleEvents,
 } from './NotificationsModule.types';
@@ -17,6 +18,7 @@ declare class NotificationsModule extends NativeModule<NotificationsModuleEvents
   openNotification(key: string): Promise<boolean>;
   invokeNotificationAction(key: string, index: number): Promise<boolean>;
   getMediaSessions(): Promise<NativeMediaSession[]>;
+  getMediaNotifications(): Promise<NativeMediaNotification[]>;
   /** `argument` is the position in ms for "seek". */
   mediaCommand(sessionKey: string, command: MediaCommand, argument: number | null): Promise<boolean>;
 }

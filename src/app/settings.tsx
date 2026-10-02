@@ -337,6 +337,8 @@ export default function SettingsScreen() {
   const assistantOn = useAssistantStore((state) => state.enabled);
   const naasChosen = useAssistantStore((state) => state.naas);
   const assistantSearch = useAssistantStore((state) => state.replaceSearch);
+  const assistantTemp = useAssistantStore((state) => state.tempCards);
+  const assistantDeleted = useAssistantStore((state) => state.useDeleted);
   // The No card (NaaS) being switched off turns the unresolved-question option off with it.
   const noCardOn = useRootStore((state) => !state.disabledWidgets.includes("no")) && isWidgetEnabled("no");
   const cardDataCount = useCardDataEntries().length;
@@ -947,6 +949,24 @@ export default function SettingsScreen() {
                 keywords="assistant replace root search bar command line instead"
                 value={assistantSearch}
                 onValueChange={(on) => useAssistantStore.getState().setReplaceSearch(on)}
+              />
+              <Row
+                variant="toggle"
+                icon={<Sparkles size={18} color={colors.textMuted} />}
+                label="Look things up without a card"
+                description="Ask about something you haven’t got a card for (“is there traffic?”, “weather in Nairobi”) and Leaf fetches the answer the way that card would - nothing is added to Root, and you can keep it as a real card afterwards. It goes online, so it runs only when you press go"
+                keywords="assistant temporary lookup without card resolve missing traffic weather commute nairobi"
+                value={assistantTemp}
+                onValueChange={(on) => useAssistantStore.getState().setTempCards(on)}
+              />
+              <Row
+                variant="toggle"
+                icon={<Sparkles size={18} color={colors.textMuted} />}
+                label="Also use deleted cards’ data"
+                description="Off: Leaf Assistant only uses the cards on Root and what you say (“next train from Claremont”, “traffic to Fremantle”), and tells you when it needs one. On: it can also use what deleted cards kept - your saved drive, stations, stocks. You can erase that any time in Settings → Card data"
+                keywords="assistant deleted cards saved data archive remembered privacy card data erase"
+                value={assistantDeleted}
+                onValueChange={(on) => useAssistantStore.getState().setUseDeleted(on)}
               />
               <Row
                 variant="toggle"

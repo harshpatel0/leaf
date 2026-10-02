@@ -5,11 +5,13 @@ import { create } from 'zustand';
 import { useUiStore } from '@/data/uiStore';
 import {
   getLiveNotifications,
+  getMediaNotifications,
   getMediaSessions,
   hasNotificationAccess,
   onMediaChanged,
   onNotificationsChanged,
   type NativeLiveNotification,
+  type NativeMediaNotification,
   type NativeMediaSession,
 } from '@/native/notifications';
 
@@ -20,9 +22,11 @@ interface LiveState {
   live: NativeLiveNotification[];
   /** Media sessions, playing first. */
   media: NativeMediaSession[];
+  /** Media apps' own notifications: their buttons, and whether the playback is on another device. */
+  mediaNotes: NativeMediaNotification[];
 }
 
-export const useLiveStore = create<LiveState>()(() => ({ hasAccess: false, live: [], media: [] }));
+export const useLiveStore = create<LiveState>()(() => ({ hasAccess: false, live: [], media: [], mediaNotes: [] }));
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -36,6 +40,8 @@ async function refreshMedia() {
   // Positions tick natively; only publish when something other than the clock changed.
   const strip = (sessions: NativeMediaSession[]) => sessions.map(({ capturedAt, positionMs, ...rest }) => rest);
   const current = useLiveStore.getState().media;
+  const mediaNotes = await getMediaNotifications().catch(() => []);
+  if (!sameJson(mediaNotes, useLiveStore.getState().mediaNotes)) useLiveStore.setState({ mediaNotes });
   if (!sameJson(strip(media), strip(current))) useLiveStore.setState({ media });
   else if (media.length > 0 && Math.abs((media[0]?.positionMs ?? 0) - (current[0]?.positionMs ?? 0)) > 3000) {
     // A seek (position jumped) - publish so the progress bar follows.
@@ -47,7 +53,7 @@ async function refreshAll() {
   const hasAccess = await hasNotificationAccess().catch(() => false);
   if (hasAccess !== useLiveStore.getState().hasAccess) useLiveStore.setState({ hasAccess });
   if (!hasAccess) {
-    if (useLiveStore.getState().live.length || useLiveStore.getState().media.length) useLiveStore.setState({ live: [], media: [] });
+    if (useLiveStore.getState().live.length || useLiveStore.getState().media.length) useLiveStore.setState({ live: [], media: [], mediaNotes: [] });
     return;
   }
   await Promise.all([refreshLive(), refreshMedia()]);
@@ -70,7 +76,10 @@ export function startLiveSync(): void {
   // In the background nothing's on screen to update (coming back refreshes it all):
   // a cast or a download ticking away mustn't keep re-rendering Leaf while it's away.
   onNotificationsChanged(() => {
-    if (AppState.currentState === 'active') void refreshLive();
+    if (AppState.currentState === 'active') {
+      void refreshLive();
+      void refreshMedia();
+    }
   });
   onMediaChanged(() => {
     if (AppState.currentState === 'active') void refreshMedia();
@@ -108,20 +117,58 @@ export function useLivePolling(active: boolean): void {
   useEffect(() => (active ? retainPolling() : undefined), [active]);
 }
 
-/** Live notifications, minus apps hidden from the Live card. */
-export function useVisibleLive(): NativeLiveNotification[] {
-  const live = useLiveStore((state) => state.live);
-  const hidden = useUiStore((state) => state.liveHiddenPackages);
-  return useMemo(() => live.filter((item) => !hidden.includes(item.packageName)), [live, hidden]);
+/** Re-read the media apps' buttons soon (after pressing one, so Like becomes Unlike). */
+export function refreshMediaSoon(): void {
+  setTimeout(() => void refreshMedia(), 700);
 }
 
-/** The session to show: playing first, else the most recent paused one (hidden apps skipped). */
-export function useCurrentMedia(): NativeMediaSession | null {
+/** A media app's notification that the Media card already covers: the app has a media session, so the card has its controls. */
+const isMediaNotification = (item: NativeLiveNotification, media: NativeMediaSession[]) =>
+  media.some((m) => m.packageName === item.packageName && (item.category === 'transport' || item.title === m.title));
+
+/**
+ * Live notifications, minus apps hidden from the Live card - and minus a media app's own notification (Spotify
+ * playing on another device): that belongs to the Media card, which shows its Like button and where it's playing.
+ */
+export function useVisibleLive(): NativeLiveNotification[] {
+  const live = useLiveStore((state) => state.live);
+  const media = useLiveStore((state) => state.media);
   const hidden = useUiStore((state) => state.liveHiddenPackages);
-  return useLiveStore(
-    (state) =>
-      state.media.find(
-        (session) => session.state !== 'stopped' && session.state !== 'none' && !hidden.includes(session.packageName),
-      ) ?? null,
-  );
+  return useMemo(() => live.filter((item) => !hidden.includes(item.packageName) && !isMediaNotification(item, media)), [live, media, hidden]);
+}
+
+/**
+ * The session to show: playing first, else the most recent paused one. "Hidden from Live" is the Live card's list and
+ * has nothing to do with this: hiding an app there never takes it off the Media card.
+ */
+export function useCurrentMedia(): NativeMediaSession | null {
+  return useLiveStore((state) => state.media.find((session) => session.state !== 'stopped' && session.state !== 'none') ?? null);
+}
+
+export interface MediaExtras {
+  /** Playing on another device (Spotify Connect, a cast), and where when the app says. */
+  remote: boolean;
+  where: string | null;
+  /** The app's own Like / Unlike button, when it has one. */
+  like: { key: string; index: number; liked: boolean; title: string } | null;
+}
+
+const LIKE_WORDS = /like|heart|favou?rite|liked songs/i;
+const NOT_LIKE = /dislike|don'?t like|hide/i;
+const IS_LIKED = /unlike|remove|saved|liked|added|undo/i;
+
+/** What the media app's notification adds to a session: where it's playing, and its Like button. Null when nothing. */
+export function useMediaExtras(session: NativeMediaSession): MediaExtras | null {
+  const note = useLiveStore((state) => state.mediaNotes.find((n) => n.packageName === session.packageName) ?? null);
+  return useMemo(() => {
+    if (!note) return null;
+    const action = note.actions.find((a) => LIKE_WORDS.test(a.title) && !NOT_LIKE.test(a.title));
+    const where = note.remote && note.subText && note.subText !== session.appLabel ? note.subText : null;
+    if (!note.remote && !action) return null;
+    return {
+      remote: note.remote,
+      where,
+      like: action ? { key: note.key, index: action.index, liked: IS_LIKED.test(action.title), title: action.title } : null,
+    };
+  }, [note, session.appLabel]);
 }

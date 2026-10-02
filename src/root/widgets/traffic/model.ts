@@ -111,7 +111,7 @@ export function sourceOf(data: TrafficData, keys: TrafficKeys): TrafficSource {
   return 'osm';
 }
 
-const keyFor = (keys: TrafficKeys, source: TrafficSource) => (source === 'tomtom' ? keys.tomtom : source === 'google' ? keys.google : '') ?? '';
+export const keyFor = (keys: TrafficKeys, source: TrafficSource) => (source === 'tomtom' ? keys.tomtom : source === 'google' ? keys.google : '') ?? '';
 
 export function needsLocation(data: TrafficData): boolean {
   return !data.to || !data.from;

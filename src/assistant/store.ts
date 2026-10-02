@@ -14,6 +14,19 @@ interface AssistantState {
   /** Root's search bar opens Leaf Assistant instead of the widget search (its commands - "timer 5m" - still work there). Off until asked. */
   replaceSearch: boolean;
   setReplaceSearch: (replace: boolean) => void;
+  /**
+   * A question about a card that isn't on Root ("is there traffic") is answered by adding that card for a few seconds,
+   * reading it once it has loaded, and removing it again - its settings are kept for next time. The card goes online to
+   * load, so it can be switched off.
+   */
+  tempCards: boolean;
+  setTempCards: (on: boolean) => void;
+  /**
+   * Also answer from what DELETED cards kept (a saved drive, stations, stocks) - kept when a card is deleted until it's
+   * erased in Settings → Card data. Off until asked: by default only the cards on Root and what the question says count.
+   */
+  useDeleted: boolean;
+  setUseDeleted: (on: boolean) => void;
 }
 
 export const useAssistantStore = create<AssistantState>()(
@@ -25,16 +38,26 @@ export const useAssistantStore = create<AssistantState>()(
       setNaas: (naas) => set({ naas }),
       replaceSearch: false,
       setReplaceSearch: (replaceSearch) => set({ replaceSearch }),
+      tempCards: true,
+      setTempCards: (tempCards) => set({ tempCards }),
+      useDeleted: false,
+      setUseDeleted: (useDeleted) => set({ useDeleted }),
     }),
     {
       name: 'canopy.assistant.v1',
       storage: createJSONStorage(() => mmkvStorage),
-      partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch }),
+      partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted }),
     },
   ),
 );
 
 export const isAssistantOn = () => useAssistantStore.getState().enabled;
+
+/** Whether deleted cards' saved data may be used to answer (the setting is on). */
+export const assistantUsesDeleted = () => useAssistantStore.getState().enabled && useAssistantStore.getState().useDeleted;
+
+/** Whether a question may be answered with a temporary card (the setting is on). */
+export const assistantUsesTempCards = () => useAssistantStore.getState().enabled && useAssistantStore.getState().tempCards;
 
 /** Root's bar goes to Leaf Assistant: it's on and the setting says to use it for search. */
 export const assistantReplacesSearch = () => useAssistantStore.getState().enabled && useAssistantStore.getState().replaceSearch;

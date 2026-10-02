@@ -10,7 +10,17 @@
 export type Plan =
   | { kind: 'command'; command: string; auto: boolean }
   /** Add `text` to a to-do list; `listHint` is what the question called the list ("shopping list", "to do"). */
-  | { kind: 'task'; text: string; listHint: string };
+  | { kind: 'task'; text: string; listHint: string }
+  /** Tick off, untick or remove a task (found by its words, on the list named or any list), or clear the ticked ones. */
+  | { kind: 'task-op'; op: 'done' | 'undone' | 'remove' | 'clear-done'; text: string; listHint: string }
+  /** A reminder that rings at `at` (epoch ms). */
+  | { kind: 'reminder'; text: string; at: number }
+  | { kind: 'timer-op'; op: 'pause' | 'resume' | 'reset' }
+  | { kind: 'stopwatch-op'; op: 'stop' | 'lap' | 'reset' }
+  /** Turn a card on or off (Leaf's Cards switches) or add one. `target` is how the question named it. */
+  | { kind: 'power'; op: 'on' | 'off' | 'add'; target: string }
+  | { kind: 'theme'; theme: 'light' | 'dark' | 'focus' | 'sun' }
+  | { kind: 'date' };
 
 /** The request without politeness ("can you please…", "hey leaf,") or a closing full stop. */
 export function tidy(question: string): string {
@@ -34,6 +44,9 @@ const SPOKEN_OPERATORS: [RegExp, string][] = [
 
 /** "5 times 6" → "5*6"; null when it isn't plain arithmetic. */
 export function spokenMaths(text: string): string | null {
+  // "15% of 80", "20 percent of 150" → 80*15/100
+  const percent = /^\s*(\d+(?:\.\d+)?)\s*(?:%|percent|per cent)\s+of\s+(\d+(?:\.\d+)?)\s*$/i.exec(text);
+  if (percent) return `${percent[2]}*${percent[1]}/100`;
   let s = ` ${text.toLowerCase()} `;
   for (const [pattern, symbol] of SPOKEN_OPERATORS) s = s.replace(pattern, ` ${symbol} `);
   s = s.replace(/\s+/g, '').replace(/x(?=\d)|(?<=\d)x/g, '*');
@@ -46,10 +59,132 @@ const MEDIA_VERB: Record<string, string> = {
   pause: 'pause', stop: 'pause', resume: 'play', unpause: 'play', play: 'play', skip: 'next', next: 'next', previous: 'previous', prev: 'previous', back: 'previous',
 };
 
-export function planAction(question: string): Plan | null {
+const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const SPOKEN_COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, 'half a': 0.5, 'half an': 0.5 };
+
+/** "5pm", "5:30 pm", "17:00", "5" with am/pm → hours and minutes; null when it isn't a time. */
+function clockWords(hourText: string, minuteText: string | undefined, meridiem: string | undefined): { h: number; min: number } | null {
+  let h = Number(hourText);
+  const min = minuteText ? Number(minuteText) : 0;
+  if (!Number.isFinite(h) || min > 59) return null;
+  const ampm = meridiem?.toLowerCase();
+  if (ampm === 'pm' && h < 12) h += 12;
+  if (ampm === 'am' && h === 12) h = 0;
+  if (h > 23 || (!ampm && !minuteText && h > 12 && h < 24 && false)) return null;
+  return { h, min };
+}
+
+/**
+ * Finds when a reminder is for in free words - "in 20 minutes", "at 5pm", "tomorrow at 9", "tonight", "on friday at 3pm" -
+ * and returns that time with the words left over. Null when the text names no time. `now` is passed in so it's testable.
+ */
+export function parseWhen(text: string, now: number): { at: number; rest: string } | null {
+  let rest = ` ${text} `;
+  const take = (pattern: RegExp): RegExpExecArray | null => {
+    const found = pattern.exec(rest);
+    if (found) rest = rest.replace(found[0], ' ');
+    return found;
+  };
+
+  // Relative: "in 20 minutes", "in an hour", "in half an hour".
+  const rel = take(/\s(?:in|after)\s+(\d+(?:\.\d+)?|half an?|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/i);
+  if (rel) {
+    const n = /^\d/.test(rel[1]) ? Number(rel[1]) : (SPOKEN_COUNT[rel[1].toLowerCase()] ?? 1);
+    const unit = rel[2].toLowerCase().startsWith('h') ? 3_600_000 : 60_000;
+    return { at: now + n * unit, rest: rest.replace(/\s+/g, ' ').trim() };
+  }
+
+  const base = new Date(now);
+  let day = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  let explicitDay = false;
+  let defaultHour: number | null = null;
+  const part = take(/\s(tomorrow|tonight|today|this (?:morning|afternoon|evening))\b/i);
+  if (part) {
+    const word = part[1].toLowerCase();
+    explicitDay = word !== 'today';
+    if (word === 'tomorrow') {
+      day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+      defaultHour = 9;
+    } else if (word === 'tonight' || word === 'this evening') defaultHour = word === 'tonight' ? 20 : 18;
+    else if (word === 'this morning') defaultHour = 9;
+    else if (word === 'this afternoon') defaultHour = 15;
+    if (word !== 'tomorrow') explicitDay = true;
+  }
+  const weekday = take(/\s(?:on\s+|next\s+|this\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+  if (weekday) {
+    const target = DAY_NAMES.indexOf(weekday[1].toLowerCase());
+    const ahead = (target - day.getDay() + 7) % 7 || 7;
+    day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + ahead);
+    explicitDay = true;
+    defaultHour = 9;
+  }
+
+  let clock: { h: number; min: number } | null = null;
+  const withAt = take(/\sat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
+  if (withAt) clock = clockWords(withAt[1], withAt[2], withAt[3]);
+  else {
+    const bare = take(/\s(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i) ?? take(/\s([01]?\d|2[0-3]):([0-5]\d)\b()/);
+    if (bare) clock = clockWords(bare[1], bare[2], bare[3] || undefined);
+  }
+  if (!clock && defaultHour === null && !explicitDay) return null;
+  const h = clock?.h ?? defaultHour ?? 9;
+  const min = clock?.min ?? 0;
+  let at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, min, 0).getTime();
+  // "at 5pm" said after 5pm means tomorrow's.
+  if (at <= now && !explicitDay) at += 86_400_000;
+  return { at, rest: rest.replace(/\s+/g, ' ').trim() };
+}
+
+/** "how many days until christmas" → "christmas"; null when it isn't asking for a day count. */
+export function untilTarget(question: string): string | null {
+  const m = /^(?:how (?:many )?(?:days?|long|much time)(?: is it| are there| do i have| left)?|days?|when is)\s+(?:until|till|to|before|left until|left till)?\s*(?:the\s+|my\s+)?(.+?)\s*$/i.exec(tidy(question));
+  const target = m?.[1]?.replace(/\s+(?:left|to go)$/i, '').trim();
+  return target && target.length >= 3 ? target : null;
+}
+
+const capitalise = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+export function planAction(question: string, now = Date.now()): Plan | null {
   const t = tidy(question);
   if (!t) return null;
   let m: RegExpExecArray | null;
+
+  // The running timer and stopwatch.
+  if (/^(?:pause|hold|freeze)\s+(?:the|my)?\s*timer$/i.test(t)) return { kind: 'timer-op', op: 'pause' };
+  if (/^(?:resume|continue|unpause|restart)\s+(?:the|my)?\s*timer$/i.test(t)) return { kind: 'timer-op', op: 'resume' };
+  if (/^(?:stop|cancel|reset|clear|end|dismiss|turn off)\s+(?:the|my)?\s*timer$/i.test(t)) return { kind: 'timer-op', op: 'reset' };
+  if (/^(?:stop|pause)\s+(?:the|my)?\s*stop\s?watch$/i.test(t)) return { kind: 'stopwatch-op', op: 'stop' };
+  if (/^(?:reset|clear)\s+(?:the|my)?\s*stop\s?watch$/i.test(t)) return { kind: 'stopwatch-op', op: 'reset' };
+  if (/^(?:lap|(?:take|mark|record|add)\s+a\s+lap)(?:\s+(?:on\s+)?(?:the|my)\s*stop\s?watch)?$/i.test(t)) return { kind: 'stopwatch-op', op: 'lap' };
+
+  // Reminders - "remind me to call mum at 5pm", "remind me in 20 minutes to ring the bank", "set a reminder for tomorrow at 9: dentist".
+  if ((m = /^remind me\s+(.+)$/i.exec(t)) ?? (m = /^(?:set|add|create|make|new)\s+(?:a\s+|an\s+)?reminder(?:\s+(?:to|for|about|that))?\s+(.+)$/i.exec(t))) {
+    const when = parseWhen(m[1], now);
+    const text = when ? capitalise(when.rest.replace(/^(?:to|about|that|for|:)\s+/i, '').replace(/\s+(?:at|on|for|in|by)$/i, '').trim()) : '';
+    if (when && text) return { kind: 'reminder', text, at: when.at };
+  }
+
+  // Tasks already on a list.
+  const listAfter = '(?:\\s+(?:on|in|from|off|of)\\s+(?:my|the|our)?\\s*(.+))?';
+  if ((m = new RegExp(`^(?:tick|check|cross)\\s+off\\s+(.+?)${listAfter}$`, 'i').exec(t))) return { kind: 'task-op', op: 'done', text: m[1], listHint: m[2] ?? '' };
+  if ((m = new RegExp(`^(?:mark|set)\\s+(.+?)\\s+(?:as\\s+)?(?:done|complete|completed|finished)${listAfter}$`, 'i').exec(t))) return { kind: 'task-op', op: 'done', text: m[1], listHint: m[2] ?? '' };
+  if ((m = new RegExp(`^(?:untick|uncheck|un-?mark)\\s+(.+?)${listAfter}$`, 'i').exec(t)) ?? (m = new RegExp(`^(?:mark|set)\\s+(.+?)\\s+(?:as\\s+)?(?:not done|incomplete|not finished|to do)${listAfter}$`, 'i').exec(t))) return { kind: 'task-op', op: 'undone', text: m[1], listHint: m[2] ?? '' };
+  if ((m = /^(?:clear|remove|delete)\s+(?:all\s+)?(?:the\s+)?(?:completed|done|finished|ticked(?:[- ]off)?)(?:\s+(?:tasks?|items?|to-?dos?))?(?:\s+(?:from|on|in|of)\s+(?:my|the|our)?\s*(.+))?$/i.exec(t))) return { kind: 'task-op', op: 'clear-done', text: '', listHint: m[1] ?? '' };
+  if ((m = /^(?:remove|delete|take|cross)\s+(.+?)\s+(?:off|from|out of)\s+(?:my|the|our)?\s*(.+)$/i.exec(t))) return { kind: 'task-op', op: 'remove', text: m[1], listHint: m[2] };
+  if ((m = /^(?:remove|delete)\s+(?:the\s+)?task\s+(.+)$/i.exec(t))) return { kind: 'task-op', op: 'remove', text: m[1], listHint: '' };
+
+  // The look of the app.
+  if ((m = /^(?:switch|change|set|go|turn|use)\s+(?:over\s+)?(?:to|on)?\s*(?:the\s+)?(light|dark|focus|sun)(?:\s+(?:theme|mode))?$/i.exec(t)) ?? (m = /^(light|dark|focus|sun)\s+(?:theme|mode)$/i.exec(t)) ?? (m = /^make it\s+(light|dark)$/i.exec(t))) {
+    return { kind: 'theme', theme: m[1].toLowerCase() as 'light' | 'dark' | 'focus' | 'sun' };
+  }
+
+  // Cards on and off - "turn off commute", "switch on the weather card", "add a stocks card".
+  if ((m = /^(?:turn|switch)\s+(on|off)\s+(?:the\s+|my\s+)?(.+?)(?:\s+card)?$/i.exec(t))) return { kind: 'power', op: m[1].toLowerCase() as 'on' | 'off', target: m[2] };
+  if ((m = /^(enable|disable)\s+(?:the\s+|my\s+)?(.+?)(?:\s+card)?$/i.exec(t))) return { kind: 'power', op: m[1].toLowerCase() === 'enable' ? 'on' : 'off', target: m[2] };
+  if ((m = /^(?:add|create|new|make)\s+(?:me\s+)?(?:a|an|the)?\s*(.+?)\s+card$/i.exec(t))) return { kind: 'power', op: 'add', target: m[1] };
+
+  // Today.
+  if (/^(?:what(?:'s| is)?\s+)?(?:the\s+)?(?:date|day)(?:\s+(?:today|is it|it is|is it today))?$/i.test(t) || /^what day is (?:it|today)$/i.test(t) || /^(?:today's|todays)\s+date$/i.test(t)) return { kind: 'date' };
 
   // Timers - "set a timer for 5 minutes", "start a 10 minute timer", "timer 5m".
   if ((m = /^(?:set|start|create|make|put on|begin)\s+(?:me\s+)?(?:a|an|the)?\s*(?:timer|alarm)\s+(?:for|of)\s+(.+)$/i.exec(t))) return { kind: 'command', command: `timer ${m[1]}`, auto: true };

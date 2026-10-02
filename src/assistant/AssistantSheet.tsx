@@ -2,7 +2,7 @@ import { CornerDownLeft, Sparkles } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ask, type Reply } from '@/assistant/answer';
+import { ask, type Act, type Reply } from '@/assistant/answer';
 import { naasActive, useAssistantSheet } from '@/assistant/store';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -50,12 +50,18 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   const [asked, setAsked] = useState(seed.trim());
   // The answer read at the moment of submit (fresh from the cards), which stands in for the typing-time one.
   const [submitted, setSubmitted] = useState<{ q: string; reply: Reply | null } | null>(null);
-  const [done, setDone] = useState<{ q: string; say: string } | null>(null);
+  const [done, setDone] = useState<{ q: string; say: string; lines?: string[]; then?: Act } | null>(null);
+  // An act whose answer arrives when it finishes (a temporary card) is working on this question.
+  const [working, setWorking] = useState<string | null>(null);
   const [naas, setNaas] = useState<{ q: string; reply: Reply } | null>(null);
   const typed = useMemo(() => (asked ? ask(asked) : null), [asked]);
-  const live = submitted && submitted.q === asked ? submitted.reply : typed;
-  const reply = naas && naas.q === asked ? naas.reply : live;
-  const finished = done && done.q === asked ? done.say : null;
+  const base = submitted && submitted.q === asked ? submitted.reply : typed;
+  // A question that can't be resolved gets a NaaS quote straight away - no Enter needed - when that's switched on.
+  const wantsNaas = !!base?.unresolved && !base.act && asked.length >= 3 && naasActive();
+  const naasDone = naas && naas.q === asked ? naas.reply : null;
+  const reply = naasDone ?? (wantsNaas && base ? { ...base, say: 'Asking the No card…', lines: [], source: null, jump: null, jumpLabel: null, act: null } : base);
+  const finished = done && done.q === asked ? done : null;
+  const busy = working === asked;
 
   // Live answers: typing updates the reply after a short pause. Looking is all it does - anything that DOES
   // something (a timer, a task) waits for go or a tap.
@@ -66,20 +72,42 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
     return () => clearTimeout(timer);
   }, [query, asked]);
 
-  /** Do what the reply offers (start the timer, add the task, turn the card on), then say it's done. */
-  const perform = useCallback(
-    (answer: Reply, question: string) => {
-      const act = answer.act;
-      if (!act) return;
+  useEffect(() => {
+    if (!wantsNaas || !base || naasDone) return;
+    let cancelled = false;
+    fetchNo()
+      .then((no) => {
+        if (!cancelled) setNaas({ q: asked, reply: { ...base, say: no, source: 'From the No card (NaaS) - this one came from the internet', understood: true, type: 'no', act: null } });
+      })
+      .catch(() => {
+        if (!cancelled) setNaas({ q: asked, reply: base });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wantsNaas, asked, base, naasDone]);
+
+  /** Do what an act offers (start the timer, add the task, turn the card on), then say it's done. */
+  const performAct = useCallback(
+    (act: Act, question: string) => {
       haptics.confirm();
+      if (act.shows) setWorking(question);
       void Promise.resolve(act.run())
-        .then(() => {
-          setDone({ q: question, say: act.doneSay });
+        .then((found) => {
+          // Some acts report what they found (a temporary card read); the rest just say it's done.
+          setDone({ q: question, say: found?.say ?? act.doneSay, lines: found?.lines, then: found?.then });
           if (act.closes) onClose();
         })
-        .catch(() => setDone({ q: question, say: 'That didn’t work - try opening the card.' }));
+        .catch(() => setDone({ q: question, say: 'That didn’t work - try opening the card.' }))
+        .finally(() => setWorking((w) => (w === question ? null : w)));
     },
     [onClose],
+  );
+  const perform = useCallback(
+    (answer: Reply, question: string) => {
+      if (answer.act) performAct(answer.act, question);
+    },
+    [performAct],
   );
 
   // Opened with a request already typed ("set a timer for 5 minutes"): it was submitted over there, so do it now.
@@ -110,17 +138,10 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
       answer.jump();
       onClose();
     }
-    // Can't be resolved, and the setting says to ask the No card (NaaS): its answer replaces the explanation.
-    if (answer?.unresolved && naasActive()) {
-      setNaas({ q: question, reply: { ...answer, say: 'Asking the No card…', lines: [], source: null, jump: null, jumpLabel: null, act: null } });
-      fetchNo()
-        .then((no) => setNaas({ q: question, reply: { ...answer, say: no, source: 'From the No card (NaaS) - this one came from the internet', understood: true, type: 'no', act: null } }))
-        .catch(() => setNaas(null));
-    }
   };
 
   const Icon = reply?.type ? WIDGETS[reply.type].Icon : Sparkles;
-  const act = reply?.act && !finished ? reply.act : null;
+  const act = reply?.act && !finished && !busy ? reply.act : null;
 
   return (
     <View style={styles.body}>
@@ -132,17 +153,24 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
             </Text>
             <View style={styles.sayRow}>
               <Icon size={22} color={reply.understood ? colors.accent : colors.textFaint} />
-              <Text style={[styles.say, { color: reply.understood ? colors.text : colors.textMuted, fontFamily: fonts.bold }]}>{finished ?? reply.say}</Text>
+              <Text style={[styles.say, { color: reply.understood ? colors.text : colors.textMuted, fontFamily: fonts.bold }]}>{busy ? 'Working on it…' : (finished?.say ?? reply.say)}</Text>
             </View>
-            {finished
+            {busy
               ? null
-              : reply.lines.map((line) => (
+              : (finished ? (finished.lines ?? []) : reply.lines).map((line) => (
                   <Text key={line} style={[styles.line, { color: colors.textMuted, fontFamily: fonts.regular }]}>
                     {line}
                   </Text>
                 ))}
             {reply.source ? <Text style={[styles.source, { color: colors.textFaint, fontFamily: fonts.medium }]}>{reply.source}</Text> : null}
             <View style={styles.buttons}>
+              {finished?.then ? (
+                <PressableSurface material="accent" radius={16} style={styles.jump} onPress={() => performAct(finished.then as Act, asked)}>
+                  <Text style={[styles.jumpLabel, { color: colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={1}>
+                    {finished.then.label}
+                  </Text>
+                </PressableSurface>
+              ) : null}
               {act ? (
                 <PressableSurface material="accent" radius={16} style={styles.jump} onPress={() => perform(reply, asked)}>
                   <Text style={[styles.jumpLabel, { color: colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={1}>

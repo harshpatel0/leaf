@@ -116,6 +116,32 @@ class NotificationsModule : Module() {
       live.map(::liveToMap)
     }
 
+    // The notifications of media apps, with their own buttons (Spotify's Like) and whether the playback is on another
+    // device. The Media card borrows both; the notification itself is never shown (the Live card leaves media alone).
+    AsyncFunction("getMediaNotifications") {
+      if (!hasNotificationAccess()) return@AsyncFunction emptyList<Map<String, Any?>>()
+      CanopyNotificationListenerService.byKey.values
+        .filter { it.packageName != context.packageName && it.notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) }
+        .map { sbn ->
+          val n = sbn.notification
+          val extras = n.extras
+          mapOf(
+            "key" to sbn.key,
+            "packageName" to sbn.packageName,
+            "title" to extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+            "text" to extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            "subText" to extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
+            "category" to n.category,
+            "remote" to isRemoteMedia(sbn),
+            "actions" to (n.actions?.mapIndexedNotNull { index, action ->
+              // Reply actions need text input - not offered.
+              if (action.remoteInputs?.isNotEmpty() == true) null
+              else mapOf("index" to index, "title" to (action.title?.toString() ?: ""))
+            } ?: emptyList<Map<String, Any>>()),
+          )
+        }
+    }
+
     AsyncFunction("openNotification") { key: String ->
       val sbn = CanopyNotificationListenerService.byKey[key] ?: return@AsyncFunction false
       val intent = sbn.notification.contentIntent

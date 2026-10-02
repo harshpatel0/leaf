@@ -107,6 +107,7 @@ export function TextSetting({
   onSave,
   secret = false,
   width = 180,
+  capitalize = false,
 }: {
   label: string;
   value: string;
@@ -114,6 +115,8 @@ export function TextSetting({
   onSave: (value: string) => void;
   secret?: boolean;
   width?: number;
+  /** A name people read (a list called “Shopping”): capitalise words and let the keyboard correct. Off for keys and addresses. */
+  capitalize?: boolean;
 }) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -134,8 +137,8 @@ export function TextSetting({
           placeholder={placeholder}
           placeholderTextColor={colors.textFaint}
           secureTextEntry={secret}
-          autoCapitalize="none"
-          autoCorrect={false}
+          autoCapitalize={capitalize ? 'words' : 'none'}
+          autoCorrect={capitalize}
           style={[styles.fieldInput, { color: colors.text, fontFamily: fonts.medium }]}
         />
       </Surface>

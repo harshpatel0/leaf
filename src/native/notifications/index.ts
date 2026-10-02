@@ -4,10 +4,11 @@ import type {
   MediaPlaybackState,
   NativeActiveNotification,
   NativeLiveNotification,
+  NativeMediaNotification,
   NativeMediaSession,
 } from 'notifications-module';
 
-export type { MediaCommand, MediaPlaybackState, NativeActiveNotification, NativeLiveNotification, NativeMediaSession };
+export type { MediaCommand, MediaPlaybackState, NativeActiveNotification, NativeLiveNotification, NativeMediaNotification, NativeMediaSession };
 
 /**
  * Sole app-level entry point for the notifications-module native calls - 
@@ -39,6 +40,10 @@ export function invokeNotificationAction(key: string, index: number): Promise<bo
 
 export function getMediaSessions(): Promise<NativeMediaSession[]> {
   return NotificationsModule.getMediaSessions();
+}
+
+export function getMediaNotifications(): Promise<NativeMediaNotification[]> {
+  return NotificationsModule.getMediaNotifications();
 }
 
 export function mediaCommand(sessionKey: string, command: MediaCommand, argument: number | null = null): Promise<boolean> {

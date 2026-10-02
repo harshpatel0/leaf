@@ -1,0 +1,254 @@
+import * as Location from 'expo-location';
+
+import { destinationIn, longestMentioned, stockQuery } from '@/assistant/specifiers';
+import { weatherPlace } from '@/assistant/actions';
+import { assistantUsesDeleted } from '@/assistant/store';
+import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
+import { serviceKey } from '@/data/connectionsStore';
+import { WIDGETS } from '@/root/registry';
+import { stopTitle, upcomingFor, useCommuteStore, visibleStops, refreshTrains, ensureTimetable, type CommuteData } from '@/root/widgets/commute/store';
+import { fetchTrainDepartures, lineStations, stationLabel, TRAIN_LINES, type TrainDeparture } from '@/root/widgets/commute/trains';
+import { fetchFeed, PRESET_FEEDS } from '@/root/widgets/news/feed';
+import { fetchScoreboard, LEAGUES, pickGames } from '@/root/widgets/sports/api';
+import { changeOf, fetchQuote, formatPrice, searchSymbols } from '@/root/widgets/stocks/api';
+import { fetchRoute, type RouteNow } from '@/root/widgets/traffic/api';
+import { resolveSuggestion, suggestPlaces } from '@/root/widgets/traffic/places';
+import { keyFor, origin, pickedWay, sourceOf, spotAt, trafficKeys, waysOf, type TrafficData } from '@/root/widgets/traffic/model';
+import { trafficSummary } from '@/root/widgets/TrafficWidget';
+import { fetchForecast, searchPlaces, type Forecast, type Place } from '@/root/widgets/weather/api';
+
+/**
+ * One-time answers without adding a card. For the kinds of card that ask the web (weather, traffic, trains,
+ * news, scores, stocks) the assistant fetches the same data the card would, from the same sources, and reads it
+ * - the card is never created, nothing appears on Root. What it fetches comes from WHAT YOU SAID ("traffic to
+ * Fremantle", "next train from Claremont") or, when that option is on, from what deleted cards kept. With neither
+ * it doesn't guess: it says it doesn't know and what to specify.
+ *
+ * Only runs when the question is submitted (never while typing): it goes online.
+ */
+export interface Looked {
+  say: string;
+  lines: string[];
+  /** The card's data, for "Keep it as a card" - the same card, set up the same way. Null: nothing worth keeping. */
+  keep: Record<string, unknown> | null;
+}
+
+export interface Lookup {
+  /** What it's looking up, for the preview ("Nairobi", "trains from Claremont"). */
+  name: string;
+  /** Null when it can't be answered (no such place). */
+  run: () => Promise<Looked | null>;
+}
+
+/** Nothing to go on: it doesn't know, and says what would tell it. */
+export interface Needs {
+  needs: { say: string; lines: string[] };
+}
+
+export const isNeeds = (found: Lookup | Needs): found is Needs => 'needs' in found;
+
+type Data = Record<string, unknown>;
+
+/** A card that only exists in memory, so the card's own summary can read what was fetched. */
+const unsaved = (type: WidgetType, data: Data): RootCard => ({ id: 'lookup', type, collapsed: false, updatedAt: Date.now(), data });
+
+/**
+ * What a DELETED card was last set up with (kept when a card is deleted, erased in Settings → Card data). Only used
+ * when "Also use deleted cards’ data" is on; otherwise it's as if there were none.
+ */
+const savedFor = (type: WidgetType): Data => (assistantUsesDeleted() ? ((useRootStore.getState().archived[type] ?? {}) as Data) : {});
+
+const USED_DELETED = 'Using what a deleted card kept - Settings → Card data erases it.';
+const minutesTo = (t: number, now: number) => Math.max(0, Math.ceil((t - now) / 60_000));
+const inMinutes = (t: number, now: number) => (minutesTo(t, now) <= 0 ? 'now' : `in ${minutesTo(t, now)} min`);
+
+/** Every train station on the Transperth lines, with the lines that stop there. */
+const STATIONS = (() => {
+  const byName = new Map<string, { station: string; label: string; lines: string[] }>();
+  for (const line of TRAIN_LINES) {
+    for (const station of lineStations(line)) {
+      const entry = byName.get(station) ?? { station, label: stationLabel(station), lines: [] };
+      entry.lines.push(line);
+      byName.set(station, entry);
+    }
+  }
+  return [...byName.values()];
+})();
+
+/** Whether the question names a train station ("from Claremont"). */
+export const namesStation = (question: string): boolean => longestMentioned(question, STATIONS, (s) => s.label) !== null;
+
+export function lookupFor(type: WidgetType, question: string): Lookup | Needs | null {
+  const saved = savedFor(type);
+  const usedSaved = Object.keys(saved).length > 0;
+  const note = (lines: string[]) => (usedSaved ? [...lines, USED_DELETED] : lines);
+
+  switch (type) {
+    case 'weather': {
+      const asked = weatherPlace(question);
+      const savedPlace = saved.place as Place | undefined;
+      if (!asked && !savedPlace) return { needs: { say: 'I don’t know where you are.', lines: ['Say a place - “weather in Perth” - or add a Weather card.'] } };
+      return {
+        name: asked ?? savedPlace?.name ?? 'the weather',
+        run: async () => {
+          const place = asked ? (await searchPlaces(asked))[0] : savedPlace;
+          if (!place) return null;
+          const forecast: Forecast = await fetchForecast(place);
+          const data: Data = { ...(asked ? {} : saved), place, forecast };
+          const toUnit = (c: number) => Math.round((data.unit as string) === 'f' ? (c * 9) / 5 + 32 : c);
+          const today = forecast.daily;
+          const lines = [`High ${toUnit(today.max[0])}° · low ${toUnit(today.min[0])}°`];
+          if (today.rainMax?.[0] != null) lines.push(`Chance of rain ${Math.round(today.rainMax[0])}%`);
+          return { say: WIDGETS.weather.summary(unsaved('weather', data)), lines: asked ? lines : note(lines), keep: data };
+        },
+      };
+    }
+
+    case 'commute': {
+      // A station named in the question - no card needed for that.
+      const named = longestMentioned(question, STATIONS, (s) => s.label);
+      if (named) {
+        return {
+          name: `trains from ${named.label}`,
+          run: async () => {
+            let board: TrainDeparture[] = [];
+            try {
+              for (const line of named.lines.slice(0, 3)) board = board.concat(await fetchTrainDepartures(line, named.station));
+            } catch {
+              return { say: 'Transperth didn’t answer just now.', lines: ['Try again in a moment.'], keep: null };
+            }
+            const now = Date.now();
+            const next = board.filter((d) => !d.cancelled && d.time >= now - 30_000).sort((a, b) => a.time - b.time).slice(0, 4);
+            if (next.length === 0) return { say: `Nothing is due from ${named.label} soon.`, lines: [], keep: null };
+            const where = (d: TrainDeparture) => `${d.destination}${d.platform ? ` · platform ${d.platform}` : ''}${d.status && !/on time/i.test(d.status) ? ` · ${d.status}` : ''}`;
+            return {
+              say: `${named.label} ${inMinutes(next[0].time, now)}`,
+              lines: [where(next[0]), ...next.slice(1).map((d) => `Then ${inMinutes(d.time, now).replace('in ', '')} - ${d.destination}`)],
+              keep: { stops: [{ kind: 'train', id: Math.random().toString(36).slice(2, 10), line: next[0].line, station: named.station }] },
+            };
+          },
+        };
+      }
+      const savedStops = visibleStops(saved as unknown as CommuteData).filter((s) => s.kind === 'train').slice(0, 2);
+      if (savedStops.length === 0) {
+        return { needs: { say: 'I don’t know which trains you use.', lines: ['Say a station - “next train from Claremont” - or add a Commute card.'] } };
+      }
+      return {
+        name: stopTitle(savedStops[0]),
+        run: async () => {
+          void ensureTimetable();
+          await Promise.all(savedStops.map((s) => (s.kind === 'train' ? refreshTrains(s, 0) : Promise.resolve())));
+          const now = Date.now();
+          const lines: string[] = [];
+          let say = `Nothing is due from ${stopTitle(savedStops[0])} soon.`;
+          savedStops.forEach((stop, i) => {
+            const next = upcomingFor(stop, useCommuteStore.getState(), now, 3);
+            if (next.length === 0) return;
+            if (i === 0) say = `${stopTitle(stop)} ${inMinutes(next[0].time, now)}`;
+            lines.push(`${stopTitle(stop)}: ${next.map((d) => `${d.destination} ${inMinutes(d.time, now)}`).join(', ')}`);
+          });
+          return { say, lines: note(lines), keep: null };
+        },
+      };
+    }
+
+    case 'traffic': {
+      const keys = trafficKeys();
+      const run = async (to: { name: string; lat: number; lon: number; detail?: string }, via: TrafficData | null): Promise<Looked> => {
+        const source = via ? sourceOf(via, keys) : sourceOf({} as TrafficData, keys);
+        let start = via ? origin(via) : null;
+        if (!start) {
+          // "From here": where you are now, if Leaf may know.
+          const allowed = (await Location.getForegroundPermissionsAsync()).granted;
+          if (!allowed) return { say: 'I need your location to start the drive from where you are.', lines: ['Allow location for Leaf, or say where from.'], keep: null };
+          const fix = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+          start = [fix.coords.latitude, fix.coords.longitude];
+        }
+        const way = via ? pickedWay(via) : { id: 'direct', via: [] as never[] };
+        const stops = [start, ...way.via.map(spotAt), spotAt(to)];
+        const route: RouteNow = await fetchRoute(source, keyFor(keys, source), stops);
+        const kept: Data = { ...(via ?? {}), to, drives: [{ ...route, wayId: way.id }] };
+        return { say: trafficSummary(unsaved('traffic', kept)), lines: [`To ${to.name}${via && waysOf(via).length > 1 ? ` · ${way.id}` : ''}`], keep: kept };
+      };
+      // A destination in the question - no card needed for that.
+      const destination = destinationIn(question);
+      if (destination) {
+        return {
+          name: `the drive to ${destination}`,
+          run: async () => {
+            const session = `assistant-${Date.now()}`;
+            const google = serviceKey('google-maps');
+            const hit = (await suggestPlaces(destination, null, google, session))[0];
+            if (!hit) return null;
+            return run(await resolveSuggestion(hit, google, session), null);
+          },
+        };
+      }
+      const data = saved as unknown as TrafficData;
+      if (!data.to) return { needs: { say: 'I don’t know where you drive.', lines: ['Say where to - “traffic to Fremantle” - or set up a Traffic card.'] } };
+      const to = data.to;
+      return {
+        name: `your drive to ${to.name}`,
+        run: async () => {
+          const found = await run(to, data);
+          return { ...found, lines: note(found.lines) };
+        },
+      };
+    }
+
+    case 'stocks': {
+      const query = stockQuery(question);
+      const savedSymbols = saved.symbols as string[] | undefined;
+      if (!query && !savedSymbols?.length) return { needs: { say: 'Which stock?', lines: ['Say a company or ticker - “how is Apple doing?” - or add a Stocks card.'] } };
+      return {
+        name: query ?? (savedSymbols ?? []).slice(0, 2).join(', '),
+        run: async () => {
+          let symbols = (savedSymbols ?? []).slice(0, 4);
+          if (query) {
+            const hit = (await searchSymbols(query))[0];
+            if (!hit) return null;
+            symbols = [hit.symbol];
+          }
+          const quotes = (await Promise.all(symbols.map((s) => fetchQuote(s).catch(() => null)))).filter((q): q is NonNullable<typeof q> => !!q);
+          if (quotes.length === 0) return null;
+          const lines = quotes.map((q) => {
+            const { percent } = changeOf(q);
+            return `${q.name !== q.symbol ? `${q.name} ` : ''}${q.symbol} ${formatPrice(q.price, q.currency)} ${percent >= 0 ? '+' : ''}${percent.toFixed(1)}%`;
+          });
+          return { say: lines[0], lines: query ? lines.slice(1) : note(lines.slice(1)), keep: { ...(query ? {} : saved), symbols } };
+        },
+      };
+    }
+
+    case 'sports': {
+      const named = longestMentioned(question, LEAGUES, (l) => l.name) ?? longestMentioned(question, LEAGUES, (l) => l.key);
+      const league = named ?? LEAGUES.find((l) => l.key === saved.league);
+      if (!league) return { needs: { say: 'Which league or team?', lines: ['Try “NBA scores” or “Premier League scores” - or add a Sports card.'] } };
+      return {
+        name: league.name,
+        run: async () => {
+          const picked = pickGames(await fetchScoreboard(league), 3);
+          if (picked.length === 0) return null;
+          const line = (g: (typeof picked)[number]) => `${g.away.short} ${g.state === 'pre' ? 'v' : `${g.away.score ?? '–'}–${g.home.score ?? '–'}`} ${g.home.short} · ${g.detail}`;
+          return { say: line(picked[0]), lines: named ? picked.slice(1).map(line) : note(picked.slice(1).map(line)), keep: { ...(named ? {} : saved), league: league.key } };
+        },
+      };
+    }
+
+    case 'news': {
+      // The news needs no one's settings: the default source will do.
+      const url = (saved.feedUrl as string | undefined) ?? PRESET_FEEDS[0].url;
+      return {
+        name: 'the news',
+        run: async () => {
+          const feed = await fetchFeed(url);
+          if (feed.items.length === 0) return null;
+          return { say: feed.items[0].title, lines: feed.items.slice(1, 4).map((i) => i.title), keep: { ...saved, feedUrl: url, feed } };
+        },
+      };
+    }
+
+    default:
+      return null;
+  }
+}
