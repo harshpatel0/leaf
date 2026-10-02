@@ -202,6 +202,8 @@ export interface Upcoming {
   train: TrainDeparture | null;
   /** A bus time tracked by Transperth (an estimate), not the timetable's. */
   live?: boolean;
+  /** A bus's timetable time, to say how far the shown time is from it (late or early). */
+  scheduled?: number;
   /** A train time from the downloaded timetable, because Transperth's live board couldn't be had. */
   timetable?: boolean;
   /** Where a tracked bus was [lat, lon] when Transperth's feed last said, for the map... */
@@ -743,9 +745,9 @@ export function upcomingFor(
       ...real.map((t): Upcoming => {
         // Not tracked: the timetable's time, shifted by what the route's tracked buses are doing.
         const time = t.live ? t.time : carried(stop, t.route, t.time, now, tracked.delays?.[t.route]);
-        return { key: `b${t.route}-${t.time}`, kind: 'bus', time, destination: t.headsign, route: t.route, train: null, live: t.live, position: t.position, positionAt: tracked.at };
+        return { key: `b${t.route}-${t.time}`, kind: 'bus', time, destination: t.headsign, route: t.route, train: null, live: t.live, scheduled: t.scheduled, position: t.position, positionAt: tracked.at };
       }),
-      ...rest.map((d): Upcoming => ({ key: `b${d.route}-${d.time}`, kind: 'bus', time: carried(stop, d.route, d.time, now, tracked.delays?.[d.route]), destination: d.headsign, route: d.route, train: null })),
+      ...rest.map((d): Upcoming => ({ key: `b${d.route}-${d.time}`, kind: 'bus', time: carried(stop, d.route, d.time, now, tracked.delays?.[d.route]), destination: d.headsign, route: d.route, train: null, scheduled: d.time })),
     ].sort((a, b) => a.time - b.time);
   }
   if (!table) return [];
@@ -756,6 +758,7 @@ export function upcomingFor(
     destination: d.headsign,
     route: d.route,
     train: null,
+    scheduled: d.time,
   }));
 }
 

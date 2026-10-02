@@ -65,7 +65,7 @@ import {
 } from '@/root/widgets/commute/store';
 import { alertDates, type ServiceAlert } from '@/root/widgets/commute/alerts';
 import { delayMinutes, isLateNight, lineEnds, lineStations, stationLabel, TRAIN_LINES } from '@/root/widgets/commute/trains';
-import { whereText } from '@/root/widgets/commute/describe';
+import { busStatus, busWhereText, whereText } from '@/root/widgets/commute/describe';
 import { TRAVEL_MODES } from '@/root/widgets/commute/travel';
 import { Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
@@ -504,10 +504,10 @@ function StopBlock({
                 ? 'Getting live times…'
                 : stale
                   ? `Last updated ${ago(age)}${error ? ` - ${error}` : ' - tap to refresh'}; times are approximate`
-                  : `Live from Transperth · ${ago(age)} · tap to refresh`
+                  : `Live · ${ago(age)}`
               : age == null || age > 60_000
                 ? 'Tracking unavailable - showing the timetable (~)'
-                : `Tracked buses · ${ago(age)} · tap to refresh; the rest are timetable (~)`}
+                : `Tracked · ${ago(age)} · the rest by timetable (~)`}
           </Text>
         </Pressable>
       ) : null}
@@ -544,16 +544,20 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
   const colors = useColors();
   const fonts = useFontFamily();
   const train = row.train;
-  // Where the train is now: only shown once the row is tapped.
+  const table = useCommuteStore((state) => (stop.kind === 'bus' ? state.buses[stop.stopId] : null));
+  // Where the train or bus is now: only shown once the row is tapped.
   const [showWhere, setShowWhere] = useState(false);
-  const where = train && !train.cancelled && !train.notListed && stop.kind === 'train' ? whereText(stop, row, now) : null;
+  const where =
+    train && !train.cancelled && !train.notListed && stop.kind === 'train' ? whereText(stop, row, now) : !train && table ? busWhereText(table, row, now) : null;
   const delay = train ? delayMinutes(train) : null;
-  const statusColor = train?.cancelled || (delay !== null && delay !== 0) ? colors.danger : colors.textMuted;
+  const bus = train ? null : busStatus(row);
+  // The status sits on the destination line, right-aligned, so the line below stays short.
+  const status = train?.status ? { text: train.status, bad: train.cancelled || (delay !== null && delay !== 0) } : bus;
   // A train that isn't being tracked yet (timetable only), or a board that's gone stale, can be off: marked ~ like buses.
   const approx = row.kind === 'bus' ? !row.live : !!train && (stale || !train.live) && !train.cancelled;
   const details = train
     ? [
-        `Leaves ${approx ? '~' : ''}${formatClock(row.time)}`,
+        `${approx ? '~' : ''}${formatClock(row.time)}`,
         train.platform ? `Plat ${train.platform}` : null,
         train.cars ? `${train.cars} cars` : null,
         train.notListed ? 'Not on Transperth’s board - may be cancelled' : null,
@@ -561,7 +565,7 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
       ]
         .filter(Boolean)
         .join(' · ')
-    : `Leaves ~${formatClock(row.time)}`;
+    : `${approx ? '~' : ''}${formatClock(row.time)}`;
 
   return (
     <View style={[styles.row, (train?.cancelled || train?.notListed) && styles.cancelled]}>
@@ -585,10 +589,14 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
           <Text style={[styles.destination, { color: colors.text, fontFamily: fonts.semibold }, train?.cancelled && styles.struck]} numberOfLines={1}>
             {`to ${row.destination}`}
           </Text>
+          {status ? (
+            <Text style={[styles.status, { color: status.bad ? colors.danger : colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+              {status.text}
+            </Text>
+          ) : null}
         </View>
         <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
           {details}
-          {train?.status ? <Text style={{ color: statusColor }}>{` · ${train.status}`}</Text> : null}
         </Text>
         {where && showWhere ? (
           <Text style={[styles.detail, { color: colors.accent, fontFamily: fonts.medium }]} numberOfLines={2}>
@@ -1618,6 +1626,10 @@ const styles = StyleSheet.create({
   destination: {
     fontSize: 14,
     flexShrink: 1,
+  },
+  status: {
+    fontSize: 11,
+    marginLeft: 'auto',
   },
   struck: {
     textDecorationLine: 'line-through',

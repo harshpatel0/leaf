@@ -29,6 +29,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'fixed', text: 'Commute bus map: a route that starts at your stop (like the 920 at Canning Bridge) no longer piles every bus on the stop. The map follows the trip that brings each bus in, stop by stop, so a bus 15 minutes away is drawn on its way, not already there.' },
       { kind: 'improved', text: 'Commute maps redraw far less often, so they run smoother and use less battery.' },
       { kind: 'new', text: 'Commute settings: move a stop into the group above or below with its up and down arrows, or hold its grip and drag it into another group.' },
+      { kind: 'improved', text: 'Commute departures are less crowded: the status (On time, 3 min late, 2 min early) sits on the destination line, and the line under it is just the time. Buses get the same status as trains - tracked buses against the timetable, others marked Timetable - and tapping a bus shows where it is (between which stops, how many stops away).' },
       { kind: 'fixed', text: 'Commute: the group tabs stay on screen when the group you switch to is empty, so you can get back to the others.' },
     ],
   },
