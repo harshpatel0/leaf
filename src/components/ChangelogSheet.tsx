@@ -2,6 +2,8 @@ import * as Application from 'expo-application';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { create } from 'zustand';
 
+import { useAssistantStore } from '@/assistant/store';
+import { useSuperchargeSheet } from '@/assistant/SuperchargeSheet';
 import { useExploreSettings } from '@/components/ExploreSettingsSheet';
 import { CHANGELOG, type ChangeKind } from '@/consts/changelog';
 import { useUiStore } from '@/data/uiStore';
@@ -27,7 +29,14 @@ export function showChangelogAfterUpdate(): void {
   if (!ui.onboarded) return;
   // The first launch of 1.5 from an older Leaf: the tour of settings (with a way on to What's new) comes first.
   const tour = !ui.settingsTourSeen;
-  setTimeout(() => (tour ? useExploreSettings.getState().setOpen(true) : useChangelogStore.getState().setOpen(true)), 900);
+  // Someone already using Leaf Assistant is offered its two new tricks (once), before What's new.
+  const assistant = useAssistantStore.getState();
+  const supercharge = assistant.enabled && !assistant.superchargeSeen;
+  setTimeout(() => {
+    if (tour) useExploreSettings.getState().setOpen(true);
+    else if (supercharge) useSuperchargeSheet.getState().setOpen(true);
+    else useChangelogStore.getState().setOpen(true);
+  }, 900);
 }
 
 const KIND_LABEL: Record<ChangeKind, string> = { new: 'NEW', improved: 'BETTER', fixed: 'FIXED', removed: 'GONE' };

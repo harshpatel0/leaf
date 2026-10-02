@@ -13,6 +13,7 @@ import { CardsSheet } from '@/root/CardsSheet';
 import { AssistantSheet } from '@/assistant/AssistantSheet';
 import { ChangelogSheet, showChangelogAfterUpdate } from '@/components/ChangelogSheet';
 import { ExploreSettingsSheet } from '@/components/ExploreSettingsSheet';
+import { SuperchargeSheet } from '@/assistant/SuperchargeSheet';
 import { pruneRemovedCards } from '@/root/pruneRemovedCards';
 import { BottomBar } from '@/components/BottomBar';
 import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
@@ -137,6 +138,8 @@ export default function RootLayout() {
               <ChangelogSheet />
               {/* The one-time "explore settings" prompt after an update to 1.5. */}
               <ExploreSettingsSheet />
+              {/* The one-time "supercharge Leaf Assistant" prompt after an update to 1.6, for people already using it. */}
+              <SuperchargeSheet />
               {/* Leaf Assistant: ask your cards a question. */}
               <AssistantSheet />
               <PortalHost />

@@ -39,6 +39,9 @@ interface AssistantState {
    */
   answerAnything: boolean;
   setAnswerAnything: (on: boolean) => void;
+  /** The 1.6 "supercharge Leaf Assistant" prompt (or the first-run tour that covers it) has been shown. */
+  superchargeSeen: boolean;
+  setSuperchargeSeen: (seen: boolean) => void;
 }
 
 export const useAssistantStore = create<AssistantState>()(
@@ -58,11 +61,13 @@ export const useAssistantStore = create<AssistantState>()(
       setEmbedding: (embedding) => set({ embedding }),
       answerAnything: false,
       setAnswerAnything: (answerAnything) => set({ answerAnything }),
+      superchargeSeen: false,
+      setSuperchargeSeen: (superchargeSeen) => set({ superchargeSeen }),
     }),
     {
       name: 'canopy.assistant.v1',
       storage: createJSONStorage(() => mmkvStorage),
-      partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted, embedding: s.embedding, answerAnything: s.answerAnything }),
+      partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted, embedding: s.embedding, answerAnything: s.answerAnything, superchargeSeen: s.superchargeSeen }),
     },
   ),
 );

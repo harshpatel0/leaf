@@ -33,6 +33,7 @@ import Animated, {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ASSISTANT_NOTE } from "@/assistant/AssistantSheet";
+import { AssistantTour } from "@/assistant/AssistantTour";
 import { useAssistantStore } from "@/assistant/store";
 import { AccentGrid } from "@/components/settings/AccentSheet";
 import { BackgroundPicker } from "@/components/settings/BackgroundSheet";
@@ -207,7 +208,7 @@ export default function Onboarding() {
             {step === "assistant" ? (
               <Step
                 title="Meet Leaf Assistant"
-                sub="Ask your cards a question - “when’s my next train?”, “what’s on my shopping list?” - and it answers, or jumps to the card."
+                sub="Ask your cards a question - “when’s my next train?”, “what’s on my shopping list?” - and it answers, or jumps to the card. Turn it on for a quick tour."
               >
                 <AssistantChoice />
               </Step>
@@ -571,6 +572,10 @@ function AssistantChoice() {
   const on = useAssistantStore((state) => state.enabled);
   const colors = useColors();
   const fonts = useFontFamily();
+  // The tour below covers what the 1.6 update prompt would tell an existing user: no need to show them that as well.
+  useEffect(() => {
+    useAssistantStore.getState().setSuperchargeSeen(true);
+  }, []);
   const pick = (value: boolean) => {
     haptics.select();
     useAssistantStore.getState().setEnabled(value);
@@ -601,6 +606,8 @@ function AssistantChoice() {
         </View>
         <Tick on={!on} />
       </PressableSurface>
+      {/* Switched on: a short tour of it, and the way to supercharge it. */}
+      {on ? <AssistantTour /> : null}
     </View>
   );
 }
