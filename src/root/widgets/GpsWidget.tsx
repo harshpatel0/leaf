@@ -1,8 +1,9 @@
 import { LocateFixed, Mountain, Navigation } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
+import { usePinnedStore } from '@/data/pinnedStore';
 import type { RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -10,8 +11,11 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Chip, ChipRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
-import { GPS_MAP_CREDIT, GpsMap } from '@/root/widgets/gps/GpsMap';
+import { GPS_MAP_CREDIT, GpsMap, type MapRoute } from '@/root/widgets/gps/GpsMap';
 import { compassPoint, refreshPlaceName, toKmh, useGpsFollow, useGpsStore } from '@/root/widgets/gps/gpsStore';
+import { LimitSign, NavBanner, NavFooter } from '@/root/widgets/gps/nav/NavHud';
+import { NavSheet } from '@/root/widgets/gps/nav/NavSheet';
+import { useNavLive, useNavStore } from '@/root/widgets/gps/nav/navStore';
 import { useNearbyFlights } from '@/root/widgets/gps/useNearbyFlights';
 import { PressableSurface, Surface } from '@/ui/Surface';
 
@@ -48,6 +52,16 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const place = useGpsStore((state) => state.place);
   const flights = useNearbyFlights(active && status === 'ready' && data.flights === true);
 
+  // Navigating: the route on the map, the next turn on top, the way to go below. Set up by Go.
+  const nav = useNavStore((state) => state.active);
+  const limitKmh = useNavLive((state) => state.limitKmh);
+  const [planning, setPlanning] = useState(false);
+  const route = useMemo<MapRoute | null>(() => {
+    if (!nav) return null;
+    const { points } = nav.route;
+    return { runs: nav.route.runs, end: points[points.length - 1], cameras: nav.cameras.map((c): [number, number] => [c.lat, c.lon]) };
+  }, [nav]);
+
   useEffect(() => {
     if (active && fix) void refreshPlaceName(fix);
   }, [active, fix]);
@@ -56,14 +70,39 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const speed = fix ? speedOf(fix.speed, units) : 0;
   const moving = !!fix && toKmh(fix.speed) >= MOVING_KMH;
   const bleed = fullscreen ? styles.bleedFull : compact ? styles.bleedCompact : styles.bleed;
-  const height = fullscreen ? undefined : expanded ? 310 : 170;
+  const height = fullscreen ? undefined : nav ? 300 : expanded ? 310 : 170;
+  const over = !!nav && limitKmh !== null && toKmh(fix?.speed ?? 0) > limitKmh + 2;
+
+  const speedPill = (
+      <Surface material="card" radius={999} style={styles.pill}>
+        {moving ? (
+          <>
+            <Text style={[styles.speed, { color: over ? colors.danger : colors.accent, fontFamily: fonts.heavy }]}>{Math.round(speed)}</Text>
+            <Text style={[styles.unit, { color: colors.textMuted, fontFamily: fonts.medium }]}>{units === 'mph' ? 'mph' : 'km/h'}</Text>
+          </>
+        ) : (
+          <Text style={[styles.still, { color: colors.text, fontFamily: fonts.semibold }]}>{fix ? 'Standing still' : 'No fix yet'}</Text>
+        )}
+      </Surface>
+  );
 
   return (
     <View style={[styles.frame, fullscreen ? styles.frameFull : { height }]}>
-      <GpsMap fix={fix} flights={flights} style={bleed} />
+      <GpsMap fix={fix} flights={flights} route={route} style={bleed} />
 
       <View style={styles.top}>{header}</View>
-      {place && status === 'ready' ? (
+      {nav ? (
+        <View style={styles.banner}>
+          <NavBanner compact={!expanded && !fullscreen} />
+        </View>
+      ) : null}
+      {!nav && status === 'ready' && (expanded || fullscreen) ? (
+        <PressableSurface material="accent" radius={999} style={styles.goTop} onPress={() => setPlanning(true)}>
+          <Navigation size={14} color={colors.accentInk} />
+          <Text style={[styles.goText, { color: colors.accentInk, fontFamily: fonts.bold }]}>Go</Text>
+        </PressableSurface>
+      ) : null}
+      {!nav && place && status === 'ready' ? (
         <Text style={[styles.place, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
           {place}
         </Text>
@@ -83,18 +122,18 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
         </View>
       ) : null}
 
-      <View style={styles.bottom}>
-        <Surface material="card" radius={999} style={styles.pill}>
-          {moving ? (
-            <>
-              <Text style={[styles.speed, { color: colors.accent, fontFamily: fonts.heavy }]}>{Math.round(speed)}</Text>
-              <Text style={[styles.unit, { color: colors.textMuted, fontFamily: fonts.medium }]}>{units === 'mph' ? 'mph' : 'km/h'}</Text>
-            </>
-          ) : (
-            <Text style={[styles.still, { color: colors.text, fontFamily: fonts.semibold }]}>{fix ? 'Standing still' : 'No fix yet'}</Text>
-          )}
-        </Surface>
-        {expanded || fullscreen ? (
+      <View style={nav ? styles.bottomNav : styles.bottom}>
+        {nav ? (
+          <View style={styles.speedRow}>
+            {speedPill}
+            {limitKmh !== null ? <LimitSign kmh={limitKmh} mph={units === 'mph'} /> : null}
+          </View>
+        ) : (
+          speedPill
+        )}
+        {nav ? (
+          <NavFooter />
+        ) : expanded || fullscreen ? (
           <View style={styles.side}>
             {fix?.heading != null ? (
               <Surface material="card" radius={999} style={styles.smallPill}>
@@ -117,6 +156,12 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
         ) : null}
       </View>
       <Text style={[styles.credit, { color: colors.textFaint, fontFamily: fonts.regular }]}>{GPS_MAP_CREDIT}</Text>
+      <NavSheet
+        visible={planning}
+        onClose={() => setPlanning(false)}
+        // Navigating isn't a pin: the card stays on Root while it guides you.
+        onStarted={() => usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id })}
+      />
     </View>
   );
 }
@@ -126,6 +171,8 @@ function GpsSettings({ card, update }: WidgetSettingsProps) {
   const fonts = useFontFamily();
   const data = card.data as GpsData;
   const flights = data.flights === true;
+  const voice = useNavStore((state) => state.voice);
+  const cameras = useNavStore((state) => state.cameraWarnings);
   return (
     <>
       <ChipRow label="Speed in">
@@ -141,6 +188,19 @@ function GpsSettings({ card, update }: WidgetSettingsProps) {
         {flights
           ? 'Planes within about 30 nautical miles show on the map with where they’re going, where from, and their flight code. This asks the free adsb.lol and adsb.fi trackers about every 20 seconds, which sends them where you are.'
           : 'Draw planes near you on the map - where they’re going, where from, and their code. Asks the free adsb.lol and adsb.fi trackers, which sends them where you are.'}
+      </Text>
+      <SettingRow label="Spoken directions">
+        <SmallButton selected={voice} onPress={() => useNavStore.getState().setVoice(!voice)}>
+          <Text style={[styles.buttonLabel, { color: voice ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{voice ? 'On' : 'Off'}</Text>
+        </SmallButton>
+      </SettingRow>
+      <SettingRow label="Speed camera warnings">
+        <SmallButton selected={cameras} onPress={() => useNavStore.getState().setCameraWarnings(!cameras)}>
+          <Text style={[styles.buttonLabel, { color: cameras ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{cameras ? 'On' : 'Off'}</Text>
+        </SmallButton>
+      </SettingRow>
+      <Text style={[styles.settingHint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+        Tap Go on the expanded card to get directions (routes, traffic and speed limits come from TomTom - the key Traffic uses). Camera warnings use fixed cameras volunteers have marked on OpenStreetMap: it misses some and knows nothing of mobile ones, and the rules on warnings differ from place to place, so check yours.
       </Text>
       <Text style={[styles.settingHint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
         The map is OpenStreetMap’s. Your position stays on this phone otherwise, and the card only listens to the GPS while it’s on screen.
@@ -184,6 +244,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  banner: {
+    position: 'absolute',
+    top: 36,
+    left: 0,
+    right: 0,
+  },
+  goTop: {
+    position: 'absolute',
+    top: 20,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 34,
+  },
+  goText: {
+    fontSize: 14,
+  },
   place: {
     position: 'absolute',
     top: 34,
@@ -214,6 +293,15 @@ const styles = StyleSheet.create({
   },
   allowText: {
     fontSize: 14,
+  },
+  bottomNav: {
+    gap: 8,
+    alignItems: 'flex-start',
+  },
+  speedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   bottom: {
     flexDirection: 'row',

@@ -8,6 +8,7 @@ import type { StopTimetable } from '@/native/transit';
 import { breakAtLandmark } from '@/root/widgets/commute/buses';
 import { fitView, projector, viewMetres, viewPx, type MapView, type XY } from '@/root/widgets/commute/railGeometry';
 import type { Upcoming } from '@/root/widgets/commute/store';
+import { useGlide } from '@/root/widgets/commute/useGlide';
 
 /** The view is never tighter than this (metres across). */
 const MIN_SPAN_M = 1200;
@@ -69,7 +70,7 @@ function snapToPath(path: { at: XY; before: number }[], point: XY): { away: numb
   return best;
 }
 
-type MapRoute = { route: string; headsign: string; color: string; path: { at: XY; before: number; name: string }[]; away: { at: XY; after: number; name: string }[] };
+type MapRoute = { route: string; headsign: string; dwell: number; color: string; path: { at: XY; before: number; name: string }[]; away: { at: XY; after: number; name: string }[] };
 
 /** Where a bus is that left the stop `since` seconds ago: along the stops after it, by time (null once past the last one). */
 function pointAfter(away: { at: XY; after: number }[], since: number): XY | null {
@@ -158,11 +159,10 @@ const BusMapBase = memo(function BusMapBase({ routes, width, height, scale, cx, 
  * two stops either side of where it should be by now (nothing here is tracked), each labelled with
  * its route and minutes away.
  */
-export function BusMap({ table, rows, left = [], now, height = 190, zoom = 1 }: { table: StopTimetable; rows: Upcoming[]; /** Buses that have already left this stop (timetable). */ left?: Upcoming[]; now: number; height?: number; zoom?: number }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
-  const [width, setWidth] = useState(0);
+type BusMapProps = { table: StopTimetable; rows: Upcoming[]; /** Buses that have already left this stop (timetable). */ left?: Upcoming[]; now: number; height?: number; zoom?: number };
 
+export function BusMap(props: BusMapProps) {
+  const { table } = props;
   const routes = useMemo(() => {
     if (!table.approach?.length || !table.lat || !table.lon) return null;
     const project = projector(table.lat, table.lon);
@@ -176,7 +176,13 @@ export function BusMap({ table, rows, left = [], now, height = 190, zoom = 1 }: 
     }));
   }, [table]);
 
-  if (!routes) return null;
+  return routes ? <BusMapDrawn {...props} routes={routes} /> : null;
+}
+
+function BusMapDrawn({ table, rows, left = [], now, height = 190, zoom = 1, routes }: BusMapProps & { routes: MapRoute[] }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [width, setWidth] = useState(0);
 
   const project = projector(table.lat as number, table.lon as number);
   const buses = rows
@@ -211,6 +217,11 @@ export function BusMap({ table, rows, left = [], now, height = 190, zoom = 1 }: 
     const at = match ? pointAfter(match.away, since) : null;
     return match && at ? [{ id: row.key, at, route: match.route, color: match.color, minutes: Math.max(1, Math.round(since / 60)) }] : [];
   });
+
+  // Slide each bus from where it was drawn to where it is now (so a tick or a new fix moves it, not jumps it).
+  const glided = useGlide({ ...Object.fromEntries(buses.map((b) => [b.id, b.at])), ...Object.fromEntries(gone.map((b) => [`gone-${b.id}`, b.at])) });
+  for (const b of buses) b.at = glided[b.id] ?? b.at;
+  for (const b of gone) b.at = glided[`gone-${b.id}`] ?? b.at;
 
   // Frame the stop and the buses being shown across the whole container (the farthest kept within MAX_SPAN_M of the stop).
   const within = MAX_SPAN_M / 2;

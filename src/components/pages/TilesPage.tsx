@@ -178,11 +178,37 @@ export function TilesPage() {
       setTrayOpen(true);
     };
     restore();
+    let retries: ReturnType<typeof setTimeout>[] = [];
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') restore();
+      retries.forEach(clearTimeout);
+      retries = [];
+      if (state !== 'active') return;
+      restore();
+      // The first write can land while the UI thread is still waking: say it again a moment later.
+      retries = [setTimeout(restore, 120), setTimeout(restore, 450)];
     });
-    return () => sub.remove();
+    return () => {
+      retries.forEach(clearTimeout);
+      sub.remove();
+    };
   }, [tray, veilFade]);
+
+  /**
+   * What's drawn and what the flags say can disagree (the shelf got put away without the flags hearing,
+   * or the other way round). The drawn state is the truth: at the start of a swipe the flags follow it,
+   * so the first swipe does the right thing instead of needing one the wrong way round to fix it.
+   */
+  const reconcileTray = useCallback(() => {
+    if (!trayModeRef.current) return;
+    const drawn = tray.value;
+    if (trayOpenRef.current && drawn < 0.02) {
+      trayOpenRef.current = false;
+      setTrayOpen(false);
+    } else if (!trayOpenRef.current && drawn > 0.98) {
+      trayOpenRef.current = true;
+      setTrayOpen(true);
+    }
+  }, [tray]);
 
   useEffect(() => {
     trayModeRef.current = trayMode;
@@ -269,6 +295,7 @@ export function TilesPage() {
         directionDecided.current = false;
         drivingTray.current = false;
         startedAtTop.current = false;
+        reconcileTray();
       })
       .onUpdate((e) => {
         if (!directionDecided.current) {
@@ -336,7 +363,7 @@ export function TilesPage() {
         }
       });
     return { native, pan };
-  }, [clearHold, setTray, tray, veilFade]);
+  }, [clearHold, reconcileTray, setTray, tray, veilFade]);
 
   const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
   // Drawers move up by the tray's height, into the space the widgets left.

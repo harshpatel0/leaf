@@ -3,12 +3,13 @@ import { Plane } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import Svg, { Circle, Defs, G, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Polygon, Polyline, Rect, Stop } from 'react-native-svg';
 
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { toKmh, zoomForSpeed, type GpsFix } from '@/root/widgets/gps/gpsStore';
+import { simplify, type LatLon, type Run } from '@/root/widgets/traffic/geo';
 
 /** OpenStreetMap's own tiles: keyless, with the app named as its policy asks, kept on disk. Credited on the card. */
 const tileSource = (z: number, x: number, y: number) => ({
@@ -35,6 +36,16 @@ function world(lat: number, lon: number): [number, number] {
   return [((lon + 180) / 360) * TILE, ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * TILE];
 }
 
+/** A route to draw: its traffic-coloured stretches, where it ends, and any fixed cameras on it. */
+export interface MapRoute {
+  runs: Run[];
+  end: LatLon;
+  cameras: LatLon[];
+}
+
+/** Road colours by how bad the traffic is: clear is the accent. */
+const TRAFFIC_COLORS = [null, '#F5C84C', '#F28C28', '#E5484D'] as const;
+
 /** A flight to draw: where it is, which way, and the words beside it. */
 export interface FlightPin {
   id: string;
@@ -53,7 +64,7 @@ export interface FlightPin {
  * new zoom. It glides between fixes instead of jumping. Nearby flights, if switched on, sit on it as little
  * planes with where they're going, where from, and their code.
  */
-export function GpsMap({ fix, flights, style }: { fix: GpsFix | null; flights: FlightPin[]; style?: StyleProp<ViewStyle> }) {
+export function GpsMap({ fix, flights, route = null, style }: { fix: GpsFix | null; flights: FlightPin[]; route?: MapRoute | null; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
   const theme = useUiStore((state) => state.theme);
   const dark = theme !== 'light' && theme !== 'sun';
@@ -66,6 +77,18 @@ export function GpsMap({ fix, flights, style }: { fix: GpsFix | null; flights: F
   const shiftX = useSharedValue(0);
   const shiftY = useSharedValue(0);
   const scale = useSharedValue(1);
+  // Heading up: the map turns about you so the way you're going is always up the card. The angle is kept unwrapped
+  // (it can pass 360) so a turn goes the short way round; it holds its last heading while you're standing still.
+  const turn = useSharedValue(0);
+  const turnTarget = useRef(0);
+  const heading = fix?.heading ?? null;
+  useEffect(() => {
+    if (heading === null) return;
+    const delta = ((((-heading - turnTarget.current) % 360) + 540) % 360) - 180;
+    if (Math.abs(delta) < 2) return;
+    turnTarget.current += delta;
+    turn.value = withTiming(turnTarget.current, { duration: 900, easing: Easing.out(Easing.cubic) });
+  }, [heading, turn]);
 
   const lat = fix?.lat;
   const lon = fix?.lon;
@@ -102,31 +125,50 @@ export function GpsMap({ fix, flights, style }: { fix: GpsFix | null; flights: F
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lat, lon, speed, ready]);
 
+  const turnStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
   const layerStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shiftX.value }, { translateY: shiftY.value }, { scale: scale.value }] }));
 
   const layout = useMemo(() => {
     if (!anchor || size.width === 0) return null;
     const zi = Math.max(3, Math.min(19, Math.round(anchor.zoom)));
-    const tileSize = TILE * 2 ** (anchor.zoom - zi);
     const k = 2 ** anchor.zoom;
     const [wx, wy] = world(anchor.lat, anchor.lon);
     const px = wx * k;
     const py = wy * k;
-    // Enough around the middle to cover the card while it's shifted and zoomed out a way.
-    const reach = Math.max(size.width, size.height) * 1.5;
-    const count = 2 ** zi;
-    const tiles: { key: string; x: number; y: number; left: number; top: number }[] = [];
-    for (let i = Math.floor((px - reach) / tileSize); i <= Math.floor((px + reach) / tileSize); i++) {
-      for (let j = Math.max(0, Math.floor((py - reach) / tileSize)); j <= Math.min(count - 1, Math.floor((py + reach) / tileSize)); j++) {
-        tiles.push({ key: `${i}:${j}`, x: ((i % count) + count) % count, y: j, left: i * tileSize - px + size.width / 2, top: j * tileSize - py + size.height / 2 });
+    // Enough around the middle to cover the card while it's shifted and zoomed out a way (and a little spare).
+    const reach = Math.max(size.width, size.height) * 1.7;
+    // The tiles at one zoom level over `reach` around you.
+    const cover = (level: number, room: number) => {
+      const tileSize = TILE * 2 ** (anchor.zoom - level);
+      const count = 2 ** level;
+      const out: { key: string; x: number; y: number; left: number; top: number }[] = [];
+      for (let i = Math.floor((px - room) / tileSize); i <= Math.floor((px + room) / tileSize); i++) {
+        for (let j = Math.max(0, Math.floor((py - room) / tileSize)); j <= Math.min(count - 1, Math.floor((py + room) / tileSize)); j++) {
+          out.push({ key: `${level}:${i}:${j}`, x: ((i % count) + count) % count, y: j, left: i * tileSize - px + size.width / 2, top: j * tileSize - py + size.height / 2 });
+        }
       }
-    }
+      return { level, tileSize, tiles: out };
+    };
+    const main = cover(zi, reach);
+    // Underneath, a coarser map (a sixteenth of the tiles, so it's there almost at once): while the sharp tiles of a new
+    // zoom level or a new spot are still arriving, you see this, blurry, rather than gaps.
+    const under = cover(Math.max(3, zi - 2), reach * 1.4);
+    const tileSize = main.tileSize;
+    const tiles = main.tiles;
     const place = (flightLat: number, flightLon: number): [number, number] => {
       const [fx, fy] = world(flightLat, flightLon);
       return [fx * k - px + size.width / 2, fy * k - py + size.height / 2];
     };
-    return { zi, tileSize, tiles, place };
+    return { zi, tileSize, tiles, under, place };
   }, [anchor, size]);
+
+  // The route thinned once (a long drive has thousands of points), then laid on the tiles wherever they're laid out.
+  const thinned = useMemo(() => (route ? route.runs.map((run) => ({ level: run.level, pts: simplify(run.pts, 0.00002) })) : null), [route]);
+  const drawn = useMemo(() => {
+    if (!layout || !thinned || !route) return null;
+    const line = (pts: LatLon[]) => pts.map((p) => layout.place(p[0], p[1]).map((v) => v.toFixed(1)).join(',')).join(' ');
+    return { runs: thinned.map((run) => ({ level: run.level, points: line(run.pts) })), end: layout.place(route.end[0], route.end[1]), cameras: route.cameras.map((c) => layout.place(c[0], c[1])) };
+  }, [layout, thinned, route]);
 
   const cx = size.width / 2;
   const cy = size.height / 2;
@@ -135,8 +177,17 @@ export function GpsMap({ fix, flights, style }: { fix: GpsFix | null; flights: F
   return (
     <View style={[style, styles.clip]} pointerEvents="none" onLayout={(e: LayoutChangeEvent) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       {layout ? (
+        <Animated.View style={[StyleSheet.absoluteFill, turnStyle]}>
         <Animated.View style={[StyleSheet.absoluteFill, layerStyle]}>
           <View style={[StyleSheet.absoluteFill, { opacity: dark ? 0.55 : 0.7, filter: tileFilter }]}>
+            {layout.under.tiles.map((tile) => (
+              <Image
+                key={tile.key}
+                source={tileSource(layout.under.level, tile.x, tile.y)}
+                cachePolicy="memory-disk"
+                style={[styles.tile, { left: tile.left, top: tile.top, width: layout.under.tileSize, height: layout.under.tileSize }]}
+              />
+            ))}
             {layout.tiles.map((tile) => (
               <Image
                 key={tile.key}
@@ -147,10 +198,25 @@ export function GpsMap({ fix, flights, style }: { fix: GpsFix | null; flights: F
               />
             ))}
           </View>
+          {drawn ? (
+            <Svg width={size.width} height={size.height} style={StyleSheet.absoluteFill}>
+              {drawn.runs.map((run, i) => (
+                <Polyline key={`c${i}`} points={run.points} fill="none" stroke={colors.backgroundSolid} strokeWidth={9} strokeLinejoin="round" strokeLinecap="round" opacity={0.85} />
+              ))}
+              {drawn.runs.map((run, i) => (
+                <Polyline key={i} points={run.points} fill="none" stroke={TRAFFIC_COLORS[run.level] ?? colors.accent} strokeWidth={5.5} strokeLinejoin="round" strokeLinecap="round" />
+              ))}
+              {drawn.cameras.map(([x, y], i) => (
+                <Circle key={`cam${i}`} cx={x} cy={y} r={5} fill={colors.danger} stroke={colors.backgroundSolid} strokeWidth={2} />
+              ))}
+              <Circle cx={drawn.end[0]} cy={drawn.end[1]} r={7} fill={colors.backgroundSolid} stroke={colors.accent} strokeWidth={3} />
+            </Svg>
+          ) : null}
           {flights.map((flight) => {
             const [x, y] = layout.place(flight.lat, flight.lon);
-            return <FlightMarker key={flight.id} flight={flight} x={x} y={y} scale={scale} />;
+            return <FlightMarker key={flight.id} flight={flight} x={x} y={y} scale={scale} turn={turn} />;
           })}
+        </Animated.View>
         </Animated.View>
       ) : null}
 
@@ -168,11 +234,8 @@ export function GpsMap({ fix, flights, style }: { fix: GpsFix | null; flights: F
         {fix ? (
           <G>
             <Circle cx={cx} cy={cy} r={19} fill={colors.accent} opacity={0.2} />
-            {fix.heading !== null ? (
-              <G transform={`rotate(${fix.heading} ${cx} ${cy})`}>
-                <Polygon points={`${cx},${cy - 26} ${cx - 8},${cy - 10} ${cx + 8},${cy - 10}`} fill={colors.accent} opacity={0.9} />
-              </G>
-            ) : null}
+            {/* The map turns to your heading, so the arrow always points up. */}
+            {fix.heading !== null ? <Polygon points={`${cx},${cy - 26} ${cx - 8},${cy - 10} ${cx + 8},${cy - 10}`} fill={colors.accent} opacity={0.9} /> : null}
             <Circle cx={cx} cy={cy} r={8} fill={colors.accent} stroke={colors.backgroundSolid} strokeWidth={3} />
           </G>
         ) : null}
@@ -183,11 +246,12 @@ export function GpsMap({ fix, flights, style }: { fix: GpsFix | null; flights: F
 }
 
 /** One flight on the map: a plane turned along its track, with where it's headed, where from, and its code. */
-function FlightMarker({ flight, x, y, scale }: { flight: FlightPin; x: number; y: number; scale: SharedValue<number> }) {
+function FlightMarker({ flight, x, y, scale, turn }: { flight: FlightPin; x: number; y: number; scale: SharedValue<number>; turn: SharedValue<number> }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  // The plane and its words keep their size however far the map is zoomed.
-  const keepSize = useAnimatedStyle(() => ({ transform: [{ scale: 1 / scale.value }] }));
+  // The plane and its words keep their size however far the map is zoomed
+  // ...and stays upright however the map is turned.
+  const keepSize = useAnimatedStyle(() => ({ transform: [{ scale: 1 / scale.value }, { rotate: `${-turn.value}deg` }] }));
   return (
     <Animated.View style={[styles.flight, { left: x - 12, top: y - 12 }, keepSize]}>
       <View style={[styles.plane, { backgroundColor: colors.backgroundSolid, borderColor: colors.accent }]}>

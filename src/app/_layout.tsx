@@ -14,6 +14,8 @@ import { ChangelogSheet, showChangelogAfterUpdate } from '@/components/Changelog
 import { pruneRemovedCards } from '@/root/pruneRemovedCards';
 import { BottomBar } from '@/components/BottomBar';
 import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
+import { NavRunner } from '@/root/widgets/gps/nav/NavRunner';
+import { NavStrip } from '@/root/widgets/gps/nav/NavStrip';
 import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { BlurTargetContext } from '@/context/BlurTargetContext';
 import { startBackgroundSync, useBackgroundUri } from '@/data/backgroundStore';
@@ -121,6 +123,9 @@ export default function RootLayout() {
               />
               {/* Pinned cards held at the top of every page (when set to keep them on screen). */}
               <StickyPinnedStrip />
+              {/* GPS navigation: follows the drive, and shows the next turn over every page. */}
+              <NavRunner />
+              <NavStrip />
               <BottomBar />
               {/* One app sheet for every page (long-press a tile). */}
               <AppActionsSheet app={sheetApp} onClose={closeSheet} />

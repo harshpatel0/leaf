@@ -14,6 +14,8 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { activateCard, deactivateCard, setViewing, touchCard } from '@/root/cardActivity';
+import { isNavigating } from '@/root/widgets/gps/nav/navStore';
+import { toast } from '@/ui/toast';
 import { CardGestureContext } from '@/root/CardGestureContext';
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
@@ -173,6 +175,12 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   }));
 
   const togglePin = () => {
+    // A drive being guided stays on Root: the GPS card can't be pinned until it ends.
+    if (card.type === 'gps' && !isPinned && isNavigating()) {
+      toast('Can’t pin the GPS card while it’s navigating');
+      close();
+      return;
+    }
     const target = { kind: 'card', cardId: card.id } as const;
     const store = usePinnedStore.getState();
     // Pinning: a little ghost of it flies off toward Tiles.

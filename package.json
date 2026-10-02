@@ -1,6 +1,6 @@
 {
   "name": "canopy",
-  "version": "1.4.9",
+  "version": "1.4.10",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/fira-code": "^0.4.1",
@@ -31,6 +31,7 @@
     "expo-print": "~57.0.2",
     "expo-router": "~57.0.23",
     "expo-sharing": "~57.0.22",
+    "expo-speech": "~57.0.3",
     "expo-splash-screen": "~57.0.9",
     "expo-status-bar": "~57.0.1",
     "expo-system-ui": "~57.0.4",

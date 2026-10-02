@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.10',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'improved', text: 'Trains and buses on the Commute maps now glide from one position to the next instead of jumping every few seconds, and a train’s arrow swings round smoothly as it turns. If a live reading puts one somewhere quite different from the timetable, it slips across quickly rather than crawling.' },
+      { kind: 'fixed', text: 'After leaving Leaf and coming back, the pinned tiles shelf could be out of step with itself: gone from the screen but still thinking it was up, so swiping up did nothing until you swiped down and up again. It now comes back as it was, and a swipe always follows what’s actually on screen.' },
+    ],
+  },
+  {
     version: '1.4.9',
     date: '2026-10-02',
     changes: [

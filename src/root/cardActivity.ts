@@ -5,6 +5,7 @@ import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { WIDGETS } from '@/root/registry';
+import { isNavigating } from '@/root/widgets/gps/nav/navStore';
 
 /**
  * Switching cards off without deleting them. A card that asks a web source (weather, commute, flights...)
@@ -84,6 +85,8 @@ function sweep(): void {
       continue;
     }
     // Only the kinds of card chosen in Settings sleep by themselves (and a card can opt out on its own).
+    // The GPS card never sleeps while it's guiding a drive.
+    if (card.type === 'gps' && isNavigating()) continue;
     if (pauseIdleMinutes <= 0 || !canDeactivate(card) || !sleepTypes.includes(card.type) || (card.data as { autoPause?: boolean }).autoPause === false) continue;
     // Looking at it open on Root, or holding it full screen, is use.
     if (viewing.has(card.id) || (watching && !card.collapsed)) lastUsed.set(card.id, now);

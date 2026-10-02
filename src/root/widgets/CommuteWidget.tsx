@@ -21,6 +21,7 @@ import { BusMap } from '@/root/widgets/commute/BusMap';
 import { BUS_LIVE_SOURCE_ENABLED } from '@/root/widgets/commute/busLive';
 import { POLL_MODES, usePollingStore, type PollMode } from '@/root/widgets/commute/pollingStore';
 import { RailMap } from '@/root/widgets/commute/RailMap';
+import { MAP_TICK_MS } from '@/root/widgets/commute/useGlide';
 import {
   activeGroupOf,
   DEFAULT_LEAVE,
@@ -294,8 +295,6 @@ function GroupTabs({ groups, active, onPick }: { groups: CommuteGroup[]; active:
   );
 }
 
-/** Maps move slowly (a bus a few pixels a minute), so they redraw every few seconds, not every second. */
-const MAP_TICK_MS = 5000;
 
 /** One stop's map: trains on their line, or the buses due on their way in. */
 const StopMap = memo(function StopMap({ stop, state, now, height }: { stop: CommuteStop; state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive' | 'railStops'>; now: number; height: number }) {

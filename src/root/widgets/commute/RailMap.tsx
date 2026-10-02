@@ -6,6 +6,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { fitView, key, layOut, projector, trainDirection, trainPoint, trainPointAfter, viewMetres, viewPx, type XY } from '@/root/widgets/commute/railGeometry';
 import { RAIL_LINES } from '@/root/widgets/commute/railLines';
+import { useGlide } from '@/root/widgets/commute/useGlide';
 import { lineStations, servesJourney, stationLabel, type TrainDeparture } from '@/root/widgets/commute/trains';
 
 /** Stations either side of the watched one that the view frames. */
@@ -29,16 +30,7 @@ const LEFT_STOPS = 2;
  * are), each with an arrow the way it's going. With `towards`, trains that
  * don't take you there are dimmed.
  */
-export function RailMap({
-  line,
-  station,
-  towards,
-  departures,
-  left = [],
-  now,
-  height = 190,
-  zoom = 1,
-}: {
+type RailMapProps = {
   line: string;
   station: string;
   towards?: string | null;
@@ -49,11 +41,11 @@ export function RailMap({
   height?: number;
   /** 1 is framed automatically; 2 is twice as close. */
   zoom?: number;
-}) {
-  const colors = useColors();
-  const fonts = useFontFamily();
-  const [width, setWidth] = useState(0);
-  const scene = useMemo(() => {
+};
+
+/** The network around the watched station: the line's layout, the other lines, the stations framed. */
+function useRailScene(line: string, station: string) {
+  return useMemo(() => {
     const data = RAIL_LINES[line];
     const order = lineStations(line);
     const here = order.findIndex((s) => key(s) === key(station));
@@ -67,8 +59,17 @@ export function RailMap({
     const framed = layout.stations.slice(Math.max(0, here - FRAME_STATIONS), here + FRAME_STATIONS + 1);
     return { data, order, here, layout, others, framed };
   }, [line, station]);
+}
 
-  if (!scene) return null;
+export function RailMap(props: RailMapProps) {
+  const scene = useRailScene(props.line, props.station);
+  return scene ? <RailMapDrawn {...props} scene={scene} /> : null;
+}
+
+function RailMapDrawn({ line, station, towards, departures, left = [], now, height = 190, zoom = 1, scene }: RailMapProps & { scene: NonNullable<ReturnType<typeof useRailScene>> }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [width, setWidth] = useState(0);
   const { data, order, here, layout, others, framed } = scene;
   // The framed stations spread over the whole container (room on the right for their names).
   const view = fitView(framed, width, height, { minSpan: MIN_SPAN_M, zoom, pad: { left: 14, right: 72, top: 22, bottom: 14 } });
@@ -91,7 +92,7 @@ export function RailMap({
       return [
         {
           id: `${d.tripId}-${d.time}`,
-          at: px(at),
+          at,
           heading: length > 0 ? ([ax / length, ay / length] as XY) : null,
           yours: !towards || servesJourney(line, station, d.destination, towards),
           minutes: Math.max(0, Math.ceil((d.time - now) / 60_000)),
@@ -112,13 +113,30 @@ export function RailMap({
     return [
       {
         id: `left-${d.destination}-${d.time}`,
-        at: px(at),
+        at,
         heading: length > 0 ? ([ax / length, ay / length] as XY) : null,
         yours: !towards || servesJourney(line, station, d.destination, towards),
         minutes: Math.max(1, Math.round(since / 60)),
       },
     ];
   });
+
+  // Slide each train from where it was drawn to where it is now, so a tick or a fresh time moves it rather than jumping it.
+  // The arrows glide too (as unit vectors, turned by sliding between them), so a heading change swings round rather than snapping.
+  const all = [...trains, ...gone];
+  const glided = useGlide({
+    ...Object.fromEntries(all.map((t) => [t.id, t.at])),
+    ...Object.fromEntries(all.flatMap((t) => (t.heading ? [[`heading-${t.id}`, t.heading]] : []))),
+  });
+  const drawn = <T extends { id: string; at: XY; heading: XY | null }>(t: T) => {
+    const turning = glided[`heading-${t.id}`];
+    const length = turning ? Math.hypot(turning[0], turning[1]) : 0;
+    // Opposite headings pass through nothing halfway; keep the target's then.
+    const heading: XY | null = turning && length > 0.1 ? [turning[0] / length, turning[1] / length] : t.heading;
+    return { ...t, at: px(glided[t.id] ?? t.at), heading };
+  };
+  const trainsDrawn = trains.map(drawn);
+  const goneDrawn = gone.map(drawn);
 
   // Grid lines through the view.
   const [west, north] = width > 0 ? viewMetres(view, 0, 0) : [0, 0];
@@ -166,7 +184,7 @@ export function RailMap({
               </G>
             );
           })}
-          {gone.map((t) => (
+          {goneDrawn.map((t) => (
             <G key={t.id} opacity={t.yours ? 0.6 : 0.3}>
               {t.heading ? <Polygon points={arrow(t.at, t.heading)} fill={colors.textMuted} stroke={colors.backgroundSolid} strokeWidth={1} /> : null}
               <Circle cx={t.at[0]} cy={t.at[1]} r={4} fill={colors.backgroundSolid} stroke={data.color} strokeWidth={1.5} strokeDasharray="2 2" />
@@ -175,7 +193,7 @@ export function RailMap({
               </SvgText>
             </G>
           ))}
-          {trains.map((t) => (
+          {trainsDrawn.map((t) => (
             <G key={t.id} opacity={t.yours ? 1 : 0.45}>
               <Circle cx={t.at[0]} cy={t.at[1]} r={9} fill={data.color} opacity={0.25} />
               {t.heading ? <Polygon points={arrow(t.at, t.heading)} fill={colors.text} stroke={colors.backgroundSolid} strokeWidth={1} /> : null}
