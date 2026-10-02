@@ -45,8 +45,6 @@ function pointAt(path: { at: XY; before: number; name: string }[], departsIn: nu
   return path[path.length - 1].at;
 }
 
-/** A GPS fix further than this from a route's path isn't on it (a detour, another variant): the bus is placed by the timetable instead. */
-const SNAP_M = 300;
 /** Past this long since a fix, a bus stops being moved on from it (the feed has gone quiet). */
 const COAST_S = 75;
 
@@ -281,12 +279,12 @@ function BusMapDrawn({ table, rows, left = [], now, height = 190, zoom = 1, rout
       if (row.position) {
         const fix = project(row.position);
         const snap = match ? snapToPath(match.path, fix) : null;
-        if (match && snap && snap.distance <= SNAP_M) {
+        if (match && snap) {
+          // A bus is never off its route (the GPS or the drawn path is a little out): the fix is snapped to the nearest point along it.
           const since = Math.min(COAST_S, Math.max(0, (now - (row.positionAt ?? now)) / 1000));
           at = pointAt(match.path, Math.max(0, snap.away - since) + match.dwell, match.dwell);
         } else {
-          // Not on the drawn route (another approach, a loop through the station): the bus stays on its route, placed by the
-          // timetable. Only a bus with no route to sit on is drawn where its fix is.
+          // No route to sit on: drawn where the fix is.
           at = match ? pointAt(match.path, away, match.dwell) : fix;
         }
       } else if (match) {
