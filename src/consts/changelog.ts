@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.5.3',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'fixed', text: 'Music playing on a Google Home speaker or Chromecast on your network keeps showing on the Live card, as before. (Spotify playing on another device now shows on the Media card instead of Live; this makes sure the speakers aren’t caught by that change.)' },
+    ],
+  },
+  {
     version: '1.5.2',
     date: '2026-10-02',
     changes: [

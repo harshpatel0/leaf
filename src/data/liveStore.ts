@@ -122,9 +122,16 @@ export function refreshMediaSoon(): void {
   setTimeout(() => void refreshMedia(), 700);
 }
 
+/**
+ * Cast hosts (the Google Home app, Play services): they post the notification for a Nest Hub or Chromecast on the network, which
+ * is how what a speaker is playing reaches the phone. That always belongs on Live - it's another device's playback, not an
+ * app's session here - so the filter below never touches it. (Same list as the native side.)
+ */
+const CAST_HOSTS = ['com.google.android.apps.chromecast.app', 'com.google.android.gms'];
+
 /** A media app's notification that the Media card already covers: the app has a media session, so the card has its controls. */
 const isMediaNotification = (item: NativeLiveNotification, media: NativeMediaSession[]) =>
-  media.some((m) => m.packageName === item.packageName && (item.category === 'transport' || item.title === m.title));
+  !CAST_HOSTS.includes(item.packageName) && media.some((m) => m.packageName === item.packageName && (item.category === 'transport' || item.title === m.title));
 
 /**
  * Live notifications, minus apps hidden from the Live card - and minus a media app's own notification (Spotify
