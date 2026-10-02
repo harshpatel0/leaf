@@ -21,6 +21,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.5.5',
+    date: '2026-10-02',
+    changes: [
+      { kind: 'new', text: 'Commute: add a bus stop by its route - type the bus number (“950”), choose a direction and pick the stop; the card then shows just that route.' },
+      { kind: 'new', text: 'Leaf Assistant answers “where is the 950?”, and looks things up on DuckDuckGo and Wikipedia when you ask. The Web Search card is gone.' },
+      { kind: 'fixed', text: 'Commute bus map: a route that starts at your stop (like the 920 at Canning Bridge) no longer piles every bus on the stop. The map follows the trip that brings each bus in, stop by stop, so a bus 15 minutes away is drawn on its way, not already there.' },
+      { kind: 'improved', text: 'Commute maps redraw far less often, so they run smoother and use less battery.' },
+      { kind: 'new', text: 'Commute settings: move a stop into the group above or below with its up and down arrows, or hold its grip and drag it into another group.' },
+      { kind: 'fixed', text: 'Commute: the group tabs stay on screen when the group you switch to is empty, so you can get back to the others.' },
+    ],
+  },
+  {
     version: '1.5.4',
     date: '2026-10-02',
     changes: [
