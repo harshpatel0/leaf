@@ -22,7 +22,12 @@ export type Plan =
   | { kind: 'theme'; theme: 'light' | 'dark' | 'focus' | 'sun' }
   | { kind: 'date' }
   /** A joke of a request - "will you marry me", "be my girlfriend", "are you single": answered in kind, with a way to get Tinder. */
-  | { kind: 'flirt' };
+  | { kind: 'flirt' }
+  /**
+   * Something to do in the Popcorn card: move an episode on or back, set the episode, mark a show watched, put one on the watchlist
+   * or Watching, or take one off. `text` is the title as it was said.
+   */
+  | { kind: 'popcorn'; op: 'next' | 'back' | 'set' | 'watched' | 'watching' | 'watchlist' | 'remove'; text: string; season?: number; episode?: number };
 
 /** The request without politeness ("can you please…", "hey leaf,") or a closing full stop. */
 export function tidy(question: string): string {
@@ -219,6 +224,38 @@ const FLIRT = [
   /^(?:marry|date)\s+(?:me|us)\b/i,
 ];
 
+const WATCHLIST = /(?:watch\s?list|to[- ]watch(?:\s+list)?|watch\s+later)/.source;
+const WATCHING = /(?:currently\s+watching|watching(?:\s+list)?|watching\s+now)/.source;
+const POPCORN_LISTS = /(?:watch\s?list|to[- ]watch(?:\s+list)?|watch\s+later|currently\s+watching|watching(?:\s+list)?|watched(?:\s+list)?|popcorn(?:\s+card)?|movies|tv shows|shows|library)/.source;
+
+/** Movies, shows and anime in the Popcorn card: "next episode of Severance", "add Dune to my watchlist", "mark Arcane as watched". */
+function popcornPlan(t: string): Plan | null {
+  let m: RegExpExecArray | null;
+  const show = (op: Extract<Plan, { kind: 'popcorn' }>['op'], text: string, rest: { season?: number; episode?: number } = {}): Plan => ({ kind: 'popcorn', op, text: text.trim(), ...rest });
+
+  // The episode you're on, moved on or back.
+  if ((m = /^(?:i\s+)?(?:just\s+)?(?:watched|finished|saw|completed)\s+(?:the\s+)?(?:next\s+|another\s+|an?\s+|one\s+more\s+)?episode\s+(?:of|from)\s+(.+)$/i.exec(t))) return show('next', m[1]);
+  if ((m = /^(?:go\s+to\s+|move\s+to\s+|skip\s+to\s+|advance\s+to\s+)?(?:the\s+)?next\s+episode\s+(?:of|for|on|in)\s+(.+)$/i.exec(t))) return show('next', m[1]);
+  if ((m = /^(?:increment|advance|bump)\s+(?:the\s+)?(?:episode\s+(?:of|for|on)\s+)?(.+)$/i.exec(t))) return show('next', m[1]);
+  if ((m = /^(?:go\s+back|back\s+up|undo)\s+(?:an?\s+|one\s+)?episode\s+(?:of|on|for|in)\s+(.+)$/i.exec(t)) ?? (m = /^(?:previous|last)\s+episode\s+(?:of|for|on|in)\s+(.+)$/i.exec(t))) return show('back', m[1]);
+  // "I'm on season 2 episode 5 of Severance", "set Severance to S2 E5".
+  if ((m = /^i(?:'m| am)\s+(?:up to|on|at)\s+(?:s|season\s*)(\d+)[\s,]*(?:e|ep|episode\s*)(\d+)\s+(?:of|on|in)\s+(.+)$/i.exec(t))) return show('set', m[3], { season: Number(m[1]), episode: Number(m[2]) });
+  if ((m = /^(?:set|put|move)\s+(.+?)\s+(?:to|at|on)\s+(?:s|season\s*)(\d+)[\s,]*(?:e|ep|episode\s*)(\d+)$/i.exec(t))) return show('set', m[1], { season: Number(m[2]), episode: Number(m[3]) });
+
+  // Done with a show or film.
+  if ((m = /^(?:mark|set)\s+(.+?)\s+as\s+(?:watched|seen|finished|completed?)$/i.exec(t)) ?? (m = /^i(?:'ve| have)?\s*(?:just\s+)?(?:finished\s+watching|watched\s+all\s+of|seen\s+all\s+of)\s+(.+)$/i.exec(t)) ?? (m = /^i(?:'ve| have)\s+watched\s+(.+)$/i.exec(t))) return show('watched', m[1]);
+
+  // Wanting to watch it, or watching it now.
+  if ((m = new RegExp(`^(?:add|put|save|stick)\\s+(.+?)\\s+(?:to|on|onto|in|into)\\s+(?:my|the|our)?\\s*${WATCHLIST}$`, 'i').exec(t))) return show('watchlist', m[1]);
+  if ((m = new RegExp(`^${WATCHLIST}\\s+(.+)$`, 'i').exec(t))) return show('watchlist', m[1]);
+  if ((m = /^(?:i\s+)?(?:want|wanna)\s+to\s+watch\s+(.+)$/i.exec(t))) return show('watchlist', m[1]);
+  if ((m = /^(?:start|begin)\s+watching\s+(.+)$/i.exec(t)) ?? (m = /^i(?:'m| am)\s+(?:now\s+)?watching\s+(.+)$/i.exec(t)) ?? (m = new RegExp(`^(?:add|put)\\s+(.+?)\\s+(?:to|on|in)\\s+(?:my|the)?\\s*${WATCHING}$`, 'i').exec(t))) return show('watching', m[1]);
+
+  // Off the lists.
+  if ((m = new RegExp(`^(?:remove|delete|take|drop|get rid of)\\s+(.+?)\\s+(?:from|off|out of)\\s+(?:my|the|our)?\\s*${POPCORN_LISTS}$`, 'i').exec(t))) return show('remove', m[1]);
+  return null;
+}
+
 export function planAction(question: string, now = Date.now()): Plan | null {
   const t = tidy(question);
   if (!t) return null;
@@ -226,6 +263,10 @@ export function planAction(question: string, now = Date.now()): Plan | null {
 
   // Jokes about dating the assistant ("marry me", "be my girlfriend", "are you single").
   if (FLIRT.some((pattern) => pattern.test(t))) return { kind: 'flirt' };
+
+  // Popcorn: before the task patterns, which would take "add X to my watchlist" for a to-do.
+  const popcorn = popcornPlan(t);
+  if (popcorn) return popcorn;
 
   // The running timer and stopwatch.
   if (/^(?:pause|hold|freeze)\s+(?:the|my)?\s*timer$/i.test(t)) return { kind: 'timer-op', op: 'pause' };

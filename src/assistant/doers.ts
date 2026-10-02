@@ -1,4 +1,7 @@
+import { serviceKey } from '@/data/connectionsStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
+import { DEFAULT_REGION, onList, type ListKey, type PopcornData, type SavedTitle } from '@/root/widgets/PopcornWidget';
+import { fetchDetails, searchTitles } from '@/root/widgets/popcorn/tmdb';
 import { todoLists, type TodoList } from '@/root/widgets/TodoWidget';
 import { cancelTimerAlarm, scheduleReminderAlarm, scheduleTimerAlarm } from '@/utils/timerAlarm';
 
@@ -198,4 +201,71 @@ export function daysUntil(target: string, now: number): UntilResult | null {
     return { name: day.label, days: Math.round((date.getTime() - today.getTime()) / 86_400_000), date, card: null };
   }
   return null;
+}
+
+// ------------------------------------------------------------------ Popcorn
+
+/** The titles saved in a Popcorn card. */
+export const popcornTitles = (card: RootCard): SavedTitle[] => (card.data as PopcornData).titles ?? [];
+
+/**
+ * The saved title a request means: by name, best fit above `min`. Ties go to a title on the list the request is about
+ * (a show being watched for "next episode", the watchlist for "start watching").
+ */
+export function findTitle(titles: SavedTitle[], query: string, prefer?: ListKey, min = 0.5): SavedTitle | null {
+  let best: { title: SavedTitle; score: number } | null = null;
+  for (const title of titles) {
+    let score = fit(title.name, query);
+    if (score < min) continue;
+    if (prefer && title.list === prefer) score += 0.1;
+    if (!best || score > best.score) best = { title, score };
+  }
+  return best ? (best as { title: SavedTitle }).title : null;
+}
+
+function writeTitles(cardId: string, change: (titles: SavedTitle[]) => SavedTitle[]) {
+  const card = freshCard(cardId);
+  if (!card) return;
+  write(cardId, { titles: change(popcornTitles(card)) });
+}
+
+/** A title put on another list, keeping what's recorded (progress, stars) - the card's own list buttons. */
+export function moveTitle(cardId: string, key: string, list: ListKey) {
+  writeTitles(cardId, (titles) => titles.map((t) => (t.key === key ? onList(t, t, list, Date.now()) : t)));
+}
+
+/** "I'm on this episode": the show goes on Watching (if it wasn't) at `progress`. */
+export function setProgress(cardId: string, key: string, progress: { season: number; episode: number }) {
+  const now = Date.now();
+  writeTitles(cardId, (titles) => titles.map((t) => (t.key === key ? { ...onList(t, t, 'watching', now), progress, touchedAt: now } : t)));
+}
+
+export function removeTitle(cardId: string, key: string) {
+  writeTitles(cardId, (titles) => titles.filter((t) => t.key !== key));
+}
+
+/**
+ * Adds a title by name: TMDB's best match for it, put on `list` (moved there if it's already saved). It goes online, so it's only
+ * ever run from a tap. Resolves to what was saved, or why it couldn't be.
+ */
+export async function addTitle(cardId: string, query: string, list: ListKey): Promise<{ ok: true; title: SavedTitle } | { ok: false; reason: string }> {
+  const apiKey = serviceKey('tmdb');
+  if (!apiKey) return { ok: false, reason: 'Add your TMDB key in Settings → Root → Connections first.' };
+  try {
+    const [hit] = await searchTitles(apiKey, query);
+    if (!hit) return { ok: false, reason: `Nothing on TMDB called “${query}”.` };
+    const card = freshCard(cardId);
+    if (!card) return { ok: false, reason: 'The Popcorn card has gone.' };
+    const region = (card.data as PopcornData).region || DEFAULT_REGION;
+    const details = await fetchDetails(apiKey, hit.type, hit.id, region);
+    // From the store, not from before the fetch: the card may have changed meanwhile.
+    const now = freshCard(cardId);
+    const titles = now ? popcornTitles(now) : [];
+    const saved = titles.find((t) => t.key === details.key) ?? null;
+    const title = onList(details, saved, list, Date.now());
+    write(cardId, { titles: [title, ...titles.filter((t) => t.key !== title.key)] });
+    return { ok: true, title };
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : 'TMDB didn’t answer.' };
+  }
 }

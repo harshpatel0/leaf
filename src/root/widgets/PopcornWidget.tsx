@@ -28,7 +28,7 @@ import { ChipScroll } from '@/ui/ChipScroll';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
-type ListKey = 'watching' | 'watchlist' | 'watched';
+export type ListKey = 'watching' | 'watchlist' | 'watched';
 
 const LISTS: { key: ListKey; label: string; Icon: typeof Eye; empty: string }[] = [
   { key: 'watching', label: 'Watching', Icon: Eye, empty: 'Nothing on right now. Pick something off the watchlist and grab the popcorn.' },
@@ -37,7 +37,7 @@ const LISTS: { key: ListKey; label: string; Icon: typeof Eye; empty: string }[] 
 ];
 
 /** A title in your library. */
-interface SavedTitle extends TitleDetails {
+export interface SavedTitle extends TitleDetails {
   list: ListKey;
   addedAt: number;
   /** When it was last touched (moved list, next episode): the most recent comes first. */
@@ -51,7 +51,7 @@ interface SavedTitle extends TitleDetails {
   seasonInfo?: Record<number, SeasonInfo>;
 }
 
-interface PopcornData {
+export interface PopcornData {
   /** Two-letter region for where things stream. */
   region?: string;
   titles?: SavedTitle[];
@@ -60,7 +60,7 @@ interface PopcornData {
   viewing?: TitleHit | null;
 }
 
-const DEFAULT_REGION = 'AU';
+export const DEFAULT_REGION = 'AU';
 /** A saved title's details are fetched again after this (new episodes, ratings). */
 const STALE_MS = 24 * 3600_000;
 const SEARCH_DELAY_MS = 350;
@@ -97,7 +97,7 @@ function episodeOf(t: { seasonInfo?: Record<number, SeasonInfo> }, season: numbe
 }
 
 /** The episode after the one you're on; null when you're on the last one out. */
-function nextOf(t: SavedTitle): { season: number; episode: number } | null {
+export function nextOf(t: SavedTitle): { season: number; episode: number } | null {
   if (!t.progress) return null;
   const next = stepEpisode(t, 1);
   const count = t.seasons[next.season - 1] ?? 0;
@@ -134,7 +134,7 @@ async function loadSeasons(apiKey: string, id: number, seasons: number[]): Promi
 }
 
 /** One episode on (or back), across seasons. */
-function stepEpisode(t: SavedTitle, delta: 1 | -1): { season: number; episode: number } {
+export function stepEpisode(t: SavedTitle, delta: 1 | -1): { season: number; episode: number } {
   const at = t.progress ?? { season: 1, episode: 1 };
   let { season, episode } = at;
   episode += delta;
@@ -153,7 +153,7 @@ function stepEpisode(t: SavedTitle, delta: 1 | -1): { season: number; episode: n
 }
 
 /** A title put on `list` - added, or moved keeping what you'd recorded (progress, stars). */
-function onList(details: TitleDetails, saved: SavedTitle | null, list: ListKey, now: number): SavedTitle {
+export function onList(details: TitleDetails, saved: SavedTitle | null, list: ListKey, now: number): SavedTitle {
   return {
     ...details,
     list,

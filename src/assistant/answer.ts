@@ -11,7 +11,8 @@ import { buildEntities, cardIdOf, partOf, typeOfWidgetId } from '@/assistant/cat
 import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from '@/assistant/store';
 import { busRouteIn, definitionOf, explicitSearch, flightCodeIn } from '@/assistant/specifiers';
 import { busWhereLookup, isNeeds, lookupFor, namesStation, type Lookup, type Needs } from '@/assistant/lookups';
-import { addReminder, clearDoneTasks, daysUntil, findTask, removeTask, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
+import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
+import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
 import { topicFor } from '@/assistant/topics';
 import { syncEmbedding, understand, type AssistantMatch } from '@/native/assistant';
 import { THEME_LABEL } from '@/consts/colors';
@@ -601,6 +602,96 @@ function flirtReply(text: string): Reply {
   });
 }
 
+const POPCORN_LIST_LABEL = { watching: 'Watching', watchlist: 'your watchlist', watched: 'Watched' } as const;
+
+/**
+ * Popcorn: move an episode on or back, set the episode, mark a show watched, put one on the watchlist or Watching, or take one off.
+ * Everything that only touches the card runs as soon as it's asked; adding a title that isn't saved yet looks it up on TMDB, so that
+ * waits for a tap.
+ */
+function popcornReply(plan: Extract<Plan, { kind: 'popcorn' }>): Reply {
+  const gate = available('popcorn', 'popcorn');
+  if ('reply' in gate) return gate.reply;
+  const card = gate.card;
+  const base = opener(card);
+  const titles = popcornTitles(card);
+  const prefer = plan.op === 'watchlist' ? undefined : plan.op === 'watching' ? 'watchlist' : plan.op === 'watched' ? 'watching' : plan.op === 'remove' ? undefined : 'watching';
+  const saved = findTitle(titles, plan.text, prefer);
+  const asked = `“${plan.text}”`;
+
+  // Putting something on a list: moved if it's already saved, looked up on TMDB (a tap) if it isn't.
+  if (plan.op === 'watchlist' || plan.op === 'watching') {
+    const list = plan.op;
+    if (saved) {
+      if (saved.list === list) return reply('popcorn', `“${saved.name}” is already on ${POPCORN_LIST_LABEL[list]}.`, base);
+      return doing('popcorn', `Move “${saved.name}” to ${POPCORN_LIST_LABEL[list]}`, { label: 'Move it', doneSay: `“${saved.name}” is on ${POPCORN_LIST_LABEL[list]}.`, auto: true, closes: false, run: () => moveTitle(card.id, saved.key, list) }, base);
+    }
+    return doing(
+      'popcorn',
+      `Add ${asked} to ${POPCORN_LIST_LABEL[list]}`,
+      {
+        label: `Add ${plan.text}`,
+        doneSay: `Added ${asked}.`,
+        auto: false,
+        closes: false,
+        shows: true,
+        run: async (): Promise<ActResult> => {
+          const added = await addTitle(card.id, plan.text, list);
+          return added.ok ? { say: `Added “${added.title.name}”${added.title.year ? ` (${added.title.year})` : ''} to ${POPCORN_LIST_LABEL[list]}.` } : { say: added.reason };
+        },
+      },
+      { lines: ['Looks it up on TMDB - the one thing this does online.'], ...base },
+    );
+  }
+
+  if (!saved) return reply('popcorn', `I can’t find ${asked} in your Popcorn card.`, { lines: ['Add it first - “add it to my watchlist”.'], ...base });
+  const name = `“${saved.name}”`;
+
+  if (plan.op === 'remove') return doing('popcorn', `Remove ${name} from Popcorn`, { label: 'Remove it', doneSay: `Removed ${name}.`, auto: true, closes: false, run: () => removeTitle(card.id, saved.key) }, base);
+  if (plan.op === 'watched') {
+    if (saved.list === 'watched') return reply('popcorn', `${name} is already on Watched.`, base);
+    return doing('popcorn', `Mark ${name} as watched`, { label: 'Mark watched', doneSay: `${name} is on Watched.`, auto: true, closes: false, run: () => moveTitle(card.id, saved.key, 'watched') }, base);
+  }
+
+  // Episodes: only TV has them.
+  if (saved.type !== 'tv') return reply('popcorn', `${name} is a movie - it has no episodes.`, base);
+  const on = saved.list === 'watching' ? saved.progress : undefined;
+  if (plan.op === 'set') {
+    const season = plan.season ?? 1;
+    const episode = plan.episode ?? 1;
+    const inSeason = saved.seasons[season - 1];
+    if (saved.seasons.length > 0 && (season > saved.seasons.length || (inSeason && episode > inSeason) || season < 1 || episode < 1)) {
+      return reply('popcorn', `${name} has no season ${season} episode ${episode}.`, { lines: [saved.seasons.map((n, i) => `Season ${i + 1}: ${n} episodes`).slice(0, 6).join(' · ')], ...base });
+    }
+    return doing('popcorn', `Set ${name} to S${season} E${episode}`, { label: `Go to S${season} E${episode}`, doneSay: `${name} is on S${season} E${episode}.`, auto: true, closes: false, run: () => setProgress(card.id, saved.key, { season, episode }) }, base);
+  }
+  if (!on) {
+    // Not being watched yet: it starts from the first episode.
+    return doing('popcorn', `Start ${name} at S1 E1`, { label: 'Start watching', doneSay: `${name} is on S1 E1.`, auto: true, closes: false, run: () => setProgress(card.id, saved.key, { season: 1, episode: 1 }) }, { lines: [`It wasn’t on Watching yet.`], ...base });
+  }
+  if (plan.op === 'next') {
+    const next = nextOf(saved);
+    if (!next) {
+      return doing('popcorn', `${name} is on its last episode (S${on.season} E${on.episode}).`, { label: 'Mark watched', doneSay: `${name} is on Watched.`, auto: false, closes: false, run: () => moveTitle(card.id, saved.key, 'watched') }, base);
+    }
+    return doing('popcorn', `Move ${name} on to S${next.season} E${next.episode}`, { label: 'Next episode', doneSay: `${name} is on S${next.season} E${next.episode}.`, auto: true, closes: false, run: () => setProgress(card.id, saved.key, next) }, { lines: [`Was S${on.season} E${on.episode}`], ...base });
+  }
+  const back = stepEpisode(saved, -1);
+  if (back.season === on.season && back.episode === on.episode) return reply('popcorn', `${name} is already on its first episode.`, base);
+  return doing('popcorn', `Move ${name} back to S${back.season} E${back.episode}`, { label: 'Back an episode', doneSay: `${name} is on S${back.season} E${back.episode}.`, auto: true, closes: false, run: () => setProgress(card.id, saved.key, back) }, { lines: [`Was S${on.season} E${on.episode}`], ...base });
+}
+
+/** "Tick off Severance" when no task says that but a saved title does: it's the show that's done. */
+function popcornTickOff(text: string): Reply | null {
+  const popcorn = useRootStore.getState().cards.find((c) => c.type === 'popcorn' && !c.deactivated);
+  if (!popcorn || !isWidgetEnabled('popcorn')) return null;
+  if (!findTitle(popcornTitles(popcorn), text, 'watching', 0.85)) return null;
+  // A task of that name on any to-do list means it's the task.
+  const lists = useRootStore.getState().cards.filter((c) => c.type === 'todo').flatMap((c) => todoLists(c.data as Parameters<typeof todoLists>[0]));
+  if (findTask(lists, text, 'open', 0, null)) return null;
+  return popcornReply({ kind: 'popcorn', op: 'watched', text });
+}
+
 function reminderReply(plan: Extract<Plan, { kind: 'reminder' }>): Reply {
   const gate = isWidgetEnabled('reminders') ? null : available('reminder', 'reminders');
   if (gate && 'reply' in gate) return gate.reply;
@@ -747,6 +838,8 @@ function help(): Reply {
     '“Look up the movie Inception”',
     '“Remind me to call mum at 5pm”',
     '“Tick off milk”',
+    '“Next episode of Severance”',
+    '“Add Dune to my watchlist”',
     '“Pause the timer”',
     '“Pause the music”',
     '“How many days until Christmas?”',
@@ -775,6 +868,12 @@ export function ask(question: string): Reply | null {
   // Something to DO ("set a timer for 5 minutes", "add milk to my list") comes before the engine's guess at a question.
   const plan = planAction(text);
   if (plan?.kind === 'task') return addTask(plan.text, plan.listHint, matches);
+  // "Tick off Severance" is the show when no task says that and a Popcorn title does.
+  if (plan?.kind === 'task-op' && plan.op === 'done') {
+    const show = popcornTickOff(plan.text);
+    if (show) return show;
+  }
+  if (plan?.kind === 'popcorn') return popcornReply(plan);
   if (plan?.kind === 'task-op') return taskOpReply(plan, matches);
   if (plan?.kind === 'reminder') return reminderReply(plan);
   if (plan?.kind === 'timer-op') return timerReply(plan.op);
