@@ -150,7 +150,7 @@ export function TilesPage() {
   const veilFade = useSharedValue(0);
 
   const setTray = useCallback(
-    (open: boolean) => {
+    (open: boolean, quiet = false) => {
       const wasOpen = trayOpenRef.current;
       tray.value = withTiming(open ? 1 : 0, { duration: open ? VEIL_APPEAR_MS : 240 }, (finished) => {
         if (!finished) return;
@@ -165,7 +165,7 @@ export function TilesPage() {
         veilFade.value = 1;
         setVeilLive(true);
       }
-      if (open !== trayOpenRef.current) haptics.tick();
+      if (!quiet && open !== trayOpenRef.current) haptics.tick();
       trayOpenRef.current = open;
       setTrayOpen(open);
     },
@@ -226,13 +226,19 @@ export function TilesPage() {
     if (!trayMode && trayOpenRef.current) setTray(false);
   }, [trayMode, setTray]);
 
-  // Arriving on Tiles from another page brings the tucked-away tiles up by themselves. Coming home from
-  // an app doesn't change the page, so it leaves the tray as it was (the restore above).
+  // Changing page - arriving on Tiles from Root, the Drawer or Back, or leaving it - tucks the pinned tiles away, so they never
+  // sit up by themselves (and the cards over the other pages fold back out). The exception: a tile being dragged over from the
+  // Drawer, which needs the tray up to be dropped onto. Coming home from an app doesn't change the page, so it leaves the tray
+  // as it was (the restore above).
   useEffect(
     () =>
       useUiStore.subscribe((state, prev) => {
-        if (state.settledPage === prev.settledPage || state.settledPage !== PageId.Tiles) return;
-        if (trayModeRef.current && !trayOpenRef.current) setTray(true);
+        if (state.settledPage === prev.settledPage || !trayModeRef.current) return;
+        if (state.settledPage === PageId.Tiles && useDragStore.getState().drag !== null) {
+          if (!trayOpenRef.current) setTray(true);
+          return;
+        }
+        if (trayOpenRef.current) setTray(false, true);
       }),
     [setTray],
   );
