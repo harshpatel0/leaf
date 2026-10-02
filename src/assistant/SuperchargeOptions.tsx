@@ -60,7 +60,7 @@ export function SuperchargeOptions() {
         <View style={styles.text}>
           <Text style={[styles.title, { color: colors.text, fontFamily: fonts.bold }]}>Search the internet</Text>
           <Text style={[styles.sub, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-            When it can’t place a question, look it up on DuckDuckGo and Wikipedia and show what they say - with a note not to trust it, because Leaf Assistant isn’t trained on that. It goes online, only when you press go.
+            When it can’t place a question, look it up on DuckDuckGo and Wikipedia and show what they say - marked as coming from an external source, since it isn’t Leaf Assistant itself answering. It goes online, only when you press go.
           </Text>
         </View>
         <Switch

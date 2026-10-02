@@ -832,15 +832,15 @@ export function ask(question: string): Reply | null {
   // Nothing of Leaf's fits, but it's asking what something is ("who was Ada Lovelace"): that's DuckDuckGo's.
   if (definitionOf(text)) return duckDuckGoReply(text);
   // Allowed to search (Settings): anything it couldn't place is looked up on DuckDuckGo instead, with a warning about the answer.
-  if (useAssistantStore.getState().answerAnything) return untrusted(duckDuckGoReply(text));
+  if (useAssistantStore.getState().answerAnything) return fromExternal(duckDuckGoReply(text));
   return { ...reply('unknown', REFUSAL, { unresolved: true }), understood: false };
 }
 
-/** What sits at the bottom of an answer to something Leaf Assistant was never made for (Settings → Leaf Assistant → search using DuckDuckGo). */
-export const UNTRUSTED_NOTE = 'I wouldn’t trust that answer tbh - Leaf Assistant isn’t trained on this';
+/** What sits at the bottom of an answer to something Leaf Assistant was never made for: it isn't the assistant's own, it comes from DuckDuckGo or Wikipedia (Settings → Leaf Assistant → search). */
+export const EXTERNAL_NOTE = 'From an external source';
 
-function untrusted(answer: Reply): Reply {
-  return { ...answer, understood: true, source: answer.source ? `${answer.source} · ${UNTRUSTED_NOTE}` : UNTRUSTED_NOTE };
+function fromExternal(answer: Reply): Reply {
+  return { ...answer, understood: true, source: answer.source ? `${answer.source} · ${EXTERNAL_NOTE.toLowerCase()}` : EXTERNAL_NOTE };
 }
 
 /**
