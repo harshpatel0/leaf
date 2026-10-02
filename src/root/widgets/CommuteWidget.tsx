@@ -1,7 +1,9 @@
-import { BusFront, ChevronDown, ChevronUp, Eye, Minus, Pencil, Plus, Radio, Search, TrainFront, TriangleAlert, X } from 'lucide-react-native';
+import { BusFront, ChevronDown, ChevronUp, Eye, GripVertical, Minus, Pencil, Plus, Radio, Search, TrainFront, TriangleAlert, X } from 'lucide-react-native';
 import * as Linking from 'expo-linking';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { PageId } from '@/consts/pages';
 import { useServiceKey } from '@/data/connectionsStore';
@@ -218,6 +220,7 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
     return (
       <View style={styles.gap}>
         {header}
+        {groups.length > 1 ? <GroupTabs groups={groups} active={activeGroupOf(data)?.id ?? ''} onPick={(id) => useRootStore.getState().updateCardData(card.id, { activeGroup: id })} /> : null}
         <Text style={[styles.empty, { color: colors.textMuted, fontFamily: fonts.regular }]}>
           {groups.length > 0 ? 'No stops in this group yet - add one in this card’s settings.' : 'Add a train station or bus stop in this card’s settings.'}
         </Text>
@@ -661,20 +664,73 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
     setStops([...stops, groups.length > 0 ? { ...stop, group: activeGroupOf(data)?.id } : stop]);
     setAdding(null);
   };
-  /** Moves a stop one place up or down among the stops of its own group (the list order is the order shown). */
+  /** Where each stop's row and each group's block sit in the list (for working out where a dragged stop was dropped). Rows are relative to their group. */
+  const rowBox = useRef<Record<string, { y: number; h: number }>>({});
+  const groupBox = useRef<Record<string, { y: number; h: number }>>({});
+  /** The stops with one taken out and put into `groupId` as its `index`th (the list order is the order shown within a group). */
+  const placeStop = (id: string, groupId: string | undefined, index: number): CommuteStop[] => {
+    const stop = stops.find((s) => s.id === id);
+    if (!stop) return stops;
+    const rest = stops.filter((s) => s.id !== id);
+    const mates = rest.filter((s) => (groups.length ? groupOf(data, s)?.id === groupId : true));
+    const moved = groups.length ? { ...stop, group: groupId } : stop;
+    const before = mates[index];
+    const at = before ? rest.indexOf(before) : mates.length > 0 ? rest.indexOf(mates[mates.length - 1]) + 1 : rest.length;
+    return [...rest.slice(0, at), moved, ...rest.slice(at)];
+  };
+  /** Moves a stop one place up or down in its group; past the top or bottom it crosses into the group above or below. */
   const moveStop = (id: string, by: -1 | 1) => {
     const stop = stops.find((s) => s.id === id);
     if (!stop) return;
-    const mates = stops.filter((s) => (groups.length ? groupOf(data, s)?.id === groupOf(data, stop)?.id : true));
+    const own = groupOf(data, stop)?.id;
+    const mates = stops.filter((s) => (groups.length ? groupOf(data, s)?.id === own : true));
     const at = mates.findIndex((s) => s.id === id);
     const other = mates[at + by];
-    if (!other) return;
+    if (other) {
+      haptics.tick();
+      const next = [...stops];
+      const a = next.findIndex((s) => s.id === id);
+      const b = next.findIndex((s) => s.id === other.id);
+      [next[a], next[b]] = [next[b], next[a]];
+      setStops(next);
+      return;
+    }
+    const target = groups[groups.findIndex((g) => g.id === own) + by];
+    if (!groups.length || !target) return;
     haptics.tick();
-    const next = [...stops];
-    const a = next.findIndex((s) => s.id === id);
-    const b = next.findIndex((s) => s.id === other.id);
-    [next[a], next[b]] = [next[b], next[a]];
-    setStops(next);
+    const into = stops.filter((s) => groupOf(data, s)?.id === target.id);
+    setStops(placeStop(id, target.id, by < 0 ? into.length : 0));
+  };
+  /** A stop dragged `dy` px from where it was: dropped into whichever group, and between whichever stops, it landed on. */
+  const dropStop = (id: string, dy: number) => {
+    const stop = stops.find((s) => s.id === id);
+    const row = rowBox.current[id];
+    if (!stop || !row) return;
+    const own = groups.length ? groupOf(data, stop)?.id : undefined;
+    const center = (own ? (groupBox.current[own]?.y ?? 0) : 0) + row.y + row.h / 2 + dy;
+    let target = own;
+    if (groups.length) {
+      let nearest = Infinity;
+      for (const g of groups) {
+        const box = groupBox.current[g.id];
+        if (!box) continue;
+        const gap = center < box.y ? box.y - center : center > box.y + box.h ? center - (box.y + box.h) : 0;
+        if (gap < nearest) {
+          nearest = gap;
+          target = g.id;
+        }
+      }
+    }
+    const base = target ? (groupBox.current[target]?.y ?? 0) : 0;
+    const others = stops.filter((s) => s.id !== id && (groups.length ? groupOf(data, s)?.id === target : true));
+    const index = others.filter((s) => {
+      const box = rowBox.current[s.id];
+      return box ? base + box.y + box.h / 2 < center : false;
+    }).length;
+    const wasAt = stops.filter((s) => (groups.length ? groupOf(data, s)?.id === own : true)).findIndex((s) => s.id === id);
+    if (target === own && index === wasAt) return;
+    haptics.tick();
+    setStops(placeStop(id, target, index));
   };
   const setGroups = (next: CommuteGroup[], patch: Record<string, unknown> = {}) => update({ groups: next.length ? next : undefined, ...patch });
   const newGroup = (): CommuteGroup => ({ id: newId(), name: `Group ${groups.length + 1}` });
@@ -706,9 +762,14 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
       stop={stop}
       groups={groups}
       groupId={groupOf(data, stop)?.id}
-      first={list[0]?.id === stop.id}
-      last={list[list.length - 1]?.id === stop.id}
+      // At the very top or bottom of the card the arrows have nowhere to go; between groups they cross over.
+      first={list[0]?.id === stop.id && (groups.length === 0 || groupOf(data, stop)?.id === groups[0]?.id)}
+      last={list[list.length - 1]?.id === stop.id && (groups.length === 0 || groupOf(data, stop)?.id === groups[groups.length - 1]?.id)}
       onMove={(by) => moveStop(stop.id, by)}
+      onDrop={(dy) => dropStop(stop.id, dy)}
+      onBox={(y, h) => {
+        rowBox.current[stop.id] = { y, h };
+      }}
       onChange={(next) => setStops(stops.map((s) => (s.id === stop.id ? next : s)))}
       onRemove={() => setStops(stops.filter((s) => s.id !== stop.id))}
     />
@@ -729,7 +790,12 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
           const members = stops.filter((s) => groupOf(data, s)?.id === group.id);
           const editing = editingGroup === group.id;
           return (
-            <View key={group.id}>
+            <View
+              key={group.id}
+              onLayout={(e) => {
+                groupBox.current[group.id] = { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height };
+              }}
+            >
               <SettingRow label={`${group.name} · ${members.length}`}>
                 <SmallButton disabled={gi === 0} onPress={() => moveGroup(group.id, -1)}>
                   <ChevronUp size={16} color={colors.text} />
@@ -888,6 +954,8 @@ function StopSetting({
   first,
   last,
   onMove,
+  onDrop,
+  onBox,
   onChange,
   onRemove,
 }: {
@@ -897,6 +965,10 @@ function StopSetting({
   first: boolean;
   last: boolean;
   onMove: (by: -1 | 1) => void;
+  /** Called with how far (px, vertically) the row was dragged when let go. */
+  onDrop: (dy: number) => void;
+  /** Reports the row's place in its list. */
+  onBox: (y: number, h: number) => void;
   onChange: (next: CommuteStop) => void;
   onRemove: () => void;
 }) {
@@ -909,9 +981,43 @@ function StopSetting({
   const label = stop.kind === 'train' ? `${stationLabel(stop.station)} · ${stop.line.replace(/ Line$/, '')}` : `${stop.name} (${stop.code})`;
   const zoomIndex = Math.max(0, MAP_ZOOMS.indexOf(stop.zoom ?? 1));
 
+  // Hold the grip and drag the row to another place or group; letting go drops it there.
+  const lift = useSharedValue(0);
+  const dragging = useSharedValue(0);
+  const drag = useMemo(
+    () =>
+      Gesture.Pan()
+        .activateAfterLongPress(200)
+        .onStart(() => {
+          dragging.value = withTiming(1, { duration: 120 });
+          runOnJS(haptics.tick)();
+        })
+        .onUpdate((event) => {
+          lift.value = event.translationY;
+        })
+        .onEnd((event) => {
+          runOnJS(onDrop)(event.translationY);
+        })
+        .onFinalize(() => {
+          lift.value = 0;
+          dragging.value = withTiming(0, { duration: 120 });
+        }),
+    [onDrop, lift, dragging],
+  );
+  const liftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: lift.value }, { scale: 1 + dragging.value * 0.02 }],
+    opacity: 1 - dragging.value * 0.15,
+    zIndex: dragging.value > 0 ? 10 : 0,
+  }));
+
   return (
-    <>
+    <Animated.View style={liftStyle} onLayout={(e) => onBox(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}>
       <SettingRow label={label}>
+        <GestureDetector gesture={drag}>
+          <View style={styles.grip} hitSlop={6}>
+            <GripVertical size={16} color={colors.textMuted} />
+          </View>
+        </GestureDetector>
         <SmallButton disabled={first} onPress={() => onMove(-1)}>
           <ChevronUp size={16} color={colors.text} />
         </SmallButton>
@@ -973,7 +1079,7 @@ function StopSetting({
           </SettingRow>
         </>
       ) : null}
-    </>
+    </Animated.View>
   );
 }
 
@@ -1518,6 +1624,12 @@ const styles = StyleSheet.create({
   },
   detail: {
     fontSize: 12,
+  },
+  grip: {
+    width: 28,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   buttonRow: {
     flexDirection: 'row',

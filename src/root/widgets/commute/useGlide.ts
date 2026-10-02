@@ -7,8 +7,10 @@ export const MAP_TICK_MS = 5000;
 /** A correction bigger than this (metres: a live fix disagreeing with the timetable) is closed up quickly, not crawled over. */
 const JUMP_M = 150;
 const JUMP_GLIDE_MS = 1100;
-/** Redraws per second while gliding. */
-const FRAME_MS = 40;
+/** Redraws per second while gliding (at most). */
+const FRAME_MS = 50;
+/** A redraw is skipped until something has moved this far (metres, about a pixel): a bus crawling along would otherwise redraw the map to no visible effect. */
+const MIN_STEP_M = 4;
 
 const easeOut = (p: number) => 1 - Math.pow(1 - p, 3);
 
@@ -39,6 +41,7 @@ export function useGlide(targets: Record<string, XY>): Record<string, XY> {
     let start: number | null = null;
     let last = 0;
     let frame = 0;
+    let drawn: Record<string, XY> = from;
     const step = (t: number) => {
       if (start === null) start = t;
       const raw = Math.min(1, (t - start) / duration);
@@ -51,8 +54,13 @@ export function useGlide(targets: Record<string, XY>): Record<string, XY> {
       }
       run.current.shown = next;
       if (raw === 1 || t - last >= FRAME_MS) {
-        last = t;
-        setShown(next);
+        let moved = 0;
+        for (const id of Object.keys(next)) moved = Math.max(moved, Math.hypot(next[id][0] - (drawn[id]?.[0] ?? 0), next[id][1] - (drawn[id]?.[1] ?? 0)));
+        if (raw === 1 || moved >= MIN_STEP_M) {
+          last = t;
+          drawn = next;
+          setShown(next);
+        }
       }
       if (raw < 1) frame = requestAnimationFrame(step);
     };

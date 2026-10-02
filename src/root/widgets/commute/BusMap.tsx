@@ -1,10 +1,10 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, G, Line, Polyline, Text as SvgText, TSpan } from 'react-native-svg';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import type { StopTimetable } from '@/native/transit';
+import { getRouteTimetable, type StopTimetable } from '@/native/transit';
 import { breakAtLandmark } from '@/root/widgets/commute/buses';
 import { fitView, projector, viewMetres, viewPx, type MapView, type XY } from '@/root/widgets/commute/railGeometry';
 import type { Upcoming } from '@/root/widgets/commute/store';
@@ -15,7 +15,7 @@ const MIN_SPAN_M = 1200;
 /** ...nor wider than this: a bus further out than it stays off the map. */
 const MAX_SPAN_M = 6000;
 /** Buses further than this from the stop aren't drawn. */
-const HORIZON_S = 25 * 60;
+const HORIZON_S = 40 * 60;
 const ROUTE_COLORS = ['#3B82F6', '#F59E0B', '#10B981', '#EF4444', '#A855F7', '#06B6D4', '#EC4899', '#84CC16'];
 
 const routeColor = (route: string) => {
@@ -68,6 +68,71 @@ function snapToPath(path: { at: XY; before: number }[], point: XY): { away: numb
     if (!best || distance < best.distance) best = { away: path[i].before + (path[i + 1].before - path[i].before) * t, distance };
   }
   return best;
+}
+
+/** A route that starts at the stop: the trip that brings its bus in (stops before the stop, furthest first) and how long the bus usually waits there. */
+interface Feeder {
+  points: [number, number, number, string][];
+  /** Seconds between that bus arriving and leaving again. */
+  layover: number;
+}
+
+/** A trip counts as ending "here" when its last stop is within this of the stop (the other stand, across the road). */
+const HERE_M = 300;
+const FEEDER_MAX_S = 45 * 60;
+const DEFAULT_LAYOVER_S = 5 * 60;
+const feeders = new Map<string, Promise<Feeder | null>>();
+
+/**
+ * Where the buses of a route that starts at this stop come from: they arrive on the route's other trips ending
+ * here, so the longest of those is the way in, and the usual gap between an arrival and the next departure is the layover.
+ */
+function findFeeder(table: StopTimetable, route: string): Promise<Feeder | null> {
+  const key = `${table.id}|${route}`;
+  let found = feeders.get(key);
+  if (!found) {
+    found = getRouteTimetable(route)
+      .then((timetable): Feeder | null => {
+        if (!timetable) return null;
+        const project = projector(table.lat as number, table.lon as number);
+        const near = timetable.stops.map((s) => {
+          const [x, y] = project([s[3], s[4]]);
+          return Math.hypot(x, y) <= HERE_M;
+        });
+        let longest: (typeof timetable.trips)[number] | null = null;
+        const arrivals: { s: number; at: number }[] = [];
+        const departures = new Map<number, number[]>();
+        for (const trip of timetable.trips) {
+          if (trip.t.length < 2) continue;
+          if (near[trip.t[trip.t.length - 1][0]]) {
+            arrivals.push({ s: trip.s, at: trip.t[trip.t.length - 1][1] });
+            if (!longest || trip.t.length > longest.t.length) longest = trip;
+          }
+          if (near[trip.t[0][0]]) departures.set(trip.s, [...(departures.get(trip.s) ?? []), trip.t[0][2]]);
+        }
+        if (!longest) return null;
+        const arrived = longest.t[longest.t.length - 1][1];
+        const points: Feeder['points'] = [];
+        for (const [stop, , departs] of longest.t.slice(0, -1)) {
+          const before = arrived - departs;
+          if (before <= 0 || before > FEEDER_MAX_S) continue;
+          const s = timetable.stops[stop];
+          points.push([s[3], s[4], before, s[2]]);
+        }
+        if (points.length === 0) return null;
+        const gaps: number[] = [];
+        for (const a of arrivals) {
+          const next = (departures.get(a.s) ?? []).filter((d) => d >= a.at).sort((x, y) => x - y)[0];
+          if (next !== undefined) gaps.push(next - a.at);
+        }
+        gaps.sort((x, y) => x - y);
+        const layover = gaps.length > 0 ? gaps[Math.floor(gaps.length / 2)] : DEFAULT_LAYOVER_S;
+        return { points, layover: Math.max(0, Math.min(40 * 60, layover)) };
+      })
+      .catch(() => null);
+    feeders.set(key, found);
+  }
+  return found;
 }
 
 type MapRoute = { route: string; headsign: string; dwell: number; color: string; path: { at: XY; before: number; name: string }[]; away: { at: XY; after: number; name: string }[] };
@@ -163,18 +228,37 @@ type BusMapProps = { table: StopTimetable; rows: Upcoming[]; /** Buses that have
 
 export function BusMap(props: BusMapProps) {
   const { table } = props;
+  // Routes that start at this stop have no way in on the stop's own extract: their feeder trips are read from the route's timetable.
+  const [fed, setFed] = useState<Record<string, Feeder>>({});
+  useEffect(() => {
+    let cancelled = false;
+    for (const a of table.approach ?? []) {
+      if (a.points.length > 1) continue;
+      void findFeeder(table, a.route).then((feeder) => {
+        if (feeder && !cancelled) setFed((was) => (was[a.route] === feeder ? was : { ...was, [a.route]: feeder }));
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [table]);
+
   const routes = useMemo(() => {
     if (!table.approach?.length || !table.lat || !table.lon) return null;
     const project = projector(table.lat, table.lon);
-    return table.approach.map((a) => ({
-      route: a.route,
-      headsign: a.headsign,
-      dwell: a.dwell ?? 0,
-      color: routeColor(a.route),
-      path: a.points.map(([lat, lon, before, name]) => ({ at: project([lat, lon]), before, name })),
-      away: (a.away ?? []).map(([lat, lon, after, name]) => ({ at: project([lat, lon]), after, name })),
-    }));
-  }, [table]);
+    return table.approach.map((a) => {
+      const feeder = a.points.length <= 1 ? fed[a.route] : undefined;
+      const points = feeder ? [...feeder.points, [table.lat as number, table.lon as number, 0, table.name] as [number, number, number, string]] : a.points;
+      return {
+        route: a.route,
+        headsign: a.headsign,
+        dwell: feeder ? feeder.layover : (a.dwell ?? 0),
+        color: routeColor(a.route),
+        path: points.map(([lat, lon, before, name]) => ({ at: project([lat, lon]), before, name })),
+        away: (a.away ?? []).map(([lat, lon, after, name]) => ({ at: project([lat, lon]), after, name })),
+      };
+    });
+  }, [table, fed]);
 
   return routes ? <BusMapDrawn {...props} routes={routes} /> : null;
 }
@@ -218,16 +302,18 @@ function BusMapDrawn({ table, rows, left = [], now, height = 190, zoom = 1, rout
     return match && at ? [{ id: row.key, at, route: match.route, color: match.color, minutes: Math.max(1, Math.round(since / 60)) }] : [];
   });
 
-  // Slide each bus from where it was drawn to where it is now (so a tick or a new fix moves it, not jumps it).
-  const glided = useGlide({ ...Object.fromEntries(buses.map((b) => [b.id, b.at])), ...Object.fromEntries(gone.map((b) => [`gone-${b.id}`, b.at])) });
-  for (const b of buses) b.at = glided[b.id] ?? b.at;
-  for (const b of gone) b.at = glided[`gone-${b.id}`] ?? b.at;
-
   // Frame the stop and the buses being shown across the whole container (the farthest kept within MAX_SPAN_M of the stop).
+  // From where the buses are, not where they're drawn mid-glide: the frame holds still between ticks, so the grid and
+  // routes underneath aren't redrawn with every step.
   const within = MAX_SPAN_M / 2;
   const framed: XY[] = [[0, 0], ...gone.map((b): XY => b.at), ...buses.map((b): XY => [Math.max(-within, Math.min(within, b.at[0])), Math.max(-within, Math.min(within, b.at[1]))])];
   const view = fitView(framed, width, height, { minSpan: MIN_SPAN_M, zoom, pad: { left: 20, right: 56, top: 22, bottom: 16 } });
   const px = (p: XY): XY => viewPx(view, p);
+
+  // Slide each bus from where it was drawn to where it is now (so a tick or a new fix moves it, not jumps it).
+  const glided = useGlide({ ...Object.fromEntries(buses.map((b) => [b.id, b.at])), ...Object.fromEntries(gone.map((b) => [`gone-${b.id}`, b.at])) });
+  for (const b of buses) b.at = glided[b.id] ?? b.at;
+  for (const b of gone) b.at = glided[`gone-${b.id}`] ?? b.at;
 
   const [cx, cy] = px([0, 0]);
 
