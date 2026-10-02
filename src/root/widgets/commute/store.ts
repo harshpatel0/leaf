@@ -179,11 +179,11 @@ export function visibleStops(data: CommuteData): CommuteStop[] {
 
 export const stopTitle = (stop: CommuteStop) => (stop.kind === 'train' ? stationLabel(stop.station) : stop.name);
 
-/** A journey's title: its name, else its first stop ("Claremont → Perth"), else "Commute". */
+/** A journey's title: its name, else its first stop ("Claremont → Perth"), else "TransTrack". */
 export function journeyTitle(data: CommuteData): string {
   if (data.name?.trim()) return data.name.trim();
   const first = data.stops?.[0];
-  if (!first) return 'Commute';
+  if (!first) return 'TransTrack';
   if (first.kind === 'train' && first.towards) return `${stopTitle(first)} → ${stationLabel(first.towards)}`;
   return stopTitle(first);
 }

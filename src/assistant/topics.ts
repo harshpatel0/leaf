@@ -35,7 +35,7 @@ export const TOPICS: Record<WidgetType, Topic> = {
   calculator: { words: ['calculator', 'calculate', 'maths', 'math', 'sum'], aliases: ['calc', 'maths'] },
   converter: { words: ['convert', 'conversion', 'exchange', 'currency', 'exchange rate'], aliases: ['converter', 'currency', 'unit converter'] },
   flight: { words: ['flight', 'plane', 'aircraft', 'airline', 'landing', 'takeoff', 'airport'], aliases: ['flights', 'plane tracker'] },
-  commute: { words: ['commute', 'train', 'bus', 'tram', 'ferry', 'station', 'platform', 'timetable', 'journey', 'transperth'], aliases: ['commute', 'journey', 'trains', 'buses'] },
+  commute: { words: ['commute', 'transtrack', 'train', 'bus', 'tram', 'ferry', 'station', 'platform', 'timetable', 'journey', 'transperth'], aliases: ['commute', 'transtrack', 'journey', 'trains', 'buses'] },
   traffic: { words: ['traffic', 'jam', 'congestion', 'congested', 'roadwork', 'drive', 'driving', 'road', 'eta'], aliases: ['drive', 'road'] },
   worldtime: { words: ['timezone', 'time zone', 'clocks', 'world time'], aliases: ['world time', 'clocks', 'time zones'] },
   google: { words: ['google'], aliases: [] },

@@ -917,7 +917,7 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
               </>
             ) : null}
             <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-              {`These apply to every Commute card. Leaf asks Transperth about each station every ${POLL_MODES[polling.mode].baseMs / 1000} s${polling.rest ? ', less often (every 3 to 5 minutes) while the timetable says nothing is due for a while' : ''}${polling.boost ? ', and faster as a train gets close while a card is open on Root' : ''}. It never makes more than ${POLL_MODES[polling.mode].perMinute} requests a minute in all. Transperth limits how often it can be asked; when it says it’s busy Leaf waits, and shows the timetable meanwhile.`}
+              {`These apply to every TransTrack card. Leaf asks Transperth about each station every ${POLL_MODES[polling.mode].baseMs / 1000} s${polling.rest ? ', less often (every 3 to 5 minutes) while the timetable says nothing is due for a while' : ''}${polling.boost ? ', and faster as a train gets close while a card is open on Root' : ''}. It never makes more than ${POLL_MODES[polling.mode].perMinute} requests a minute in all. Transperth limits how often it can be asked; when it says it’s busy Leaf waits, and shows the timetable meanwhile.`}
             </Text>
             {BUS_LIVE_SOURCE_ENABLED ? (
               <>
@@ -1502,7 +1502,7 @@ function summary(card: RootCard): string {
 export const commuteWidget: WidgetDefinition = {
   polls: true,
   type: 'commute',
-  name: 'Commute',
+  name: 'TransTrack',
   Icon: TrainFront,
   // Each card is a journey, named in its settings.
   title: (card: RootCard) => journeyTitle(card.data as CommuteData),

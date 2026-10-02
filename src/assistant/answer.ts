@@ -30,7 +30,7 @@ import { cityFor, describeOffset, offsetMinutes, partsIn, placesNamed } from '@/
  * do (start a timer, add a task, turn a card on) comes back as an `act` that the caller runs when asked to.
  */
 export interface Act {
-  /** The button: "Turn on Commute". */
+  /** The button: "Turn on TransTrack". */
   label: string;
   /** What it says once done. */
   doneSay: string;
@@ -61,7 +61,7 @@ export interface Reply {
   say: string;
   /** More of it: the next few trains, the items on a list. */
   lines: string[];
-  /** Where it came from: "From your Commute card". */
+  /** Where it came from: "From your TransTrack card". */
   source: string | null;
   /** The card's kind, for the icon. */
   type: WidgetType | null;
@@ -257,7 +257,7 @@ function nextDeparture(question: string, matches: AssistantMatch[]): Reply {
     const stops = visibleStops(card.data as CommuteData);
     stop = (wantsBus ? stops.find((s) => s.kind === 'bus') : wantsTrain ? stops.find((s) => s.kind === 'train') : null) ?? stops[0] ?? null;
   }
-  if (!stop) return reply('next_departure', 'Your Commute card has no station or stop yet.', { ...opener(card) });
+  if (!stop) return reply('next_departure', 'Your TransTrack card has no station or stop yet.', { ...opener(card) });
 
   const now = Date.now();
   const list = upcomingFor(stop, useCommuteStore.getState(), now, 3);

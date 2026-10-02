@@ -179,7 +179,7 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
       }
       const savedStops = visibleStops(saved as unknown as CommuteData).filter((s) => s.kind === 'train').slice(0, 2);
       if (savedStops.length === 0) {
-        return { needs: { say: 'I don’t know which trains you use.', lines: ['Say a station - “next train from Claremont” - or add a Commute card.'] } };
+        return { needs: { say: 'I don’t know which trains you use.', lines: ['Say a station - “next train from Claremont” - or add a TransTrack card.'] } };
       }
       return {
         name: stopTitle(savedStops[0]),

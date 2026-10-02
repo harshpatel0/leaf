@@ -733,7 +733,7 @@ export default function SettingsScreen() {
             icon={<KeyRound size={18} color={colors.textMuted} />}
             label="Connections"
             description="Keys for the services cards use - Google Maps, TomTom, TMDB, YouTube - shared by every card"
-            keywords="api key keys google maps tomtom tmdb youtube traffic popcorn commute services"
+            keywords="api key keys google maps tomtom tmdb youtube traffic popcorn commute transtrack services"
             value={
               connectedCount === 0
                 ? "None"
@@ -778,7 +778,7 @@ export default function SettingsScreen() {
                 icon={<Power size={18} color={colors.textMuted} />}
                 label="Cards that sleep"
                 description="Choose which ones: the ones on live outside data or your location - Transperth, nearby traffic, GPS - or any other · the rest stay awake"
-                keywords="sleep idle pause which cards choose commute traffic gps weather"
+                keywords="sleep idle pause which cards choose commute transtrack traffic gps weather"
                 value={`${sleepTypeCount} card${sleepTypeCount === 1 ? "" : "s"}`}
                 onPress={() => setSheet("sleepCards")}
               />
