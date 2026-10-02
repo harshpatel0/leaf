@@ -1,5 +1,7 @@
 import * as Linking from 'expo-linking';
+import { Sparkles, type LucideIcon } from 'lucide-react-native';
 
+import { ask } from '@/assistant/answer';
 import { serviceKey } from '@/data/connectionsStore';
 import { useLiveStore } from '@/data/liveStore';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
@@ -40,6 +42,8 @@ export interface Command {
   title: string;
   sub: string;
   run: () => void | Promise<void>;
+  /** Leaf Assistant's answer: its own icon, and shown even when the card it came from is switched off. */
+  assistant?: { icon: LucideIcon };
 }
 
 // --- helpers ---------------------------------------------------------------
@@ -555,8 +559,24 @@ const card: Parser = (input) => {
   return { key: `card:add:${type}`, type, title: `Add ${WIDGETS[type].name}`, sub: 'A new card on Root', run: () => void openCard(type, {}) };
 };
 
+/** Leaf Assistant (when switched on): a question put to the cards, answered from them. Last, so a real command always wins. */
+const assistant: Parser = (input) => {
+  const text = input.trim();
+  if (text.split(/\s+/).length < 2 && !/^(help|hi|hello|hey|thanks)$/i.test(text)) return null;
+  const answer = ask(text);
+  if (!answer || !answer.understood) return null;
+  return {
+    key: `assistant:${text}`,
+    type: answer.type ?? 'notes',
+    title: answer.say,
+    sub: [...answer.lines.slice(0, 2), answer.source].filter(Boolean).join(' · ') || 'Leaf Assistant',
+    run: () => void answer.jump?.(),
+    assistant: { icon: Sparkles },
+  };
+};
+
 // Order matters: specific keywords first, a card by name next to last, bare maths last.
-const PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, wikipedia, duckDuckGo, webSearch, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
+const PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, wikipedia, duckDuckGo, webSearch, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc, assistant];
 
 export function parseCommand(input: string): Command | null {
   const text = input.trim();
@@ -564,7 +584,7 @@ export function parseCommand(input: string): Command | null {
   for (const parse of PARSERS) {
     const command = parse(text);
     // A switched-off widget's commands stay quiet.
-    if (command && isWidgetEnabled(command.type)) return command;
+    if (command && (command.assistant || isWidgetEnabled(command.type))) return command;
   }
   return null;
 }

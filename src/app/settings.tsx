@@ -32,6 +32,7 @@ import {
   Clock,
   ListChecks,
   ScrollText,
+  Ban,
   Sparkles,
   Timer,
   Wand2,
@@ -101,6 +102,10 @@ import { hasNotificationAccess } from "@/native/notifications";
 import { hasUsageAccess } from "@/native/usageStats";
 import { OptionSheet, type SheetOption } from "@/ui/OptionSheet";
 import { Row } from "@/ui/Row";
+import { ASSISTANT_NOTE } from "@/assistant/AssistantSheet";
+import { useAssistantSheet, useAssistantStore } from "@/assistant/store";
+import { isWidgetEnabled } from "@/root/registry";
+import { toast } from "@/ui/toast";
 import { PressableSurface } from "@/ui/Surface";
 
 type SheetId =
@@ -329,6 +334,10 @@ export default function SettingsScreen() {
     (state) => state.liveHiddenPackages.length,
   );
   const disabledCards = useRootStore((state) => state.disabledWidgets.length);
+  const assistantOn = useAssistantStore((state) => state.enabled);
+  const naasChosen = useAssistantStore((state) => state.naas);
+  // The No card (NaaS) being switched off turns the unresolved-question option off with it.
+  const noCardOn = useRootStore((state) => !state.disabledWidgets.includes("no")) && isWidgetEnabled("no");
   const cardDataCount = useCardDataEntries().length;
   const connectedCount = useConnectionsStore(
     (state) => SERVICES.filter((s) => state.keys[s.id]).length,
@@ -908,6 +917,45 @@ export default function SettingsScreen() {
             value={connectionLog ? "On" : "Off"}
             onPress={() => setSheet("connectionLog")}
           />
+
+          <Row variant="header" label="Leaf Assistant" />
+          <Row
+            variant="toggle"
+            icon={<Sparkles size={18} color={colors.textMuted} />}
+            label="Leaf Assistant"
+            description={ASSISTANT_NOTE}
+            keywords="assistant ask questions voice help cards next train shopping list leaf ai llm"
+            value={assistantOn}
+            onValueChange={(on) => useAssistantStore.getState().setEnabled(on)}
+          />
+          {assistantOn ? (
+            <>
+              <Row
+                variant="nav"
+                icon={<Sparkles size={18} color={colors.textMuted} />}
+                label="Ask Leaf Assistant"
+                description="Or tap the sparkle in Root’s search bar"
+                keywords="assistant try ask question"
+                onPress={() => useAssistantSheet.getState().show()}
+              />
+              <Row
+                variant="toggle"
+                icon={<Ban size={18} color={colors.textMuted} />}
+                label="Resolve unknown responses using NaaS"
+                description={
+                  noCardOn
+                    ? "When a question can’t be resolved, the answer comes from the No card instead - the one thing here that goes online (naas.isalman.dev)"
+                    : "Needs the No card - it’s switched off (Leaf → Cards)"
+                }
+                keywords="naas no card unknown unresolved fallback assistant"
+                value={naasChosen && noCardOn}
+                onValueChange={(on) => {
+                  if (on && !noCardOn) return toast("Switch the No card on first (Leaf → Cards)");
+                  useAssistantStore.getState().setNaas(on);
+                }}
+              />
+            </>
+          ) : null}
 
           <Row variant="header" label="Leaf" />
           <Row

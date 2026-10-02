@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
-import { CornerDownLeft, Plus, Search } from 'lucide-react-native';
+import { CornerDownLeft, Plus, Search, Sparkles } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { PageId } from '@/consts/pages';
 import { useAppSheetStore } from '@/data/appSheetStore';
 import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
@@ -59,6 +60,7 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
   const fonts = useFontFamily();
   const inputRef = useRef<TextInput>(null);
   const [query, setQuery] = useState('');
+  const assistantOn = useAssistantStore((state) => state.enabled);
   // On Root the search is also a command line ("weather perth", "timer 5m", "2*2"…).
   const command = useMemo(() => (mode === 'widgets' ? parseCommand(query) : null), [mode, query]);
   const runCommand = useCallback(() => {
@@ -96,6 +98,19 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
           onSubmitEditing={runCommand}
           style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
         />
+        {mode === 'widgets' && assistantOn ? (
+          // Leaf Assistant, with what's typed so far.
+          <Pressable
+            hitSlop={12}
+            onPress={() => {
+              haptics.select();
+              onClose();
+              useAssistantSheet.getState().show(query);
+            }}
+          >
+            <Sparkles size={18} color={colors.accent} />
+          </Pressable>
+        ) : null}
       </Surface>
     </View>
   );
@@ -247,10 +262,10 @@ function AppRow({ app, onDone }: { app: InstalledApp; onDone: () => void }) {
 function CommandRow({ command, onRun }: { command: Command; onRun: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const def = WIDGETS[command.type];
+  const Icon = command.assistant?.icon ?? WIDGETS[command.type].Icon;
   return (
     <PressableSurface material="accent" radius={22} style={styles.command} onPress={onRun}>
-      <def.Icon size={20} color={colors.accentInk} />
+      <Icon size={20} color={colors.accentInk} />
       <View style={styles.rowText}>
         <Text style={[styles.commandTitle, { color: colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={2}>
           {command.title}

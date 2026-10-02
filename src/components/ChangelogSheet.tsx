@@ -2,6 +2,7 @@ import * as Application from 'expo-application';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { create } from 'zustand';
 
+import { useExploreSettings } from '@/components/ExploreSettingsSheet';
 import { CHANGELOG, type ChangeKind } from '@/consts/changelog';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
@@ -16,14 +17,17 @@ export const useChangelogStore = create<{ open: boolean; setOpen: (open: boolean
 
 /**
  * Called once at start: after an update (the version has changed since it was last seen) the What's new
- * sheet opens by itself. A first install is left to onboarding, which has just told you what Leaf is.
+ * sheet opens by itself (after the one-time settings tour, on 1.5). A first install is left to onboarding, which has just told you what Leaf is.
  */
 export function showChangelogAfterUpdate(): void {
   const version = Application.nativeApplicationVersion;
   const ui = useUiStore.getState();
   if (!version || ui.lastSeenVersion === version) return;
   ui.setLastSeenVersion(version);
-  if (ui.onboarded) setTimeout(() => useChangelogStore.getState().setOpen(true), 900);
+  if (!ui.onboarded) return;
+  // The first launch of 1.5 from an older Leaf: the tour of settings (with a way on to What's new) comes first.
+  const tour = !ui.settingsTourSeen;
+  setTimeout(() => (tour ? useExploreSettings.getState().setOpen(true) : useChangelogStore.getState().setOpen(true)), 900);
 }
 
 const KIND_LABEL: Record<ChangeKind, string> = { new: 'NEW', improved: 'BETTER', fixed: 'FIXED', removed: 'GONE' };

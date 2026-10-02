@@ -84,6 +84,8 @@ interface UiState {
   onboarded: boolean;
   /** The version whose What's new has been offered - a different one on start means Leaf was updated. */
   lastSeenVersion: string | null;
+  /** The "explore settings" prompt after the 1.5 update has been shown (or the setup was done on this version). */
+  settingsTourSeen: boolean;
   /** Setup just finished: offer to make Leaf the home app once, on arriving home. */
   homePromptPending: boolean;
 
@@ -108,6 +110,7 @@ interface UiState {
   setDrawerPosition: (vertical: DrawerVertical, horizontal: DrawerHorizontal) => void;
   setHidePinnedTiles: (hidePinnedTiles: boolean) => void;
   setOnboarded: (onboarded: boolean) => void;
+  setSettingsTourSeen: (seen: boolean) => void;
   setLastSeenVersion: (version: string) => void;
   setHomePromptPending: (homePromptPending: boolean) => void;
   setPinnedStripOnRoot: (pinnedStripOnRoot: boolean) => void;
@@ -151,6 +154,7 @@ export const useUiStore = create<UiState>()(
       hidePinnedTiles: true,
       onboarded: false,
       lastSeenVersion: null,
+      settingsTourSeen: false,
       homePromptPending: false,
       pinnedStripOnRoot: true,
       searchHiddenApps: false,
@@ -193,6 +197,7 @@ export const useUiStore = create<UiState>()(
       setDrawerPosition: (drawerVertical, drawerHorizontal) => set({ drawerVertical, drawerHorizontal }),
       setHidePinnedTiles: (hidePinnedTiles) => set({ hidePinnedTiles }),
       setOnboarded: (onboarded) => set({ onboarded }),
+      setSettingsTourSeen: (settingsTourSeen) => set({ settingsTourSeen }),
       setLastSeenVersion: (lastSeenVersion) => set({ lastSeenVersion }),
       setHomePromptPending: (homePromptPending) => set({ homePromptPending }),
       setPinnedStripOnRoot: (pinnedStripOnRoot) => set({ pinnedStripOnRoot }),
@@ -245,6 +250,7 @@ export const useUiStore = create<UiState>()(
         hidePinnedTiles: state.hidePinnedTiles,
         onboarded: state.onboarded,
         lastSeenVersion: state.lastSeenVersion,
+        settingsTourSeen: state.settingsTourSeen,
         homePromptPending: state.homePromptPending,
         pinnedStripOnRoot: state.pinnedStripOnRoot,
         searchHiddenApps: state.searchHiddenApps,

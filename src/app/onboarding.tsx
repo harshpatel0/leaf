@@ -9,6 +9,7 @@ import {
   Clock,
   Home,
   Leaf as LeafGlyph,
+  Sparkles,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -31,6 +32,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { ASSISTANT_NOTE } from "@/assistant/AssistantSheet";
+import { useAssistantStore } from "@/assistant/store";
 import { AccentGrid } from "@/components/settings/AccentSheet";
 import { BackgroundPicker } from "@/components/settings/BackgroundSheet";
 import { DrawerPositionGrid } from "@/components/settings/DrawerPositionSheet";
@@ -61,6 +64,7 @@ type StepId =
   | "font"
   | "drawers"
   | "position"
+  | "assistant"
   | "permissions"
   | "thanks";
 const STEPS: StepId[] = [
@@ -70,6 +74,7 @@ const STEPS: StepId[] = [
   "font",
   "drawers",
   "position",
+  "assistant",
   "permissions",
   "thanks",
 ];
@@ -139,6 +144,8 @@ export default function Onboarding() {
   const finish = () => {
     haptics.confirm();
     useUiStore.getState().setOnboarded(true);
+    // The update prompt is for people coming from an older Leaf; this setup has just covered it.
+    useUiStore.getState().setSettingsTourSeen(true);
     // The home-app switch (permissions step) is still on: the picker opens once home appears.
     router.replace("/");
   };
@@ -195,6 +202,14 @@ export default function Onboarding() {
               >
                 <DrawerPositionGrid />
                 <TuckToggle />
+              </Step>
+            ) : null}
+            {step === "assistant" ? (
+              <Step
+                title="Meet Leaf Assistant"
+                sub="Ask your cards a question - “when’s my next train?”, “what’s on my shopping list?” - and it answers, or jumps to the card."
+              >
+                <AssistantChoice />
               </Step>
             ) : null}
             {step === "permissions" ? (
@@ -548,6 +563,48 @@ function TuckToggle() {
   );
 }
 
+/**
+ * Leaf Assistant: off unless chosen here. Says plainly what it is - not an AI or an LLM, never goes online by
+ * itself, reads only the cards.
+ */
+function AssistantChoice() {
+  const on = useAssistantStore((state) => state.enabled);
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const pick = (value: boolean) => {
+    haptics.select();
+    useAssistantStore.getState().setEnabled(value);
+  };
+  return (
+    <View style={styles.list}>
+      <Surface material="inset" radius={18} style={styles.noteBox}>
+        <Sparkles size={20} color={colors.accent} />
+        <Text style={[styles.choiceSub, styles.noteText, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+          {ASSISTANT_NOTE}
+        </Text>
+      </Surface>
+      <PressableSurface material="inset" radius={18} style={styles.choice} onPress={() => pick(true)}>
+        <View style={styles.choiceText}>
+          <Text style={[styles.choiceName, { color: colors.text, fontFamily: fonts.semibold }]}>Turn it on</Text>
+          <Text style={[styles.choiceSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+            A sparkle appears in Root’s search bar
+          </Text>
+        </View>
+        <Tick on={on} />
+      </PressableSurface>
+      <PressableSurface material="inset" radius={18} style={styles.choice} onPress={() => pick(false)}>
+        <View style={styles.choiceText}>
+          <Text style={[styles.choiceName, { color: colors.text, fontFamily: fonts.semibold }]}>Leave it off</Text>
+          <Text style={[styles.choiceSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+            You can switch it on any time in Settings
+          </Text>
+        </View>
+        <Tick on={!on} />
+      </PressableSurface>
+    </View>
+  );
+}
+
 /** Usage access, notification access and the home-app switch - each shows ✓ once granted. */
 let homeSwitchSeeded = false;
 
@@ -863,6 +920,15 @@ const styles = StyleSheet.create({
   choiceSub: {
     fontSize: 12.5,
     lineHeight: 17,
+  },
+  noteBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 14,
+    padding: 16,
+  },
+  noteText: {
+    flex: 1,
   },
   tick: {
     width: 24,

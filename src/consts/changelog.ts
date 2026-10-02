@@ -21,10 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
-    version: '1.4.10',
+    version: '1.5.0',
     date: '2026-10-02',
     changes: [
+      { kind: 'new', text: 'Leaf Assistant (off by default - choose it in the first-run setup, the update prompt, or Settings): ask your cards a question - “when’s my next train?”, “what’s on my shopping list?”, “how’s the weather?”, “open my notes” - and it answers in a line (“Cottesloe in 4 min”) or jumps to the card. It isn’t an AI or an LLM: a small on-phone engine matches your words to a fixed list of things it can do, it never goes online by itself, only reads your cards, and anything else gets a plain “I can only answer from your cards”. Ask from the sparkle in Root’s search bar, or type a question into it.' },
+      { kind: 'new', text: '“Resolve unknown responses using NaaS” (Leaf Assistant settings, off by default): when a question can’t be resolved, the answer comes from the No card instead. It needs the No card switched on, and is the one thing the assistant does that goes online.' },
+      { kind: 'new', text: 'After updating, a one-time prompt tours the settings worth a look: Leaf Assistant, switching cards off, and the cards that have changed most since 1.3.' },
       { kind: 'improved', text: 'Trains and buses on the Commute maps now glide from one position to the next instead of jumping every few seconds, and a train’s arrow swings round smoothly as it turns. If a live reading puts one somewhere quite different from the timetable, it slips across quickly rather than crawling.' },
+      { kind: 'new', text: 'GPS navigation: expand the GPS card and tap Go, search for a place, and pick from the ways there (with live traffic, arrival time and delay). It follows you turn by turn - the next turn and how far off, the street, the speed limit, your speed, and the time you’ll arrive - with spoken directions, rerouting if you leave the route, a quicker way if traffic builds, and an arrival. Uses the TomTom key you already have for Traffic.' },
+      { kind: 'new', text: 'While navigating, the next turn rides at the top of every Leaf page (tap it to return to the card), the GPS card can’t be pinned and won’t go to sleep. Optional warnings for fixed speed cameras OpenStreetMap has marked on your route (GPS card settings; off by default).' },
+      { kind: 'improved', text: 'The GPS map now turns to your heading, so the way you’re going is always up, and zooming out no longer leaves empty edges - a coarse map sits underneath while sharper tiles load.' },
       { kind: 'fixed', text: 'After leaving Leaf and coming back, the pinned tiles shelf could be out of step with itself: gone from the screen but still thinking it was up, so swiping up did nothing until you swiped down and up again. It now comes back as it was, and a swipe always follows what’s actually on screen.' },
     ],
   },

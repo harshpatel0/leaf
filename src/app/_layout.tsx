@@ -10,7 +10,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppActionsSheet } from '@/components/AppActionsSheet';
 import { CardsSheet } from '@/root/CardsSheet';
+import { AssistantSheet } from '@/assistant/AssistantSheet';
 import { ChangelogSheet, showChangelogAfterUpdate } from '@/components/ChangelogSheet';
+import { ExploreSettingsSheet } from '@/components/ExploreSettingsSheet';
 import { pruneRemovedCards } from '@/root/pruneRemovedCards';
 import { BottomBar } from '@/components/BottomBar';
 import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
@@ -133,6 +135,10 @@ export default function RootLayout() {
               <CardsSheet />
               {/* What's new: from Settings, and once after an update. */}
               <ChangelogSheet />
+              {/* The one-time "explore settings" prompt after an update to 1.5. */}
+              <ExploreSettingsSheet />
+              {/* Leaf Assistant: ask your cards a question. */}
+              <AssistantSheet />
               <PortalHost />
               {/* A dragged tile and its drop zones, above sheets and the bar. */}
               <DragLayer />

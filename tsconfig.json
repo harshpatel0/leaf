@@ -35,6 +35,9 @@
       ],
       "frost-module": [
         "./modules/frost-module"
+      ],
+      "assistant-module": [
+        "./modules/assistant-module"
       ]
     }
   },
