@@ -34,11 +34,11 @@
         "android.permission.VIBRATE",
         "android.permission.USE_EXACT_ALARM",
         "android.permission.POST_NOTIFICATIONS",
-        "android.permission.REQUEST_DELETE_PACKAGES"
+        "android.permission.REQUEST_DELETE_PACKAGES",
+        "android.permission.RECORD_AUDIO"
       ],
       "blockedPermissions": [
-        "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.CAMERA"
       ]
     },
     "web": {
