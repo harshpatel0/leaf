@@ -141,13 +141,12 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
 
   // Or hold the card: Android's edge-swipe back gesture can get in the way of
   // swiping, so a long-press opens the same actions.
-  // A tab on the card with a hold of its own (its menu) raises this while it's touched: the card's hold then stands down.
-  const holdGuard = useSharedValue(false);
+  // Only empty space opens them: anything on the card with a hold of its own (a tab's menu) blocks this gesture
+  // (Holdable), so the card's hold can only win where nothing else claims the touch.
   const hold = Gesture.LongPress()
     .minDuration(CARD_HOLD_MS)
     .enabled(!isOpen)
     .onStart(() => {
-      if (holdGuard.value) return;
       offset.value = withTiming(openWidth.value, { duration: 160 });
       runOnJS(onOpened)(true);
     });
@@ -453,7 +452,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
             <Animated.View style={bodyStyle}>
             <Animated.View style={[measured ? styles.bodyFree : undefined, settleStyle]} onLayout={onBodyLayout}>
             <CardGestureContext.Provider value={swipe}>
-            <CardHoldGuardContext.Provider value={holdGuard}>
+            <CardHoldGuardContext.Provider value={hold}>
               {showSettings ? (
                 <CardSettings
                   card={card}

@@ -128,22 +128,17 @@ export function PageTabs({
  */
 export function Holdable({ onHold, children }: { onHold?: () => void; children: React.ReactElement }) {
   const cardSwipe = useCardGesture();
-  const guard = useCardHoldGuard();
+  const cardHold = useCardHoldGuard();
   let hold = Gesture.LongPress()
     .minDuration(HOLD_MS)
     .enabled(onHold !== undefined)
-    // While a finger is on the tab the card's own hold stands down: holding a tab opens the tab's menu, not the card's actions.
-    .onTouchesDown(() => {
-      if (guard && onHold) guard.value = true;
-    })
-    .onFinalize(() => {
-      if (guard) guard.value = false;
-    })
     .onStart(() => {
       if (onHold) runOnJS(onHold)();
     });
   // A sideways drag on a tab still scrolls the tabs rather than swiping the card.
   if (cardSwipe) hold = hold.blocksExternalGesture(cardSwipe);
+  // Holding a tab opens the tab's menu - always. The card's hold can't activate while this one is in play.
+  if (cardHold) hold = hold.blocksExternalGesture(cardHold);
   return <GestureDetector gesture={hold}>{children}</GestureDetector>;
 }
 
