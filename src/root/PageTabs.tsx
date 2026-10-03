@@ -194,17 +194,18 @@ export function PageMenu({
     save();
     onClose();
   };
-  const row = (icon: React.ReactNode, text: string, onPress: () => void, danger = false) => (
+  const row = (icon: React.ReactNode, text: string, onPress: () => void, danger = false, disabled = false) => (
     <Pressable
       key={text}
+      disabled={disabled}
       onPress={() => {
         haptics.select();
         onPress();
       }}
-      style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: colors.tilePressed }]}
+      style={({ pressed }) => [styles.menuRow, disabled && styles.menuRowOff, pressed && !disabled && { backgroundColor: colors.tilePressed }]}
     >
       {icon}
-      <Text style={[styles.menuText, { color: danger ? colors.danger : colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
+      <Text style={[styles.menuText, { color: danger ? colors.danger : disabled ? colors.textFaint : colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
         {text}
       </Text>
     </Pressable>
@@ -228,16 +229,19 @@ export function PageMenu({
         ) : null}
         {onSpinOff
           ? [
-              row(<CopyPlus size={18} color={colors.text} />, `Spin off to a new card`, () => {
+              // Greyed out while it's the only one: there'd be nothing left on this card.
+              row(<CopyPlus size={18} color={only ? colors.textFaint : colors.text} />, `Spin off to a new card`, () => {
                 onClose();
                 onSpinOff(null);
-              }),
-              ...targets.map((target) =>
-                row(<CopyPlus size={18} color={colors.textMuted} />, `Move to ${target.label}`, () => {
-                  onClose();
-                  onSpinOff(target.id);
-                }),
-              ),
+              }, false, only),
+              ...(only
+                ? []
+                : targets.map((target) =>
+                    row(<CopyPlus size={18} color={colors.textMuted} />, `Move to ${target.label}`, () => {
+                      onClose();
+                      onSpinOff(target.id);
+                    }),
+                  )),
             ]
           : null}
         {row(<Trash2 size={18} color={colors.danger} />, only ? `Clear this ${noun}` : `Delete this ${noun}`, () => {
@@ -288,6 +292,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 14,
     borderRadius: 14,
+  },
+  menuRowOff: {
+    opacity: 0.45,
   },
   menuText: {
     flex: 1,
