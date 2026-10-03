@@ -226,7 +226,7 @@ export function PageMenu({
             />
           </Surface>
         ) : null}
-        {onSpinOff && !only
+        {onSpinOff
           ? [
               row(<CopyPlus size={18} color={colors.text} />, `Spin off to a new card`, () => {
                 onClose();
