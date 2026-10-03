@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BOTTOM_BAR_SPACE, PAGE_GUTTER } from '@/consts/layout';
 import { folderOf, isAppPinned, isShortcutKey, shelfKey, usePinnedStore } from '@/data/pinnedStore';
 import { isFolderKey } from '@/data/shelfUiStore';
+import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { DEFAULT_TILE_SETTINGS, findDrawerOf, useTilesStore } from '@/data/tilesStore';
 import { dragX, dragY, registerDropTarget, useDragStore, type DragItem } from '@/drag/dragStore';
 import { useColors } from '@/hooks/useColors';
@@ -39,7 +40,9 @@ function ActiveDrag({ drag }: { drag: DragItem }) {
       !!folderOf(state.items, drag.pkg),
   );
   // Shortcuts and folders aren't apps: nothing to uninstall.
-  const isApp = !isShortcutKey(drag.pkg) && !isFolderKey(drag.pkg);
+  // System apps can't be uninstalled either, and Leaf can't disable them: no zone.
+  const isSystemApp = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === drag.pkg)?.isSystem === true);
+  const isApp = !isShortcutKey(drag.pkg) && !isFolderKey(drag.pkg) && !isSystemApp;
   const inDrawer = useTilesStore((state) => findDrawerOf(state.drawers, drag.pkg) !== null);
   const style = useTilesStore((state) => state.tileSettings[drag.pkg]?.style ?? DEFAULT_TILE_SETTINGS.style);
 

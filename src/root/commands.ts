@@ -215,6 +215,21 @@ const wikipedia: Parser = (input) => {
   };
 };
 
+const webSearch: Parser = (input) => {
+  const m = /^(?:tavily|websearch|web search|search the web(?: for)?)\s+(.+)$/i.exec(input);
+  if (!m) return null;
+  const q = m[1].trim();
+  return {
+    key: `websearch:${q}`,
+    type: 'websearch',
+    title: `Search the web: ${q}`,
+    sub: 'Web Search - results in the card',
+    run: () => {
+      openCard('websearch', { pending: q });
+    },
+  };
+};
+
 const duckDuckGo: Parser = (input) => {
   const m = /^(?:ddg|duck|duckduckgo|ask|web|find)\s+(.+)$/i.exec(input);
   if (!m) return null;
@@ -563,7 +578,7 @@ const assistant: Parser = (input) => {
 };
 
 // Order matters: specific keywords first, a card by name next to last, bare maths last.
-const CARD_PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, wikipedia, duckDuckGo, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
+const CARD_PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, wikipedia, webSearch, duckDuckGo, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
 const PARSERS: Parser[] = [...CARD_PARSERS, assistant];
 
 /** A card's own command for this text, without Leaf Assistant's answer - what the assistant runs when asked to do something. */

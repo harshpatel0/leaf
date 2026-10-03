@@ -3,7 +3,7 @@
     "name": "Leaf",
     "slug": "leaf",
     "scheme": "leaf",
-    "version": "1.6.0.2",
+    "version": "1.6.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -33,7 +33,8 @@
         "android.permission.MANAGE_EXTERNAL_STORAGE",
         "android.permission.VIBRATE",
         "android.permission.USE_EXACT_ALARM",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.REQUEST_DELETE_PACKAGES"
       ],
       "blockedPermissions": [
         "android.permission.CAMERA",

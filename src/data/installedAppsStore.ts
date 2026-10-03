@@ -21,6 +21,8 @@ export interface InstalledApp {
   iconUri: string | null;
   /** Category the app declares on-device (Android 8+), if any - feeds auto-categorise. */
   category?: NativeAppCategory | null;
+  /** Part of the system image: can't be uninstalled. Absent on entries persisted before this existed. */
+  isSystem?: boolean;
 }
 
 interface InstalledAppsState {
@@ -60,6 +62,7 @@ export const useInstalledAppsStore = create<InstalledAppsState>()(
                   systemLabel: label,
                   iconUri: app.iconUri,
                   category: app.category ?? null,
+                  isSystem: app.isSystem,
                 },
                 useAppOverridesStore.getState().overrides,
               );

@@ -8,6 +8,7 @@ import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { SmallButton } from '@/root/settingsParts';
+import { useNoCache } from '@/root/widgets/noCache';
 import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
@@ -36,7 +37,9 @@ export async function fetchNo(): Promise<string> {
     if (!response.ok) throw new Error(response.status === 429 ? 'Too many nos - give it a minute' : `HTTP ${response.status}`);
     const body = (await response.json()) as { reason?: string };
     if (!body.reason) throw new Error('No no came back');
-    return body.reason.trim();
+    const reason = body.reason.trim();
+    useNoCache.getState().add(reason);
+    return reason;
   } finally {
     clearTimeout(timer);
   }

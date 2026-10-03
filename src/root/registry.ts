@@ -20,6 +20,7 @@ import { popcornWidget } from '@/root/widgets/PopcornWidget';
 import { googleWidget, youtubeWidget } from '@/root/widgets/QuickSearchWidget';
 import { countdownWidget } from '@/root/widgets/CountdownWidget';
 import { duckDuckGoWidget } from '@/root/widgets/DuckDuckGoWidget';
+import { webSearchWidget } from '@/root/widgets/WebSearchWidget';
 import { wikipediaWidget } from '@/root/widgets/WikipediaWidget';
 import { stopwatchWidget } from '@/root/widgets/StopwatchWidget';
 import { timerWidget } from '@/root/widgets/TimerWidget';
@@ -57,6 +58,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   countdown: countdownWidget,
   duckduckgo: duckDuckGoWidget,
   wikipedia: wikipediaWidget,
+  websearch: webSearchWidget,
   android: androidWidget,
 };
 
@@ -88,6 +90,7 @@ export const WIDGET_ORDER: WidgetType[] = [
   'youtube',
   'duckduckgo',
   'wikipedia',
+  'websearch',
 ];
 
 /** What you've called a card, if anything (Settings → Name). */

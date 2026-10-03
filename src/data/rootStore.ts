@@ -37,6 +37,8 @@ export type WidgetType =
   | 'screentime'
   /** DuckDuckGo instant answers: a quick answer, a summary and related topics. */
   | 'duckduckgo'
+  /** A real web search (Tavily, free key): page snippets in the card, and what Leaf Assistant searches with. */
+  | 'websearch'
   /** Wikipedia: search, and read articles full screen. */
   | 'wikipedia'
   /** Where you are, on a map that follows you - with your speed. */

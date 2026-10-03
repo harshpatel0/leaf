@@ -10,7 +10,7 @@ import { mmkvStorage } from '@/data/storage';
  * Connections) - so two Traffic cards, or Traffic and Commute, don't each
  * need the Google Maps key typed in.
  */
-export type ServiceId = 'google-maps' | 'openrouteservice' | 'tomtom' | 'tmdb' | 'unsplash' | 'youtube' | 'genius';
+export type ServiceId = 'google-maps' | 'openrouteservice' | 'tomtom' | 'tmdb' | 'unsplash' | 'youtube' | 'genius' | 'tavily';
 
 /** Where a key is used: a Root card, or Settings → Background. */
 export type ServiceUse = WidgetType | 'background';
@@ -84,6 +84,14 @@ export const SERVICES: Service[] = [
     howTo: 'Free - genius.com/api-clients → New API Client (any name and URL) → Generate Access Token, and paste the Client Access Token.',
     url: 'https://genius.com/api-clients',
     placeholder: 'Client access token',
+  },
+  {
+    id: 'tavily',
+    name: 'Tavily',
+    uses: [{ card: 'websearch', what: 'the Web Search card, and a real web search for Leaf Assistant when Wikipedia and DuckDuckGo have nothing (page snippets, never written by an AI)' }],
+    howTo: 'Free - app.tavily.com → sign up (no card) → copy the API key. 1,000 searches a month, refilled monthly; Leaf spends one per question it can’t answer any other way.',
+    url: 'https://app.tavily.com',
+    placeholder: 'tvly-…',
   },
 ];
 

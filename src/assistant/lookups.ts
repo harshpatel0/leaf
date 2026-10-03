@@ -5,13 +5,14 @@ import { weatherPlace } from '@/assistant/actions';
 import { assistantUsesDeleted } from '@/assistant/store';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { serviceKey } from '@/data/connectionsStore';
-import { WIDGETS } from '@/root/registry';
+import { isWidgetEnabled, WIDGETS } from '@/root/registry';
 import { getRouteTimetable } from '@/native/transit';
 import { busesOnRoute, describeBus } from '@/root/widgets/commute/routeFinder';
 import { stopTitle, upcomingFor, useCommuteStore, visibleStops, refreshTrains, ensureTimetable, type CommuteData } from '@/root/widgets/commute/store';
 import { fetchTrainDepartures, lineStations, stationLabel, TRAIN_LINES, type TrainDeparture } from '@/root/widgets/commute/trains';
 import { fetchAnswer, hasAnswer, searchUrl } from '@/root/widgets/duckduckgo/api';
-import { fetchSummary, searchWikipedia, type WikiSummary } from '@/root/widgets/wikipedia/api';
+import { fetchArticle, findArticle, firstSentence } from '@/root/widgets/wikipedia/api';
+import { hostOf, searchWeb } from '@/root/widgets/websearch/api';
 import { fetchAircraft, fetchRoute as fetchFlightRoute, isAirborne, parseQuery } from '@/root/widgets/flight/api';
 import { fetchFeed, PRESET_FEEDS } from '@/root/widgets/news/feed';
 import { fetchScoreboard, LEAGUES, pickGames } from '@/root/widgets/sports/api';
@@ -38,6 +39,10 @@ export interface Looked {
   keep: Record<string, unknown> | null;
   /** Places to open (a button each): the article it came from, DuckDuckGo's own search. */
   opens?: { label: string; url: string }[];
+  /** `keep` makes a card of this kind rather than the one that was asked (a Wikipedia article answers a DuckDuckGo question). */
+  keepType?: WidgetType;
+  /** More of the same answer on a tap - the next paragraphs of the article. */
+  readMore?: () => Promise<{ say: string; lines: string[] }>;
 }
 
 export interface Lookup {
@@ -51,17 +56,6 @@ export interface Lookup {
 export interface Needs {
   needs: { say: string; lines: string[] };
 }
-
-/** Words that frame a question without being what it's about. */
-const FRAME_WORDS = new Set('of the a an is was are were in on at who what when where how many much tall high old big far long deep wide heavy invented discovered wrote founded directed painted composed built created did does do and to for'.split(' '));
-
-/** What a question is about, as lowercase words: "capital of peru" → capital, peru. */
-const keyWords = (query: string) =>
-  query
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]+/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length > 1 && !FRAME_WORDS.has(w));
 
 export const isNeeds = (found: Lookup | Needs): found is Needs => 'needs' in found;
 
@@ -122,6 +116,82 @@ export function busWhereLookup(code: string): Lookup {
       const more = buses.length > 5 ? [`And ${buses.length - 5} more on the route.`] : [];
       const how = recent ? `By the timetable, moved ${Math.abs(Math.round(recent.sec / 60))} min ${recent.sec >= 0 ? 'late' : 'early'} by live data.` : 'By the timetable - Leaf doesn’t track buses.';
       return { say: `${buses.length === 1 ? 'A' : buses.length} ${code} ${buses.length === 1 ? 'bus is' : 'buses are'} out: ${describeBus(buses[0])}`, lines: [...lines.slice(1), ...more, how], keep: null };
+    },
+  };
+}
+
+/** The Tavily key, when the Web Search card hasn't been switched off (Leaf → Cards) - it's that card's connection. */
+const webSearchKey = () => (isWidgetEnabled('websearch') ? serviceKey('tavily') : null);
+
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+/**
+ * Looking something up on the web: what it is (a person, a thing, "capital of Peru"). With `article` (a question, or exactly what
+ * the person asked to look up) Wikipedia goes first - its summary is the answer - then DuckDuckGo's instant answer; otherwise
+ * DuckDuckGo first (it also does sums and conversions). With a Tavily key (Connections) a real web search is the last resort.
+ */
+export function webLookup(query: string, article: boolean): Lookup {
+  const search = { label: 'Search DuckDuckGo', url: searchUrl(query) };
+
+  const fromWikipedia = async (): Promise<Looked | null> => {
+    const summary = await findArticle('en', query);
+    if (!summary) return null;
+    const first = firstSentence(summary.extract);
+    const rest = summary.extract.slice(first.length).trim();
+    const lines = [rest ? clip(rest, 320) : '', `From Wikipedia: ${summary.title}${summary.description ? ` - ${summary.description}` : ''}`].filter(Boolean);
+    return {
+      say: first,
+      lines,
+      keep: { page: { title: summary.title, description: summary.description, thumb: summary.thumb }, summary: { ...summary, key: summary.title } },
+      keepType: 'wikipedia',
+      readMore: async () => {
+        // The rest of the article: the next paragraphs after the summary, plainly.
+        const blocks = await fetchArticle('en', summary.title);
+        const more = blocks.filter((b) => b.type === 'paragraph' && b.text.length > 60 && !summary.extract.includes(b.text.slice(0, 50))).slice(0, 3);
+        return more.length ? { say: summary.title, lines: more.map((b) => clip(b.text, 480)) } : { say: 'That’s all the summary has.', lines: ['The full article is on Wikipedia.'] };
+      },
+      opens: [{ label: 'Read on Wikipedia', url: summary.url }, search],
+    };
+  };
+
+  const fromDuckDuckGo = async (): Promise<Looked | null> => {
+    const answer = await fetchAnswer(query);
+    if (!hasAnswer(answer)) return null;
+    const say = answer.answer ?? (answer.abstract ? firstSentence(answer.abstract) : (answer.heading ?? query));
+    const lines: string[] = [];
+    if (answer.abstract && say !== answer.abstract) lines.push(clip(answer.abstract, 300));
+    if (answer.source) lines.push(`From ${answer.source} (via DuckDuckGo)`);
+    for (const related of answer.related.slice(0, 2)) lines.push(clip(related.text, 120));
+    return { say, lines, keep: { pending: query }, opens: answer.sourceUrl ? [{ label: `Read on ${answer.source ?? 'the source'}`, url: answer.sourceUrl }, search] : [search] };
+  };
+
+  const fromWeb = async (): Promise<Looked | null> => {
+    const key = webSearchKey();
+    if (!key) return null;
+    const hits = await searchWeb(query, key, 3);
+    if (hits.length === 0) return null;
+    return {
+      say: clip(firstSentence(hits[0].snippet), 220),
+      lines: [clip(hits[0].snippet, 320), `From ${hostOf(hits[0].url)} (web search via Tavily)`, ...hits.slice(1).map((h) => `${h.title} - ${hostOf(h.url)}`)],
+      keep: null,
+      opens: [{ label: `Read on ${hostOf(hits[0].url)}`, url: hits[0].url }, search],
+    };
+  };
+
+  return {
+    name: `“${query}”`,
+    run: async () => {
+      // "Search the web for…" goes to the real search engine when there's a key; DuckDuckGo's instant answer is the fallback.
+      const order = article ? [fromWikipedia, fromDuckDuckGo, fromWeb] : webSearchKey() ? [fromWeb, fromDuckDuckGo] : [fromDuckDuckGo];
+      for (const source of order) {
+        try {
+          const found = await source();
+          if (found) return found;
+        } catch {
+          // That source didn't answer: the next may.
+        }
+      }
+      return { say: `Couldn’t find “${query}”.`, lines: [webSearchKey() ? 'Wikipedia, DuckDuckGo and the web search had nothing - the full search is a tap away.' : 'Neither Wikipedia nor DuckDuckGo had anything - the full search is a tap away.'], keep: null, opens: [search] };
     },
   };
 }
@@ -337,54 +407,8 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
     case 'duckduckgo': {
       const query = explicitSearch(question) ?? definitionOf(question);
       if (!query) return { needs: { say: 'What should I look up?', lines: ['Say what - “who is Ada Lovelace?”, “capital of Peru” - or add a DuckDuckGo card.'] } };
-      const search = { label: 'Search DuckDuckGo', url: searchUrl(query) };
-      // A question (what/who/define, "capital of…") rather than "search for…": only those go on to Wikipedia.
-      const factual = definitionOf(question) !== null;
-      /** The first sentence of a paragraph (a sentence is at least 20 characters, so "St." isn't one), else its start. */
-      const sentence = (text: string) => (text.match(/^.{20,220}?[.!?](?=\s|$)/)?.[0] ?? text.slice(0, 200)).trim();
-      const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
-      return {
-        name: `“${query}”`,
-        run: async () => {
-          // 1. DuckDuckGo's instant answer - but it only knows TOPICS ("peru", "ada lovelace"), not questions ("capital of peru").
-          try {
-            const answer = await fetchAnswer(query);
-            if (hasAnswer(answer)) {
-              const say = answer.answer ?? (answer.abstract ? sentence(answer.abstract) : (answer.heading ?? query));
-              const lines: string[] = [];
-              if (answer.abstract && say !== answer.abstract) lines.push(clip(answer.abstract, 300));
-              if (answer.source) lines.push(`From ${answer.source} (via DuckDuckGo)`);
-              for (const related of answer.related.slice(0, 2)) lines.push(clip(related.text, 120));
-              return { say, lines, keep: { pending: query }, opens: answer.sourceUrl ? [{ label: `Read on ${answer.source ?? 'the source'}`, url: answer.sourceUrl }, search] : [search] };
-            }
-          } catch {
-            // DuckDuckGo didn't answer: Wikipedia may.
-          }
-          // 2. Wikipedia: its search finds the article a question is about ("capital of peru" → Lima) and the summary says it. Only for a
-          // question (not "search for best pizza", which would get whatever article shares a word). Its ranking is by words, so the
-          // right article isn't always first ("capital of France" ranks "List of capitals of France" and "Capital punishment in France"
-          // above Paris): lists and court cases are passed over, and of the next few the one whose opening sentence holds all the
-          // question's key words wins - the shortest title first, so Paris beats Capital punishment in France.
-          try {
-            const pages = factual ? await searchWikipedia('en', query, 6) : [];
-            const candidates = pages.filter((p) => !/^(?:lists?|index|outline|timeline|glossary|history|geography|demographics)\b/i.test(p.title) && !/\b(?:cases?|disambiguation)\b/i.test(p.title)).slice(0, 4);
-            const summaries = (await Promise.all(candidates.map((p) => fetchSummary('en', p.title).catch(() => null)))).filter(
-              (s): s is WikiSummary => !!s && !!s.extract && !/^this is (?:a|an) (?:\w+ )?list\b/i.test(s.extract),
-            );
-            const words = keyWords(query);
-            const fits = summaries.filter((s) => words.every((w) => sentence(s.extract).toLowerCase().includes(w)));
-            const summary = fits.length ? fits.reduce((best, s) => (s.title.length < best.title.length ? s : best)) : summaries[0];
-            if (summary) {
-              const lines = [clip(summary.extract.slice(sentence(summary.extract).length).trim() || summary.extract, 320), `From Wikipedia: ${summary.title}${summary.description ? ` - ${summary.description}` : ''}`].filter(Boolean);
-              return { say: sentence(summary.extract), lines, keep: null, opens: [{ label: 'Read on Wikipedia', url: summary.url }, search] };
-            }
-          } catch {
-            // Wikipedia didn't answer either.
-          }
-          // 3. Neither: DuckDuckGo's own search, on a tap.
-          return { say: `No quick answer for “${query}”.`, lines: ['Neither DuckDuckGo nor Wikipedia had one - the full search is a tap away.'], keep: null, opens: [search] };
-        },
-      };
+      // A question (what/who/define, "capital of…") rather than "search for…": only those are Wikipedia's first.
+      return webLookup(query, definitionOf(question) !== null);
     }
 
     case 'news': {

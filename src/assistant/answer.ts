@@ -9,8 +9,8 @@ import { useUiStore } from '@/data/uiStore';
 import { fitToCommand, planAction, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
 import { buildEntities, cardIdOf, partOf, typeOfWidgetId } from '@/assistant/catalog';
 import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from '@/assistant/store';
-import { busRouteIn, definitionOf, explicitSearch, flightCodeIn } from '@/assistant/specifiers';
-import { busWhereLookup, isNeeds, lookupFor, namesStation, type Lookup, type Needs } from '@/assistant/lookups';
+import { busRouteIn, definitionOf, explicitSearch, flightCodeIn, subjectOf } from '@/assistant/specifiers';
+import { busWhereLookup, isNeeds, lookupFor, namesStation, webLookup, type Looked, type Lookup, type Needs } from '@/assistant/lookups';
 import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
 import { topicFor } from '@/assistant/topics';
@@ -43,6 +43,8 @@ export interface Act {
   closes: boolean;
   /** Its answer arrives when it finishes (it returns an [ActResult]): the sheet shows it, so run it there, not from a command row. */
   shows?: boolean;
+  /** An offer made beside a "couldn't resolve that" ("Look up “internet”"), not what was asked for: a No can sit with it. */
+  offer?: boolean;
   run: () => void | ActResult | Promise<void | ActResult>;
 }
 
@@ -211,10 +213,16 @@ function lookupReply(intent: string, type: WidgetType, lookup: Lookup): Reply {
   });
 }
 
-/** The buttons after a lookup: Keep it as a card, then each place to open. The first is the main one, the rest sit beside it. */
-function followUps(type: WidgetType, name: string, keep: Record<string, unknown> | null, opens: { label: string; url: string }[] | undefined): { then?: Act; more?: Act[] } {
+/** The buttons after a lookup: more of it, Keep it as a card, then each place to open. The first is the main one, the rest sit beside it. */
+function followUps(type: WidgetType, found: Looked): { then?: Act; more?: Act[] } {
   const acts: Act[] = [];
-  if (keep) acts.push({ label: `Keep it as a ${name} card`, doneSay: `${name} added to Root.`, auto: false, closes: true, run: () => focus(useRootStore.getState().addCard(type, keep)) });
+  const { keep, opens, readMore } = found;
+  if (readMore) acts.push({ label: 'Read more', doneSay: '', auto: false, closes: false, shows: true, run: async () => ({ ...(await readMore()), ...followUps(type, { ...found, readMore: undefined }) }) });
+  if (keep) {
+    const keepType = found.keepType ?? type;
+    const name = nameOf(keepType);
+    acts.push({ label: `Keep it as a ${name} card`, doneSay: `${name} added to Root.`, auto: false, closes: true, run: () => focus(useRootStore.getState().addCard(keepType, keep)) });
+  }
   for (const open of opens ?? []) acts.push({ label: open.label, doneSay: `Opened ${open.label.replace(/^(?:Read on|Search) /, '')}.`, auto: false, closes: true, run: () => void Linking.openURL(open.url) });
   return acts.length ? { then: acts[0], more: acts.slice(1) } : {};
 }
@@ -222,14 +230,13 @@ function followUps(type: WidgetType, name: string, keep: Record<string, unknown>
 async function runLookup(type: WidgetType, lookup: Lookup): Promise<ActResult> {
   try {
     // The connection log marks what this fetches as Leaf Assistant's.
-    const found = await runAsAssistant(type === 'duckduckgo' ? [type, 'wikipedia'] : [type], () => lookup.run());
+    const found = await runAsAssistant(type === 'duckduckgo' ? [type, 'wikipedia', 'websearch'] : [type], () => lookup.run());
     if (!found) return { say: `I couldn’t find ${lookup.name}.`, lines: ['Check the name, or add the card on Root to set it up.'] };
-    const name = nameOf(type);
     return {
       say: found.say,
       lines: found.lines,
-      // The answer was one-time: it can be put on Root as a real card (set up the same way), or opened where it came from.
-      ...followUps(type, name, found.keep, found.opens),
+      // The answer was one-time: it can be read further, put on Root as a real card (set up the same way), or opened where it came from.
+      ...followUps(type, found),
     };
   } catch {
     return { say: 'I couldn’t look that up - are you online?' };
@@ -811,7 +818,8 @@ function untilReply(target: string): Reply | null {
 
 /** DuckDuckGo for a question: its instant answer, looked up on go - or (with lookups off) the DuckDuckGo card's own command. */
 function duckDuckGoReply(text: string): Reply {
-  if (!isWidgetEnabled('duckduckgo')) {
+  // Wikipedia answers these too, so only both being off stops it.
+  if (!isWidgetEnabled('duckduckgo') && !isWidgetEnabled('wikipedia')) {
     const off = available('duckduckgo', 'duckduckgo');
     if ('reply' in off) return off.reply;
   }
@@ -851,11 +859,28 @@ function help(): Reply {
 }
 
 /**
+ * What a question that couldn't be resolved is offered instead: to look up exactly what was asked about ("what is the internet" →
+ * "Look up “internet”"), on a tap - it goes online only then. Anything that already has its own button keeps it.
+ */
+export function ask(question: string): Reply | null {
+  const answer = answerFor(question);
+  if (!answer || !answer.unresolved || answer.act || answer.intent !== 'unknown') return answer;
+  const subject = subjectOf(question.trim());
+  if (!subject) return answer;
+  const lookup = webLookup(subject, true);
+  return {
+    ...answer,
+    source: 'Goes online only when you tap',
+    act: { label: `Look up ${subject}`, doneSay: '', auto: false, closes: false, shows: true, offer: true, run: () => runLookup('duckduckgo', lookup) },
+  };
+}
+
+/**
  * Answer a typed question from the cards. Null when the assistant is off or isn't in this build (it never answers
  * while off). The question goes nowhere: it is matched against fixed intents and patterns on the phone, and the
  * reply is built from card data with templates. Pure - see [Act] for how things get done.
  */
-export function ask(question: string): Reply | null {
+function answerFor(question: string): Reply | null {
   if (!useAssistantStore.getState().enabled) return null;
   const text = question.trim();
   if (!text) return null;

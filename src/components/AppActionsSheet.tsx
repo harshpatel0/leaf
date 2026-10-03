@@ -70,6 +70,8 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
     : null;
   const key = shortcutRef ? shortcutKey(packageName, shortcutRef.shortcutId) : packageName;
   const appLabel = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName)?.label);
+  // System apps can't be uninstalled (and a launcher can't disable them): no Delete for those.
+  const isSystemApp = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName)?.isSystem === true);
   const actions = useAppActions(packageName);
   const settings = useTilesStore((state) => state.tileSettings[key] ?? DEFAULT_TILE_SETTINGS);
   const drawers = useTilesStore((state) => state.drawers);
@@ -178,7 +180,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
             />
             <ActionButton icon={<Info size={20} color={colors.text} />} label="Info" onPress={() => run(actions.openAppDetails)} />
             {/* Leaf's own entry (its settings) is never offered for uninstalling. */}
-            {packageName === Application.applicationId ? null : (
+            {packageName === Application.applicationId || isSystemApp ? null : (
               <ActionButton
                 icon={<Trash2 size={20} color={colors.danger} />}
                 label="Delete"

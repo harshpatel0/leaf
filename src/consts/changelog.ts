@@ -21,6 +21,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.6.1',
+    date: '2026-10-03',
+    changes: [
+      { kind: 'fixed', text: 'Deleting an app did nothing: Android ignores the uninstall request unless Leaf declares it may ask. It does now. Another go at it - tell us if the “Uninstall this app?” box still doesn’t appear.' },
+      { kind: 'fixed', text: 'System apps no longer offer Delete (they can’t be uninstalled, and Leaf can’t disable them). Their long-press sheet and the Uninstall drop zone leave it out.' },
+      { kind: 'new', text: 'New Web Search card: a real search engine (Tavily) right on Root - results are the pages’ own snippets, tap one to open it. It needs a free key (app.tavily.com, no card, 1,000 searches a month) added under Settings → Root → Connections; the card shows how many you’ve used this month on this phone.' },
+      { kind: 'new', text: 'Leaf Assistant looks things up properly: “who is…”, “what is…”, “tell me about…” read the Wikipedia summary first, with Read more (the next paragraphs), Keep it as a Wikipedia card, and Read on Wikipedia. “Search the web for…” uses the Web Search card’s key when you have one.' },
+      { kind: 'new', text: 'When Leaf Assistant can’t place a question it now offers to look up exactly what you asked about - “What is the internet” → Look up “internet” - on a tap (it only goes online when you tap).' },
+      { kind: 'improved', text: 'When the assistant turns a question down with the No card, it uses saved nos first and asks for a fresh one only every third time, or when it has none other to show.' },
+      { kind: 'improved', text: 'Wikipedia card: a question like “what is the internet” now finds the article it’s about, and an open article lists related articles to jump to.' },
+    ],
+  },
+  {
     version: '1.6.0.2',
     date: '2026-10-02',
     changes: [

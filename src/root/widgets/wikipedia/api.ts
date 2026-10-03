@@ -77,6 +77,44 @@ export async function fetchRandom(lang: string): Promise<WikiSummary> {
   return toSummary(lang, await getJson<SummaryResponse>(`${host(lang)}/api/rest_v1/page/random/summary`));
 }
 
+/** Articles like this one (Wikipedia's "more like"), without the article itself. */
+export async function fetchRelated(lang: string, title: string, limit = 6): Promise<WikiPage[]> {
+  const pages = await searchWikipedia(lang, `morelike:${title}`, limit + 1);
+  return pages.filter((p) => p.title !== title).slice(0, limit);
+}
+
+/** The first sentence of a paragraph (a sentence is at least 20 characters, so "St." isn't one), else its start. */
+export const firstSentence = (text: string) => (text.match(/^.{20,220}?[.!?](?=\s|$)/)?.[0] ?? text.slice(0, 200)).trim();
+
+/** Words that frame a question without being what it's about. */
+const FRAME_WORDS = new Set('of the a an is was are were in on at who what when where how many much tall high old big far long deep wide heavy invented discovered wrote founded directed painted composed built created did does do and to for'.split(' '));
+
+const keyWords = (query: string) =>
+  query
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !FRAME_WORDS.has(w));
+
+/**
+ * The article a question or name is about, as its summary - null when Wikipedia has none. Its search ranks by words, so the right
+ * article isn't always first ("capital of France" ranks "List of capitals of France" and "Capital punishment in France" above
+ * Paris): lists and court cases are passed over, and of the next few the one whose opening sentence holds all the key words
+ * wins - the shortest title first, so Paris beats Capital punishment in France.
+ */
+export async function findArticle(lang: string, query: string): Promise<WikiSummary | null> {
+  const pages = await searchWikipedia(lang, query, 6);
+  const candidates = pages
+    .filter((p) => !/^(?:lists?|index|outline|timeline|glossary|history|geography|demographics)\b/i.test(p.title) && !/\b(?:cases?|disambiguation)\b/i.test(p.title))
+    .slice(0, 4);
+  const summaries = (await Promise.all(candidates.map((p) => fetchSummary(lang, p.title).catch(() => null)))).filter(
+    (s): s is WikiSummary => !!s && !!s.extract && !/^this is (?:a|an) (?:\w+ )?list\b/i.test(s.extract),
+  );
+  const words = keyWords(query);
+  const fits = summaries.filter((s) => words.every((w) => firstSentence(s.extract).toLowerCase().includes(w)));
+  return fits.length ? fits.reduce((best, s) => (s.title.length < best.title.length ? s : best)) : (summaries[0] ?? null);
+}
+
 /** Sections that are lists of links and citations, not something to read. */
 const SKIP_SECTIONS =
   /^(see also|references|notes|footnotes|external links|further reading|sources|bibliography|citations|works cited|explanatory notes|literature)$/i;

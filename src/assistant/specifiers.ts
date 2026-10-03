@@ -99,6 +99,23 @@ export function explicitSearch(question: string): string | null {
   return query && query.length >= 2 ? query : null;
 }
 
+/**
+ * What a question is about, to look up exactly that: "what is the internet" → "internet", "tell me about black holes" → "black holes",
+ * "how do vaccines work" → "vaccines". Null when nothing is left, or it's about you ("what is my name").
+ */
+export function subjectOf(question: string): string | null {
+  const q = clean(question);
+  const defined = definitionOf(q);
+  if (defined) return defined;
+  const stripped = q
+    .replace(/^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:tell me|show me|give me|find|explain|teach me)\s+(?:about\s+|how\s+|what\s+|why\s+)?/i, '')
+    .replace(/^(?:what|who|where|when|why|how|which)\s+(?:(?:is|are|was|were|do|does|did|can|could|will|would|should|to)\s+)?/i, '')
+    .replace(/^(?:a|an|the)\s+/i, '')
+    .replace(/\s+(?:work|works|happen|happens|mean|means)$/i, '')
+    .trim();
+  return stripped.length >= 2 && !/^(?:my|your|our|me|i)\b/i.test(stripped) ? stripped : null;
+}
+
 /** A question that's asking what something is, said as a definition: "who was Ada Lovelace", "define entropy". Null otherwise. */
 export function definitionOf(question: string): string | null {
   const q = clean(question);

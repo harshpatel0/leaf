@@ -9,6 +9,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { WIDGETS } from '@/root/registry';
 import { fetchNo } from '@/root/widgets/NoWidget';
+import { nextNo } from '@/root/widgets/noCache';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
@@ -68,7 +69,8 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   const typed = useMemo(() => (asked ? ask(asked) : null), [asked]);
   const base = submitted && submitted.q === asked ? submitted.reply : typed;
   // A question that can't be resolved gets a NaaS quote straight away - no Enter needed - when that's switched on.
-  const wantsNaas = !!base?.unresolved && !base.act && asked.length >= 3 && naasActive();
+  // (A "Look up…" offer doesn't stop it: the No arrives and the offer stays beside it.)
+  const wantsNaas = !!base?.unresolved && (!base.act || !!base.act.offer) && asked.length >= 3 && naasActive();
   const naasDone = naas && naas.q === asked ? naas.reply : null;
   const reply = naasDone ?? (wantsNaas && base ? { ...base, say: 'Asking the No card…', lines: [], source: null, jump: null, jumpLabel: null, act: null } : base);
   const finished = done && done.q === asked ? done : null;
@@ -86,9 +88,15 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   useEffect(() => {
     if (!wantsNaas || !base || naasDone) return;
     let cancelled = false;
-    runAsAssistant(['no'], () => fetchNo())
-      .then((no) => {
-        if (!cancelled) setNaas({ q: asked, reply: { ...base, say: no, source: 'From the No card (NaaS) - this one came from the internet', understood: true, type: 'no', act: null } });
+    // From the cache first: a fresh no is asked for every third turn-down, or when there's no other one saved.
+    runAsAssistant(['no'], () => nextNo(fetchNo))
+      .then(({ reason, fresh }) => {
+        if (!cancelled) {
+          setNaas({
+            q: asked,
+            reply: { ...base, say: reason, source: fresh ? 'From the No card (NaaS) - this one came from the internet' : 'From the No card (NaaS) - saved from earlier, nothing went online', understood: true, type: 'no', act: base.act },
+          });
+        }
       })
       .catch(() => {
         if (!cancelled) setNaas({ q: asked, reply: base });

@@ -8,11 +8,13 @@ import type { RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useNow } from '@/hooks/useNow';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { subjectOf } from '@/assistant/specifiers';
 import { TextSetting } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import {
   fetchArticle,
   fetchRandom,
+  fetchRelated,
   fetchSummary,
   fetchToday,
   pageUrl,
@@ -87,8 +89,11 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
     if (!q) return;
     setQuery('');
     work(async () => {
-      const pages = await searchWikipedia(lang, q);
-      if (pages.length === 0) throw new Error(`Nothing on Wikipedia for “${q}”`);
+      let pages = await searchWikipedia(lang, q);
+      // A question rather than a name ("what is the internet"): look up what it's about.
+      const subject = pages.length === 0 ? subjectOf(q) : null;
+      if (subject && subject.toLowerCase() !== q.toLowerCase()) pages = await searchWikipedia(lang, subject);
+      if (pages.length === 0) throw new Error(`Nothing on Wikipedia for “${subject ?? q}”`);
       if (showBest) show(pages[0]);
       else update({ results: { q, pages } });
     });
@@ -169,6 +174,19 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
       cancelled = true;
     };
   }, [open, page, cacheKey, lang]);
+
+  // Articles like this one, once there's room for them.
+  const [related, setRelated] = useState<{ key: string; pages: WikiPage[] } | null>(null);
+  useEffect(() => {
+    if (!open || !cacheKey || related?.key === cacheKey) return;
+    let cancelled = false;
+    fetchRelated(lang, page?.title ?? '')
+      .then((pages) => !cancelled && setRelated({ key: cacheKey, pages }))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open, cacheKey, lang, page?.title, related?.key]);
 
   const summary = data.summary && data.summary.key === page?.title ? data.summary : null;
   const thumb = summary?.image ?? summary?.thumb ?? page?.thumb ?? null;
@@ -315,6 +333,26 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
               ) : null}
             </>
           )}
+
+          {open && related?.key === cacheKey && related.pages.length > 0 ? (
+            <View style={styles.gap}>
+              <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.bold }]}>RELATED ARTICLES</Text>
+              {related.pages.slice(0, fullscreen ? 6 : 3).map((item) => (
+                <Pressable key={item.title} style={styles.result} onPress={() => show(item)}>
+                  <View style={styles.resultText}>
+                    <Text style={[styles.resultTitle, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    {item.description ? (
+                      <Text style={[styles.small, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
+                        {item.description}
+                      </Text>
+                    ) : null}
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
 
           {open ? (
             <Pressable
