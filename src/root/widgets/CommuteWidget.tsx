@@ -335,7 +335,12 @@ function GroupTabs({ card }: { card: RootCard }) {
             >
               <Pressable
                 onPress={() => {
-                  if (on) return;
+                  // Tapping the group you're already on pulls out its menu.
+                  if (on) {
+                    haptics.confirm();
+                    setMenu(index);
+                    return;
+                  }
                   haptics.select();
                   patch({ activeGroup: g.id });
                 }}

@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
-import type { LongPressGesture, PanGesture } from 'react-native-gesture-handler';
+import type { PanGesture } from 'react-native-gesture-handler';
+import type { SharedValue } from 'react-native-reanimated';
 
 /**
  * The enclosing card's swipe gesture. Interactive parts of a widget (a chart
@@ -13,11 +14,15 @@ export function useCardGesture(): PanGesture | null {
 }
 
 /**
- * The card's hold (the long-press that opens its actions). A part of a widget with a hold of its own - a tab's menu - calls
- * `.blocksExternalGesture(cardHold)`, so the card's hold can't activate on it: a hold there always opens its own menu.
+ * When a part of a widget with a hold of its own (a tab's menu) last claimed a touch, as a Date.now() stamp. The card's hold
+ * (the long-press that opens its actions) acts only if nothing claimed the touch in the last CARD_HOLD_CLAIM_MS, so holding a
+ * tab always opens the tab's menu and the card's actions open only from empty space.
  */
-export const CardHoldGuardContext = createContext<LongPressGesture | null>(null);
+export const CardHoldGuardContext = createContext<SharedValue<number> | null>(null);
 
-export function useCardHoldGuard(): LongPressGesture | null {
+export function useCardHoldGuard(): SharedValue<number> | null {
   return useContext(CardHoldGuardContext);
 }
+
+/** How long a claim stands: longer than the card's hold, so a claim made as the finger lands is still there when the hold fires. */
+export const CARD_HOLD_CLAIM_MS = 1200;

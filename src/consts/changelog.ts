@@ -24,7 +24,8 @@ export const CHANGELOG: Release[] = [
     version: '1.7.1',
     date: '2026-10-03',
     changes: [
-      { kind: 'fixed', text: 'Holding a tab now always opens the tab’s menu. The card’s own hold (which opens its actions) can only start on empty space - a tab blocks it outright instead of racing it. Another go at it - tell us if the card’s actions still pop up over a tab’s menu.' },
+      { kind: 'fixed', text: 'Holding a tab now always opens the tab’s menu: the card’s own hold (which opens its actions) stands down whenever a tab was touched, and the tab’s hold fires first. Another go at it - tell us if the card’s actions still pop up over a tab’s menu.' },
+      { kind: 'new', text: 'Tapping the Commute group you’re already on pulls out its menu.' },
       { kind: 'improved', text: 'A tab’s menu always offers “Spin off”; it’s greyed out while the card has only one list or page.' },
     ],
   },

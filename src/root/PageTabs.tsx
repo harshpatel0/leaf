@@ -14,7 +14,8 @@ import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
-const HOLD_MS = 450;
+// Shorter than the card's own hold, so a tab's menu is always the first to open.
+const HOLD_MS = 350;
 
 /** Where a held page can be sent: a card of the same kind. */
 export interface SpinOffTarget {
@@ -128,17 +129,23 @@ export function PageTabs({
  */
 export function Holdable({ onHold, children }: { onHold?: () => void; children: React.ReactElement }) {
   const cardSwipe = useCardGesture();
-  const cardHold = useCardHoldGuard();
+  const guard = useCardHoldGuard();
+  // Every signal this gesture gives stamps the claim (not just the touch landing): the card's hold can't beat a tab by missing one.
   let hold = Gesture.LongPress()
     .minDuration(HOLD_MS)
     .enabled(onHold !== undefined)
+    .onBegin(() => {
+      if (guard) guard.value = Date.now();
+    })
+    .onTouchesDown(() => {
+      if (guard) guard.value = Date.now();
+    })
     .onStart(() => {
+      if (guard) guard.value = Date.now();
       if (onHold) runOnJS(onHold)();
     });
   // A sideways drag on a tab still scrolls the tabs rather than swiping the card.
   if (cardSwipe) hold = hold.blocksExternalGesture(cardSwipe);
-  // Holding a tab opens the tab's menu - always. The card's hold can't activate while this one is in play.
-  if (cardHold) hold = hold.blocksExternalGesture(cardHold);
   return <GestureDetector gesture={hold}>{children}</GestureDetector>;
 }
 
