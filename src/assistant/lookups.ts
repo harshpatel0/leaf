@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 
 import { definitionOf, destinationIn, explicitSearch, flightCodeIn, longestMentioned, stockQuery } from '@/assistant/specifiers';
 import { weatherPlace } from '@/assistant/actions';
+import { closestMatch, curtinBentley, searchTermFor } from '@/assistant/destination';
 import { assistantUsesDeleted } from '@/assistant/store';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { serviceKey } from '@/data/connectionsStore';
@@ -18,7 +19,7 @@ import { fetchFeed, PRESET_FEEDS } from '@/root/widgets/news/feed';
 import { fetchScoreboard, LEAGUES, pickGames } from '@/root/widgets/sports/api';
 import { changeOf, fetchQuote, formatPrice, searchSymbols } from '@/root/widgets/stocks/api';
 import { fetchRoute, type RouteNow } from '@/root/widgets/traffic/api';
-import { resolveSuggestion, suggestPlaces } from '@/root/widgets/traffic/places';
+import { suggestPlaces } from '@/root/widgets/traffic/places';
 import { keyFor, origin, pickedWay, sourceOf, spotAt, trafficKeys, waysOf, type TrafficData } from '@/root/widgets/traffic/model';
 import { trafficSummary } from '@/root/widgets/TrafficWidget';
 import { fetchForecast, searchPlaces, type Forecast, type Place } from '@/root/widgets/weather/api';
@@ -196,6 +197,17 @@ export function webLookup(query: string, article: boolean): Lookup {
   };
 }
 
+/** Where you are, without asking for anything new: null unless Leaf already has location permission. */
+async function hereNow(): Promise<[number, number] | null> {
+  try {
+    if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
+    const fix = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+    return fix ? [fix.coords.latitude, fix.coords.longitude] : null;
+  } catch {
+    return null;
+  }
+}
+
 export function lookupFor(type: WidgetType, question: string): Lookup | Needs | null {
   const saved = savedFor(type);
   const usedSaved = Object.keys(saved).length > 0;
@@ -294,11 +306,16 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
         return {
           name: `the drive to ${destination}`,
           run: async () => {
+            // Curtin means its Bentley campus unless another is named.
+            const curtin = curtinBentley(destination);
+            if (curtin) return run(curtin, null);
             const session = `assistant-${Date.now()}`;
             const google = serviceKey('google-maps');
-            const hit = (await suggestPlaces(destination, null, google, session))[0];
-            if (!hit) return null;
-            return run(await resolveSuggestion(hit, google, session), null);
+            // Where you are, if Leaf may know: of several places by that name (every McDonald's), the closest is meant.
+            const near = await hereNow();
+            const spot = await closestMatch(await suggestPlaces(searchTermFor(destination), near, google, session), near, google, session);
+            if (!spot) return null;
+            return run(spot, null);
           },
         };
       }
