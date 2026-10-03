@@ -16,7 +16,7 @@ import { useNow } from '@/hooks/useNow';
 import { activateCard, deactivateCard, setViewing, touchCard } from '@/root/cardActivity';
 import { isNavigating } from '@/root/widgets/gps/nav/navStore';
 import { toast } from '@/ui/toast';
-import { CardGestureContext, CardHoldContext } from '@/root/CardGestureContext';
+import { CardGestureContext, CardHoldGuardContext } from '@/root/CardGestureContext';
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
 import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
@@ -141,10 +141,13 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
 
   // Or hold the card: Android's edge-swipe back gesture can get in the way of
   // swiping, so a long-press opens the same actions.
+  // A tab on the card with a hold of its own (its menu) raises this while it's touched: the card's hold then stands down.
+  const holdGuard = useSharedValue(false);
   const hold = Gesture.LongPress()
     .minDuration(CARD_HOLD_MS)
     .enabled(!isOpen)
     .onStart(() => {
+      if (holdGuard.value) return;
       offset.value = withTiming(openWidth.value, { duration: 160 });
       runOnJS(onOpened)(true);
     });
@@ -450,7 +453,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
             <Animated.View style={bodyStyle}>
             <Animated.View style={[measured ? styles.bodyFree : undefined, settleStyle]} onLayout={onBodyLayout}>
             <CardGestureContext.Provider value={swipe}>
-            <CardHoldContext.Provider value={hold}>
+            <CardHoldGuardContext.Provider value={holdGuard}>
               {showSettings ? (
                 <CardSettings
                   card={card}
@@ -474,7 +477,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
                   openFullscreen={() => setFullscreen(true)}
                 />
               )}
-            </CardHoldContext.Provider>
+            </CardHoldGuardContext.Provider>
             </CardGestureContext.Provider>
             </Animated.View>
             </Animated.View>

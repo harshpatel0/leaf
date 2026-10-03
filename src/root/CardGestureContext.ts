@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
-import type { LongPressGesture, PanGesture } from 'react-native-gesture-handler';
+import type { PanGesture } from 'react-native-gesture-handler';
+import type { SharedValue } from 'react-native-reanimated';
 
 /**
  * The enclosing card's swipe gesture. Interactive parts of a widget (a chart
@@ -13,11 +14,11 @@ export function useCardGesture(): PanGesture | null {
 }
 
 /**
- * The enclosing card's hold (the long-press that opens its actions). A part of a widget with a hold of its own - a tab's
- * menu - calls `.blocksExternalGesture(cardHold)` so holding it doesn't also open the card's actions.
+ * A flag the card's hold (the long-press that opens its actions) checks before it acts. A part of a widget with a hold of its
+ * own - a tab's menu - sets it while a finger is on it, so holding the tab opens the tab's menu and never the card's actions.
  */
-export const CardHoldContext = createContext<LongPressGesture | null>(null);
+export const CardHoldGuardContext = createContext<SharedValue<boolean> | null>(null);
 
-export function useCardHold(): LongPressGesture | null {
-  return useContext(CardHoldContext);
+export function useCardHoldGuard(): SharedValue<boolean> | null {
+  return useContext(CardHoldGuardContext);
 }

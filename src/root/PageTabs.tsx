@@ -7,7 +7,7 @@ import { runOnJS } from 'react-native-reanimated';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { useCardGesture, useCardHold } from '@/root/CardGestureContext';
+import { useCardGesture, useCardHoldGuard } from '@/root/CardGestureContext';
 import { plainTitle } from '@/root/widgets/notes/markdown';
 import { ChipScroll } from '@/ui/ChipScroll';
 import { Sheet } from '@/ui/Sheet';
@@ -128,16 +128,22 @@ export function PageTabs({
  */
 export function Holdable({ onHold, children }: { onHold?: () => void; children: React.ReactElement }) {
   const cardSwipe = useCardGesture();
-  const cardHold = useCardHold();
+  const guard = useCardHoldGuard();
   let hold = Gesture.LongPress()
     .minDuration(HOLD_MS)
     .enabled(onHold !== undefined)
+    // While a finger is on the tab the card's own hold stands down: holding a tab opens the tab's menu, not the card's actions.
+    .onTouchesDown(() => {
+      if (guard && onHold) guard.value = true;
+    })
+    .onFinalize(() => {
+      if (guard) guard.value = false;
+    })
     .onStart(() => {
       if (onHold) runOnJS(onHold)();
     });
-  // The card's own hold (and swipe) wait for this one: holding a tab opens the tab's menu, not the card's actions.
-  const blocked = [cardSwipe, cardHold].filter((g) => g !== null);
-  if (blocked.length > 0) hold = hold.blocksExternalGesture(...blocked);
+  // A sideways drag on a tab still scrolls the tabs rather than swiping the card.
+  if (cardSwipe) hold = hold.blocksExternalGesture(cardSwipe);
   return <GestureDetector gesture={hold}>{children}</GestureDetector>;
 }
 
