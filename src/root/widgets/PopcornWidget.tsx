@@ -405,6 +405,46 @@ function FeatureRow({ title }: { title: SavedTitle }) {
 }
 
 /**
+ * Type the season and episode you're on - for a show too long to tap through (One Piece), or one numbered straight through
+ * (season 1, episode 1100). Any whole number from 1 is accepted; nothing is checked against TMDB's season lengths.
+ */
+function EpisodeJump({ progress, onSet }: { progress: { season: number; episode: number }; onSet: (progress: { season: number; episode: number }) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [season, setSeason] = useState(String(progress.season));
+  const [episode, setEpisode] = useState(String(progress.episode));
+  const s = Number.parseInt(season, 10);
+  const e = Number.parseInt(episode, 10);
+  const valid = Number.isInteger(s) && Number.isInteger(e) && s >= 1 && e >= 1 && s <= 9999 && e <= 99999;
+  const changed = valid && (s !== progress.season || e !== progress.episode);
+  const field = (label: string, value: string, set: (v: string) => void) => (
+    <View style={styles.jumpField}>
+      <Text style={[styles.jumpLabel, { color: colors.textFaint, fontFamily: fonts.bold }]}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={(text) => set(text.replace(/[^0-9]/g, ''))}
+        keyboardType="number-pad"
+        selectTextOnFocus
+        maxLength={5}
+        onSubmitEditing={() => valid && onSet({ season: s, episode: e })}
+        returnKeyType="done"
+        placeholderTextColor={colors.textFaint}
+        style={[styles.jumpInput, { color: colors.text, fontFamily: fonts.semibold, borderColor: colors.border }]}
+      />
+    </View>
+  );
+  return (
+    <SettingRow label="Go to">
+      {field('S', season, setSeason)}
+      {field('E', episode, setEpisode)}
+      <SmallButton selected={changed} disabled={!changed} onPress={() => onSet({ season: s, episode: e })}>
+        <Text style={[styles.tabText, { color: changed ? colors.accentInk : colors.textFaint, fontFamily: fonts.medium }]}>Set</Text>
+      </SmallButton>
+    </SettingRow>
+  );
+}
+
+/**
  * A show you're watching: the episode you're on, then the next one with its
  * overview - or that you're caught up (and when the next one airs).
  */
@@ -608,6 +648,13 @@ function DetailView({
       seasonInfo: { ...base.seasonInfo, ...(local ? { [seasonShown]: local } : {}) },
     });
   };
+  /** Jump straight to a season and episode you type (a long show can't be tapped through one episode at a time). */
+  const jumpTo = (progress: { season: number; episode: number }) => {
+    if (!watching) return;
+    haptics.confirm();
+    onSave({ ...watching, progress, touchedAt: Date.now() });
+    setPicked(progress.season);
+  };
   const step = (delta: 1 | -1, now: number) => {
     if (!watching) return;
     haptics.tick();
@@ -711,6 +758,8 @@ function DetailView({
               <Plus size={16} color={colors.text} />
             </SmallButton>
           </SettingRow>
+          {/* Keyed so the boxes follow the episode when + / - move it. */}
+          <EpisodeJump key={`${watching.progress?.season ?? 1}:${watching.progress?.episode ?? 1}`} progress={watching.progress ?? { season: 1, episode: 1 }} onSet={jumpTo} />
           <WatchingLines title={watching} overviewLines={fullscreen ? undefined : 4} />
         </>
       ) : null}
@@ -1053,6 +1102,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+  },
+  jumpField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  jumpLabel: {
+    fontSize: 11,
+    letterSpacing: 0.8,
+  },
+  jumpInput: {
+    minWidth: 56,
+    height: 36,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+    borderWidth: 1,
+    borderRadius: 12,
+    textAlign: 'center',
+    fontSize: 15,
   },
   tabText: {
     fontSize: 13,
