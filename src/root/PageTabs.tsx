@@ -7,7 +7,7 @@ import { runOnJS } from 'react-native-reanimated';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { useCardGesture } from '@/root/CardGestureContext';
+import { useCardGesture, useCardHold } from '@/root/CardGestureContext';
 import { plainTitle } from '@/root/widgets/notes/markdown';
 import { ChipScroll } from '@/ui/ChipScroll';
 import { Sheet } from '@/ui/Sheet';
@@ -127,14 +127,17 @@ export function PageTabs({
  * the card's actions. Used by every tab with a menu (page tabs here, Commute's group tabs).
  */
 export function Holdable({ onHold, children }: { onHold?: () => void; children: React.ReactElement }) {
-  const card = useCardGesture();
+  const cardSwipe = useCardGesture();
+  const cardHold = useCardHold();
   let hold = Gesture.LongPress()
     .minDuration(HOLD_MS)
     .enabled(onHold !== undefined)
     .onStart(() => {
       if (onHold) runOnJS(onHold)();
     });
-  if (card) hold = hold.blocksExternalGesture(card);
+  // The card's own hold (and swipe) wait for this one: holding a tab opens the tab's menu, not the card's actions.
+  const blocked = [cardSwipe, cardHold].filter((g) => g !== null);
+  if (blocked.length > 0) hold = hold.blocksExternalGesture(...blocked);
   return <GestureDetector gesture={hold}>{children}</GestureDetector>;
 }
 

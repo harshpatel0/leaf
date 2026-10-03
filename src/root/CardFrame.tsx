@@ -16,7 +16,7 @@ import { useNow } from '@/hooks/useNow';
 import { activateCard, deactivateCard, setViewing, touchCard } from '@/root/cardActivity';
 import { isNavigating } from '@/root/widgets/gps/nav/navStore';
 import { toast } from '@/ui/toast';
-import { CardGestureContext } from '@/root/CardGestureContext';
+import { CardGestureContext, CardHoldContext } from '@/root/CardGestureContext';
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
 import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
@@ -450,6 +450,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
             <Animated.View style={bodyStyle}>
             <Animated.View style={[measured ? styles.bodyFree : undefined, settleStyle]} onLayout={onBodyLayout}>
             <CardGestureContext.Provider value={swipe}>
+            <CardHoldContext.Provider value={hold}>
               {showSettings ? (
                 <CardSettings
                   card={card}
@@ -473,6 +474,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
                   openFullscreen={() => setFullscreen(true)}
                 />
               )}
+            </CardHoldContext.Provider>
             </CardGestureContext.Provider>
             </Animated.View>
             </Animated.View>
