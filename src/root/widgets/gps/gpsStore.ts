@@ -155,9 +155,9 @@ export const compassPoint = (degrees: number) => POINTS[Math.round(degrees / 45)
 
 /**
  * How far in the map sits for a speed (km/h): close when standing still or walking, pulling out as you go
- * faster - about 16.7 at a walk, 15 at 30 km/h, 14 at 60, 13.4 at 100.
+ * faster, but not far - about 17 at a walk, 15.9 at 30 km/h, 15.3 at 60, 14.7 at 100.
  */
 export function zoomForSpeed(kmh: number): number {
-  const z = 17.5 - 1.15 * Math.log2(1 + Math.max(0, kmh) / 8);
-  return Math.max(12.8, Math.min(17.5, z));
+  const z = 17.5 - 0.7 * Math.log2(1 + Math.max(0, kmh) / 8);
+  return Math.max(14, Math.min(17.5, z));
 }

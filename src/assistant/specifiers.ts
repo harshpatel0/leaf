@@ -130,3 +130,41 @@ export function definitionOf(question: string): string | null {
   // About you or your things ("what is my name") isn't something to look up.
   return query && query.length >= 2 && !/^(?:my|your|our|this|that|it|on|in|at)\b/i.test(query) ? query : null;
 }
+
+/**
+ * What to look for on YouTube: "videos about sourdough", "find a video on how to tie a tie", "play lofi beats on youtube",
+ * "youtube cat videos", "show me tutorials on youtube". Null when YouTube or videos aren't in the question.
+ */
+export function videoQuery(question: string): string | null {
+  const q = clean(question).replace(/^(?:hey |ok |okay )?leaf[,:]?\s+/i, '').replace(/^(?:can|could|would|will) you\s+(?:please\s+)?/i, '').replace(/^please\s+/i, '');
+  let m: RegExpExecArray | null;
+  const tidy = (s: string) => s.replace(/\s+(?:on|in|from|using|with)\s+(?:the\s+)?youtube(?:\s+card)?$/i, '').replace(/^(?:some|any|a|an|the)\s+/i, '').trim();
+  if ((m = /^(?:play|watch|put on|find|search(?:\s+for)?|look\s*up|show me|get me|give me)\s+(.+?)\s+(?:on|in|from|using|with)\s+(?:the\s+)?youtube(?:\s+card)?$/i.exec(q))) return tidy(m[1]) || null;
+  if ((m = /^(?:search|look\s*up|find|check)\s+(?:the\s+)?youtube\s+(?:for\s+)?(.+)$/i.exec(q))) return tidy(m[1]) || null;
+  if ((m = /^youtube\s+(?:search\s+)?(?:for\s+)?(.+)$/i.exec(q))) return tidy(m[1]) || null;
+  if ((m = /(?:videos?|clips?|tutorials?|trailers?)\s+(?:about|on|of|for|called|named)\s+(.+)$/i.exec(q)) && /^(?:find|show|search|look|get|give|any|are there|is there|watch|play|i want|i need|got|videos?|clips?|tutorials?|trailers?)/i.test(q)) return tidy(m[1]) || null;
+  if ((m = /^(?:find|show me|search for|look up|watch|play)\s+(?:a\s+|an\s+|some\s+)?(?:videos?|clips?|tutorials?)\s+(.+)$/i.exec(q))) return tidy(m[1].replace(/^(?:about|on|of|for)\s+/i, '')) || null;
+  return null;
+}
+
+/**
+ * What to play: "play despacito on spotify", "play the song blinding lights", "play thriller by michael jackson", "play the album
+ * abbey road", "play my discover weekly playlist". Plain "play" / "play music" (no song named) is the music controls', so it is null.
+ * It needs a sign it's a song: "on spotify", a word like song / track / album / playlist, or "by an artist".
+ */
+export function songQuery(question: string): string | null {
+  const q = clean(question).replace(/^(?:hey |ok |okay )?leaf[,:]?\s+/i, '').replace(/^(?:can|could|would|will) you\s+(?:please\s+)?/i, '').replace(/^please\s+/i, '');
+  const m = /^(?:play|put on|queue(?: up)?|start playing|i want to (?:hear|listen to)|let me hear)\s+(.+)$/i.exec(q);
+  if (!m) return null;
+  let rest = m[1].trim();
+  const onSpotify = /\s+(?:on|in|with|using|through|via)\s+spotify$/i.test(rest);
+  rest = rest.replace(/\s+(?:on|in|with|using|through|via)\s+spotify$/i, '').trim();
+  const kind = /^(?:the\s+|a\s+|some\s+|my\s+)?(?:song|track|tune|album|playlist|artist|band)\b\s*(?:called|named|by)?\s*/i;
+  const trailing = /\s+(?:playlist|album|song|track)$/i.test(rest);
+  const named = kind.test(rest) || trailing;
+  rest = rest.replace(kind, '').replace(/^(?:the|my)\s+/i, '').replace(/\s+(?:playlist|album|song|track)$/i, '').trim();
+  const byArtist = /\s+by\s+\S/i.test(rest);
+  // Nothing to go on: "play", "play something", "play music", "play the music".
+  if (!rest || /^(?:something|some music|music|the music|my music|anything|a song|songs|it|that|this|again|next|previous|the next one)$/i.test(rest)) return null;
+  return onSpotify || named || byArtist ? rest : null;
+}

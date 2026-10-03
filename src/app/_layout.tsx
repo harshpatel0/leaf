@@ -15,6 +15,7 @@ import { ChangelogSheet, showChangelogAfterUpdate } from '@/components/Changelog
 import { ExploreSettingsSheet } from '@/components/ExploreSettingsSheet';
 import { SuperchargeSheet } from '@/assistant/SuperchargeSheet';
 import { pruneRemovedCards } from '@/root/pruneRemovedCards';
+import { RestoreArchiveSheet } from '@/root/RestoreArchiveSheet';
 import { BottomBar } from '@/components/BottomBar';
 import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
 import { NavRunner } from '@/root/widgets/gps/nav/NavRunner';
@@ -134,6 +135,8 @@ export default function RootLayout() {
               <AppActionsSheet app={sheetApp} onClose={closeSheet} />
               {/* Which cards are on: opened from Leaf on Root, or Settings. */}
               <CardsSheet />
+              {/* A card added that several archived cards left data for: which to restore. */}
+              <RestoreArchiveSheet />
               {/* What's new: from Settings, and once after an update. */}
               <ChangelogSheet />
               {/* The one-time "explore settings" prompt after an update to 1.5. */}

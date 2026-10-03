@@ -1,20 +1,29 @@
-import { Check, Pencil, Plus, X } from 'lucide-react-native';
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { BellRing, Check, Pencil, Plus, X } from 'lucide-react-native';
 import { ListChecks } from 'phosphor-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { RootCard } from '@/data/rootStore';
+import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useNow } from '@/hooks/useNow';
 import { PageTabs } from '@/root/PageTabs';
 import { SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
-import { Surface } from '@/ui/Surface';
+import { PressableSurface, Surface } from '@/ui/Surface';
+import { formatClock, formatWeekdayDate } from '@/utils/formatTime';
+import { haptics } from '@/utils/haptics';
+import { cancelTimerAlarm, scheduleReminderAlarm } from '@/utils/timerAlarm';
 
-interface TodoItem {
+export interface TodoItem {
   id: string;
   text: string;
   done: boolean;
+  /** When it's due (epoch ms) - a task with a time rings as a notification then, even with Leaf closed (what Reminders used to be). */
+  at?: number;
+  /** The system alarm that rings it, if one is scheduled. */
+  alarmId?: string | null;
 }
 
 export interface TodoList {
@@ -32,6 +41,7 @@ interface TodoData {
 }
 
 const COLLAPSED_ITEMS = 3;
+const MIN_MS = 60_000;
 let nextId = 0;
 /** Unique ids for tasks and lists (made in event handlers, never while rendering). */
 const makeId = (prefix: string) => `${prefix}_${Date.now()}_${nextId++}`;
@@ -57,7 +67,71 @@ function listLabel(list: TodoList, index: number): string {
   return list.name.trim() || `List ${index + 1}`;
 }
 
-/** Checklists. Collapsed: how many are left and the first few; expanded: tick, remove, add, switch lists. */
+/** "Today 14:30", "Tomorrow 09:00", "Wed 3 Oct 18:00". */
+export function whenLabel(at: number, now: number): string {
+  const day = (t: number) => {
+    const d = new Date(t);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  };
+  const diff = Math.round((day(at) - day(now)) / 86_400_000);
+  const time = formatClock(at);
+  if (diff === 0) return `Today ${time}`;
+  if (diff === 1) return `Tomorrow ${time}`;
+  return `${formatWeekdayDate(at)} ${time}`;
+}
+
+/** Tomorrow at `hour`:00 local. */
+function tomorrowAt(hour: number, now: number): number {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, hour, 0, 0).getTime();
+}
+
+/** Tonight at 8 pm - or tomorrow's, once it's past. */
+function tonightAt(now: number): number {
+  const d = new Date(now);
+  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 20, 0, 0).getTime();
+  return t > now ? t : t + 86_400_000;
+}
+
+/** `item` added to `items`: a timed one goes before the first still-open task due later, so the timed ones stay soonest first. */
+export function withItem(items: TodoItem[], item: TodoItem): TodoItem[] {
+  if (item.at === undefined) return [...items, item];
+  const at = item.at;
+  const before = items.findIndex((i) => !i.done && i.at !== undefined && i.at > at);
+  if (before < 0) return [...items, item];
+  return [...items.slice(0, before), item, ...items.slice(before)];
+}
+
+/** The soonest open task with a time, if any. */
+export function nextDue(items: TodoItem[]): TodoItem | null {
+  let best: TodoItem | null = null;
+  for (const item of items) if (!item.done && item.at !== undefined && (!best || item.at < (best.at ?? 0))) best = item;
+  return best;
+}
+
+/** Cancels the system alarms of tasks that are going away. */
+export function cancelAlarms(items: TodoItem[]) {
+  for (const item of items) if (item.alarmId) void cancelTimerAlarm(item.alarmId);
+}
+
+/** Lists written to the card as it is now (not as it was when an alarm started scheduling). */
+function writeFresh(cardId: string, change: (lists: TodoList[]) => TodoList[]) {
+  const card = useRootStore.getState().cards.find((c) => c.id === cardId);
+  if (!card) return;
+  useRootStore.getState().updateCardData(cardId, { lists: change(todoLists(card.data as TodoData)), items: undefined });
+}
+
+/** Ids of the timed tasks still to come that have no system alarm. */
+function unscheduled(lists: TodoList[]): string {
+  const now = Date.now();
+  return lists
+    .flatMap((l) => l.items)
+    .filter((item) => !item.done && item.at !== undefined && !item.alarmId && item.at > now)
+    .map((item) => item.id)
+    .join(',');
+}
+
+/** Checklists, and tasks that ring at a time. Collapsed: how many are left and the first few; expanded: tick, remove, add (with a time if you like), switch lists. */
 function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
   const data = card.data as TodoData;
   const lists = todoLists(data);
@@ -66,19 +140,108 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
   const items = list.items;
   const colors = useColors();
   const fonts = useFontFamily();
+  const now = useNow();
   const [draft, setDraft] = useState('');
+  const [when, setWhen] = useState<number | null>(null);
+  const [timing, setTiming] = useState(false);
   const left = items.filter((item) => !item.done);
+
+  // Alarms live with the system, not in the card: one that's missing for a future task (restored from a backup, or the
+  // card came back after being deleted) is scheduled again here.
+  const missingIds = unscheduled(lists);
+  useEffect(() => {
+    if (!missingIds) return;
+    const wanted = new Set(missingIds.split(','));
+    let cancelled = false;
+    void (async () => {
+      const ids = new Map<string, string | null>();
+      for (const item of lists.flatMap((l) => l.items)) {
+        if (wanted.has(item.id) && item.at !== undefined) ids.set(item.id, await scheduleReminderAlarm(item.at, item.text));
+      }
+      if (cancelled) {
+        for (const id of ids.values()) void cancelTimerAlarm(id);
+        return;
+      }
+      writeFresh(card.id, (all) => all.map((l) => ({ ...l, items: l.items.map((i) => (ids.has(i.id) ? { ...i, alarmId: ids.get(i.id) } : i)) })));
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Only when the set of tasks without an alarm changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingIds]);
 
   // Lists are always written whole (and the old single `items` dropped).
   const setList = (patch: Partial<TodoList>) =>
     update({ lists: lists.map((l, i) => (i === index ? { ...l, ...patch } : l)), items: undefined });
   const setItems = (next: TodoItem[]) => setList({ items: next });
-  const add = () => {
+  const add = async () => {
     const text = draft.trim();
     if (!text) return;
-    setItems([...items, { id: makeId('todo'), text, done: false }]);
+    if (timing && when === null) return;
+    const listId = list.id;
+    const item: TodoItem = { id: makeId('todo'), text, done: false };
+    if (timing && when !== null) {
+      haptics.confirm();
+      item.at = when;
+      item.alarmId = await scheduleReminderAlarm(when, text);
+    }
+    writeFresh(card.id, (all) => all.map((l) => (l.id === listId ? { ...l, items: withItem(l.items, item) } : l)));
     setDraft('');
+    setWhen(null);
   };
+
+  const toggle = (item: TodoItem) => {
+    const done = !item.done;
+    if (item.at === undefined) return setItems(items.map((i) => (i.id === item.id ? { ...i, done } : i)));
+    haptics.select();
+    void cancelTimerAlarm(item.alarmId);
+    // (A time already past schedules nothing.)
+    const alarm = done ? Promise.resolve(null) : scheduleReminderAlarm(item.at, item.text);
+    const listId = list.id;
+    void alarm.then((alarmId) =>
+      writeFresh(card.id, (all) => all.map((l) => (l.id === listId ? { ...l, items: l.items.map((i) => (i.id === item.id ? { ...i, done, alarmId } : i)) } : l))),
+    );
+  };
+
+  const remove = (item: TodoItem) => {
+    cancelAlarms([item]);
+    setItems(items.filter((i) => i.id !== item.id));
+  };
+
+  const pickCustom = () => {
+    const start = new Date(when ?? now + 60 * MIN_MS);
+    DateTimePickerAndroid.open({
+      value: start,
+      mode: 'date',
+      onValueChange: (_event, date) => {
+        const withDate = new Date(date);
+        withDate.setHours(start.getHours(), start.getMinutes(), 0, 0);
+        // Then the time of day.
+        setTimeout(
+          () =>
+            DateTimePickerAndroid.open({
+              value: withDate,
+              mode: 'time',
+              onValueChange: (_e, time) => {
+                const picked = new Date(withDate);
+                picked.setHours(time.getHours(), time.getMinutes(), 0, 0);
+                setWhen(picked.getTime());
+              },
+            }),
+          0,
+        );
+      },
+    });
+  };
+
+  const chips: { label: string; at: number }[] = [
+    { label: 'In 10 min', at: now + 10 * MIN_MS },
+    { label: 'In 1 hour', at: now + 60 * MIN_MS },
+    { label: 'Tonight', at: tonightAt(now) },
+    { label: 'Tomorrow 9am', at: tomorrowAt(9, now) },
+  ];
+  const custom = when !== null && !chips.some((chip) => chip.at === when);
 
   const visible = expanded ? items : left.slice(0, COLLAPSED_ITEMS);
 
@@ -102,7 +265,29 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
           current={index}
           onSelect={(i) => update({ list: i })}
           onAdd={() => update({ lists: [...lists, { id: makeId('l'), name: '', items: [] }], list: lists.length, items: undefined })}
+          onRename={(i, name) => update({ lists: lists.map((l, at) => (at === i ? { ...l, name } : l)), items: undefined })}
+          targets={() =>
+            useRootStore
+              .getState()
+              .cards.filter((c) => c.type === 'todo' && c.id !== card.id)
+              .map((c) => ({ id: c.id, label: String((c.data as { name?: string }).name ?? '').trim() || 'To do' }))
+          }
+          onSpinOff={(i, target) => {
+            const moved = lists[i];
+            const rest = lists.filter((_, at) => at !== i);
+            update({ lists: rest, list: Math.min(index > i ? index - 1 : index, rest.length - 1), items: undefined });
+            const store = useRootStore.getState();
+            const other = target ? store.cards.find((c) => c.id === target) : null;
+            if (!other) {
+              store.addCard('todo', { lists: [moved], list: 0 });
+              return;
+            }
+            const there = todoLists(other.data as TodoData);
+            const blank = there.length === 1 && !there[0].name.trim() && there[0].items.length === 0;
+            store.updateCardData(other.id, { lists: blank ? [moved] : [...there, moved], list: blank ? 0 : there.length, items: undefined });
+          }}
           onRemove={(i) => {
+            cancelAlarms(lists[i].items);
             // The only list: empty it (a card always has one).
             if (lists.length < 2) return update({ lists: [{ ...lists[0], name: '', items: [] }], list: 0, items: undefined });
             const next = lists.filter((_, at) => at !== i);
@@ -117,7 +302,7 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
       {visible.map((item) => (
         <View key={item.id} style={styles.item}>
           <Pressable
-            onPress={() => setItems(items.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)))}
+            onPress={() => toggle(item)}
             hitSlop={8}
             style={[
               styles.check,
@@ -126,18 +311,25 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
           >
             {item.done ? <Check size={13} color={colors.accentInk} strokeWidth={3} /> : null}
           </Pressable>
-          <Text
-            style={[
-              styles.itemText,
-              { color: item.done ? colors.textFaint : colors.text, fontFamily: fonts.regular },
-              item.done && styles.done,
-            ]}
-            numberOfLines={expanded ? undefined : 1}
-          >
-            {item.text}
-          </Text>
+          <View style={styles.itemBody}>
+            <Text
+              style={[
+                styles.itemText,
+                { color: item.done ? colors.textFaint : colors.text, fontFamily: fonts.regular },
+                item.done && styles.done,
+              ]}
+              numberOfLines={expanded ? undefined : 1}
+            >
+              {item.text}
+            </Text>
+            {item.at !== undefined ? (
+              <Text style={[styles.when, { color: !item.done && item.at <= now ? colors.danger : colors.textFaint, fontFamily: fonts.medium }]}>
+                {!item.done && item.at <= now ? `Was due ${whenLabel(item.at, now)}` : whenLabel(item.at, now)}
+              </Text>
+            ) : null}
+          </View>
           {expanded ? (
-            <Pressable onPress={() => setItems(items.filter((i) => i.id !== item.id))} hitSlop={8}>
+            <Pressable onPress={() => remove(item)} hitSlop={8}>
               <X size={16} color={colors.textFaint} />
             </Pressable>
           ) : null}
@@ -154,21 +346,52 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
       ) : null}
 
       {expanded ? (
-        <Surface material="inset" radius={22} style={styles.add}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            onSubmitEditing={add}
-            submitBehavior="submit"
-            returnKeyType="done"
-            placeholder="Add a task"
-            placeholderTextColor={colors.textFaint}
-            style={[styles.addInput, { color: colors.text, fontFamily: fonts.regular }]}
-          />
-          <Pressable onPress={add} hitSlop={8}>
-            <Plus size={20} color={draft.trim() ? colors.text : colors.textFaint} />
-          </Pressable>
-        </Surface>
+        <View style={styles.gap}>
+          <Surface material="inset" radius={22} style={styles.add}>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              onSubmitEditing={() => void add()}
+              submitBehavior="submit"
+              returnKeyType="done"
+              placeholder="Add a task"
+              placeholderTextColor={colors.textFaint}
+              style={[styles.addInput, { color: colors.text, fontFamily: fonts.regular }]}
+            />
+            <Pressable
+              onPress={() => {
+                haptics.select();
+                setTiming(!timing);
+                if (timing) setWhen(null);
+              }}
+              hitSlop={8}
+            >
+              <BellRing size={19} color={timing ? colors.accent : colors.textFaint} />
+            </Pressable>
+            <Pressable onPress={() => void add()} hitSlop={8}>
+              <Plus size={20} color={draft.trim() && (!timing || when !== null) ? colors.text : colors.textFaint} />
+            </Pressable>
+          </Surface>
+          {timing ? (
+            <>
+              <View style={styles.chips}>
+                {chips.map((chip) => (
+                  <PressableSurface key={chip.label} material={when === chip.at ? 'accent' : 'inset'} radius={15} style={styles.chip} onPress={() => setWhen(chip.at)}>
+                    <Text style={[styles.chipLabel, { color: when === chip.at ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{chip.label}</Text>
+                  </PressableSurface>
+                ))}
+                <PressableSurface material={custom ? 'accent' : 'inset'} radius={15} style={styles.chip} onPress={pickCustom}>
+                  <Text style={[styles.chipLabel, { color: custom ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
+                    {custom && when !== null ? whenLabel(when, now) : 'Pick a time'}
+                  </Text>
+                </PressableSurface>
+              </View>
+              {draft.trim() && when === null ? (
+                <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.regular }]}>Choose when to be reminded</Text>
+              ) : null}
+            </>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -264,8 +487,17 @@ export const todoWidget: WidgetDefinition = {
     const left = items.filter((item) => !item.done);
     if (items.length === 0) return 'No tasks';
     if (left.length === 0) return 'All done';
+    const due = nextDue(left);
+    if (due && due.at !== undefined) return `${left.length} left · ${due.text} · ${whenLabel(due.at, Date.now())}`;
     return `${left.length} left · ${left[0].text}`;
   },
+  // Their alarms go with the card; they're set again if it comes back.
+  onRemove: (card: RootCard) => cancelAlarms(todoLists(card.data as TodoData).flatMap((l) => l.items)),
+  archive: (data) => ({
+    ...data,
+    lists: todoLists(data as TodoData).map((l) => ({ ...l, items: l.items.map((i) => (i.alarmId ? { ...i, alarmId: null } : i)) })),
+    items: undefined,
+  }),
 };
 
 const styles = StyleSheet.create({
@@ -306,9 +538,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  itemText: {
+  itemBody: {
     flex: 1,
+  },
+  itemText: {
     fontSize: 15,
+  },
+  when: {
+    fontSize: 12,
+    marginTop: 1,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    height: 30,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipLabel: {
+    fontSize: 12.5,
   },
   done: {
     textDecorationLine: 'line-through',

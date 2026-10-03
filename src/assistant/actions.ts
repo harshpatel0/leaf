@@ -7,6 +7,8 @@
  * Everything else (a lookup, a flight, a stock, a weather place - anything that goes online once the card opens)
  * is offered as a button, so nothing leaves the phone unless you tap it.
  */
+import { findSetting } from '@/assistant/rootSettings';
+
 export type Plan =
   | { kind: 'command'; command: string; auto: boolean }
   /** Add `text` to a to-do list; `listHint` is what the question called the list ("shopping list", "to do"). */
@@ -20,6 +22,16 @@ export type Plan =
   /** Turn a card on or off (Leaf's Cards switches) or add one. `target` is how the question named it. */
   | { kind: 'power'; op: 'on' | 'off' | 'add'; target: string }
   | { kind: 'theme'; theme: 'light' | 'dark' | 'focus' | 'sun' }
+  /** A switch under Settings → Root, named in the question's words ("compact cards", "the pinned strip"). */
+  | { kind: 'setting'; on: boolean; target: string }
+  /** Fold every card on Root shut, or open. */
+  | { kind: 'fold'; collapsed: boolean }
+  /** Pin a card to Tiles (or take it off). */
+  | { kind: 'pin'; pin: boolean; target: string }
+  /** Go to one of the home pages. */
+  | { kind: 'page'; page: 'root' | 'tiles' | 'drawer' }
+  /** A new, named list on the To do card. */
+  | { kind: 'list-add'; name: string }
   | { kind: 'date' }
   /** A joke of a request - "will you marry me", "be my girlfriend", "are you single": answered in kind, with a way to get Tinder. */
   | { kind: 'flirt' }
@@ -298,6 +310,24 @@ export function planAction(question: string, now = Date.now()): Plan | null {
   if ((m = /^(?:switch|change|set|go|turn|use)\s+(?:over\s+)?(?:to|on)?\s*(?:the\s+)?(light|dark|focus|sun)(?:\s+(?:theme|mode))?$/i.exec(t)) ?? (m = /^(light|dark|focus|sun)\s+(?:theme|mode)$/i.exec(t)) ?? (m = /^make it\s+(light|dark)$/i.exec(t))) {
     return { kind: 'theme', theme: m[1].toLowerCase() as 'light' | 'dark' | 'focus' | 'sun' };
   }
+
+  // Settings → Root: "show the pinned strip", "hide pinned widgets", "make cards compact", "compact cards off".
+  if ((m = /^(show|hide|enable|disable|use|stop using|start using)\s+(?:the\s+|my\s+)?(.+)$/i.exec(t))) {
+    const verb = m[1].toLowerCase();
+    if (findSetting(m[2])) return { kind: 'setting', on: !['hide', 'disable', 'stop using'].includes(verb), target: m[2] };
+  }
+  if ((m = /^(?:make|keep|set)\s+(?:my\s+|the\s+)?(?:root\s+)?cards\s+(compact|smaller|small|dense|tight|bigger|larger|normal|roomy|spacious|full size)$/i.exec(t))) {
+    return { kind: 'setting', on: /^(?:compact|smaller|small|dense|tight)$/i.test(m[1]), target: 'compact cards' };
+  }
+  if ((m = /^(.+?)\s+(on|off)$/i.exec(t)) && findSetting(m[1])) return { kind: 'setting', on: m[2].toLowerCase() === 'on', target: m[1] };
+  if (/^(?:collapse|fold|shrink|close|minimi[sz]e)\s+(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+)?(?:root\s+)?cards$/i.test(t) || /^collapse all$/i.test(t)) return { kind: 'fold', collapsed: true };
+  if (/^(?:expand|unfold|open|unfurl|maximi[sz]e)\s+(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+)?(?:root\s+)?cards$/i.test(t) || /^expand all$/i.test(t)) return { kind: 'fold', collapsed: false };
+  if ((m = /^(pin|unpin)\s+(?:the\s+|my\s+)?(.+?)(?:\s+card)?(?:\s+(?:to|on)\s+(?:tiles|home|the home screen))?$/i.exec(t))) return { kind: 'pin', pin: m[1].toLowerCase() === 'pin', target: m[2] };
+  if ((m = /^(?:go|jump|switch|swipe|take me|navigate)\s+(?:back\s+)?(?:to|onto)\s+(?:the\s+)?(root|tiles|home(?:\s*screen)?|drawer|app drawer|all apps|apps)(?:\s+page)?$/i.exec(t))) {
+    const where = m[1].toLowerCase();
+    return { kind: 'page', page: where === 'root' ? 'root' : /^(?:drawer|app drawer|all apps|apps)$/.test(where) ? 'drawer' : 'tiles' };
+  }
+  if ((m = /^(?:make|create|start|add|new)\s+(?:me\s+)?(?:a\s+|another\s+)?(?:new\s+)?(?:to[- ]?do\s+|task\s+)?list\s+(?:called|named|for|about|:)?\s*(.+)$/i.exec(t))) return { kind: 'list-add', name: capitalise(m[1].replace(/\s+list$/i, '').trim()) };
 
   // Cards on and off - "turn off commute", "switch on the weather card", "add a stocks card".
   if ((m = /^(?:turn|switch)\s+(on|off)\s+(?:the\s+|my\s+)?(.+?)(?:\s+card)?$/i.exec(t))) return { kind: 'power', op: m[1].toLowerCase() as 'on' | 'off', target: m[2] };

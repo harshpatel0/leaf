@@ -12,7 +12,15 @@ class Entity(val kind: String, val id: String, val names: List<String>)
 class Match(val kind: String, val id: String, val name: String, val score: Double, val from: Int, val to: Int)
 
 /** What the question is: one of a fixed list of intents (or [Understander.UNKNOWN]) and the things it named. */
-class Understanding(val intent: String, val confidence: Double, val matches: List<Match>, /** Who decided: the plain word-matching ("rules") or the optional embedding model. */ val via: String = "rules")
+class Understanding(
+  val intent: String,
+  val confidence: Double,
+  val matches: List<Match>,
+  /** Who decided: the plain word-matching ("rules") or the optional embedding model. */
+  val via: String = "rules",
+  /** Other intents the embedding model thought likely (intent to probability), best first - a question several cards could answer. */
+  val alternatives: List<Pair<String, Double>> = emptyList(),
+)
 
 /**
  * Leaf Assistant's understanding of a typed question. Not a language model and nothing generative: it picks
@@ -33,8 +41,14 @@ object Understander {
   /** The model's answer counts at this probability - and for the actions that change a list (ticking, removing...) at a higher one. */
   private const val EMBED_MIN = 0.5
   private const val EMBED_MIN_ACTION = 0.6
-  /** Intents only the embedding model knows: things to do to the tasks on a to-do list. */
-  private val TASK_ACTIONS = setOf("task_done", "task_undone", "task_remove", "task_add", "task_clear")
+  /** Intents only the embedding model knows that DO something (tick a task, set a timer, change a setting...): it takes over for these when it's sure. */
+  private val TASK_ACTIONS = setOf(
+    "task_done", "task_undone", "task_remove", "task_add", "task_clear",
+    "reminder_add", "timer_set", "timer_op", "stopwatch_op", "note_add", "theme_set", "setting_set", "cards_fold", "card_pin", "go_page",
+    "list_add", "card_power", "media_control", "popcorn_op",
+  )
+  /** Another intent is worth showing beside the best one when it's at least this likely. */
+  private const val ALT_MIN = 0.2
   private const val PLACEHOLDER = "ent"
 
   /** Below this, a question isn't understood. */
@@ -374,14 +388,17 @@ object Understander {
    */
   private fun withEmbedding(question: String, rules: Understanding): Understanding {
     val model = embedding ?: return rules
-    val guess = model.classify(question) ?: return rules
+    val ranked = model.classifyTop(question, 4)
+    val guess = ranked.firstOrNull() ?: return rules
+    // The runners-up (never "unknown"): other cards that could answer too.
+    val alternatives = ranked.drop(1).filter { it.intent != UNKNOWN && it.probability >= ALT_MIN }.map { it.intent to it.probability }
     if (guess.intent == UNKNOWN) return rules
     if (guess.intent in TASK_ACTIONS) {
-      return if (guess.probability >= EMBED_MIN_ACTION) Understanding(guess.intent, guess.probability, rules.matches, "embedding") else rules
+      return if (guess.probability >= EMBED_MIN_ACTION) Understanding(guess.intent, guess.probability, rules.matches, "embedding", alternatives) else rules
     }
-    if (rules.intent != UNKNOWN || guess.probability < EMBED_MIN) return rules
+    if (rules.intent != UNKNOWN || guess.probability < EMBED_MIN) return Understanding(rules.intent, rules.confidence, rules.matches, rules.via, alternatives)
     // Naming something is what those intents are for: without a name there's nothing to open or ask about.
     if ((guess.intent == "open_card" || guess.intent == "ask_card") && rules.matches.isEmpty()) return rules
-    return Understanding(guess.intent, guess.probability, rules.matches, "embedding")
+    return Understanding(guess.intent, guess.probability, rules.matches, "embedding", alternatives)
   }
 }

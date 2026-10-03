@@ -1,6 +1,14 @@
 package expo.modules.assistantmodule
 
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONArray
@@ -11,6 +19,9 @@ import java.io.File
  * Leaf Assistant's engine (see [Understander]): takes a typed question and the names the app knows, and
  * answers with one intent from a fixed list plus the names it found. It has no network access (this module's
  * manifest asks for no permission), keeps nothing, and produces no text of its own.
+ *
+ * Voice questions: on-device speech recognition only (Android's own on-device recognizer, Android 13+ with an offline speech
+ * pack). It is never given the network - if the phone can't recognise speech on-device, voice is simply unavailable.
  *
  * The optional embedding model ([EmbeddingModel]) ships inside the app as an asset; switching it on unpacks it to the app's
  * own files and loads it, switching it off deletes the copy.
@@ -49,8 +60,90 @@ class AssistantModule : Module() {
     }
   }
 
+  private val main = Handler(Looper.getMainLooper())
+  private var recognizer: SpeechRecognizer? = null
+
+  private fun onDeviceReady(): Boolean {
+    val ctx = context ?: return false
+    return Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)
+  }
+
+  /** Stops and drops the recognizer (main thread). */
+  private fun releaseRecognizer() {
+    recognizer?.let {
+      try {
+        it.cancel()
+        it.destroy()
+      } catch (_: Exception) {
+      }
+    }
+    recognizer = null
+  }
+
   override fun definition() = ModuleDefinition {
     Name("AssistantModule")
+
+    Events("onVoiceResult", "onVoiceEnd", "onVoiceError")
+
+    /** Whether this phone can recognise speech without the network (Android 13+ with an on-device speech pack). */
+    Function("voiceAvailable") { onDeviceReady() }
+
+    /** Starts listening (the microphone permission must already be granted). Results arrive as onVoiceResult events; true when it started. */
+    Function("startListening") { language: String ->
+      val ctx = context ?: return@Function false
+      if (!onDeviceReady()) return@Function false
+      main.post {
+        releaseRecognizer()
+        if (Build.VERSION.SDK_INT < 33) return@post
+        val created = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
+        recognizer = created
+        created.setRecognitionListener(object : RecognitionListener {
+          private fun text(bundle: Bundle?) = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+          override fun onReadyForSpeech(params: Bundle?) {}
+          override fun onBeginningOfSpeech() {}
+          override fun onRmsChanged(rmsdB: Float) {}
+          override fun onBufferReceived(buffer: ByteArray?) {}
+          override fun onEndOfSpeech() {
+            sendEvent("onVoiceEnd", mapOf<String, Any>())
+          }
+          override fun onError(error: Int) {
+            sendEvent("onVoiceError", mapOf("code" to error))
+          }
+          override fun onResults(results: Bundle?) {
+            sendEvent("onVoiceResult", mapOf("text" to text(results), "final" to true))
+          }
+          override fun onPartialResults(partialResults: Bundle?) {
+            val t = text(partialResults)
+            if (t.isNotEmpty()) sendEvent("onVoiceResult", mapOf("text" to t, "final" to false))
+          }
+          override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+          putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+          putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+          if (language.isNotEmpty()) putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        }
+        created.startListening(intent)
+      }
+      true
+    }
+
+    /** Stops listening and lets the recognizer finish what it heard. */
+    Function("stopListening") {
+      main.post { recognizer?.stopListening() }
+      true
+    }
+
+    /** Stops listening and throws away what it heard. */
+    Function("cancelListening") {
+      main.post { releaseRecognizer() }
+      true
+    }
+
+    OnDestroy {
+      main.post { releaseRecognizer() }
+    }
 
     Function("understand") { question: String, entitiesJson: String ->
       val entities = ArrayList<Entity>()
@@ -65,7 +158,9 @@ class AssistantModule : Module() {
       for (m in understood.matches) {
         matches.put(JSONObject().put("kind", m.kind).put("id", m.id).put("name", m.name).put("score", m.score))
       }
-      JSONObject().put("intent", understood.intent).put("confidence", understood.confidence).put("matches", matches).put("via", understood.via).toString()
+      val alternatives = JSONArray()
+      for ((intent, probability) in understood.alternatives) alternatives.put(JSONObject().put("intent", intent).put("probability", probability))
+      JSONObject().put("intent", understood.intent).put("confidence", understood.confidence).put("matches", matches).put("via", understood.via).put("alternatives", alternatives).toString()
     }
 
     /** Whether this build carries the embedding model, whether it's unpacked, and whether it's loaded. */

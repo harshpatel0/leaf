@@ -55,3 +55,8 @@ modules/*/android/.cxx/
 build-server/data/
 builds/
 build-server/src/
+
+# Assistant model training
+tools/assistant-model/.venv/
+tools/assistant-model/out/
+tools/assistant-model/__pycache__/

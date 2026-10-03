@@ -24,4 +24,6 @@ export interface AssistantUnderstanding {
   matches: AssistantMatch[];
   /** Who decided: the plain word-matching, or the optional embedding model (older builds: absent). */
   via?: 'rules' | 'embedding';
+  /** Other intents the embedding model thought likely, best first (older builds: absent). */
+  alternatives?: { intent: string; probability: number }[];
 }

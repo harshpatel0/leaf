@@ -33,6 +33,7 @@ interface Entry {
   onRoot: number;
   /** Data kept from a deleted card of this widget. */
   kept: boolean;
+  keptCount: number;
   bytes: number;
 }
 
@@ -49,12 +50,13 @@ export function useCardDataEntries(): Entry[] {
   const entries: Entry[] = [];
   for (const type of WIDGET_ORDER) {
     const holding = cards.filter((card) => card.type === type && Object.keys(card.data).length > 0);
-    const keptData = archived[type];
+    const keptSets = archived[type] ?? [];
+    const keptData = keptSets.length > 0 ? keptSets : null;
     // What lives on disk beside the cards: Commute's timetable; the Media card's kept lyrics and Genius summaries.
     const timetable = type === 'commute' ? timetableBytes : type === 'media' ? songBytes : 0;
     if (holding.length === 0 && !keptData && timetable === 0) continue;
-    const bytes = holding.reduce((sum, card) => sum + sizeOf(card.data), 0) + (keptData ? sizeOf(keptData) : 0) + timetable;
-    entries.push({ type, onRoot: holding.length, kept: !!keptData, bytes });
+    const bytes = holding.reduce((sum, card) => sum + sizeOf(card.data), 0) + (keptData ? sizeOf(keptData.map((s) => s.data)) : 0) + timetable;
+    entries.push({ type, onRoot: holding.length, kept: !!keptData, keptCount: keptSets.length, bytes });
   }
   return entries;
 }
@@ -88,8 +90,8 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
     <Sheet visible={visible} onClose={onClose} title="Card data">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         <Text style={[styles.intro, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          What your cards have saved on this phone. A deleted card’s data is kept so it comes back if you add the card again;
-          clear it here to erase it for good.
+          What your cards have saved on this phone. An archived card’s data (what a card held when you archived it) is kept so it comes back if you add the card again - you choose which, if
+          there’s more than one. Clear it here to delete it for good.
         </Text>
 
         {entries.length === 0 ? (
@@ -100,7 +102,7 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
               const def = WIDGETS[entry.type];
               const parts = [
                 entry.onRoot > 0 ? (entry.onRoot === 1 ? 'On Root' : `${entry.onRoot} on Root`) : null,
-                entry.kept ? 'Kept from a deleted card' : null,
+                entry.kept ? (entry.keptCount > 1 ? `Kept from ${entry.keptCount} archived cards` : 'Kept from an archived card') : null,
                 entry.type === 'commute' && timetableBytes > 0 ? 'Bus timetable' : null,
                 entry.type === 'media' && song.bytes > 0
                   ? `Kept lyrics (${song.lyrics}) and Genius summaries (${song.summaries}) · ${formatSize(song.bytes)}`

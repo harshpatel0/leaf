@@ -1,6 +1,7 @@
 import { SERVICES, useConnectionsStore } from '@/data/connectionsStore';
 import { LIVE_CARD_ID, usePinnedStore } from '@/data/pinnedStore';
-import { useRootStore } from '@/data/rootStore';
+import { useRootStore, type ArchiveSet } from '@/data/rootStore';
+import { migrateReminders } from '@/root/migrateReminders';
 import { WIDGETS } from '@/root/registry';
 
 /**
@@ -15,6 +16,9 @@ import { WIDGETS } from '@/root/registry';
  * Nothing else is touched: cards of widgets that still exist keep their data.
  */
 export function pruneRemovedCards(): void {
+  // Reminders moved into To do: bring their data across before the card type counts as gone.
+  migrateReminders();
+  normaliseArchives();
   const known = (type: string) => type in WIDGETS;
   const pins = usePinnedStore.getState();
   const root = useRootStore.getState();
@@ -45,4 +49,19 @@ export function pruneRemovedCards(): void {
   if (staleKeys.length > 0) {
     useConnectionsStore.setState({ keys: Object.fromEntries(Object.entries(keys).filter(([id]) => services.has(id))) });
   }
+}
+
+/**
+ * Before, a widget kept ONE set of data from deleted cards (an object). Now it keeps a list, newest first, so a second
+ * deletion no longer wipes the first. A saved (or restored-from-backup) old object becomes a list of one.
+ */
+function normaliseArchives(): void {
+  const archived = useRootStore.getState().archived as Record<string, unknown>;
+  if (!Object.values(archived).some((value) => !Array.isArray(value))) return;
+  const next: Record<string, ArchiveSet[]> = {};
+  for (const [type, value] of Object.entries(archived)) {
+    if (Array.isArray(value)) next[type] = value as ArchiveSet[];
+    else if (value && typeof value === 'object') next[type] = [{ id: `kept_${type}`, at: 0, data: value as Record<string, unknown> }];
+  }
+  useRootStore.setState({ archived: next });
 }

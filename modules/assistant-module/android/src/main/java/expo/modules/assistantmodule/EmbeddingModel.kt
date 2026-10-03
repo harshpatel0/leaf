@@ -142,8 +142,11 @@ class EmbeddingModel private constructor(
     (data[at].toInt() and 0xFF) or ((data[at + 1].toInt() and 0xFF) shl 8) or ((data[at + 2].toInt() and 0xFF) shl 16) or ((data[at + 3].toInt() and 0xFF) shl 24)
 
   /** The nearest class for the question, or null when nothing in it is a known word. */
-  fun classify(text: String): Classified? {
-    val v = embed(text) ?: return null
+  fun classify(text: String): Classified? = classifyTop(text, 1).firstOrNull()
+
+  /** The `k` nearest classes, most likely first, each with its probability; empty when nothing in the question is a known word. */
+  fun classifyTop(text: String, k: Int): List<Classified> {
+    val v = embed(text) ?: return emptyList()
     val n = classes.size
     val logits = DoubleArray(n)
     for (c in 0 until n) {
@@ -158,9 +161,7 @@ class EmbeddingModel private constructor(
       logits[c] = exp(logits[c] - top)
       total += logits[c]
     }
-    var best = 0
-    for (c in 1 until n) if (logits[c] > logits[best]) best = c
-    return Classified(classes[best], logits[best] / total)
+    return (0 until n).sortedByDescending { logits[it] }.take(k).map { Classified(classes[it], logits[it] / total) }
   }
 
   companion object {

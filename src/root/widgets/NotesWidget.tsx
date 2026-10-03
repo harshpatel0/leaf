@@ -74,6 +74,32 @@ function NotesBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
           current={index}
           onSelect={(i) => update({ page: i })}
           onAdd={() => update({ pages: [...pages, { id: `p_${Date.now()}`, text: '' }], page: pages.length, text: undefined })}
+          onRename={(i, name) => {
+            // A page is called by its first line: renaming changes that line (keeping a "# " heading mark).
+            const lines = pages[i].text.split('\n');
+            lines[0] = `${/^#{1,6}\s+/.exec(lines[0])?.[0] ?? ''}${name}`;
+            update({ pages: pages.map((p, at) => (at === i ? { ...p, text: lines.join('\n') } : p)), text: undefined });
+          }}
+          targets={() =>
+            useRootStore
+              .getState()
+              .cards.filter((c) => c.type === 'notes' && c.id !== card.id)
+              .map((c) => ({ id: c.id, label: String((c.data as { name?: string }).name ?? '').trim() || 'Notes' }))
+          }
+          onSpinOff={(i, target) => {
+            const moved = pages[i];
+            const rest = pages.filter((_, at) => at !== i);
+            update({ pages: rest, page: Math.min(index > i ? index - 1 : index, rest.length - 1), text: undefined });
+            const store = useRootStore.getState();
+            const other = target ? store.cards.find((c) => c.id === target) : null;
+            if (!other) {
+              store.addCard('notes', { pages: [moved], page: 0 });
+              return;
+            }
+            const there = notePages(other.data as NotesData);
+            const blank = there.length === 1 && !there[0].text.trim();
+            store.updateCardData(other.id, { pages: blank ? [moved] : [...there, moved], page: blank ? 0 : there.length, text: undefined });
+          }}
           onRemove={(i) => {
             // The only page: empty it (a card always has one).
             if (pages.length < 2) return update({ pages: [{ ...pages[0], text: '' }], page: 0, text: undefined });

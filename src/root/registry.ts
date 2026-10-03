@@ -25,7 +25,6 @@ import { wikipediaWidget } from '@/root/widgets/WikipediaWidget';
 import { stopwatchWidget } from '@/root/widgets/StopwatchWidget';
 import { timerWidget } from '@/root/widgets/TimerWidget';
 import { trafficWidget } from '@/root/widgets/TrafficWidget';
-import { remindersWidget } from '@/root/widgets/RemindersWidget';
 import { todoWidget } from '@/root/widgets/TodoWidget';
 import { weatherWidget } from '@/root/widgets/WeatherWidget';
 import { worldTimeWidget } from '@/root/widgets/WorldTimeWidget';
@@ -35,7 +34,6 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   weather: weatherWidget,
   notes: notesWidget,
   todo: todoWidget,
-  reminders: remindersWidget,
   google: googleWidget,
   youtube: youtubeWidget,
   media: mediaWidget,
@@ -75,7 +73,6 @@ export const WIDGET_ORDER: WidgetType[] = [
   'sports',
   'notes',
   'todo',
-  'reminders',
   'countdown',
   'screentime',
   'timer',

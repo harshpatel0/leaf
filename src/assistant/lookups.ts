@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 
 import { definitionOf, destinationIn, explicitSearch, flightCodeIn, longestMentioned, stockQuery } from '@/assistant/specifiers';
+import { searchUrl as youtubeSearchUrl, searchYouTube, videoUrl } from '@/root/widgets/youtube/api';
 import { weatherPlace } from '@/assistant/actions';
 import { destinationSpot } from '@/assistant/destination';
 import { assistantUsesDeleted } from '@/assistant/store';
@@ -13,7 +14,7 @@ import { stopTitle, upcomingFor, useCommuteStore, visibleStops, refreshTrains, e
 import { fetchTrainDepartures, lineStations, stationLabel, TRAIN_LINES, type TrainDeparture } from '@/root/widgets/commute/trains';
 import { fetchAnswer, hasAnswer, searchUrl } from '@/root/widgets/duckduckgo/api';
 import { fetchArticle, findArticle, firstSentence } from '@/root/widgets/wikipedia/api';
-import { hostOf, searchWeb } from '@/root/widgets/websearch/api';
+import { bestSentences, extractPage, hostOf, searchWeb } from '@/root/widgets/websearch/api';
 import { fetchAircraft, fetchRoute as fetchFlightRoute, isAirborne, parseQuery } from '@/root/widgets/flight/api';
 import { fetchFeed, PRESET_FEEDS } from '@/root/widgets/news/feed';
 import { fetchScoreboard, LEAGUES, pickGames } from '@/root/widgets/sports/api';
@@ -68,9 +69,9 @@ const unsaved = (type: WidgetType, data: Data): RootCard => ({ id: 'lookup', typ
  * What a DELETED card was last set up with (kept when a card is deleted, erased in Settings → Card data). Only used
  * when "Use data from cards that aren’t on Root" is on; otherwise it's as if there were none.
  */
-const savedFor = (type: WidgetType): Data => (assistantUsesDeleted() ? ((useRootStore.getState().archived[type] ?? {}) as Data) : {});
+const savedFor = (type: WidgetType): Data => (assistantUsesDeleted() ? ((useRootStore.getState().archived[type]?.[0]?.data ?? {}) as Data) : {});
 
-const USED_DELETED = 'Using what a deleted card kept - Settings → Card data erases it.';
+const USED_DELETED = 'Using what an archived card kept - delete it in Settings → Root → Card data.';
 const minutesTo = (t: number, now: number) => Math.max(0, Math.ceil((t - now) / 60_000));
 const inMinutes = (t: number, now: number) => (minutesTo(t, now) <= 0 ? 'now' : `in ${minutesTo(t, now)} min`);
 
@@ -168,13 +169,27 @@ export function webLookup(query: string, article: boolean): Lookup {
   const fromWeb = async (): Promise<Looked | null> => {
     const key = webSearchKey();
     if (!key) return null;
-    const hits = await searchWeb(query, key, 3);
+    const hits = await searchWeb(query, key, 5);
     if (hits.length === 0) return null;
+    const best = hits[0];
+    // Go inside the best result: read the page for the passages that answer the question (the page's own sentences).
+    let inside: string[] = [];
+    try {
+      const page = await extractPage(best.url, query, key);
+      if (page) inside = bestSentences(page, query, 3);
+    } catch {
+      // The page wouldn't open: the search snippet stands.
+    }
+    const others = hits.slice(1, 4);
     return {
-      say: clip(firstSentence(hits[0].snippet), 220),
-      lines: [clip(hits[0].snippet, 320), `From ${hostOf(hits[0].url)} (web search via Tavily)`, ...hits.slice(1).map((h) => `${h.title} - ${hostOf(h.url)}`)],
+      say: clip(inside[0] ?? firstSentence(best.snippet), 260),
+      lines: [
+        ...(inside.length > 1 ? inside.slice(1).map((s) => clip(s, 300)) : [clip(best.snippet, 320)]),
+        `From ${hostOf(best.url)} (${inside.length ? 'read inside the page' : 'web search'} via Tavily)`,
+        ...others.map((h) => `${h.title} - ${hostOf(h.url)}`),
+      ],
       keep: null,
-      opens: [{ label: `Read on ${hostOf(hits[0].url)}`, url: hits[0].url }, search],
+      opens: [{ label: `Read on ${hostOf(best.url)}`, url: best.url }, ...others.slice(0, 2).map((h) => ({ label: `Open ${hostOf(h.url)}`, url: h.url })), search],
     };
   };
 
@@ -427,3 +442,28 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
       return null;
   }
 }
+
+/**
+ * YouTube, searched with the YouTube card's own key (Connections) - the same Data API search the card does. What comes
+ * back is the videos' own titles and channels. Null when there's no key: the caller opens YouTube's search instead.
+ */
+export function youtubeLookup(query: string): Lookup | null {
+  const key = serviceKey('youtube');
+  if (!key) return null;
+  return {
+    name: `“${query}” on YouTube`,
+    run: async () => {
+      const videos = await searchYouTube(key, query, 5);
+      if (videos.length === 0) return null;
+      const line = (v: (typeof videos)[number]) => `${v.title} - ${v.channel}`;
+      return {
+        say: line(videos[0]),
+        lines: videos.slice(1, 4).map(line),
+        keep: null,
+        opens: [{ label: 'Watch the first', url: videoUrl(videos[0].id) }, { label: 'See all on YouTube', url: youtubeSearchUrl(query) }],
+      };
+    },
+  };
+}
+
+export { youtubeSearchUrl };

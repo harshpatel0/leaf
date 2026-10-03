@@ -28,7 +28,7 @@ const BETTER: { type: WidgetType; text: string }[] = [
   { type: 'commute', text: 'Live Transperth times blended with the downloaded timetable, journeys in groups (“To work”), live notifications, and maps where trains and buses glide.' },
   { type: 'notes', text: 'Markdown as you type, a formatting toolbar, export to a file or PDF, and pages.' },
   { type: 'media', text: 'Synced lyrics that follow the song, and a Genius overview of it.' },
-  { type: 'reminders', text: 'A new card: reminders that ring as notifications at their time, even with Leaf closed.' },
+  { type: 'todo', text: 'Tasks can have a time and ring as a notification, even with Leaf closed - Reminders now live on To do as a page.' },
 ];
 
 /**

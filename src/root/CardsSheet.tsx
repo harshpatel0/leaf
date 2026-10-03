@@ -64,7 +64,7 @@ export function CardsSheet() {
                   </Text>
                 ) : null}
                 {/* A deleted card's data, kept and inert: it comes back if the card is added again. */}
-                {archived[type] ? (
+                {(archived[type]?.length ?? 0) > 0 ? (
                   <Pressable
                     hitSlop={6}
                     onPress={() =>
@@ -74,7 +74,7 @@ export function CardsSheet() {
                       ])
                     }
                   >
-                    <Text style={[styles.sub, { color: colors.textMuted, fontFamily: fonts.medium }]}>Saved data kept · Forget</Text>
+                    <Text style={[styles.sub, { color: colors.textMuted, fontFamily: fonts.medium }]}>{(archived[type]?.length ?? 0) > 1 ? `${archived[type]?.length} saved sets kept · Forget` : 'Saved data kept · Forget'}</Text>
                   </Pressable>
                 ) : null}
               </View>

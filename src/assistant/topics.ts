@@ -26,8 +26,7 @@ export const TOPICS: Record<WidgetType, Topic> = {
   stocks: { words: ['stock', 'share', 'market', 'ticker', 'nasdaq', 'asx', 'bitcoin', 'crypto', 'invest', 'price'], aliases: ['shares', 'stock market'] },
   sports: { words: ['score', 'game', 'match', 'fixture', 'nba', 'afl', 'nfl', 'epl', 'soccer', 'football', 'basketball', 'league', 'team'], aliases: ['scores'] },
   notes: { words: ['note', 'memo', 'jotted'], aliases: ['notes'] },
-  todo: { words: ['todo', 'to do', 'task', 'chore', 'shopping', 'grocery', 'groceries'], aliases: ['tasks', 'to do', 'todo'] },
-  reminders: { words: ['reminder', 'remind', 'deadline', 'due'], aliases: ['reminders'] },
+  todo: { words: ['todo', 'to do', 'task', 'chore', 'shopping', 'grocery', 'groceries', 'reminder', 'remind', 'deadline', 'due'], aliases: ['tasks', 'to do', 'todo', 'reminders'] },
   countdown: { words: ['countdown', 'days until', 'how many days', 'birthday', 'holiday', 'days left'], aliases: ['countdowns'] },
   screentime: { words: ['screentime', 'screen', 'usage', 'phone time', 'addicted'], aliases: ['screen time', 'usage'] },
   timer: { words: ['timer', 'minutes left', 'time left'], aliases: ['timers'] },
@@ -96,6 +95,25 @@ const PREPARED = (Object.entries(TOPICS) as [WidgetType, Topic][]).map(([type, t
   singles: topic.words.filter((w) => !w.includes(' ')).map((w) => stem(plainText(w))),
   phrases: topic.words.filter((w) => w.includes(' ')).map(plainText),
 }));
+
+/**
+ * Every card a question could be about, best first (each with the number of its words in the question). Unlike [topicFor],
+ * a tie is not "too unclear": all of the tied cards fit, so all are returned and the caller shows them.
+ */
+export function topicsFor(question: string): { type: WidgetType; score: number }[] {
+  const text = plainText(question);
+  if (!text) return [];
+  const words = text.split(' ').flatMap((w) => [stem(w), w.endsWith('s') ? w.slice(0, -1) : w]);
+  const padded = ` ${text} `;
+  const found: { type: WidgetType; score: number }[] = [];
+  for (const { type, singles, phrases } of PREPARED) {
+    let score = 0;
+    for (const word of singles) if (words.some((w) => near(w, word))) score++;
+    for (const phrase of phrases) if (padded.includes(` ${phrase} `)) score += 2;
+    if (score > 0) found.push({ type, score });
+  }
+  return found.sort((a, b) => b.score - a.score);
+}
 
 /**
  * Which card a question is about, judged by the words in it - null when none stands out. A card wins by having

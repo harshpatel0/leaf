@@ -341,6 +341,7 @@ export default function SettingsScreen() {
   const assistantSearch = useAssistantStore((state) => state.replaceSearch);
   const assistantTemp = useAssistantStore((state) => state.tempCards);
   const assistantDeleted = useAssistantStore((state) => state.useDeleted);
+  const assistantSpeaks = useAssistantStore((state) => state.speakReplies);
   const assistantEmbedding = useAssistantStore((state) => state.embedding);
   const assistantNote = useAssistantNote();
   const assistantAnything = useAssistantStore((state) => state.answerAnything);
@@ -995,10 +996,19 @@ export default function SettingsScreen() {
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Use data from cards that aren’t on Root"
-                description="Off: Leaf Assistant only uses the cards on Root and what you say (“next train from Claremont”, “traffic to Fremantle”), and tells you when it needs one. On: it can also read what cards that aren’t on Root left saved on this phone - your saved drive, stations, stocks. Nothing is recovered from anywhere else, and you can erase what’s kept in Settings → Card data"
+                description="Off: Leaf Assistant only uses the cards on Root and what you say (“next train from Claremont”, “traffic to Fremantle”), and tells you when it needs one. On: it can also read what cards that aren’t on Root left saved on this phone - your saved drive, stations, stocks. Nothing is recovered from anywhere else, and you can delete what’s archived in Settings → Root → Card data"
                 keywords="assistant cards not on root deleted saved data archive remembered privacy card data erase"
                 value={assistantDeleted}
                 onValueChange={(on) => useAssistantStore.getState().setUseDeleted(on)}
+              />
+              <Row
+                variant="toggle"
+                icon={<Sparkles size={18} color={colors.textMuted} />}
+                label="Speak answers to voice questions"
+                description="Tap the mic in Leaf Assistant and ask out loud: it listens on this phone only (Android 13+ with an offline speech pack - nothing is sent anywhere), and reads the answer back. Typed questions stay silent"
+                keywords="assistant voice speak talk microphone mic listen speech text to speech read aloud"
+                value={assistantSpeaks}
+                onValueChange={(on) => useAssistantStore.getState().setSpeakReplies(on)}
               />
               <Row
                 variant="toggle"

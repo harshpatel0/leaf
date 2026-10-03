@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Power, Settings, Trash2, X } from 'lucide-react-native';
+import { Archive, ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Power, Settings, X } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -369,7 +369,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       onPress: remove,
       icon: (
         <Shake run={shakeRun}>
-          <Trash2 size={21} color={confirmDelete ? colors.danger : colors.onPage} />
+          <Archive size={21} color={confirmDelete ? colors.danger : colors.onPage} />
         </Shake>
       ),
     },
@@ -400,7 +400,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       onPress: remove,
       icon: (
         <Shake run={shakeRun}>
-          <Trash2 size={18} color={confirmDelete ? colors.danger : colors.text} />
+          <Archive size={18} color={confirmDelete ? colors.danger : colors.text} />
         </Shake>
       ),
     },
@@ -487,7 +487,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
             ) : null}
           </Surface>
           <Text style={[styles.stamp, { color: confirmDelete ? colors.danger : colors.onPageFaint, fontFamily: fonts.regular }]}>
-            {confirmDelete ? 'Tap the bin again to delete' : formatStamp(card.updatedAt, now)}
+            {confirmDelete ? 'Tap the archive again to remove it - its data is kept' : formatStamp(card.updatedAt, now)}
           </Text>
         </Animated.View>
       </GestureDetector>

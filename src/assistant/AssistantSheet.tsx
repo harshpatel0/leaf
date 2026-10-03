@@ -1,10 +1,11 @@
-import { CornerDownLeft, Sparkles } from 'lucide-react-native';
+import { CornerDownLeft, Mic, Sparkles, Square } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ask, type Act, type Reply } from '@/assistant/answer';
 import { naasActive, useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { runAsAssistant } from '@/data/requestLog';
+import { cancelListening, listen, speak, spokenText, stopSpeaking, voiceAvailable } from '@/native/assistant/voice';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { WIDGETS } from '@/root/registry';
@@ -66,6 +67,11 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   // An act whose answer arrives when it finishes (a temporary card) is working on this question.
   const [working, setWorking] = useState<string | null>(null);
   const [naas, setNaas] = useState<{ q: string; reply: Reply } | null>(null);
+  // Voice: listening on the phone (never online); a question that was spoken is answered out loud too.
+  const [listening, setListening] = useState(false);
+  const stopListening = useRef<(() => void) | null>(null);
+  const spokenQuestion = useRef<string | null>(null);
+  const [canSpeak] = useState(() => voiceAvailable());
   const typed = useMemo(() => (asked ? ask(asked) : null), [asked]);
   const base = submitted && submitted.q === asked ? submitted.reply : typed;
   // A question that can't be resolved gets a NaaS quote straight away - no Enter needed - when that's switched on.
@@ -115,6 +121,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
         .then((found) => {
           // Some acts report what they found (a temporary card read); the rest just say it's done.
           setDone({ q: question, say: found?.say ?? act.doneSay, lines: found?.lines, then: found?.then, more: found?.more });
+          if (spokenQuestion.current === question && useAssistantStore.getState().speakReplies) speak(spokenText(found?.say ?? act.doneSay, found?.lines));
           if (act.closes) onClose();
         })
         .catch(() => setDone({ q: question, say: 'That didn’t work - try opening the card.' }))
@@ -141,15 +148,18 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
     } else if (answer?.act?.auto) perform(answer, seed.trim());
   }, [seed, onClose, perform]);
 
-  const submit = (text: string) => {
+  const submit = (text: string, byVoice = false) => {
     const question = text.trim();
     if (!question) return;
     haptics.tick();
+    spokenQuestion.current = byVoice ? question : null;
     setQuery(question);
     setAsked(question);
     setNaas(null);
     const answer = ask(question);
     setSubmitted({ q: question, reply: answer });
+    // Asked out loud: the answer is read out too (an act that runs now reads what it did when it's done, below).
+    if (byVoice && answer && useAssistantStore.getState().speakReplies && !answer.act?.auto) speak(spokenText(answer.say, answer.lines));
     // Asked to do something that only touches this phone: do it.
     if (answer?.act?.auto) perform(answer, question);
     // "Open my notes" is a request to go there.
@@ -159,6 +169,42 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
     }
   };
 
+  /** The mic: listen, and when the sentence is done, ask it. Tapping again stops. */
+  const toggleVoice = async () => {
+    haptics.select();
+    stopSpeaking();
+    if (listening) {
+      stopListening.current?.();
+      return;
+    }
+    Keyboard.dismiss();
+    setListening(true);
+    const stop = await listen({
+      onText: (heard, final) => {
+        setQuery(heard);
+        if (final && heard.trim()) submit(heard, true);
+      },
+      onStop: () => {
+        stopListening.current = null;
+        setListening(false);
+      },
+    });
+    if (!stop) {
+      setListening(false);
+      return;
+    }
+    stopListening.current = stop;
+  };
+
+  // Closing the sheet stops listening and talking.
+  useEffect(
+    () => () => {
+      cancelListening();
+      stopSpeaking();
+    },
+    [],
+  );
+
   const Icon = reply?.type ? WIDGETS[reply.type].Icon : Sparkles;
   const act = reply?.act && !finished && !busy ? reply.act : null;
 
@@ -166,6 +212,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
     <View style={styles.body}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {reply ? (
+          <>
           <Surface material="inset" radius={22} style={styles.reply}>
             <Text style={[styles.asked, { color: colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={2}>
               {asked}
@@ -222,6 +269,42 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
               ) : null}
             </View>
           </Surface>
+          {busy
+            ? null
+            : reply.also.map((other) => {
+                const OtherIcon = other.type ? WIDGETS[other.type].Icon : Sparkles;
+                return (
+                  <Surface key={`${other.type}:${other.say}`} material="inset" radius={22} style={styles.alsoCard}>
+                    <View style={styles.sayRow}>
+                      <OtherIcon size={18} color={colors.accent} />
+                      <Text style={[styles.alsoSay, { color: colors.text, fontFamily: fonts.bold }]}>{other.say}</Text>
+                    </View>
+                    {other.lines.slice(0, 3).map((line) => (
+                      <Text key={line} style={[styles.line, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+                        {line}
+                      </Text>
+                    ))}
+                    {other.source ? <Text style={[styles.source, { color: colors.textFaint, fontFamily: fonts.medium }]}>{other.source}</Text> : null}
+                    {other.jump && other.jumpLabel ? (
+                      <PressableSurface
+                        material="inset"
+                        radius={16}
+                        style={styles.jump}
+                        onPress={() => {
+                          haptics.confirm();
+                          other.jump?.();
+                          onClose();
+                        }}
+                      >
+                        <Text style={[styles.jumpLabel, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+                          {other.jumpLabel}
+                        </Text>
+                      </PressableSurface>
+                    ) : null}
+                  </Surface>
+                );
+              })}
+          </>
         ) : (
           <View style={styles.examples}>
             <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>Ask about your cards, or tell them what to do. Try:</Text>
@@ -239,13 +322,18 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Ask your cards"
+          placeholder={listening ? 'Listening…' : 'Ask your cards'}
           placeholderTextColor={colors.textFaint}
           returnKeyType="go"
           onSubmitEditing={() => submit(query)}
           autoFocus={!seed.trim()}
           style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
         />
+        {canSpeak ? (
+          <Pressable onPress={() => void toggleVoice()} hitSlop={10}>
+            {listening ? <Square size={17} color={colors.accent} fill={colors.accent} /> : <Mic size={19} color={colors.textMuted} />}
+          </Pressable>
+        ) : null}
         <Pressable onPress={() => submit(query)} hitSlop={10}>
           <CornerDownLeft size={18} color={colors.textMuted} />
         </Pressable>
@@ -260,6 +348,8 @@ const styles = StyleSheet.create({
   content: { gap: 14, paddingBottom: 4 },
   reply: { padding: 18, gap: 8 },
   asked: { fontSize: 12 },
+  alsoCard: { padding: 16, gap: 6 },
+  alsoSay: { flex: 1, fontSize: 16, lineHeight: 22 },
   sayRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   say: { flex: 1, fontSize: 22, lineHeight: 28 },
   line: { fontSize: 14, lineHeight: 20 },

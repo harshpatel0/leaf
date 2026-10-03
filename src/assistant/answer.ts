@@ -1,19 +1,22 @@
 import { Linking } from 'react-native';
 
 import { PageId } from '@/consts/pages';
+import { usePinnedStore } from '@/data/pinnedStore';
+import { findSetting } from '@/assistant/rootSettings';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { launchApp } from '@/native/apps';
 import { runAsAssistant } from '@/data/requestLog';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { fitToCommand, planAction, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
+import { fitToCommand, planAction, tidy, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
 import { buildEntities, cardIdOf, partOf, typeOfWidgetId } from '@/assistant/catalog';
 import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from '@/assistant/store';
-import { busRouteIn, definitionOf, explicitSearch, flightCodeIn, subjectOf } from '@/assistant/specifiers';
-import { busWhereLookup, isNeeds, lookupFor, namesStation, webLookup, type Looked, type Lookup, type Needs } from '@/assistant/lookups';
+import { busRouteIn, definitionOf, explicitSearch, flightCodeIn, songQuery, subjectOf, videoQuery } from '@/assistant/specifiers';
+import { playOnSpotify, SPOTIFY } from '@/assistant/spotify';
+import { busWhereLookup, isNeeds, lookupFor, namesStation, webLookup, youtubeLookup, youtubeSearchUrl, type Looked, type Lookup, type Needs } from '@/assistant/lookups';
 import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
-import { topicFor } from '@/assistant/topics';
+import { topicFor, topicsFor } from '@/assistant/topics';
 import { syncEmbedding, understand, type AssistantMatch } from '@/native/assistant';
 import { THEME_LABEL } from '@/consts/colors';
 import { activateCard, canDeactivate, deactivateCard } from '@/root/cardActivity';
@@ -79,6 +82,8 @@ export interface Reply {
   act: Act | null;
   /** The question couldn't be resolved: not understood, or it named something that isn't there. */
   unresolved: boolean;
+  /** Other cards that answer it too ("anything on today" → Calendar and Reminders): each a reply of its own, shown beneath. */
+  also: Reply[];
 }
 
 export const REFUSAL =
@@ -96,6 +101,7 @@ const reply = (intent: string, say: string, rest: Partial<Reply> = {}): Reply =>
   autoJump: false,
   act: null,
   unresolved: false,
+  also: [],
   ...rest,
 });
 
@@ -116,14 +122,14 @@ function findCard(id: string): RootCard | null {
 
 const nameOf = (type: WidgetType) => WIDGETS[type].name;
 
-/** The stand-in for a deleted card whose saved data is being read (Settings → Leaf Assistant → deleted cards' data). Never on Root. */
+/** The stand-in for a deleted card whose saved data is being read (Settings → Leaf Assistant → archived cards' data). Never on Root. */
 const DELETED_ID = 'deleted-card';
 
 const opener = (card: RootCard, patch?: Record<string, unknown>) =>
   card.id === DELETED_ID
     ? {
         type: card.type,
-        source: `From a deleted ${nameOf(card.type)} card - Settings → Card data erases it`,
+        source: `From an archived ${nameOf(card.type)} card - delete it in Settings → Root → Card data`,
         // Bringing the card back restores exactly what it kept.
         jump: () => focus(useRootStore.getState().addCard(card.type)),
         jumpLabel: `Bring back ${nameOf(card.type)}`,
@@ -154,7 +160,7 @@ function available(intent: string, type: WidgetType, preferred?: RootCard | null
   const own = useRootStore.getState().cards.filter((c) => c.type === type);
   if (own.length === 0 && reading && assistantUsesDeleted() && WIDGETS[type].polls !== true) {
     // Read-only questions can use what a deleted card kept (when that's switched on): never changed, never put on Root.
-    const kept = useRootStore.getState().archived[type];
+    const kept = useRootStore.getState().archived[type]?.[0]?.data;
     if (kept && Object.keys(kept).length > 0) return { card: { id: DELETED_ID, type, collapsed: true, updatedAt: 0, data: kept } };
   }
   if (own.length === 0) {
@@ -307,7 +313,7 @@ function readList(matches: AssistantMatch[]): Reply {
   const left = chosen.items.filter((i) => !i.done);
   const extra = left.length > 6 ? [`…and ${left.length - 6} more`] : [];
   return reply('read_list', left.length === 0 ? `Nothing left on ${name}.` : `${left.length} left on ${name}`, {
-    lines: [...left.slice(0, 6).map((i) => i.text), ...extra],
+    lines: [...left.slice(0, 6).map((i) => (i.at !== undefined ? `${i.text} - ${when(i.at, Date.now())}` : i.text)), ...extra],
     ...opener(card, { list: index }),
   });
 }
@@ -485,7 +491,6 @@ function weatherAnswer(question: string, matches: AssistantMatch[]): Reply {
 }
 
 type PopcornTitle = { name: string; list?: string; progress?: { season: number; episode: number } };
-type ReminderItem = { text: string; at: number; done: boolean };
 
 const when = (at: number, now: number) => {
   const d = new Date(at);
@@ -520,11 +525,6 @@ function readCard(card: RootCard, intent: string): Reply {
         lines: [...watching.slice(1, 4).map((t) => `${t.name}${ep(t)}`), ...(later.length && watching.length ? [`Watchlist: ${later.slice(0, 3).map((t) => t.name).join(', ')}${later.length > 3 ? `, +${later.length - 3}` : ''}`] : later.slice(0, 4).map((t) => t.name))],
         ...base,
       });
-    }
-    case 'reminders': {
-      const items = ((data.items as ReminderItem[] | undefined) ?? []).filter((i) => !i.done).sort((a, b) => a.at - b.at);
-      if (items.length === 0) return reply(intent, 'No reminders waiting.', base);
-      return reply(intent, `${items.length} reminder${items.length === 1 ? '' : 's'} · next: ${items[0].text}`, { lines: items.slice(0, 4).map((i) => `${i.text} - ${when(i.at, now)}`), ...base });
     }
     case 'countdown': {
       const events = ((data.events as { name: string; date: string }[] | undefined) ?? []).map((e) => ({ ...e, days: daysTo(e.date, now) })).filter((e) => e.days >= 0).sort((a, b) => a.days - b.days);
@@ -700,10 +700,10 @@ function popcornTickOff(text: string): Reply | null {
 }
 
 function reminderReply(plan: Extract<Plan, { kind: 'reminder' }>): Reply {
-  const gate = isWidgetEnabled('reminders') ? null : available('reminder', 'reminders');
+  const gate = isWidgetEnabled('todo') ? null : available('reminder', 'todo');
   if (gate && 'reply' in gate) return gate.reply;
   const when = whenWords(plan.at, Date.now());
-  return doing('reminder', `Remind you to ${plan.text.charAt(0).toLowerCase()}${plan.text.slice(1)}`, { label: 'Set the reminder', doneSay: `Reminder set · ${when}`, auto: true, closes: false, run: () => addReminder(plan.text, plan.at) }, { lines: [when], type: 'reminders', source: 'With your Reminders card' });
+  return doing('reminder', `Remind you to ${plan.text.charAt(0).toLowerCase()}${plan.text.slice(1)}`, { label: 'Set the reminder', doneSay: `Reminder set · ${when}`, auto: true, closes: false, run: () => addReminder(plan.text, plan.at) }, { lines: [when], type: 'todo', source: 'On your To do card, Reminders page' });
 }
 
 function taskOpReply(plan: Extract<Plan, { kind: 'task-op' }>, matches: AssistantMatch[]): Reply {
@@ -767,6 +767,64 @@ function stopwatchReply(op: 'stop' | 'lap' | 'reset'): Reply {
   return op === 'stop'
     ? doing('stopwatch', 'Stop the stopwatch', { label: 'Stop it', doneSay: 'Stopwatch stopped.', auto: true, closes: false, run: () => stopwatchAction(card.id, 'stop') }, base)
     : doing('stopwatch', 'Mark a lap', { label: 'Lap', doneSay: 'Lap marked.', auto: true, closes: false, run: () => stopwatchAction(card.id, 'lap') }, base);
+}
+
+const SETTINGS_SOURCE = 'Settings → Root';
+
+/** A switch under Settings → Root, turned on or off. */
+function settingReply(setting: ReturnType<typeof findSetting>, on: boolean): Reply {
+  if (!setting) return reply('setting', 'I couldn’t find that setting under Settings → Root.', { unresolved: true });
+  const word = on ? 'on' : 'off';
+  if (setting.get() === on) return reply('setting', `${setting.label} is already ${word}.`, { source: SETTINGS_SOURCE });
+  return doing('setting', `Turn ${word} “${setting.label}”`, { label: `Turn ${word}`, doneSay: `${setting.label} is ${word}.`, auto: true, closes: false, run: () => setting.set(on) }, { source: SETTINGS_SOURCE });
+}
+
+function foldReply(collapsed: boolean): Reply {
+  const cards = useRootStore.getState().cards;
+  if (cards.length === 0) return reply('fold', 'There are no cards on Root.');
+  if (cards.every((c) => c.collapsed === collapsed)) return reply('fold', `Every card is already ${collapsed ? 'folded shut' : 'open'}.`);
+  return doing('fold', collapsed ? 'Fold every card shut' : 'Open every card', { label: collapsed ? 'Fold them' : 'Open them', doneSay: collapsed ? 'Cards folded.' : 'Cards open.', auto: true, closes: false, run: () => useRootStore.getState().setAllCollapsed(collapsed) });
+}
+
+function pinReply(plan: Extract<Plan, { kind: 'pin' }>, matches: AssistantMatch[]): Reply {
+  const target = cardFor(matches) ?? (topicFor(plan.target) ? { type: topicFor(plan.target) as WidgetType, card: null } : null);
+  const card = target?.card ?? (target ? useRootStore.getState().cards.find((c) => c.type === target.type) ?? null : null);
+  if (!target || !card) return reply('pin', target ? `You haven’t added a ${nameOf(target.type)} card yet.` : `I couldn’t find a card called “${plan.target}”.`, { unresolved: true, ...(target ? { type: target.type } : {}) });
+  const pin = { kind: 'card', cardId: card.id } as const;
+  const pinned = usePinnedStore.getState().items.some((i) => i.kind === 'card' && i.cardId === card.id);
+  const title = cardTitle(card);
+  if (plan.pin === pinned) return reply('pin', `${title} is already ${pinned ? 'pinned' : 'not pinned'}.`, { type: card.type });
+  return doing('pin', plan.pin ? `Pin ${title} to Tiles` : `Unpin ${title}`, { label: plan.pin ? 'Pin it' : 'Unpin it', doneSay: plan.pin ? `${title} pinned.` : `${title} unpinned.`, auto: true, closes: false, run: () => (plan.pin ? usePinnedStore.getState().pin(pin) : usePinnedStore.getState().unpinTarget(pin)) }, { type: card.type });
+}
+
+function pageReply(page: 'root' | 'tiles' | 'drawer'): Reply {
+  const id = page === 'root' ? PageId.Root : page === 'drawer' ? PageId.Drawer : PageId.Tiles;
+  const name = page === 'root' ? 'Root' : page === 'drawer' ? 'the Drawer' : 'Tiles';
+  return reply('page', `Going to ${name}`, { act: { label: `Go to ${name}`, doneSay: '', auto: true, closes: true, run: () => useUiStore.getState().setCurrentPage(id) } });
+}
+
+/** A new, named list on the To do card (the card is added if there isn't one). */
+function listAddReply(name: string): Reply {
+  const gate = isWidgetEnabled('todo') ? null : available('list', 'todo');
+  if (gate && 'reply' in gate) return gate.reply;
+  return doing('list', `Make a list called “${name}”`, {
+    label: 'Make it',
+    doneSay: `Made “${name}” - it’s on your To do card.`,
+    auto: true,
+    closes: false,
+    run: () => {
+      const store = useRootStore.getState();
+      const card = store.cards.find((c) => c.type === 'todo');
+      const list = { id: `l_${Date.now()}`, name, items: [] };
+      if (!card) {
+        focus(store.addCard('todo', { lists: [list], list: 0 }));
+        return;
+      }
+      const lists = todoLists(card.data as Parameters<typeof todoLists>[0]);
+      const blank = lists.length === 1 && !lists[0].name.trim() && lists[0].items.length === 0;
+      focus(card.id, { lists: blank ? [list] : [...lists, list], list: blank ? 0 : lists.length, items: undefined });
+    },
+  }, { type: 'todo' });
 }
 
 function themeReply(theme: 'light' | 'dark' | 'focus' | 'sun'): Reply {
@@ -863,7 +921,7 @@ function help(): Reply {
  * "Look up “internet”"), on a tap - it goes online only then. Anything that already has its own button keeps it.
  */
 export function ask(question: string): Reply | null {
-  const answer = answerFor(question);
+  const answer = withOthers(question, answerFor(question));
   if (!answer || !answer.unresolved || answer.act || answer.intent !== 'unknown') return answer;
   const subject = subjectOf(question.trim());
   if (!subject) return answer;
@@ -873,6 +931,44 @@ export function ask(question: string): Reply | null {
     source: 'Goes online only when you tap',
     act: { label: `Look up ${subject}`, doneSay: '', auto: false, closes: false, shows: true, offer: true, run: () => runLookup('duckduckgo', lookup) },
   };
+}
+
+/** The other intents the model thought likely for the question being answered (set by [answerFor], read by [withOthers]). */
+let currentAlternatives: { intent: string; probability: number }[] = [];
+
+/** The card kind a model class asks about ("topic_news" → news), if it is one. */
+const TOPIC_CLASS: Record<string, WidgetType> = {
+  topic_news: 'news', topic_stocks: 'stocks', topic_sports: 'sports', topic_calendar: 'calendar', topic_popcorn: 'popcorn', topic_countdown: 'countdown',
+  topic_screentime: 'screentime', topic_notes: 'notes', topic_flight: 'flight', topic_gps: 'gps', topic_converter: 'converter', topic_reminders: 'todo',
+  weather: 'weather', traffic: 'traffic', media: 'media', next_departure: 'commute', read_list: 'todo', time_now: 'worldtime',
+};
+
+/** The most other cards shown under an answer. */
+const MAX_ALSO = 3;
+
+/**
+ * When more than one card could answer ("what's happening today" - Calendar, To do, News), the answer is joined by the
+ * others, each read from its own card. Only for questions that are about a topic (not things to do, not a card named
+ * outright), and only from cards that are on Root with something to say.
+ */
+function withOthers(question: string, answer: Reply | null): Reply | null {
+  if (!answer || !answer.understood || answer.unresolved || answer.act || answer.autoJump) return answer;
+  if (!['topic', 'ask_card', 'read_list', 'weather', 'traffic', 'media'].includes(answer.intent)) return answer;
+  const have = new Set<WidgetType>();
+  if (answer.type) have.add(answer.type);
+  const also: Reply[] = [];
+  // The model's runners-up count as much as words in the question: "how is my day looking" may be Calendar, To do and Weather.
+  const candidates = [...currentAlternatives.flatMap((a) => (TOPIC_CLASS[a.intent] ? [{ type: TOPIC_CLASS[a.intent] }] : [])), ...topicsFor(question)];
+  for (const { type } of candidates) {
+    if (have.has(type) || also.length >= MAX_ALSO) continue;
+    have.add(type);
+    const card = useRootStore.getState().cards.find((c) => c.type === type && !c.deactivated);
+    if (!card || !isWidgetEnabled(type)) continue;
+    const other = aboutType('topic', type, question, [], card);
+    if (other.unresolved || !other.understood || other.act || other.say === answer.say) continue;
+    also.push({ ...other, also: [] });
+  }
+  return also.length > 0 ? { ...answer, also } : answer;
 }
 
 /**
@@ -889,6 +985,7 @@ function answerFor(question: string): Reply | null {
   const understood = understand(text, buildEntities());
   if (!understood) return null;
   const { intent, matches } = understood;
+  currentAlternatives = understood.alternatives ?? [];
 
   // Something to DO ("set a timer for 5 minutes", "add milk to my list") comes before the engine's guess at a question.
   const plan = planAction(text);
@@ -903,10 +1000,23 @@ function answerFor(question: string): Reply | null {
   if (plan?.kind === 'reminder') return reminderReply(plan);
   if (plan?.kind === 'timer-op') return timerReply(plan.op);
   if (plan?.kind === 'stopwatch-op') return stopwatchReply(plan.op);
-  if (plan?.kind === 'power') return powerReply(plan, matches);
+  if (plan?.kind === 'power') {
+    // "turn off compact cards" is a Root setting, not a card.
+    const setting = !cardFor(matches) && !topicFor(plan.target) ? findSetting(plan.target) : null;
+    return setting && plan.op !== 'add' ? settingReply(setting, plan.op === 'on') : powerReply(plan, matches);
+  }
+  if (plan?.kind === 'setting') return settingReply(findSetting(plan.target), plan.on);
+  if (plan?.kind === 'fold') return foldReply(plan.collapsed);
+  if (plan?.kind === 'pin') return pinReply(plan, matches);
+  if (plan?.kind === 'page') return pageReply(plan.page);
+  if (plan?.kind === 'list-add') return listAddReply(plan.name);
   if (plan?.kind === 'theme') return themeReply(plan.theme);
   if (plan?.kind === 'date') return dateReply();
   if (plan?.kind === 'flirt') return flirtReply(text);
+  // "Play thriller by michael jackson", "play despacito on spotify": Spotify plays the best match.
+  const song = songQuery(text);
+  if (song) return songReply(song);
+  if (/^(?:open|launch|start|go to)\s+(?:up\s+)?spotify$/i.test(tidy(text))) return openSpotifyReply();
   const until = untilTarget(text);
   const counted = until ? untilReply(until) : null;
   if (counted) return counted;
@@ -959,12 +1069,20 @@ function answerFor(question: string): Reply | null {
     case 'task_clear':
       return taskFromIntent(intent, text, matches);
     default:
+      // The rest of the model's classes: a card's subject, or a thing to do the patterns didn't catch.
+      if (TOPIC_CLASS[intent] || MODEL_ACTIONS.has(intent)) {
+        const done = fromModel(intent, text, matches);
+        if (done) return done;
+      }
       break;
   }
 
   // The engine didn't have a phrase for it. "Time in Kenya", a word that belongs to a card ("any good movies on?"),
   // or a command a card already understands - before giving up.
   if (/\btime\b/i.test(text) && timePlace(text)) return timeNow(matches, text);
+  // YouTube: "videos about sourdough", "play lofi on youtube" - searched with the YouTube card's key, or opened on YouTube's own search.
+  const video = videoQuery(text);
+  if (video) return youtubeReply(video);
   // "Search the web for…", "look up…": DuckDuckGo - its instant answer if it has one, else its search on a tap.
   const searching = explicitSearch(text);
   if (searching) return duckDuckGoReply(text);
@@ -978,7 +1096,7 @@ function answerFor(question: string): Reply | null {
   const busRoute = busRouteIn(text);
   if (busRoute) return lookupReply('bus_where', 'commute', busWhereLookup(busRoute));
   // A flight number with a flight question ("where is QF72", "is BA 15 late") is about the Flight card without saying so.
-  const topic = topicFor(text) ?? (flightCodeIn(text) && /\b(?:where|when|status|landed|landing|arrives?|arriving|departs?|delay|delayed|late|on time)\b/i.test(text) ? 'flight' : null);
+  const topic = topicFor(text) ?? topicsFor(text).find((t) => useRootStore.getState().cards.some((c) => c.type === t.type))?.type ?? (flightCodeIn(text) && /\b(?:where|when|status|landed|landing|arrives?|arriving|departs?|delay|delayed|late|on time)\b/i.test(text) ? 'flight' : null);
   if (topic) return aboutType('topic', topic, text, matches, cardFor(matches)?.type === topic ? cardFor(matches)!.card : null);
   const command = cardCommand(text);
   if (command) return commandReply(command, false);
@@ -987,6 +1105,35 @@ function answerFor(question: string): Reply | null {
   // Allowed to search (Settings): anything it couldn't place is looked up on DuckDuckGo instead, with a warning about the answer.
   if (useAssistantStore.getState().answerAnything) return fromExternal(duckDuckGoReply(text));
   return { ...reply('unknown', REFUSAL, { unresolved: true }), understood: false };
+}
+
+/** "Open Spotify": starts the app. */
+function openSpotifyReply(): Reply {
+  const installed = useInstalledAppsStore.getState().apps.some((app) => app.packageName === SPOTIFY);
+  if (!installed) return reply('song', 'Spotify isn’t installed on this phone.', { type: 'media', unresolved: true });
+  return doing('song', 'Open Spotify', { label: 'Open Spotify', doneSay: 'Opening Spotify.', auto: true, closes: true, run: () => void launchApp(SPOTIFY) }, { type: 'media' });
+}
+
+/** Plays a song in Spotify (Spotify does the searching; Leaf only asks it to play). */
+function songReply(query: string): Reply {
+  const installed = useInstalledAppsStore.getState().apps.some((app) => app.packageName === SPOTIFY);
+  if (!installed) return reply('song', 'Spotify isn’t installed on this phone.', { type: 'media', lines: ['Install Spotify and I can play songs in it.'], unresolved: true });
+  return doing('song', `Play “${query}” on Spotify`, { label: 'Play song here', doneSay: `Playing “${query}” in Spotify.`, auto: true, closes: true, run: () => void playOnSpotify(query) }, { type: 'media', lines: ['Spotify finds the best match and starts it.'], source: 'Opens Spotify' });
+}
+
+/** A YouTube search: read out from the card's key when it has one, else a button to YouTube's own results. */
+function youtubeReply(query: string): Reply {
+  const gate = isWidgetEnabled('youtube') ? null : available('youtube', 'youtube');
+  if (gate && 'reply' in gate) return gate.reply;
+  const lookup = youtubeLookup(query);
+  if (lookup) return { ...lookupReply('youtube', 'youtube', lookup), source: 'Press go - this searches YouTube with your YouTube card’s key' };
+  const url = youtubeSearchUrl(query);
+  return reply('youtube', `Search YouTube for “${query}”`, {
+    type: 'youtube',
+    lines: ['Add a YouTube key under Settings → Root → Connections and I can list the videos here.'],
+    source: 'Opens YouTube',
+    act: { label: 'Search YouTube', doneSay: 'Opened YouTube.', auto: false, closes: true, run: () => void Linking.openURL(url) },
+  });
 }
 
 /** What sits at the bottom of an answer to something Leaf Assistant was never made for: it isn't the assistant's own, it comes from DuckDuckGo or Wikipedia (Settings → Leaf Assistant → search). */
@@ -1004,6 +1151,118 @@ function taskToAdd(text: string): { item: string; listHint: string } | null {
   const m = /^(?:please\s+)?(?:(?:can|could) you\s+)?(?:add|put|buy|get|remember(?: to)?|note|write down|create|stick|we need|i need(?: to)?(?: buy| get)?|i have to(?: buy| get)?|do not forget|don'?t forget|we are out of|i am out of|i'?m out of)\s+(?:(?:a |the |new )?task\s+)?(.+?)(?:\s+(?:to|on|onto|into|in)\s+(?:my|the|our)?\s*(.+?))?[.!?]*$/i.exec(text.trim());
   const item = m?.[1]?.trim();
   return item ? { item, listHint: m?.[2]?.trim() ?? '' } : null;
+}
+
+const MODEL_ACTIONS = new Set([
+  'reminder_add', 'timer_set', 'timer_op', 'stopwatch_op', 'note_add', 'theme_set', 'setting_set', 'cards_fold', 'card_pin', 'go_page',
+  'list_add', 'card_power', 'media_control', 'popcorn_op', 'youtube_search', 'web_search', 'define',
+]);
+
+/** A short hint for something to do that the model recognised but whose details (a time, a name) the words didn't give. */
+const hint = (intent: string, say: string, example: string) => reply(intent, say, { lines: [`Try “${example}”.`], unresolved: true });
+
+/** The `on`/`off` meant by a request's words. Null when it doesn't say. */
+function wantsOn(text: string): boolean | null {
+  if (/\b(?:off|hide|disable|stop|without|no more|remove|deactivate|don'?t|do not)\b/i.test(text)) return false;
+  if (/\b(?:on|show|enable|start|use|activate|add)\b/i.test(text)) return true;
+  return null;
+}
+
+/**
+ * What the embedding model recognised beyond the patterns: a card's subject ("how's the market" → Stocks), or something to do
+ * ("give me ten minutes on the clock") - its details are pulled out of the words here, never guessed. Null when it can't be answered.
+ */
+function fromModel(intent: string, text: string, matches: AssistantMatch[]): Reply | null {
+  const topic = TOPIC_CLASS[intent];
+  if (topic && intent.startsWith('topic_')) {
+    // Reminders live on To do's Reminders page.
+    if (intent === 'topic_reminders') {
+      const todo = useRootStore.getState().cards.find((c) => c.type === 'todo');
+      const lists = todo ? todoLists(todo.data as Parameters<typeof todoLists>[0]) : [];
+      const at = lists.findIndex((l) => /^reminders?$/i.test(l.name.trim()));
+      if (todo && at >= 0) return readList([{ kind: 'list', id: `${todo.id}|${lists[at].id}`, name: lists[at].name, score: 1 }]);
+    }
+    return aboutType('topic', topic, text, matches, cardFor(matches)?.type === topic ? cardFor(matches)!.card : null);
+  }
+  const lower = text.toLowerCase();
+  switch (intent) {
+    case 'reminder_add': {
+      const plan = planAction(`remind me ${text.replace(/^.*?\b(?:remind me|reminder)\b\s*/i, '')}`);
+      if (plan?.kind === 'reminder') return reminderReply(plan);
+      return hint(intent, 'When should I remind you?', 'remind me to call mum at 5pm');
+    }
+    case 'timer_set': {
+      const m = /(\d+(?:\.\d+)?|half an?|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/i.exec(text);
+      if (m) {
+        const command = cardCommand(`timer ${m[1]} ${m[2]}`);
+        if (command) return commandReply(command, true);
+      }
+      return hint(intent, 'For how long?', 'set a timer for 10 minutes');
+    }
+    case 'timer_op':
+      return timerReply(/\b(?:pause|hold|freeze)\b/.test(lower) ? 'pause' : /\b(?:resume|continue|unpause|restart)\b/.test(lower) ? 'resume' : 'reset');
+    case 'stopwatch_op': {
+      if (/\blap\b/.test(lower)) return stopwatchReply('lap');
+      if (/\b(?:reset|clear|zero)\b/.test(lower)) return stopwatchReply('reset');
+      if (/\b(?:stop|pause|halt)\b/.test(lower)) return stopwatchReply('stop');
+      const command = cardCommand('stopwatch');
+      return command ? commandReply(command, true) : null;
+    }
+    case 'note_add': {
+      const m = /\bnotes?\b[:,]?\s*(?:to self|that|saying|of)?\s*[:,]?\s*(.+)$/i.exec(text) ?? /^(?:please\s+)?(?:write|jot|put|save|remember)(?:\s+down)?\s+(?:that\s+)?(.+?)(?:\s+(?:in|into|to)\s+(?:my\s+)?notes?)?$/i.exec(text);
+      const body = m?.[1]?.trim();
+      const command = body ? cardCommand(`note ${body}`) : null;
+      return command ? commandReply(command, true) : hint(intent, 'What should the note say?', 'take a note that the bins go out on Tuesday');
+    }
+    case 'theme_set': {
+      const m = /\b(light|dark|focus|sun)\b/i.exec(text);
+      return m ? themeReply(m[1].toLowerCase() as 'light' | 'dark' | 'focus' | 'sun') : hint(intent, 'Which theme?', 'switch to the dark theme');
+    }
+    case 'setting_set': {
+      const setting = findSetting(text);
+      if (!setting) return hint(intent, 'Which setting?', 'turn on compact cards');
+      const bigger = /\b(?:bigger|larger|roomy|spacious|normal|full size)\b/.test(lower) && setting.id === 'compactCards';
+      const on = bigger ? false : wantsOn(text);
+      return on === null ? hint(intent, `Turn “${setting.label}” on or off?`, `turn off ${setting.label.toLowerCase()}`) : settingReply(setting, on);
+    }
+    case 'cards_fold':
+      return foldReply(/\b(?:collapse|fold|close|shrink|minimi[sz]e|small)\b/.test(lower));
+    case 'card_pin': {
+      const pin = !/\b(?:unpin|remove|take|off|get rid)\b/.test(lower);
+      return pinReply({ kind: 'pin', pin, target: text.replace(/\b(?:un)?pin\b/gi, '') }, matches);
+    }
+    case 'go_page': {
+      const page = /\b(?:drawer|apps)\b/.test(lower) ? 'drawer' : /\broot\b/.test(lower) ? 'root' : /\b(?:tiles|home)\b/.test(lower) ? 'tiles' : null;
+      return page ? pageReply(page) : null;
+    }
+    case 'list_add': {
+      const m = /\blist\s+(?:called|named|for|about|:)?\s*(.+)$/i.exec(text) ?? /\b(?:called|named|for)\s+(.+?)(?:\s+list)?$/i.exec(text);
+      const name = m?.[1]?.replace(/\s+list$/i, '').trim();
+      return name ? listAddReply(name.charAt(0).toUpperCase() + name.slice(1)) : hint(intent, 'What should the list be called?', 'make a new list called Holiday');
+    }
+    case 'card_power': {
+      const adding = /\b(?:add|create|make|new|get me|i want|put)\b/.test(lower) && /\bcard\b/.test(lower);
+      const on = wantsOn(text);
+      const op = adding ? 'add' : on === false ? 'off' : 'on';
+      return powerReply({ kind: 'power', op, target: text }, matches);
+    }
+    case 'media_control': {
+      const verb = /\b(?:skip|next)\b/.test(lower) ? 'next' : /\b(?:previous|back|last|replay|restart)\b/.test(lower) ? 'previous' : /\b(?:pause|stop|hold)\b/.test(lower) ? 'pause' : 'play';
+      const command = cardCommand(verb);
+      return command ? commandReply(command, true) : reply('action', 'Nothing is playing right now.', { type: 'media' });
+    }
+    case 'popcorn_op':
+      return hint(intent, 'Which show, and what about it?', 'next episode of Severance');
+    case 'youtube_search': {
+      const query = videoQuery(text) ?? subjectOf(text);
+      return query ? youtubeReply(query) : null;
+    }
+    case 'web_search':
+    case 'define':
+      return duckDuckGoReply(text);
+    default:
+      return null;
+  }
 }
 
 /** A task intent from the embedding model, turned into the same replies the patterns give: the task is whichever one on a list the question names. */

@@ -2,7 +2,8 @@ import { serviceKey } from '@/data/connectionsStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { DEFAULT_REGION, onList, type ListKey, type PopcornData, type SavedTitle } from '@/root/widgets/PopcornWidget';
 import { fetchDetails, searchTitles } from '@/root/widgets/popcorn/tmdb';
-import { todoLists, type TodoList } from '@/root/widgets/TodoWidget';
+import { REMINDERS_LIST_NAME } from '@/root/migrateReminders';
+import { cancelAlarms, todoLists, withItem, type TodoItem, type TodoList } from '@/root/widgets/TodoWidget';
 import { cancelTimerAlarm, scheduleReminderAlarm, scheduleTimerAlarm } from '@/utils/timerAlarm';
 
 /**
@@ -67,11 +68,26 @@ function writeLists(cardId: string, lists: TodoList[]) {
   write(cardId, { lists, items: undefined });
 }
 
+/** A task ticked or unticked; a timed one stops ringing once it's done (and rings again, if still to come, when unticked). */
+function withDone(it: TodoItem, done: boolean): TodoItem {
+  if (it.at === undefined) return { ...it, done };
+  cancelAlarms([it]);
+  if (done || it.at <= Date.now()) return { ...it, done, alarmId: null };
+  void scheduleReminderAlarm(it.at, it.text).then((alarmId) => {
+    for (const card of useRootStore.getState().cards) {
+      if (card.type !== 'todo') continue;
+      const lists = todoLists(card.data as Parameters<typeof todoLists>[0]);
+      if (lists.some((l) => l.items.some((i) => i.id === it.id))) writeLists(card.id, lists.map((l) => ({ ...l, items: l.items.map((i) => (i.id === it.id ? { ...i, alarmId } : i)) })));
+    }
+  });
+  return { ...it, done };
+}
+
 export function setTaskDone(cardId: string, hit: TaskHit, done: boolean) {
   const card = freshCard(cardId);
   if (!card) return;
   const lists = todoLists(card.data as Parameters<typeof todoLists>[0]);
-  writeLists(cardId, lists.map((l, i) => (i === hit.list ? { ...l, items: l.items.map((it) => (it.id === hit.id ? { ...it, done } : it)) } : l)));
+  writeLists(cardId, lists.map((l, i) => (i === hit.list ? { ...l, items: l.items.map((it) => (it.id === hit.id ? withDone(it, done) : it)) } : l)));
 }
 
 export function removeTask(cardId: string, hit: TaskHit) {
@@ -79,6 +95,7 @@ export function removeTask(cardId: string, hit: TaskHit) {
   if (!card) return;
   const lists = todoLists(card.data as Parameters<typeof todoLists>[0]);
   writeLists(cardId, lists.map((l, i) => (i === hit.list ? { ...l, items: l.items.filter((it) => it.id !== hit.id) } : l)));
+  cancelAlarms(lists[hit.list]?.items.filter((it) => it.id === hit.id) ?? []);
 }
 
 export function clearDoneTasks(cardId: string, list: number) {
@@ -90,13 +107,22 @@ export function clearDoneTasks(cardId: string, list: number) {
 
 // ------------------------------------------------------------------ reminders
 
-/** A reminder that rings at `at` (a system alarm, like the card's own). The Reminders card is added if there isn't one. */
+/** A task with a time that rings at `at` (a system alarm, like the card's own), on the To do card's "Reminders" page. The card and page are made if they aren't there. */
 export async function addReminder(text: string, at: number): Promise<void> {
   const alarmId = await scheduleReminderAlarm(at, text);
-  const item = { id: `rem_${Date.now()}_${Math.floor(at % 1000)}`, text, at, done: false, alarmId };
-  const card = useRootStore.getState().cards.find((c) => c.type === 'reminders');
-  if (card) write(card.id, { items: [...(((card.data as { items?: unknown[] }).items ?? []) as unknown[]), item] });
-  else useRootStore.getState().addCard('reminders', { items: [item] });
+  const item: TodoItem = { id: `rem_${Date.now()}_${Math.floor(at % 1000)}`, text, at, done: false, alarmId };
+  const store = useRootStore.getState();
+  const card = store.cards.find((c) => c.type === 'todo');
+  if (!card) {
+    store.addCard('todo', { lists: [{ id: 'l_rem', name: REMINDERS_LIST_NAME, items: [item] }], list: 0 });
+    return;
+  }
+  const lists = todoLists(card.data as Parameters<typeof todoLists>[0]);
+  const at0 = lists.findIndex((l) => l.name.trim().toLowerCase() === REMINDERS_LIST_NAME.toLowerCase());
+  if (at0 >= 0) return writeLists(card.id, lists.map((l, i) => (i === at0 ? { ...l, items: withItem(l.items, item) } : l)));
+  const blank = lists.length === 1 && !lists[0].name.trim() && lists[0].items.length === 0;
+  const page: TodoList = { id: `l_rem_${Date.now()}`, name: REMINDERS_LIST_NAME, items: [item] };
+  write(card.id, { lists: blank ? [page] : [...lists, page], items: undefined });
 }
 
 // ------------------------------------------------------------------ timer and stopwatch

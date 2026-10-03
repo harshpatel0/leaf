@@ -10,8 +10,6 @@ export type WidgetType =
   | 'sports'
   | 'notes'
   | 'todo'
-  /** Things to remember, each ringing as a notification when due. */
-  | 'reminders'
   | 'google'
   | 'youtube'
   | 'media'
@@ -46,6 +44,20 @@ export type WidgetType =
   /** A real Android home-screen widget, hosted in a card. */
   | 'android';
 
+/** What one deleted card held, kept aside (Card data, and offered back when the card is added again). */
+export interface ArchiveSet {
+  id: string;
+  /** When the card was deleted. */
+  at: number;
+  data: Record<string, unknown>;
+}
+
+/** A card just added that deleted cards of its kind left data for: which to bring back is asked. Session only. */
+export interface RestoreOffer {
+  cardId: string;
+  type: WidgetType;
+}
+
 export interface RootCard {
   id: string;
   type: WidgetType;
@@ -68,12 +80,19 @@ interface RootState {
   /** Widget types switched off (Leaf → Cards, or Settings): not offered, and their cards stay off Root - with their data - until switched back on. */
   disabledWidgets: WidgetType[];
   /**
-   * Data of cards that were deleted from Root (notes, lists, what you've watched...), by widget: set aside,
-   * not part of any card, so nothing runs, polls or notifies from it. Adding that widget again brings it back.
+   * Data of cards that were deleted from Root (notes, lists, what you've watched...), by widget, newest first: set aside,
+   * not part of any card, so nothing runs, polls or notifies from it. Adding that widget again brings it back - with one
+   * set it just does, with several it asks which (`restoreOffer`). Every deletion is kept, none overwrites another.
    */
-  archived: Partial<Record<WidgetType, Record<string, unknown>>>;
-  /** Forget what was kept for a widget. */
+  archived: Partial<Record<WidgetType, ArchiveSet[]>>;
+  /** Forget everything that was kept for a widget. */
   forgetArchived: (type: WidgetType) => void;
+  /** Forget one kept set. */
+  forgetArchiveSet: (type: WidgetType, id: string) => void;
+  /** Bring a kept set into a card (what the card already holds from its adding wins), and drop it from the archive. */
+  restoreArchive: (cardId: string, setId: string) => void;
+  restoreOffer: RestoreOffer | null;
+  dismissRestoreOffer: () => void;
   /** Card to scroll to and flash - set when a chip jumps to an existing card. Session only. */
   focusCardId: string | null;
 
@@ -99,17 +118,21 @@ export const useRootStore = create<RootState>()(
       cards: [],
       disabledWidgets: [],
       archived: {},
+      restoreOffer: null,
       focusCardId: null,
 
       addCard: (type, data = {}) => {
         const id = makeId();
         set((state) => {
-          // Deleted before? What it held comes back (whatever this add asks for on top wins), and leaves the archive.
-          const saved = state.archived[type];
+          const sets = state.archived[type] ?? [];
+          // Deleted before? With one set, what it held comes back (whatever this add asks for on top wins) and leaves the archive.
+          // With several, the card starts as asked and which to bring back is asked (restoreOffer).
+          const only = sets.length === 1 ? sets[0] : null;
           const { [type]: _restored, ...archived } = state.archived;
           return {
-            cards: [...state.cards, { id, type, collapsed: false, updatedAt: Date.now(), data: { ...saved, ...data } }],
-            archived: saved ? archived : state.archived,
+            cards: [...state.cards, { id, type, collapsed: false, updatedAt: Date.now(), data: { ...only?.data, ...data } }],
+            archived: only ? archived : state.archived,
+            restoreOffer: sets.length > 1 ? { cardId: id, type } : state.restoreOffer,
             focusCardId: id,
           };
         });
@@ -121,7 +144,8 @@ export const useRootStore = create<RootState>()(
           const card = state.cards.find((c) => c.id === id);
           const cards = state.cards.filter((c) => c.id !== id);
           if (!card || !keep || Object.keys(keep).length === 0) return { cards };
-          return { cards, archived: { ...state.archived, [card.type]: keep } };
+          const kept: ArchiveSet = { id: makeId(), at: Date.now(), data: keep };
+          return { cards, archived: { ...state.archived, [card.type]: [kept, ...(state.archived[card.type] ?? [])] } };
         }),
 
       forgetArchived: (type) =>
@@ -129,6 +153,28 @@ export const useRootStore = create<RootState>()(
           const { [type]: _gone, ...archived } = state.archived;
           return { archived };
         }),
+
+      forgetArchiveSet: (type, setId) =>
+        set((state) => {
+          const left = (state.archived[type] ?? []).filter((s) => s.id !== setId);
+          const { [type]: _gone, ...rest } = state.archived;
+          return { archived: left.length > 0 ? { ...rest, [type]: left } : rest };
+        }),
+
+      restoreArchive: (cardId, setId) =>
+        set((state) => {
+          const card = state.cards.find((c) => c.id === cardId);
+          const found = card ? (state.archived[card.type] ?? []).find((s) => s.id === setId) : undefined;
+          if (!card || !found) return state;
+          const left = (state.archived[card.type] ?? []).filter((s) => s.id !== setId);
+          const { [card.type]: _gone, ...rest } = state.archived;
+          return {
+            cards: state.cards.map((c) => (c.id === cardId ? { ...c, data: { ...found.data, ...c.data }, updatedAt: Date.now() } : c)),
+            archived: left.length > 0 ? { ...rest, [card.type]: left } : rest,
+          };
+        }),
+
+      dismissRestoreOffer: () => set({ restoreOffer: null }),
 
       moveCard: (id, delta) =>
         set((state) => {

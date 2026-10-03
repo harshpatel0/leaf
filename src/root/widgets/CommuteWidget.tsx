@@ -1,7 +1,7 @@
 import { BusFront, ChevronDown, ChevronUp, CalendarClock, Eye, GripVertical, Minus, Pencil, Plus, Radio, Search, Signal, TrainFront, TriangleAlert, X } from 'lucide-react-native';
 import * as Linking from 'expo-linking';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -63,6 +63,7 @@ import {
   type TrainStop,
   type Upcoming,
 } from '@/root/widgets/commute/store';
+import { Holdable, PageMenu } from '@/root/PageTabs';
 import { alertDates, type ServiceAlert } from '@/root/widgets/commute/alerts';
 import { delayMinutes, isLateNight, lineEnds, lineStations, stationLabel, TRAIN_LINES } from '@/root/widgets/commute/trains';
 import { busStatus, busWhereText, whereText } from '@/root/widgets/commute/describe';
@@ -220,7 +221,7 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
     return (
       <View style={styles.gap}>
         {header}
-        {groups.length > 1 ? <GroupTabs groups={groups} active={activeGroupOf(data)?.id ?? ''} onPick={(id) => useRootStore.getState().updateCardData(card.id, { activeGroup: id })} /> : null}
+        {groups.length > 1 ? <GroupTabs card={card} /> : null}
         <Text style={[styles.empty, { color: colors.textMuted, fontFamily: fonts.regular }]}>
           {groups.length > 0 ? 'No stops in this group yet - add one in this card’s settings.' : 'Add a train station or bus stop in this card’s settings.'}
         </Text>
@@ -231,7 +232,7 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   return (
     <View style={styles.gap}>
       {header}
-      {groups.length > 1 ? <GroupTabs groups={groups} active={activeGroupOf(data)?.id ?? ''} onPick={(id) => useRootStore.getState().updateCardData(card.id, { activeGroup: id })} /> : null}
+      {groups.length > 1 ? <GroupTabs card={card} /> : null}
       {watch && !eachMap ? (
         <View>
           <MapCarousel
@@ -271,34 +272,98 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   );
 }
 
-/** The card's groups as tabs ("To work", "From work"): tap one to show its stops. */
-function GroupTabs({ groups, active, onPick }: { groups: CommuteGroup[]; active: string; onPick: (id: string) => void }) {
+/**
+ * The card's groups as tabs ("To work", "From work"): tap one to show its stops; hold one for its menu - rename it, delete it
+ * (its stops move to the first group left), or spin it off to a Commute card of its own (or onto another Commute card).
+ */
+function GroupTabs({ card }: { card: RootCard }) {
   const colors = useColors();
   const fonts = useFontFamily();
+  const data = card.data as CommuteData;
+  const groups = data.groups ?? [];
+  const active = activeGroupOf(data)?.id ?? '';
+  const [menu, setMenu] = useState<number | null>(null);
+  const patch = (next: Record<string, unknown>) => useRootStore.getState().updateCardData(card.id, next);
+
+  const rename = (at: number, name: string) => patch({ groups: groups.map((g, i) => (i === at ? { ...g, name } : g)) });
+  const remove = (at: number) => {
+    const next = groups.filter((_, i) => i !== at);
+    patch({ groups: next.length ? next : undefined, activeGroup: next[0]?.id ?? null });
+  };
+  const confirmRemove = (at: number) =>
+    Alert.alert(`Delete “${groups[at].name}”?`, 'The group goes; its stops move to the first group left.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => remove(at) },
+    ]);
+  const spinOff = (at: number, target: string | null) => {
+    const group = groups[at];
+    const moved = (data.stops ?? []).filter((s) => groupOf(data, s)?.id === group.id);
+    const left = (data.stops ?? []).filter((s) => groupOf(data, s)?.id !== group.id);
+    const rest = groups.filter((_, i) => i !== at);
+    patch({ stops: left, groups: rest.length ? rest : undefined, activeGroup: rest[0]?.id ?? null });
+    const store = useRootStore.getState();
+    const other = target ? store.cards.find((c) => c.id === target) : null;
+    if (!other) {
+      store.addCard('commute', { name: group.name, stops: moved.map((s) => ({ ...s, group: undefined })) });
+      return;
+    }
+    // Onto another Commute card as a group of its own: that card's stops are grouped first if they weren't.
+    const there = other.data as CommuteData;
+    const hadGroups = (there.groups ?? []).length > 0;
+    const base = hadGroups ? { id: newId(), name: group.name } : { id: newId(), name: 'Group 1' };
+    const second = { id: newId(), name: group.name };
+    const existing = (there.stops ?? []).map((s) => (hadGroups ? s : { ...s, group: base.id }));
+    store.updateCardData(other.id, {
+      groups: hadGroups ? [...(there.groups ?? []), second] : [base, second],
+      stops: [...existing, ...moved.map((s) => ({ ...s, group: second.id }))],
+      activeGroup: second.id,
+    });
+  };
+
   return (
-    <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-      {groups.map((g) => {
-        const on = g.id === active;
-        return (
-          <Pressable
-            key={g.id}
-            onPress={() => {
-              if (on) return;
-              haptics.select();
-              onPick(g.id);
-            }}
-            style={[styles.tab, { backgroundColor: on ? colors.accent : colors.border + '66' }]}
-          >
-            <Text style={[styles.tabText, { color: on ? colors.accentInk : colors.textMuted, fontFamily: on ? fonts.bold : fonts.medium }]} numberOfLines={1}>
-              {g.name}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+    <>
+      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+        {groups.map((g, index) => {
+          const on = g.id === active;
+          return (
+            <Holdable
+              key={g.id}
+              onHold={() => {
+                haptics.confirm();
+                setMenu(index);
+              }}
+            >
+              <Pressable
+                onPress={() => {
+                  if (on) return;
+                  haptics.select();
+                  patch({ activeGroup: g.id });
+                }}
+                style={[styles.tab, { backgroundColor: on ? colors.accent : colors.border + '66' }]}
+              >
+                <Text style={[styles.tabText, { color: on ? colors.accentInk : colors.textMuted, fontFamily: on ? fonts.bold : fonts.medium }]} numberOfLines={1}>
+                  {g.name}
+                </Text>
+              </Pressable>
+            </Holdable>
+          );
+        })}
+      </ScrollView>
+      <PageMenu
+        key={menu ?? -1}
+        label={menu === null ? '' : (groups[menu]?.name ?? '')}
+        noun="group"
+        only={groups.length < 2}
+        visible={menu !== null}
+        targets={menu === null ? [] : useRootStore.getState().cards.filter((c) => c.type === 'commute' && c.id !== card.id).map((c) => ({ id: c.id, label: String((c.data as CommuteData).name ?? '').trim() || 'Commute' }))}
+        onClose={() => setMenu(null)}
+        onRename={menu === null ? undefined : (name) => rename(menu, name)}
+        onDelete={() => menu !== null && confirmRemove(menu)}
+        onSpinOff={menu === null ? undefined : (target) => spinOff(menu, target)}
+      />
+    </>
   );
 }
-
 
 /** One stop's map: trains on their line, or the buses due on their way in. */
 const StopMap = memo(function StopMap({ stop, state, now, height }: { stop: CommuteStop; state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive' | 'railStops'>; now: number; height: number }) {
