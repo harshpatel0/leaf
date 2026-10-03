@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, Search, TrendingUp, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 
 import { PageId } from '@/consts/pages';
@@ -10,9 +10,22 @@ import { SETTLE_DELAY } from '@/root/settleDelay';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { SettingRow, SmallButton } from '@/root/settingsParts';
+import { Chip, SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
-import { changeOf, fetchQuote, formatPrice, searchSymbols, type Quote, type SymbolMatch } from '@/root/widgets/stocks/api';
+import {
+  changeFrom,
+  changeOf,
+  fetchQuote,
+  fetchSeries,
+  formatPrice,
+  formatVolume,
+  RANGES,
+  searchSymbols,
+  type Quote,
+  type RangeKey,
+  type Series,
+  type SymbolMatch,
+} from '@/root/widgets/stocks/api';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -41,6 +54,8 @@ function StocksBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   const appActive = useAppActive();
   const [error, setError] = useState<string | null>(null);
+  // The symbol whose details are open (tap a row once the card is open).
+  const [picked, setPicked] = useState<string | null>(null);
   const updateRef = useRef(update);
   const dataRef = useRef(data);
   useEffect(() => {
@@ -88,18 +103,37 @@ function StocksBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
           No symbols yet - add some in the card’s settings.
         </Text>
       ) : (
-        shown.map((symbol) => <QuoteRow key={symbol} symbol={symbol} quote={data.quotes?.[symbol]} big={fullscreen} />)
+        shown.map((symbol) => {
+          const quote = data.quotes?.[symbol];
+          const showing = (expanded || fullscreen) && picked === symbol && !!quote;
+          return (
+            <View key={symbol} style={styles.gap}>
+              <QuoteRow
+                symbol={symbol}
+                quote={quote}
+                big={fullscreen}
+                open={expanded || fullscreen}
+                selected={showing}
+                onPress={() => {
+                  haptics.select();
+                  setPicked(picked === symbol ? null : symbol);
+                }}
+              />
+              {showing && quote ? <QuoteDetail quote={quote} /> : null}
+            </View>
+          );
+        })
       )}
       {expanded || fullscreen ? (
         <Text style={[styles.note, { color: error ? colors.danger : colors.textFaint, fontFamily: fonts.regular }]}>
-          {error ?? 'Market data via Yahoo Finance · may be delayed'}
+          {error ?? 'Tap a stock for its chart and details · Yahoo Finance, may be delayed'}
         </Text>
       ) : null}
     </View>
   );
 }
 
-function QuoteRow({ symbol, quote, big }: { symbol: string; quote: Quote | undefined; big: boolean }) {
+function QuoteRow({ symbol, quote, big, open, selected, onPress }: { symbol: string; quote: Quote | undefined; big: boolean; open: boolean; selected: boolean; onPress: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   if (!quote) {
@@ -115,7 +149,7 @@ function QuoteRow({ symbol, quote, big }: { symbol: string; quote: Quote | undef
   const up = value >= 0;
   const tone = up ? colors.accent : colors.danger;
   return (
-    <View style={styles.row}>
+    <Pressable style={styles.row} disabled={!open} onPress={onPress}>
       <View style={styles.nameCol}>
         <Text style={[styles.symbol, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
           {quote.symbol.replace(/^\^/, '')}
@@ -129,17 +163,106 @@ function QuoteRow({ symbol, quote, big }: { symbol: string; quote: Quote | undef
         <Text style={[styles.price, { color: colors.text, fontFamily: fonts.semibold }]}>{formatPrice(quote.price, quote.currency)}</Text>
         <View style={styles.change}>
           {up ? <ArrowUp size={12} color={tone} strokeWidth={3} /> : <ArrowDown size={12} color={tone} strokeWidth={3} />}
-          <Text style={[styles.changeText, { color: tone, fontFamily: fonts.semibold }]}>{Math.abs(percent).toFixed(2)}%</Text>
+          <Text style={[styles.changeText, { color: tone, fontFamily: fonts.semibold }]}>
+            {formatPrice(Math.abs(value), quote.currency)} · {Math.abs(percent).toFixed(2)}%
+          </Text>
         </View>
+        <Text style={[styles.frame, { color: selected ? colors.accentText : colors.textFaint, fontFamily: fonts.medium }]}>today</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** Series fetched this session, so flipping between time frames (or reopening a stock) is instant for a few minutes. */
+const seriesCache = new Map<string, { at: number; series: Series }>();
+const SERIES_TTL_MS = 5 * 60_000;
+
+/** One stock opened: pick the time frame, see the chart, the change over it, and the day's and year's figures. */
+function QuoteDetail({ quote }: { quote: Quote }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [range, setRange] = useState<RangeKey>('1d');
+  const [loaded, setLoaded] = useState<{ key: string; series: Series } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [width, setWidth] = useState(0);
+  const key = `${quote.symbol}|${range}`;
+
+  useEffect(() => {
+    if (range === '1d') return;
+    const cached = seriesCache.get(key);
+    if (cached && Date.now() - cached.at < SERIES_TTL_MS) {
+      setLoaded({ key, series: cached.series });
+      return;
+    }
+    let cancelled = false;
+    setFailed(false);
+    fetchSeries(quote.symbol, range)
+      .then((series) => {
+        seriesCache.set(key, { at: Date.now(), series });
+        if (!cancelled) setLoaded({ key, series });
+      })
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [key, range, quote.symbol]);
+
+  const frame = RANGES.find((r) => r.key === range) ?? RANGES[0];
+  const series: Series | null = range === '1d' ? { points: quote.points, base: quote.previousClose } : loaded?.key === key ? loaded.series : null;
+  const { value, percent } = series ? changeFrom(quote.price, series.base) : { value: 0, percent: 0 };
+  const tone = value >= 0 ? colors.accent : colors.danger;
+  const money = (v: number | undefined) => (typeof v === 'number' ? formatPrice(v, quote.currency) : '–');
+  const stats: [string, string][] = [
+    ['OPEN', money(quote.open)],
+    ['PREVIOUS CLOSE', money(quote.previousClose)],
+    ['DAY RANGE', typeof quote.dayLow === 'number' && typeof quote.dayHigh === 'number' ? `${money(quote.dayLow)} – ${money(quote.dayHigh)}` : '–'],
+    ['52-WEEK RANGE', typeof quote.yearLow === 'number' && typeof quote.yearHigh === 'number' ? `${money(quote.yearLow)} – ${money(quote.yearHigh)}` : '–'],
+    ['VOLUME', typeof quote.volume === 'number' && quote.volume > 0 ? formatVolume(quote.volume) : '–'],
+    ['EXCHANGE', quote.exchange ?? '–'],
+  ];
+
+  return (
+    <View style={styles.detail}>
+      <View style={styles.ranges}>
+        {RANGES.map((r) => (
+          <Chip key={r.key} label={r.label} selected={range === r.key} onPress={() => setRange(r.key)} />
+        ))}
+      </View>
+
+      {series ? (
+        <>
+          <Text style={[styles.rangeChange, { color: tone, fontFamily: fonts.semibold }]}>
+            {value >= 0 ? '+' : '−'}
+            {formatPrice(Math.abs(value), quote.currency)} ({value >= 0 ? '+' : '−'}
+            {Math.abs(percent).toFixed(2)}%) <Text style={{ color: colors.textFaint, fontFamily: fonts.medium }}>{frame.phrase}</Text>
+          </Text>
+          <View onLayout={(e: LayoutChangeEvent) => setWidth(Math.floor(e.nativeEvent.layout.width))}>
+            {width > 0 ? <Sparkline points={series.points} base={series.base} color={tone} width={width} height={96} /> : <View style={{ height: 96 }} />}
+          </View>
+        </>
+      ) : failed ? (
+        <Text style={[styles.note, { color: colors.danger, fontFamily: fonts.regular }]}>Couldn’t load that time frame</Text>
+      ) : (
+        <ActivityIndicator color={colors.textFaint} style={styles.loading} />
+      )}
+
+      <View style={styles.stats}>
+        {stats.map(([label, text]) => (
+          <View key={label} style={styles.stat}>
+            <Text style={[styles.statLabel, { color: colors.textFaint, fontFamily: fonts.bold }]}>{label}</Text>
+            <Text style={[styles.statValue, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
+              {text}
+            </Text>
+          </View>
+        ))}
       </View>
     </View>
   );
 }
 
-/** Today's price line, with yesterday's close as a faint dashed baseline. */
-function Sparkline({ points, base, color, width }: { points: number[]; base: number; color: string; width: number }) {
+/** A price line, with where it started (yesterday's close for today) as a faint dashed baseline. */
+function Sparkline({ points, base, color, width, height = 30 }: { points: number[]; base: number; color: string; width: number; height?: number }) {
   const colors = useColors();
-  const height = 30;
   const line = useMemo(() => {
     if (points.length < 2) return null;
     const min = Math.min(base, ...points);
@@ -148,7 +271,7 @@ function Sparkline({ points, base, color, width }: { points: number[]; base: num
     const y = (v: number) => height - 2 - ((v - min) / span) * (height - 4);
     const coords = points.map((v, i) => `${((i / (points.length - 1)) * width).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
     return { coords, baseY: y(base) };
-  }, [points, base, width]);
+  }, [points, base, width, height]);
   if (!line) return <View style={{ width, height }} />;
   return (
     <Svg width={width} height={height}>
@@ -318,6 +441,43 @@ const styles = StyleSheet.create({
   },
   note: {
     fontSize: 11,
+  },
+  frame: {
+    fontSize: 10,
+    letterSpacing: 0.4,
+  },
+  ranges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  detail: {
+    gap: 10,
+    paddingBottom: 6,
+  },
+  rangeChange: {
+    fontSize: 15,
+    fontVariant: ['tabular-nums'],
+  },
+  loading: {
+    marginVertical: 24,
+  },
+  stats: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 10,
+  },
+  stat: {
+    width: '50%',
+    gap: 1,
+  },
+  statLabel: {
+    fontSize: 10,
+    letterSpacing: 0.8,
+  },
+  statValue: {
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
   },
   search: {
     flexDirection: 'row',

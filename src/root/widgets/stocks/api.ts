@@ -1,5 +1,5 @@
 /**
- * Market data from Yahoo Finance's public chart and search endpoints - 
+ * Market data from Yahoo Finance's public chart and search endpoints -
  * keyless. Only the ticker symbols are sent. Prices can be delayed by the
  * exchange (typically up to 15 minutes).
  */
@@ -17,6 +17,16 @@ export interface Quote {
   points: number[];
   /** Seconds since epoch of the last trade. */
   time: number;
+  /** Today's first price, high and low, and shares traded - for the details when the card is opened. */
+  open?: number;
+  dayHigh?: number;
+  dayLow?: number;
+  volume?: number;
+  /** The last 52 weeks' extremes. */
+  yearHigh?: number;
+  yearLow?: number;
+  /** "NasdaqGS", "ASX"… */
+  exchange?: string;
 }
 
 export interface SymbolMatch {
@@ -26,39 +36,89 @@ export interface SymbolMatch {
   exchange: string;
 }
 
-export async function fetchQuote(symbol: string): Promise<Quote> {
-  const res = await fetch(`${CHART}/${encodeURIComponent(symbol)}?range=1d&interval=5m`);
-  if (!res.ok) throw new Error(`Quote failed (${res.status})`);
-  const json = (await res.json()) as {
-    chart?: {
-      result?: {
-        meta: {
-          symbol: string;
-          shortName?: string;
-          longName?: string;
-          currency?: string;
-          regularMarketPrice: number;
-          chartPreviousClose?: number;
-          previousClose?: number;
-          regularMarketTime?: number;
-        };
-        indicators?: { quote?: { close?: (number | null)[] }[] };
-      }[];
-    };
+/** The time frames the details can show, each with Yahoo's range and the size of one point on its chart. */
+export const RANGES = [
+  { key: '1d', label: '1D', phrase: 'today', range: '1d', interval: '5m' },
+  { key: '5d', label: '5D', phrase: 'past 5 days', range: '5d', interval: '30m' },
+  { key: '1mo', label: '1M', phrase: 'past month', range: '1mo', interval: '1d' },
+  { key: '6mo', label: '6M', phrase: 'past 6 months', range: '6mo', interval: '1d' },
+  { key: '1y', label: '1Y', phrase: 'past year', range: '1y', interval: '1d' },
+  { key: '5y', label: '5Y', phrase: 'past 5 years', range: '5y', interval: '1wk' },
+] as const;
+
+export type RangeKey = (typeof RANGES)[number]['key'];
+
+interface ChartResponse {
+  chart?: {
+    result?: {
+      meta: {
+        symbol: string;
+        shortName?: string;
+        longName?: string;
+        currency?: string;
+        exchangeName?: string;
+        fullExchangeName?: string;
+        regularMarketPrice: number;
+        regularMarketDayHigh?: number;
+        regularMarketDayLow?: number;
+        regularMarketVolume?: number;
+        fiftyTwoWeekHigh?: number;
+        fiftyTwoWeekLow?: number;
+        chartPreviousClose?: number;
+        previousClose?: number;
+        regularMarketTime?: number;
+      };
+      indicators?: { quote?: { close?: (number | null)[]; open?: (number | null)[] }[] };
+    }[];
   };
-  const result = json.chart?.result?.[0];
+}
+
+const numbers = (values: (number | null)[] | undefined) => (values ?? []).filter((v): v is number => typeof v === 'number');
+
+async function getChart(symbol: string, range: string, interval: string) {
+  const res = await fetch(`${CHART}/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}`);
+  if (!res.ok) throw new Error(`Quote failed (${res.status})`);
+  const result = ((await res.json()) as ChartResponse).chart?.result?.[0];
   if (!result) throw new Error('No such symbol');
+  return result;
+}
+
+export async function fetchQuote(symbol: string): Promise<Quote> {
+  const result = await getChart(symbol, '1d', '5m');
   const meta = result.meta;
-  const closes = result.indicators?.quote?.[0]?.close ?? [];
+  const quote = result.indicators?.quote?.[0];
   return {
     symbol: meta.symbol,
     name: meta.shortName ?? meta.longName ?? meta.symbol,
     currency: meta.currency ?? null,
     price: meta.regularMarketPrice,
     previousClose: meta.chartPreviousClose ?? meta.previousClose ?? meta.regularMarketPrice,
-    points: closes.filter((v): v is number => typeof v === 'number'),
+    points: numbers(quote?.close),
     time: meta.regularMarketTime ?? Math.floor(Date.now() / 1000),
+    open: numbers(quote?.open)[0],
+    dayHigh: meta.regularMarketDayHigh,
+    dayLow: meta.regularMarketDayLow,
+    volume: meta.regularMarketVolume,
+    yearHigh: meta.fiftyTwoWeekHigh,
+    yearLow: meta.fiftyTwoWeekLow,
+    exchange: meta.fullExchangeName ?? meta.exchangeName,
   };
+}
+
+/** A symbol's closes over a time frame, and the price it started from (what the change is measured against). */
+export interface Series {
+  points: number[];
+  /** Where the frame began: yesterday's close for 1D, otherwise its first close. */
+  base: number;
+}
+
+export async function fetchSeries(symbol: string, key: RangeKey): Promise<Series> {
+  const frame = RANGES.find((r) => r.key === key) ?? RANGES[0];
+  const result = await getChart(symbol, frame.range, frame.interval);
+  const points = numbers(result.indicators?.quote?.[0]?.close);
+  const meta = result.meta;
+  const base = key === '1d' ? (meta.chartPreviousClose ?? meta.previousClose ?? points[0]) : points[0];
+  return { points, base: base ?? meta.regularMarketPrice };
 }
 
 export async function searchSymbols(query: string): Promise<SymbolMatch[]> {
@@ -82,9 +142,23 @@ export function changeOf(quote: Quote): { value: number; percent: number } {
   return { value, percent: quote.previousClose ? (value / quote.previousClose) * 100 : 0 };
 }
 
+/** The change from `base` to `price`, in money and per cent. */
+export function changeFrom(price: number, base: number): { value: number; percent: number } {
+  const value = price - base;
+  return { value, percent: base ? (value / base) * 100 : 0 };
+}
+
 export function formatPrice(value: number, currency: string | null): string {
   const digits = Math.abs(value) >= 1000 ? 0 : Math.abs(value) >= 1 ? 2 : 4;
   const text = value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const symbol = currency === 'USD' ? '$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : currency === 'JPY' ? '¥' : '';
   return symbol ? `${symbol}${text}` : `${text}${currency ? ` ${currency}` : ''}`;
+}
+
+/** "1.2M", "48.3K" - a share count, short. */
+export function formatVolume(value: number): string {
+  if (value >= 1e9) return `${(value / 1e9).toFixed(1)}B`;
+  if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M`;
+  if (value >= 1e3) return `${(value / 1e3).toFixed(1)}K`;
+  return String(value);
 }
