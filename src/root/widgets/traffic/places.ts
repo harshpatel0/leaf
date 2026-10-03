@@ -130,10 +130,54 @@ function googleStyle(p: PhotonProps): { name: string; detail: string } {
 
 // ------------------------------------------------------------------ search
 
+/** A name as bare lowercase words, to compare places ("McDonald's" = "mcdonalds"). */
+export const letters = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Curtin's main campus, in Bentley. */
+const CURTIN_BENTLEY: Spot = { name: 'Curtin University', detail: 'Kent St, Bentley WA, Australia', lat: -32.0059, lon: 115.8941 };
+
+/** Words that still mean the Bentley campus: "Curtin uni", "Curtin University Bentley campus", "Curtin Perth". */
+const CURTIN_FILLER = new Set(['curtin', 'uni', 'university', 'the', 'campus', 'bentley', 'perth', 'main']);
+
+/** The Bentley campus when the search is for Curtin without naming another campus or place ("Curtin Kalgoorlie", "Curtin Stadium"). */
+export function curtinBentley(query: string): Spot | null {
+  const words = letters(query).split(' ').filter(Boolean);
+  return words.includes('curtin') && words.every((w) => CURTIN_FILLER.has(w)) ? CURTIN_BENTLEY : null;
+}
+
+/** Short names that search badly as typed. */
+const ALIASES: Record<string, string> = { ecu: 'Edith Cowan University' };
+
+/** What to search for: an abbreviation spelled out. */
+export const searchTermFor = (query: string) => ALIASES[letters(query)] ?? query;
+
+/**
+ * Results with the right one first. Curtin is its Bentley campus unless another is named. Places that go by the same name as the best
+ * match (every McDonald's, Coles, IGA, and a university's campuses - "Edith Cowan University Mount Lawley") come first, closest to
+ * `near` first; the rest keep their order. Google's results have no coordinates yet, so they stay as Google ranks them (it is already
+ * biased towards `near`).
+ */
+function preferred(list: Suggestion[], near: LatLon | null, query: string): Suggestion[] {
+  const curtin = curtinBentley(query);
+  if (curtin) {
+    const campus: Suggestion = { id: 'curtin-bentley', name: curtin.name, detail: curtin.detail ?? '', at: [curtin.lat, curtin.lon] };
+    return [campus, ...list.filter((s) => !(letters(s.name).startsWith('curtin university') && s.at && distanceM(s.at, [curtin.lat, curtin.lon]) < 2_000))];
+  }
+  const best = list[0];
+  if (!near || !best) return list;
+  const bestName = letters(best.name);
+  const campuses = bestName.includes('university');
+  const same = (s: Suggestion) => !!s.at && (letters(s.name) === bestName || (campuses && letters(s.name).startsWith(bestName)));
+  const group = list.filter(same).sort((a, b) => distanceM(near, a.at as LatLon) - distanceM(near, b.at as LatLon));
+  return group.length < 2 ? list : [...group, ...list.filter((s) => !same(s))];
+}
+
 export async function suggestPlaces(query: string, near: LatLon | null, googleKey: string | null, session: string): Promise<Suggestion[]> {
   const q = query.trim();
   if (q.length < 2) return [];
-  return googleKey ? googleSuggest(q, near, googleKey, session) : photonSuggest(q, near);
+  const term = searchTermFor(q);
+  const found = googleKey ? await googleSuggest(term, near, googleKey, session) : await photonSuggest(term, near);
+  return preferred(found, near, q);
 }
 
 async function photonSuggest(q: string, near: LatLon | null): Promise<Suggestion[]> {

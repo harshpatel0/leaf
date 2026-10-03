@@ -9,13 +9,13 @@
  * ("34 min · best to leave 17:20"); otherwise it adds a card for the drive.
  */
 
+import { destinationSpot } from '@/assistant/destination';
 import { serviceKey } from '@/data/connectionsStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import type { Command } from '@/root/commands';
 import { cardName } from '@/root/registry';
 import { trafficSummary } from '@/root/widgets/TrafficWidget';
 import { CLEARED, trafficTitle, type TrafficData } from '@/root/widgets/traffic/model';
-import { resolveSuggestion, suggestPlaces } from '@/root/widgets/traffic/places';
 
 const trafficCards = () => useRootStore.getState().cards.filter((c) => c.type === 'traffic');
 
@@ -48,11 +48,9 @@ function shared(): { here?: TrafficData['here'] } {
   return { here: trafficCards().map((c) => (c.data as TrafficData).here).find(Boolean) };
 }
 
+/** A place by name: Curtin means its Bentley campus, and of several by one name (every McDonald's) the closest to you. */
 async function lookUp(text: string) {
-  const googleKey = serviceKey('google-maps');
-  const session = Math.random().toString(36).slice(2);
-  const first = (await suggestPlaces(text, shared().here?.at ?? null, googleKey, session))[0];
-  return first ? resolveSuggestion(first, googleKey, session) : null;
+  return destinationSpot(text, serviceKey('google-maps'), Math.random().toString(36).slice(2), shared().here?.at ?? null);
 }
 
 export function trafficCommand(input: string): Command | null {

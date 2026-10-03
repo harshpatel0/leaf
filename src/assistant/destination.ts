@@ -1,32 +1,14 @@
+import * as Location from 'expo-location';
+
 import type { Spot } from '@/root/widgets/traffic/api';
 import { distanceM, type LatLon } from '@/root/widgets/traffic/geo';
-import { resolveSuggestion, type Suggestion } from '@/root/widgets/traffic/places';
+import { curtinBentley, letters, resolveSuggestion, searchTermFor, suggestPlaces, type Suggestion } from '@/root/widgets/traffic/places';
 
 /**
- * Which place "traffic to…" means when a name fits several: the one closest to you (every McDonald's, Coles or IGA, a university with
- * more than one campus) - except Curtin, where "Curtin", "Curtin Uni" and "Curtin University" mean the Bentley campus unless another
- * campus or place is named.
+ * Which place "traffic to…" means when a name fits several - see `suggestPlaces`, which puts the right one first in every place search
+ * (the Traffic card, GPS navigation, the command line). This is for callers that need ONE place to drive to, not a list: Google's
+ * results have no coordinates until picked, so the few being compared are looked up here and the closest to you chosen.
  */
-
-const letters = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-/** Curtin's main campus, in Bentley. */
-const CURTIN_BENTLEY: Spot = { name: 'Curtin University', detail: 'Kent St, Bentley WA, Australia', lat: -32.0059, lon: 115.8941 };
-
-/** Words that still mean the Bentley campus: "Curtin uni", "Curtin University Bentley campus", "Curtin Perth". */
-const CURTIN_FILLER = new Set(['curtin', 'uni', 'university', 'the', 'campus', 'bentley', 'perth', 'main']);
-
-/** The Bentley campus when the question is about Curtin without naming another campus or place ("Curtin Kalgoorlie", "Curtin Stadium"). */
-export function curtinBentley(destination: string): Spot | null {
-  const words = letters(destination).split(' ').filter(Boolean);
-  return words.includes('curtin') && words.every((w) => CURTIN_FILLER.has(w)) ? CURTIN_BENTLEY : null;
-}
-
-/** Short names that search badly as typed. */
-const ALIASES: Record<string, string> = { ecu: 'Edith Cowan University' };
-
-/** What to search for: an abbreviation spelled out. */
-export const searchTermFor = (destination: string) => ALIASES[letters(destination)] ?? destination;
 
 /**
  * Of the results for a search, the place to drive to. Results that go by the same name as the best match (all the McDonald's) are
@@ -47,4 +29,26 @@ export async function closestMatch(found: Suggestion[], near: LatLon | null, goo
   const spots = (await Promise.all(same.slice(0, 5).map((s) => resolveSuggestion(s, googleKey, session).catch(() => null)))).filter((s): s is Spot => !!s);
   if (spots.length === 0) return null;
   return spots.reduce((nearest, s) => (distanceM(near, [s.lat, s.lon]) < distanceM(near, [nearest.lat, nearest.lon]) ? s : nearest));
+}
+
+/** Where you are, without asking for anything new: null unless Leaf already has location permission. */
+export async function hereNow(): Promise<LatLon | null> {
+  try {
+    if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
+    const fix = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+    return fix ? [fix.coords.latitude, fix.coords.longitude] : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where "traffic to <name>" goes - for the assistant and Root's command line alike: Curtin's Bentley campus, else the closest of the
+ * places by that name. `near` is where to measure from (a position the caller already has); without one, where you are now if known.
+ */
+export async function destinationSpot(name: string, googleKey: string | null, session: string, near?: LatLon | null): Promise<Spot | null> {
+  const curtin = curtinBentley(name);
+  if (curtin) return curtin;
+  const from = near ?? (await hereNow());
+  return closestMatch(await suggestPlaces(searchTermFor(name), from, googleKey, session), from, googleKey, session);
 }
