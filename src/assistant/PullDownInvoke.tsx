@@ -1,52 +1,53 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  Easing,
-  makeMutable,
-  runOnJS,
-  useAnimatedProps,
-  useAnimatedStyle,
-  withDelay,
-  withSequence,
-  withSpring,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated';
+import Animated, { Easing, makeMutable, runOnJS, useAnimatedStyle, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+
+import { create } from 'zustand';
 
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { useColors } from '@/hooks/useColors';
+import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
-/** Pulled this far (px of blob travel), letting go drops it into the assistant; less and it springs back up. */
+/** Pulled this far (px), letting go sends the veil on down and opens the assistant; less and it slides back up. */
 const COMMIT_PULL = 120;
-/** A quick flick down also drops it. */
+/** A quick flick down also sends it. */
 const COMMIT_VELOCITY = 900;
-/** The blob can be stretched this far from the camera while held. */
-const MAX_PULL = 260;
-/** The finger moves the blob this share of its own travel: a little resistance, like pulling liquid. */
-const RESISTANCE = 0.85;
+/** The veil can be pulled this far down from the camera while held. */
+const MAX_PULL = 300;
+/** The finger moves the veil this share of its own travel: a little resistance. */
+const RESISTANCE = 0.9;
 /** The camera grab zone, just under the status bar (the system keeps the status bar itself for the notification shade). */
 const ZONE_WIDTH = 150;
 const ZONE_HEIGHT = 44;
-/** The camera end of the blob. */
-const CAMERA_R = 7;
 /** "Anywhere" starts once the finger has gone this far down, mostly straight (px). */
 const ACTIVATE_PX = 12;
 const SIDEWAYS_PX = 22;
+/** The whole sweep once let go: quick, easing in and out. */
+const SWEEP_MS = 380;
+/** The veil melts away once it has swept the screen. */
+const CLEAR_MS = 260;
+/** The lit edge, and the soft feather under it. */
+const GLOW_HEIGHT = 56;
+const FEATHER_HEIGHT = 90;
 
 /**
- * The blob's state, shared between the gesture (which can live on the camera spot or on the whole pager) and the layer
- * that draws it. Made outside any component so both can hold it.
+ * The veil's state, shared between the gesture (which can live on the camera spot or on the whole pager) and the layer that
+ * draws it. Made outside any component so both can hold it.
  */
-const blob = {
+const veil = {
+  /** How far down the veil's lower edge is, px from the top of the screen. */
   pull: makeMutable(0),
-  sever: makeMutable(0),
-  squash: makeMutable(0),
+  /** 1 while it is shown; fades out once it has swept the screen. */
   fade: makeMutable(0),
   armed: makeMutable(0),
+  /** Set (by a timer) partway through the sweep, when the assistant should open. */
+  trigger: makeMutable(0),
+  /** The assistant is open: a pull can't start. */
+  sheet: makeMutable(0),
   dropping: makeMutable(0),
   startX: makeMutable(0),
   startY: makeMutable(0),
@@ -61,39 +62,9 @@ export const pullGate = {
   blocked: makeMutable(0),
 };
 
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-
-/**
- * The blob as a path: a bead at the camera, a neck that thins as it stretches, and a drop at the end that grows with the pull.
- * `sever` (0..1) closes the neck once the drop lets go; `squash` flattens the drop as it lands.
- */
-function blobPath(cx: number, y0: number, pull: number, sever: number, squash: number): string {
-  'worklet';
-  const r0 = CAMERA_R;
-  if (pull < 1) return `M ${cx - r0} ${y0} a ${r0} ${r0} 0 1 0 ${2 * r0} 0 a ${r0} ${r0} 0 1 0 ${-2 * r0} 0 Z`;
-  const y1 = y0 + pull;
-  const grow = Math.min(1, pull / MAX_PULL);
-  const rx = (10 + grow * 14) * (1 + squash * 0.5);
-  const ry = (10 + grow * 14) * (1 - squash * 0.4);
-  const neck = r0 * 0.9 * (1 - sever);
-  // The neck thins towards the middle: the further it's pulled, the thinner.
-  const mid = Math.max(0.6, neck * (1 - grow * 0.75));
-  const top = Math.max(0.2, neck);
-  const a = y0 + pull * 0.32;
-  const b = y0 + pull * 0.55;
-  const c = Math.max(b, y1 - ry * 1.7);
-  return [
-    `M ${cx - top} ${y0}`,
-    `C ${cx - top} ${a} ${cx - mid} ${a} ${cx - mid} ${b}`,
-    `C ${cx - mid} ${c} ${cx - rx} ${c} ${cx - rx} ${y1}`,
-    `A ${rx} ${ry} 0 0 0 ${cx + rx} ${y1}`,
-    `C ${cx + rx} ${c} ${cx + mid} ${c} ${cx + mid} ${b}`,
-    `C ${cx + mid} ${a} ${cx + top} ${a} ${cx + top} ${y0}`,
-    `A ${top} ${top} 0 0 0 ${cx - top} ${y0}`,
-    'Z',
-  ].join(' ');
-}
+/** The veil (and its blur) exists only while it's being pulled or sweeping. */
+const useVeilOn = create<{ on: boolean; set: (on: boolean) => void }>()((set) => ({ on: false, set: (on) => set({ on }) }));
+const setVeilOn = (on: boolean) => useVeilOn.getState().set(on);
 
 const openAssistant = () => useAssistantSheet.getState().show();
 const tick = () => haptics.select();
@@ -101,14 +72,12 @@ const thud = () => haptics.confirm();
 
 /**
  * The pull itself. `anywhere` listens on whatever it's attached to (the whole pager) and only takes a downward drag that began on
- * a page scrolled to its top; otherwise it's the camera spot's own pan. Either way it drives the one blob.
+ * a page scrolled to its top; otherwise it's the camera spot's own pan. Either way it drives the one veil.
  */
 export function usePullDownGesture(anywhere: boolean, page?: SharedValue<number>) {
-  const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const y0 = Math.max(12, insets.top / 2);
-  // Where the drop lands: in the sheet, a little above the bottom.
-  const landY = Math.max(MAX_PULL, height - y0 - 300);
+  // Far enough to cover the screen and its feathered edge.
+  const sweepTo = height + GLOW_HEIGHT + FEATHER_HEIGHT;
 
   return useMemo(() => {
     const pan = Gesture.Pan();
@@ -117,17 +86,17 @@ export function usePullDownGesture(anywhere: boolean, page?: SharedValue<number>
         .manualActivation(true)
         .onTouchesDown((e, manager) => {
           const t = e.allTouches[0];
-          blob.startX.value = t?.absoluteX ?? 0;
-          blob.startY.value = t?.absoluteY ?? 0;
-          // A page that isn't at its top, a tile being dragged, the tray up, or the blob still falling: not ours.
+          veil.startX.value = t?.absoluteX ?? 0;
+          veil.startY.value = t?.absoluteY ?? 0;
+          // A page that isn't at its top, a tile being dragged, the tray up, or the veil still sweeping: not ours.
           const at = pullGate.atTop[Math.max(0, Math.min(2, Math.round(page?.value ?? 1)))];
-          if (e.numberOfTouches > 1 || pullGate.blocked.value || blob.dropping.value || !at?.value) manager.fail();
+          if (e.numberOfTouches > 1 || pullGate.blocked.value || veil.sheet.value || veil.dropping.value || !at?.value) manager.fail();
         })
         .onTouchesMove((e, manager) => {
           const t = e.allTouches[0];
           if (!t) return;
-          const dx = t.absoluteX - blob.startX.value;
-          const dy = t.absoluteY - blob.startY.value;
+          const dx = t.absoluteX - veil.startX.value;
+          const dy = t.absoluteY - veil.startY.value;
           if (dy < -SIDEWAYS_PX || Math.abs(dx) > SIDEWAYS_PX + Math.max(0, dy) * 0.4) manager.fail();
           else if (dy > ACTIVATE_PX && dy > Math.abs(dx) * 1.3) manager.activate();
         });
@@ -136,88 +105,136 @@ export function usePullDownGesture(anywhere: boolean, page?: SharedValue<number>
     }
     return pan
       .onStart(() => {
-        if (blob.dropping.value || pullGate.blocked.value) return;
-        blob.fade.value = withTiming(1, { duration: 90 });
-        blob.sever.value = 0;
-        blob.squash.value = 0;
-        blob.armed.value = 0;
+        if (veil.dropping.value || veil.sheet.value || pullGate.blocked.value) return;
+        runOnJS(setVeilOn)(true);
+        veil.fade.value = 1;
+        veil.armed.value = 0;
       })
       .onUpdate((e) => {
-        if (blob.dropping.value || pullGate.blocked.value) return;
+        if (veil.dropping.value || veil.sheet.value || pullGate.blocked.value) return;
         const next = Math.min(MAX_PULL, Math.max(0, e.translationY * RESISTANCE));
-        blob.pull.value = next;
+        veil.pull.value = next;
         const nowArmed = next >= COMMIT_PULL ? 1 : 0;
-        if (nowArmed !== blob.armed.value) {
-          blob.armed.value = nowArmed;
+        if (nowArmed !== veil.armed.value) {
+          veil.armed.value = nowArmed;
           // Ready to let go: a tick on the way over the line, and none going back.
           if (nowArmed) runOnJS(tick)();
         }
       })
       .onEnd((e) => {
-        if (blob.dropping.value || pullGate.blocked.value) return;
-        const commit = blob.pull.value >= COMMIT_PULL || e.velocityY > COMMIT_VELOCITY;
+        if (veil.dropping.value || veil.sheet.value || pullGate.blocked.value) return;
+        const commit = veil.pull.value >= COMMIT_PULL || e.velocityY > COMMIT_VELOCITY;
         if (!commit) {
-          // Springs back up into the camera, and the blob fades as it arrives.
-          blob.pull.value = withSpring(0, { damping: 11, stiffness: 190, mass: 0.7 });
-          blob.fade.value = withDelay(120, withTiming(0, { duration: 160 }));
+          // Slides back up into the camera.
+          veil.pull.value = withTiming(0, { duration: 200, easing: Easing.bezier(0.4, 0, 0.2, 1) }, () => runOnJS(setVeilOn)(false));
           return;
         }
-        blob.dropping.value = 1;
+        veil.dropping.value = 1;
         runOnJS(thud)();
-        // It lets go of the camera on the way, and falls the rest like a drop: slow at first, then quickly.
-        blob.sever.value = withDelay(140, withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }));
-        blob.pull.value = withTiming(landY, { duration: 520, easing: Easing.in(Easing.cubic) }, (finished) => {
+        // Sweeps the whole screen, quick, easing in and out; the assistant opens under it about halfway.
+        veil.trigger.value = withDelay(
+          SWEEP_MS * 0.45,
+          withTiming(0, { duration: 1 }, (finished) => {
+            if (finished) runOnJS(openAssistant)();
+          }),
+        );
+        veil.pull.value = withTiming(sweepTo, { duration: SWEEP_MS, easing: Easing.bezier(0.65, 0, 0.35, 1) }, (finished) => {
           if (!finished) return;
-          // It splats into the sheet: flattens, and the sheet comes up around it.
-          runOnJS(openAssistant)();
-          blob.squash.value = withSequence(withTiming(1, { duration: 110, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: 200 }));
-          blob.fade.value = withDelay(
-            120,
-            withTiming(0, { duration: 260 }, () => {
-              blob.pull.value = 0;
-              blob.sever.value = 0;
-              blob.dropping.value = 0;
-            }),
-          );
+          // Melts off the assistant.
+          veil.fade.value = withTiming(0, { duration: CLEAR_MS, easing: Easing.bezier(0.4, 0, 0.2, 1) }, () => {
+            veil.pull.value = 0;
+            veil.dropping.value = 0;
+            runOnJS(setVeilOn)(false);
+          });
         });
+      })
+      .onFinalize((_e, success) => {
+        // Cancelled (not let go): slides back up like a short pull.
+        if (success || veil.dropping.value || veil.pull.value === 0) return;
+        veil.pull.value = withTiming(0, { duration: 200 }, () => runOnJS(setVeilOn)(false));
       });
-  }, [anywhere, landY, page]);
+  }, [anywhere, sweepTo, page]);
 }
 
 /**
- * Leaf Assistant's pull-down: pull a blob of the accent colour down from the camera like liquid; let go far enough and it
- * drops, falls and splashes into the assistant sheet as it opens. Let go early and it springs back. Only there when Leaf
- * Assistant is on and the setting isn't Off. Camera: grab just under the camera. Anywhere: pull down on any page at its top
- * (the pager carries that gesture - see Pager). Everything is drawn on the UI thread.
+ * Leaf Assistant's pull-down: pull a frosted veil of the device's full width down from the camera, its lit lower edge leading.
+ * Let go far enough and it sweeps the whole screen - quick, easing in and out - and Leaf Assistant opens as it goes; let go early
+ * and it slides back up. The same frost and glowing edge as the card expand veil. Only there when Leaf Assistant is on and the
+ * setting isn't Off. Camera: grab just under the camera. Anywhere: pull down on any page at its top (the pager carries that
+ * gesture - see Pager). Drawn once into a texture and only slid, on the UI thread.
  */
 export function PullDownInvoke() {
   const mode = useAssistantStore((s) => (s.enabled ? s.pullDownMode : 'off'));
   const sheetOpen = useAssistantSheet((s) => s.open);
-  if (mode === 'off' || sheetOpen) return null;
-  return <BlobLayer camera={mode === 'camera'} />;
+  useEffect(() => {
+    veil.sheet.value = sheetOpen ? 1 : 0;
+  }, [sheetOpen]);
+  if (mode === 'off') return null;
+  return <VeilLayer camera={mode === 'camera'} />;
 }
 
-function BlobLayer({ camera }: { camera: boolean }) {
+function VeilLayer({ camera }: { camera: boolean }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const cx = width / 2;
-  // The camera sits inside the status bar, about its middle.
-  const y0 = Math.max(12, insets.top / 2);
   const gesture = usePullDownGesture(false);
-
-  const pathProps = useAnimatedProps(() => ({ d: blobPath(cx, y0, blob.pull.value, blob.sever.value, blob.squash.value) }));
-  const beadProps = useAnimatedProps(() => ({ r: CAMERA_R * (1 + Math.min(1, blob.pull.value / 80) * 0.15) }));
-  const layer = useAnimatedStyle(() => ({ opacity: blob.fade.value }));
+  const on = useVeilOn((state) => state.on);
+  // The veil is as tall as the screen and slides: its lower edge is at `pull`.
+  const style = useAnimatedStyle(() => ({
+    opacity: veil.fade.value,
+    transform: [{ translateY: veil.pull.value - height }],
+  }));
+  // A soft glow at the camera, growing as it's pulled.
+  const camGlow = useAnimatedStyle(() => ({ opacity: veil.fade.value * Math.min(1, veil.pull.value / 60) }));
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <Animated.View style={[StyleSheet.absoluteFill, layer]} pointerEvents="none">
+      {on ? (
+      <>
+      <Animated.View style={[styles.veil, { height }, style]} pointerEvents="none" renderToHardwareTextureAndroid needsOffscreenAlphaCompositing>
+        <BlurActiveContext.Provider value>
+          <SurfaceFill material="card" />
+        </BlurActiveContext.Provider>
+        {/* The lit edge: accent just inside the veil's lower edge... */}
+        <View style={[styles.edge, { bottom: 0, height: GLOW_HEIGHT }]}>
+          <Svg width="100%" height={GLOW_HEIGHT}>
+            <Defs>
+              <LinearGradient id="pullGlow" x1="0" y1="1" x2="0" y2="0">
+                <Stop offset="0" stopColor={colors.accent} stopOpacity={0.4} />
+                <Stop offset="0.35" stopColor="#FFFFFF" stopOpacity={0.14} />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height={GLOW_HEIGHT} fill="url(#pullGlow)" />
+          </Svg>
+        </View>
+        {/* ...and a feather below it, so the edge is soft and wide rather than a line. */}
+        <View style={[styles.edge, { top: height, height: FEATHER_HEIGHT }]}>
+          <Svg width="100%" height={FEATHER_HEIGHT}>
+            <Defs>
+              <LinearGradient id="pullFeather" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={colors.backgroundSolid} stopOpacity={0.5} />
+                <Stop offset="1" stopColor={colors.backgroundSolid} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height={FEATHER_HEIGHT} fill="url(#pullFeather)" />
+          </Svg>
+        </View>
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, camGlow]} pointerEvents="none">
         <Svg width={width} height={height}>
-          <AnimatedPath animatedProps={pathProps} fill={colors.accent} />
-          <AnimatedCircle cx={cx} cy={y0} animatedProps={beadProps} fill={colors.accent} />
+          <Defs>
+            <RadialGradient id="camGlow" cx="50%" cy="50%" r="50%">
+              <Stop offset="0" stopColor={colors.accent} stopOpacity={0.9} />
+              <Stop offset="1" stopColor={colors.accent} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Circle cx={cx} cy={Math.max(12, insets.top / 2)} r={34} fill="url(#camGlow)" />
         </Svg>
       </Animated.View>
+      </>
+      ) : null}
       {camera ? (
         <GestureDetector gesture={gesture}>
           <View style={[styles.zone, { top: insets.top, left: cx - ZONE_WIDTH / 2 }]} />
@@ -228,6 +245,17 @@ function BlobLayer({ camera }: { camera: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  veil: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  edge: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+  },
   zone: {
     position: 'absolute',
     width: ZONE_WIDTH,
