@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.7.3.4',
+    date: '2026-10-04',
+    changes: [
+      { kind: 'new', text: 'Leaf Assistant can search what’s written on your cards: “search my cards for milk”, “find passport in my notes”. Root’s search bar has the same, as “cards milk”.' },
+      { kind: 'improved', text: 'Leaf Assistant now understands everything Root’s command line does (“convert 5 km to mi”, “stock AAPL”, “wiki …”, “news bbc”, bare maths), and tries it whenever it can’t place a question. It also answers “how many cm in 5 inches”.' },
+      { kind: 'new', text: 'More units: Data, Time, Pressure, Energy, Power and Angle in the Converter, plus micrometres, light years, milligrams, carats, US tons, centilitres, decilitres, cubic metres, pints (US and UK), quarts, UK gallons, schooners, middies, ft/s, Mach and more areas.' },
+    ],
+  },
+  {
     version: '1.7.3.3',
     date: '2026-10-04',
     changes: [

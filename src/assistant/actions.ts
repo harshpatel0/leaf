@@ -184,6 +184,10 @@ export function fitToCommand(question: string): string[] {
   // Conversions: "100 usd in eur", "5 km as miles".
   if ((m = /(-?\d+(?:\.\d+)?)\s*([a-z°$€£¥/]+(?:\s[a-z]+)?)\s+(?:to|in|into|as)\s+([a-z°$€£¥/]+)\s*$/i.exec(core))) add(`convert ${m[1]} ${m[2]} to ${m[3]}`);
 
+  // "How many cm in 5 inches", "how many km is 10 miles", "how much is 3 cups in ml".
+  if ((m = /\bhow (?:many|much)\s+([a-z°/²]+(?:\s[a-z]+)?)\s+(?:are\s+|is\s+|in\s+|there\s+in\s+|do\s+i\s+get\s+in\s+|make\s+up\s+)+(?:in\s+)?(-?\d+(?:\.\d+)?)\s*([a-z°/²]+(?:\s[a-z]+)?)\s*$/i.exec(core))) add(`convert ${m[2]} ${m[3]} to ${m[1]}`);
+  // "20 c in f" without the question frame is covered above; "convert 5 km" alone is asking for the unit.
+
   // News from a source, scores for a league or team.
   if ((m = /\b(?:news|headlines?)\b.*?\b(?:from|on|by)\s+(.+)$/i.exec(core))) add(`news ${m[1]}`);
   if ((m = /^(?:scores?|results?|fixtures?)\s+(?:for|of|from)\s+(.+)$/i.exec(core))) add(`scores ${m[1]}`);

@@ -17,6 +17,7 @@ import { busWhereLookup, isNeeds, lookupFor, namesStation, webLookup, youtubeLoo
 import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
 import { topicFor, topicsFor } from '@/assistant/topics';
+import { cardSearchQuery, searchCards } from '@/assistant/search';
 import { syncEmbedding, understand, type AssistantMatch } from '@/native/assistant';
 import { THEME_LABEL } from '@/consts/colors';
 import { activateCard, canDeactivate, deactivateCard } from '@/root/cardActivity';
@@ -980,6 +981,45 @@ function answerFor(question: string): Reply | null {
   if (!useAssistantStore.getState().enabled) return null;
   const text = question.trim();
   if (!text) return null;
+  // Searching the cards, and the command line's own syntax ("convert 5m to cm", "stock AAPL"), are asked for outright:
+  // they go first, so the assistant can do whatever Root's search bar can.
+  const searching = cardSearchQuery(text);
+  if (searching) return searchReply(searching);
+  if (COMMAND_FORM.test(text) && !/\?$/.test(text)) {
+    const typed = cardCommand(text);
+    if (typed) return commandReply(typed, false);
+  }
+  const answer = answerFromModel(text);
+  if (answer && answer.understood && !answer.unresolved) return answer;
+  // Not something the assistant could place: the command line may still know it.
+  const command = cardCommand(text);
+  return command ? commandReply(command, false) : answer;
+}
+
+/** The command line's own forms - things only it spoke until now - that are never a question: a keyword, then what it's about. */
+const COMMAND_FORM =
+  /^(?:(?:convert|calc|calculator|stock|stocks|ticker|google|youtube|yt|wiki|wikipedia|tavily|websearch|ddg|duck|duckduckgo|flight|track|check\s*-?\s*in|checkin|news|headlines|movie|film|popcorn|scores?|sports?|stopwatch|sw|screen\s?time)\b|=|\$\s*[a-z]|[\d(][\d\s.+\-*/x×÷%()]*\s*[a-z]*\s+(?:to|in|into)\s)/i;
+
+/** Cards matching a search, one reply each (the best leads), every one a way to go and look. */
+function searchReply(q: string): Reply {
+  const hits = searchCards(q);
+  if (hits.length === 0) return reply('search', `Nothing on your cards mentions “${q}”.`, { type: null, source: 'Searched what’s on your Root cards, on this phone' });
+  const one = (hit: (typeof hits)[number]): Reply =>
+    reply('search', `${cardTitle(hit.card)}${hit.where && hit.where !== cardTitle(hit.card) ? ` · ${hit.where}` : ''}`, {
+      lines: [hit.snippet],
+      ...opener(hit.card),
+    });
+  const [first, ...rest] = hits.map(one);
+  return {
+    ...first,
+    say: hits.length === 1 ? `1 card mentions “${q}”: ${first.say}` : `${hits.length} cards mention “${q}”. Best: ${first.say}`,
+    source: 'Searched what’s on your Root cards, on this phone',
+    also: rest,
+  };
+}
+
+/** The assistant's own reading of a question (patterns first, then the engine). Null when the engine isn't there. */
+function answerFromModel(text: string): Reply | null {
   // The optional embedding model is loaded (or dropped) to match its setting.
   syncEmbedding(useAssistantStore.getState().embedding);
   const understood = understand(text, buildEntities());

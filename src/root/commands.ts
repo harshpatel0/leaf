@@ -2,7 +2,8 @@ import * as Linking from 'expo-linking';
 import { Sparkles, type LucideIcon } from 'lucide-react-native';
 
 import { ask } from '@/assistant/answer';
-import { useAssistantSheet } from '@/assistant/store';
+import { cardSearchQuery, searchCards } from '@/assistant/search';
+import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { serviceKey } from '@/data/connectionsStore';
 import { useLiveStore } from '@/data/liveStore';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
@@ -93,6 +94,16 @@ const UNIT_ALIASES: Record<string, string> = {
   kilometers: 'km', inch: 'in', inches: 'in', foot: 'ft', feet: 'ft', mile: 'mi', miles: 'mi', kilo: 'kg', kilos: 'kg',
   kilogram: 'kg', kilograms: 'kg', gram: 'g', grams: 'g', pound: 'lb', pounds: 'lb', lbs: 'lb', ounce: 'oz', ounces: 'oz',
   celsius: 'c', '°c': 'c', fahrenheit: 'f', '°f': 'f', kelvin: 'k', litre: 'l', litres: 'l', liter: 'l', liters: 'l',
+  micrometre: 'um', micrometres: 'um', micron: 'um', microns: 'um', milligram: 'mg', milligrams: 'mg', carat: 'ct', carats: 'ct', tons: 'ton',
+  centilitre: 'cl', centilitres: 'cl', centiliter: 'cl', centiliters: 'cl', decilitre: 'dl', decilitres: 'dl', pint: 'pt', pints: 'pt', ukpint: 'imppt', ukpints: 'imppt', 'uk pint': 'imppt', 'uk pints': 'imppt', imperialpint: 'imppt', schooners: 'schooner', middy: 'middy', middies: 'middy', quart: 'qt', quarts: 'qt',
+  'ft/s': 'fts', fps: 'fts', sqm: 'm2', 'm²': 'm2', 'km²': 'km2', 'cm²': 'cm2', 'ft²': 'ft2', sqft: 'ft2', acre: 'ac', acres: 'ac', hectare: 'ha', hectares: 'ha',
+  b: 'byte', kilobyte: 'kb', kilobytes: 'kb', megabyte: 'mb', megabytes: 'mb', gigabyte: 'gb', gigabytes: 'gb', terabyte: 'tb', terabytes: 'tb', petabyte: 'pb', petabytes: 'pb',
+  sec: 's', secs: 's', second: 's', millisecond: 'msec', milliseconds: 'msec', minute: 'min', mins: 'min', hour: 'h', hr: 'h', hrs: 'h',
+  day: 'd', days: 'd', week: 'wk', weeks: 'wk', month: 'mo', months: 'mo', year: 'yr', years: 'yr',
+  pascal: 'pa', pascals: 'pa', mbar: 'hpa', millibar: 'hpa', millibars: 'hpa', atmosphere: 'atm', atmospheres: 'atm', torr: 'mmhg',
+  joule: 'j', joules: 'j', calorie: 'cal', calories: 'cal', kilocalorie: 'kcal', kilocalories: 'kcal', kilojoule: 'kj', kilojoules: 'kj',
+  watt: 'w', watts: 'w', kilowatt: 'kw', kilowatts: 'kw', megawatt: 'mw', megawatts: 'mw', horsepower: 'hp',
+  degree: 'deg', degrees: 'deg', radian: 'rad', radians: 'rad', gradian: 'grad', gradians: 'grad',
   millilitre: 'ml', millilitres: 'ml', milliliter: 'ml', milliliters: 'ml', 'km/h': 'kmh', kph: 'kmh',
 };
 
@@ -281,7 +292,7 @@ const calc: Parser = (input) => {
 };
 
 const convert: Parser = (input) => {
-  const m = /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*([a-z°$€£¥/]+(?:\s[a-z]+)?)\s+(?:to|in|into|->|→)\s+([a-z°$€£¥/]+)$/i.exec(input);
+  const m = /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*([a-z°$€£¥/]+(?:\s[a-z]+)?)\s+(?:to|in|into|->|→)\s+([a-z°$€£¥/²]+(?:\s[a-z]+)?)$/i.exec(input);
   if (!m) return null;
   const amount = parseFloat(m[1]);
   const fromUnit = findUnit(m[2]);
@@ -559,6 +570,21 @@ const card: Parser = (input) => {
   return { key: `card:add:${type}`, type, title: `Add ${WIDGETS[type].name}`, sub: 'A new card on Root', run: () => void openCard(type, {}) };
 };
 
+/** "cards milk", "search my cards for milk": what the cards hold that mentions it. Needs Leaf Assistant (the answer is shown in its sheet). */
+const cardSearch: Parser = (input) => {
+  const q = useAssistantStore.getState().enabled ? cardSearchQuery(input) : null;
+  if (!q) return null;
+  const found = searchCards(q);
+  return {
+    key: `cardsearch:${q}`,
+    type: found[0]?.card.type ?? 'notes',
+    title: found.length === 0 ? `Nothing on your cards mentions “${q}”` : `${found.length} ${found.length === 1 ? 'card mentions' : 'cards mention'} “${q}”`,
+    sub: found[0] ? `${cardTitle(found[0].card)} · ${found[0].snippet}` : 'Searched your cards, on this phone',
+    run: () => useAssistantSheet.getState().show(input.trim()),
+    assistant: { icon: Sparkles },
+  };
+};
+
 /** Leaf Assistant (when switched on): a question put to the cards, answered from them. Last, so a real command always wins. */
 const assistant: Parser = (input) => {
   const text = input.trim();
@@ -579,7 +605,7 @@ const assistant: Parser = (input) => {
 
 // Order matters: specific keywords first, a card by name next to last, bare maths last.
 const CARD_PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, wikipedia, webSearch, duckDuckGo, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
-const PARSERS: Parser[] = [...CARD_PARSERS, assistant];
+const PARSERS: Parser[] = [cardSearch, ...CARD_PARSERS, assistant];
 
 /** A card's own command for this text, without Leaf Assistant's answer - what the assistant runs when asked to do something. */
 export function parseCardCommand(input: string): Command | null {
