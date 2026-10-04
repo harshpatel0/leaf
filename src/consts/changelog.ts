@@ -21,13 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
-    version: '1.7.3.4',
+    version: '1.8.0',
     date: '2026-10-04',
     changes: [
       { kind: 'new', text: 'Leaf Assistant can search what’s written on your cards: “search my cards for milk”, “find passport in my notes”. Root’s search bar has the same, as “cards milk”.' },
       { kind: 'improved', text: 'Leaf Assistant now understands everything Root’s command line does (“convert 5 km to mi”, “stock AAPL”, “wiki …”, “news bbc”, bare maths), and tries it whenever it can’t place a question. It also answers “how many cm in 5 inches”.' },
       { kind: 'fixed', text: 'Tiles: swipe down and hold now times the hold from when your finger stops moving, and no longer closes the drawers again if the touch is taken away while they open. Another go at it.' },
-      { kind: 'new', text: 'Pull down from the camera to open Leaf Assistant: grab just under the camera, pull a blob of your accent colour down like liquid, and let go to drop it into the assistant. Settings → Leaf Assistant → Pull down from the camera.' },
+      { kind: 'new', text: 'Pull down to open Leaf Assistant: pull a blob of your accent colour down from the camera like liquid and let go to drop it into the assistant. Choose to grab it just under the camera, or pull down from anywhere on a page at its top (this replaces Tiles’ swipe down to close drawers and hold to peek). Settings → Leaf Assistant → Pull down to ask.' },
       { kind: 'new', text: 'More units: Data, Time, Pressure, Energy, Power and Angle in the Converter, plus micrometres, light years, milligrams, carats, US tons, centilitres, decilitres, cubic metres, pints (US and UK), quarts, UK gallons, schooners, middies, ft/s, Mach and more areas.' },
     ],
   },

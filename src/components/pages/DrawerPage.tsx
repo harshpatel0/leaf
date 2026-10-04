@@ -2,6 +2,8 @@ import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { pullGate } from '@/assistant/PullDownInvoke';
+import { PageId } from '@/consts/pages';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BOTTOM_BAR_SPACE, PAGE_GUTTER } from '@/consts/layout';
@@ -107,6 +109,10 @@ export function DrawerPage() {
       <SurfaceFill material="card" />
       <FlashList
         ref={listRef}
+        onScroll={(e) => {
+          pullGate.atTop[PageId.Drawer].value = e.nativeEvent.contentOffset.y <= 1 ? 1 : 0;
+        }}
+        scrollEventThrottle={32}
         data={rows}
         numColumns={NUM_COLUMNS}
         renderItem={renderItem}

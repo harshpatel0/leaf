@@ -103,13 +103,14 @@ import { hasUsageAccess } from "@/native/usageStats";
 import { OptionSheet, type SheetOption } from "@/ui/OptionSheet";
 import { Row } from "@/ui/Row";
 import { useAssistantNote } from "@/assistant/AssistantSheet";
-import { useAssistantSheet, useAssistantStore } from "@/assistant/store";
+import { useAssistantSheet, useAssistantStore, type PullDownMode } from "@/assistant/store";
 import { embeddingState, setEmbeddingModel } from "@/native/assistant";
 import { isWidgetEnabled } from "@/root/registry";
 import { toast } from "@/ui/toast";
 import { PressableSurface } from "@/ui/Surface";
 
 type SheetId =
+  | "pullDown"
   | "theme"
   | "surface"
   | "accent"
@@ -166,6 +167,12 @@ function wakeLabel(minutes: number): string {
   const hour = Math.floor(minutes / 60);
   return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
 }
+
+const PULL_DOWN_OPTIONS: SheetOption<PullDownMode>[] = [
+  { value: "off", label: "Off", description: "No pull-down" },
+  { value: "camera", label: "From the camera", description: "Grab just under the camera and pull a blob down. Tiles keeps its own swipe down to close drawers, and hold to peek" },
+  { value: "anywhere", label: "From anywhere", description: "Pull down on any page that's at its top. This replaces Tiles' swipe down to close drawers and hold to peek while it's on" },
+];
 
 const SURFACE_OPTIONS: SheetOption<SurfaceStyle>[] = [
   {
@@ -315,7 +322,7 @@ export default function SettingsScreen() {
   const assistantOn = useAssistantStore((state) => state.enabled);
   const naasChosen = useAssistantStore((state) => state.naas);
   const assistantSearch = useAssistantStore((state) => state.replaceSearch);
-  const assistantPullDown = useAssistantStore((state) => state.pullDown);
+  const assistantPullDown = useAssistantStore((state) => state.pullDownMode);
   const assistantTemp = useAssistantStore((state) => state.tempCards);
   const assistantDeleted = useAssistantStore((state) => state.useDeleted);
   const assistantSpeaks = useAssistantStore((state) => state.speakReplies);
@@ -952,13 +959,13 @@ export default function SettingsScreen() {
                 onPress={() => useAssistantSheet.getState().show()}
               />
               <Row
-                variant="toggle"
+                variant="nav"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
-                label="Pull down from the camera"
-                description="Grab just under the camera and pull a blob down: let go and it drops into Leaf Assistant. A small spot there stops passing taps through"
-                keywords="assistant pull down swipe camera blob gesture invoke"
-                value={assistantPullDown}
-                onValueChange={(on) => useAssistantStore.getState().setPullDown(on)}
+                label="Pull down to ask"
+                description="Pull a blob down and let go: it drops into Leaf Assistant"
+                keywords="assistant pull down swipe camera blob gesture invoke anywhere"
+                value={PULL_DOWN_OPTIONS.find((o) => o.value === assistantPullDown)?.label ?? "Off"}
+                onPress={() => setSheet("pullDown")}
               />
               <Row
                 variant="toggle"
@@ -1078,6 +1085,14 @@ export default function SettingsScreen() {
       />
       <SleepCardsSheet visible={sheet === "sleepCards"} onClose={closeSheet} />
       <ConnectionLogSheet visible={sheet === "connectionLog"} onClose={closeSheet} />
+      <OptionSheet
+        visible={sheet === "pullDown"}
+        onClose={closeSheet}
+        title="Pull down to ask"
+        options={PULL_DOWN_OPTIONS}
+        selected={assistantPullDown}
+        onSelect={(mode) => useAssistantStore.getState().setPullDownMode(mode)}
+      />
       <OptionSheet
         visible={sheet === "theme"}
         onClose={closeSheet}

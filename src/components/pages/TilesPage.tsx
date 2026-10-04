@@ -68,6 +68,8 @@ import { formatDurationMinutes } from '@/utils/formatDuration';
 import { GrowInX } from '@/ui/micro';
 import { trayProgress, useStickyStripSpace } from '@/data/pinnedStripStore';
 import { getHapticsCapabilities, haptics } from '@/utils/haptics';
+import { pullGate } from '@/assistant/PullDownInvoke';
+import { pullsFromAnywhere } from '@/assistant/store';
 
 const COLUMNS = 5;
 const CELL_PAD = 4;
@@ -272,6 +274,7 @@ export function TilesPage() {
   const sectionY = useRef(new Map<string, number>());
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollY.current = e.nativeEvent.contentOffset.y;
+    pullGate.atTop[PageId.Tiles].value = scrollY.current <= 1 ? 1 : 0;
   }, []);
 
   const toggle = useCallback(
@@ -358,7 +361,8 @@ export function TilesPage() {
           const atBottom = scrollY.current + viewportH.current >= contentH.current - 2;
           // Up from the bottom of the page brings the tray up; down while it's up tucks it away.
           drivingTray.current = trayModeRef.current && (up ? !trayOpenRef.current && atBottom : trayOpenRef.current);
-          if (!drivingTray.current && !up) {
+          // With Leaf Assistant's "pull down from anywhere" on, a pull down is the assistant's (the pager carries it), not this page's.
+          if (!drivingTray.current && !up && !pullsFromAnywhere()) {
             // Down: collapse / restore drawers on release, or hold to peek them all.
             startedAtTop.current = scrollY.current <= 1;
             lastY.current = e.translationY;
@@ -473,6 +477,14 @@ export function TilesPage() {
     (item: PinnedFolder) => <FolderTile folder={item} cell={cell} pad={CELL_PAD} tileHeight={shelfTileHeight} source={PINNED_SOURCE} />,
     [cell, shelfTileHeight],
   );
+
+  // Leaf Assistant's pull-down stands aside while a tile is held or dragged, and while the tray is up (a pull down tucks it away).
+  useEffect(() => {
+    pullGate.blocked.value = holding || trayOpen ? 1 : 0;
+    return () => {
+      pullGate.blocked.value = 0;
+    };
+  }, [holding, trayOpen]);
 
   const isEmpty = useDrawers && drawers.length === 0;
 

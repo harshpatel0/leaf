@@ -4,6 +4,8 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { isWidgetEnabled } from '@/root/registry';
 import { mmkvStorage } from '@/data/storage';
 
+export type PullDownMode = 'off' | 'camera' | 'anywhere';
+
 interface AssistantState {
   /** Off until asked for (the first-run setup, the update prompt, or Settings). */
   enabled: boolean;
@@ -42,9 +44,12 @@ interface AssistantState {
   /** A question asked by voice is answered out loud too. On by default (it only speaks when you spoke). */
   speakReplies: boolean;
   setSpeakReplies: (on: boolean) => void;
-  /** Pull a blob down from the camera to open Leaf Assistant (the zone just under the status bar). On with the assistant. */
-  pullDown: boolean;
-  setPullDown: (on: boolean) => void;
+  /**
+   * Pull a blob down to open Leaf Assistant: from the spot under the camera, or from anywhere (a pull down on a page at its top -
+   * which replaces Tiles' swipe-down-to-collapse and hold-to-peek while it's on).
+   */
+  pullDownMode: PullDownMode;
+  setPullDownMode: (mode: PullDownMode) => void;
   /** The 1.6 "supercharge Leaf Assistant" prompt (or the first-run tour that covers it) has been shown. */
   superchargeSeen: boolean;
   setSuperchargeSeen: (seen: boolean) => void;
@@ -69,15 +74,15 @@ export const useAssistantStore = create<AssistantState>()(
       setAnswerAnything: (answerAnything) => set({ answerAnything }),
       speakReplies: true,
       setSpeakReplies: (speakReplies) => set({ speakReplies }),
-      pullDown: true,
-      setPullDown: (pullDown) => set({ pullDown }),
+      pullDownMode: 'camera',
+      setPullDownMode: (pullDownMode) => set({ pullDownMode }),
       superchargeSeen: false,
       setSuperchargeSeen: (superchargeSeen) => set({ superchargeSeen }),
     }),
     {
       name: 'canopy.assistant.v1',
       storage: createJSONStorage(() => mmkvStorage),
-      partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted, embedding: s.embedding, answerAnything: s.answerAnything, speakReplies: s.speakReplies, pullDown: s.pullDown, superchargeSeen: s.superchargeSeen }),
+      partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted, embedding: s.embedding, answerAnything: s.answerAnything, speakReplies: s.speakReplies, pullDownMode: s.pullDownMode, superchargeSeen: s.superchargeSeen }),
     },
   ),
 );
@@ -104,3 +109,6 @@ export const useAssistantSheet = create<{ open: boolean; seed: string; nonce: nu
   show: (seed = '') => set((s) => ({ open: true, seed, nonce: s.nonce + 1 })),
   hide: () => set({ open: false }),
 }));
+
+/** Pull down from anywhere is on: it stands in for Tiles' own swipe-down gestures. */
+export const pullsFromAnywhere = () => useAssistantStore.getState().enabled && useAssistantStore.getState().pullDownMode === 'anywhere';

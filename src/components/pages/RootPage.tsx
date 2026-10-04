@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PAGE_GUTTER } from '@/consts/layout';
 import { usePinnedStore } from '@/data/pinnedStore';
 import { RootJumpMenu } from '@/components/RootJumpMenu';
+import { pullGate } from '@/assistant/PullDownInvoke';
 import { useAssistantSheet } from '@/assistant/store';
 import { PageId } from '@/consts/pages';
 import { useRootSheetStore, useRootStore, type WidgetType } from '@/data/rootStore';
@@ -108,6 +109,10 @@ export function RootPage() {
         onScrollBeginDrag={() => {
           userScrolled.current = true;
         }}
+        onScroll={(e) => {
+          pullGate.atTop[PageId.Root].value = e.nativeEvent.contentOffset.y <= 1 ? 1 : 0;
+        }}
+        scrollEventThrottle={32}
         onContentSizeChange={() => {
           // Typing in a card (a note, a task): the keyboard-aware scroll keeps the caret in
           // view - jumping to the end as the text grows would fight it every keystroke.
