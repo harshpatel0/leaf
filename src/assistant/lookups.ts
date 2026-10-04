@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 
+import { currentFix } from '@/location/locationStore';
 import { definitionOf, destinationIn, explicitSearch, flightCodeIn, longestMentioned, stockQuery } from '@/assistant/specifiers';
 import { searchUrl as youtubeSearchUrl, searchYouTube, videoUrl } from '@/root/widgets/youtube/api';
 import { weatherPlace } from '@/assistant/actions';
@@ -292,10 +293,9 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
         let start = via ? origin(via) : null;
         if (!start) {
           // "From here": where you are now, if Leaf may know.
-          const allowed = (await Location.getForegroundPermissionsAsync()).granted;
-          if (!allowed) return { say: 'I need your location to start the drive from where you are.', lines: ['Allow location for Leaf, or say where from.'], keep: null };
-          const fix = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-          start = [fix.coords.latitude, fix.coords.longitude];
+          const fix = await currentFix();
+          if (!fix) return { say: 'I need your location to start the drive from where you are.', lines: ['Allow location for Leaf, or say where from.'], keep: null };
+          start = [fix.lat, fix.lon];
         }
         const way = via ? pickedWay(via) : { id: 'direct', via: [] as never[] };
         const stops = [start, ...way.via.map(spotAt), spotAt(to)];
@@ -401,8 +401,9 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
         run: async () => {
           const permission = await Location.getForegroundPermissionsAsync();
           if (!permission.granted) return { say: 'I need your location to tell you where you are.', lines: ['Allow location for Leaf - the GPS card has the button.'], keep: {} };
-          const fix = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-          const { latitude, longitude, accuracy, speed } = fix.coords;
+          const fix = await currentFix();
+          if (!fix) return { say: 'I couldn’t find where you are.', lines: ['Is location switched on?'], keep: {} };
+          const { lat: latitude, lon: longitude, accuracy, speed } = fix;
           let place: string | null = null;
           try {
             const [found] = await Location.reverseGeocodeAsync({ latitude, longitude });

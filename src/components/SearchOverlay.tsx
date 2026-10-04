@@ -55,7 +55,7 @@ export function SearchOverlay({ visible, onClose }: SearchOverlayProps) {
 type WidgetResult = { kind: 'card'; card: RootCard } | { kind: 'add'; type: WidgetType };
 
 function SearchScreen({ onClose }: { onClose: () => void }) {
-  const mode = useUiStore((state) => (state.currentPage === PageId.Root ? 'widgets' : 'apps'));
+  const mode = useUiStore((state) => (state.nearPage === PageId.Root ? 'widgets' : 'apps'));
   const colors = useColors();
   const fonts = useFontFamily();
   const inputRef = useRef<TextInput>(null);

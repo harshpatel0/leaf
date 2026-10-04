@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { distanceKm, fetchNearbyAircraft, fetchRoute, RateLimitedError, type Route } from '@/root/widgets/flight/api';
 import type { FlightPin } from '@/root/widgets/gps/GpsMap';
-import { useGpsStore } from '@/root/widgets/gps/gpsStore';
+import { useLocationStore } from '@/location/locationStore';
 
 /** How far around you flights are looked for (nautical miles), how many are drawn, and how often they're asked about. */
 const RADIUS_NM = 30;
@@ -33,7 +33,7 @@ export function useNearbyFlights(enabled: boolean): FlightPin[] {
     const run = async () => {
       let wait = REFRESH_MS;
       try {
-        const fix = useGpsStore.getState().fix;
+        const fix = useLocationStore.getState().fix;
         if (fix) {
           const near = (await fetchNearbyAircraft(fix.lat, fix.lon, RADIUS_NM))
             .map((ac) => ({ ac, km: distanceKm(fix.lat, fix.lon, ac.lat, ac.lon) }))

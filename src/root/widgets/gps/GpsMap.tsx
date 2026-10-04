@@ -8,7 +8,8 @@ import Svg, { Circle, Defs, G, LinearGradient, Polygon, Polyline, Rect, Stop } f
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { toKmh, zoomForSpeed, type GpsFix } from '@/root/widgets/gps/gpsStore';
+import type { GpsFix } from '@/location/locationStore';
+import { toKmh, zoomForSpeed } from '@/root/widgets/gps/gpsStore';
 import { simplify, type LatLon, type Run } from '@/root/widgets/traffic/geo';
 
 /** OpenStreetMap's own tiles: keyless, with the app named as its policy asks, kept on disk. Credited on the card. */

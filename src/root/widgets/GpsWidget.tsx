@@ -13,7 +13,8 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { Chip, ChipRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { GPS_MAP_CREDIT, GpsMap, type MapRoute } from '@/root/widgets/gps/GpsMap';
-import { compassPoint, refreshPlaceName, toKmh, useGpsFollow, useGpsStore } from '@/root/widgets/gps/gpsStore';
+import { refreshPlaceName, useLocationFollow, useLocationStore } from '@/location/locationStore';
+import { compassPoint, toKmh } from '@/root/widgets/gps/gpsStore';
 import { LimitSign, NavBanner, NavFooter } from '@/root/widgets/gps/nav/NavHud';
 import { NavSheet } from '@/root/widgets/gps/nav/NavSheet';
 import { useNavLive, useNavStore } from '@/root/widgets/gps/nav/navStore';
@@ -53,9 +54,9 @@ function GpsBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const appActive = useAppActive();
   // Listens to the GPS only while the card is on screen.
   const active = appActive && (onRoot || fullscreen);
-  const { status, ask } = useGpsFollow(active);
-  const fix = useGpsStore((state) => state.fix);
-  const place = useGpsStore((state) => state.place);
+  const { status, ask } = useLocationFollow(active);
+  const fix = useLocationStore((state) => state.fix);
+  const place = useLocationStore((state) => state.place);
   // Approximate still follows you (coarsely); only turning it on and Go need the precise kind.
   const located = status === 'ready' || status === 'approximate';
   const flights = useNearbyFlights(active && located && data.flights === true);
@@ -253,7 +254,7 @@ export const gpsWidget: WidgetDefinition = {
   // Listens to the GPS and (if asked) a flight tracker: can be switched off, and put to sleep when idle.
   polls: true,
   summary: (card: RootCard) => {
-    const { fix, place } = useGpsStore.getState();
+    const { fix, place } = useLocationStore.getState();
     const units = (card.data as GpsData).units ?? 'kmh';
     if (!fix) return 'Where you are';
     const kmh = toKmh(fix.speed);

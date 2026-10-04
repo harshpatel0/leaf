@@ -22,7 +22,7 @@ import { THEME_LABEL } from '@/consts/colors';
 import { activateCard, canDeactivate, deactivateCard } from '@/root/cardActivity';
 import type { Command } from '@/root/commands';
 import { cardTitle, isWidgetEnabled, WIDGETS } from '@/root/registry';
-import { askForLocation, useGpsStore } from '@/root/widgets/gps/gpsStore';
+import { askForLocation, useLocationStore } from '@/location/locationStore';
 import { stopTitle, upcomingFor, useCommuteStore, visibleStops, type CommuteData, type CommuteStop } from '@/root/widgets/commute/store';
 import { notePages } from '@/root/widgets/NotesWidget';
 import { todoLists, withNewTask } from '@/root/widgets/TodoWidget';
@@ -538,7 +538,7 @@ function readCard(card: RootCard, intent: string): Reply {
       return reply(intent, items[0].title, { lines: items.slice(1, 4).map((i) => i.title), ...base });
     }
     case 'gps': {
-      const { fix } = useGpsStore.getState();
+      const { fix } = useLocationStore.getState();
       if (!fix) return reply(intent, 'I don’t have your location yet.', { lines: ['Open the GPS card, or allow location for Leaf.'], ...base, act: preciseAct() });
       const rough = fix.accuracy != null && fix.accuracy > 150;
       return reply(intent, def.summary(card), { lines: fix.accuracy != null ? [`Accurate to about ${Math.round(fix.accuracy)} m${rough ? ' - that’s only approximate' : ''}`] : [], ...base, act: rough ? preciseAct() : null });

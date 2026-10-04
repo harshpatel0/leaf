@@ -21,6 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.7.3',
+    date: '2026-10-04',
+    changes: [
+      { kind: 'fixed', text: 'The search bar switches between commands (Root) and app search (Tiles, Drawer) as soon as a swipe passes halfway, not after the slide lands.' },
+      { kind: 'new', text: 'Commute: “Start on nearest stop” (Map settings, Carousel layout) opens the map on whichever of your stops is closest to you, each time you come back to the card. You can still swipe to the others.' },
+      { kind: 'improved', text: 'Bus stops named like “Cannington Stn Stand 6” show the station, with “Stand 6” under it in small text.' },
+      { kind: 'improved', text: 'Cards that use your location (GPS, Traffic, Weather, Commute, the assistant) now share one location source, so Leaf asks the phone for your position once instead of once per card.' },
+    ],
+  },
+  {
     version: '1.7.2',
     date: '2026-10-04',
     changes: [

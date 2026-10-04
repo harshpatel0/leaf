@@ -7,7 +7,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { ConnectionsRow } from '@/root/settingsParts';
-import { useGpsStore } from '@/root/widgets/gps/gpsStore';
+import { useLocationStore } from '@/location/locationStore';
 import { fetchNavRoutes } from '@/root/widgets/gps/nav/api';
 import { tagged } from '@/data/requestLog';
 import { clockText, minutesText, shortDistance, type NavRoute } from '@/root/widgets/gps/nav/engine';
@@ -55,7 +55,7 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
     }
     let cancelled = false;
     const timer = setTimeout(() => {
-      const fix = useGpsStore.getState().fix;
+      const fix = useLocationStore.getState().fix;
       setSearching(true);
       tagged({ card: 'gps', invocation: 'manual' }, () => suggestPlaces(query, fix ? [fix.lat, fix.lon] : null, null, session.current))
         .then((found) => {
@@ -74,7 +74,7 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
 
   const choose = (s: Suggestion) => {
     haptics.select();
-    const fix = useGpsStore.getState().fix;
+    const fix = useLocationStore.getState().fix;
     if (!fix) {
       setError('Waiting for your location - try again in a moment');
       return;

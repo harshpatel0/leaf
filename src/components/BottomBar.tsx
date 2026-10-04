@@ -150,7 +150,7 @@ export function BottomBar() {
   const triggerItem = useCallback((index: number) => items[index]?.onSelect(), [items]);
   const openSearch = useCallback(() => {
     // Settings → Leaf Assistant → "Use for Root's search": Root's bar asks the assistant instead.
-    if (assistantReplacesSearch() && useUiStore.getState().settledPage === PageId.Root) {
+    if (assistantReplacesSearch() && useUiStore.getState().nearPage === PageId.Root) {
       useAssistantSheet.getState().show();
       return;
     }
@@ -228,9 +228,10 @@ export function BottomBar() {
   const leafStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - openProgress.value * 0.1 }] }));
 
   const isLightTheme = theme === 'light' || theme === 'sun';
+  const nearPage = useUiStore((state) => state.nearPage);
   const placeholder = isSettings
     ? 'Search settings'
-    : currentPage === PageId.Root
+    : nearPage === PageId.Root
       ? assistantSearch
         ? 'Tap to ask Leaf Assistant'
         : 'Tap to type a command'

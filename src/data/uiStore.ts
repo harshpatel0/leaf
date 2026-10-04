@@ -21,6 +21,11 @@ interface UiState {
    * marquees) follows this instead, so it never lands mid-slide. Not persisted.
    */
   settledPage: PageId;
+  /**
+   * The page nearest the screen's middle: flips as a swipe passes halfway, not when it lands.
+   * What the search bar acts on. Not persisted.
+   */
+  nearPage: PageId;
   isSearching: boolean;
   blurEnabled: boolean;
   /** Whether Canopy is currently set as the device's default launcher. Device state - never persisted. */
@@ -93,6 +98,7 @@ interface UiState {
 
   setCurrentPage: (page: PageId) => void;
   setSettledPage: (page: PageId) => void;
+  setNearPage: (page: PageId) => void;
   setIsSearching: (isSearching: boolean) => void;
   setBlurEnabled: (enabled: boolean) => void;
   setIsHomeApp: (isHomeApp: boolean) => void;
@@ -137,6 +143,7 @@ export const useUiStore = create<UiState>()(
     (set) => ({
       currentPage: DEFAULT_PAGE,
       settledPage: DEFAULT_PAGE,
+      nearPage: DEFAULT_PAGE,
       isSearching: false,
       blurEnabled: true,
       isHomeApp: false,
@@ -180,6 +187,7 @@ export const useUiStore = create<UiState>()(
 
       setCurrentPage: (currentPage) => set({ currentPage }),
       setSettledPage: (settledPage) => set({ settledPage }),
+      setNearPage: (nearPage) => set({ nearPage }),
       setIsSearching: (isSearching) => set({ isSearching }),
       setBlurEnabled: (blurEnabled) => set({ blurEnabled }),
       setIsHomeApp: (isHomeApp) => set({ isHomeApp }),

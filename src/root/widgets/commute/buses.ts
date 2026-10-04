@@ -72,7 +72,13 @@ function scan(table: StopTimetable, from: number, count: number, routes?: string
   return out.sort((a, b) => a.time - b.time).slice(0, count);
 }
 
-/** "Kent St Before Smith Rd" → "Kent St" and "Before Smith Rd" on two lines: where on the road a stop is goes on its own line. */
+/** "Cannington Stn Stand 6" → the station and "Stand 6": which stand a stop is goes under the name, small. */
+export function splitStand(name: string): { main: string; stand: string | null } {
+  const found = /^(.*?)[\s,-]+(Stand\s+\w+)$/i.exec(name.trim());
+  return found && found[1] ? { main: found[1], stand: found[2] } : { main: name, stand: null };
+}
+
+/** "Kent St Before Smith Rd" → "Kent St" and "Before Smith Rd" on two lines; a stand ("Stn Stand 2") too: where a stop is goes on its own line. */
 export function breakAtLandmark(name: string): string {
-  return name.replace(/\s+(Before|After)\s+/, '\n$1 ');
+  return name.replace(/\s+(Before|After|Stand)\s+/, '\n$1 ');
 }

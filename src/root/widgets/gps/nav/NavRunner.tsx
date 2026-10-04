@@ -5,7 +5,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { fetchCameras, fetchNavRoutes } from '@/root/widgets/gps/nav/api';
 import { announcement, arrived, limitAt, nextStep, offRouteMetres, remaining, snapToRoute, warnAt, type Announced } from '@/root/widgets/gps/nav/engine';
 import { EMPTY_LIVE, useNavLive, useNavStore } from '@/root/widgets/gps/nav/navStore';
-import { useGpsFollow, useGpsStore } from '@/root/widgets/gps/gpsStore';
+import { useLocationFollow, useLocationStore } from '@/location/locationStore';
 import { haptics } from '@/utils/haptics';
 
 /** Fixes this many in a row off the route start a reroute (one stray fix in a tunnel mustn't). */
@@ -33,8 +33,8 @@ function say(text: string): void {
 export function NavRunner() {
   const active = useNavStore((s) => s.active);
   const appActive = useAppActive();
-  useGpsFollow(!!active && appActive);
-  const fix = useGpsStore((s) => s.fix);
+  useLocationFollow(!!active && appActive);
+  const fix = useLocationStore((s) => s.fix);
 
   const routeId = active?.route.id ?? null;
   const hint = useRef(0);
@@ -151,7 +151,7 @@ export function NavRunner() {
     if (!routeId || !appActive) return;
     const timer = setInterval(() => {
       const nav = useNavStore.getState().active;
-      const here = useGpsStore.getState().fix;
+      const here = useLocationStore.getState().fix;
       if (!nav || !here || rerouting.current) return;
       const left = useNavLive.getState().secondsLeft;
       fetchNavRoutes([here.lat, here.lon], [nav.dest.lat, nav.dest.lon], 0)

@@ -38,6 +38,8 @@ export function Pager({ pages }: PagerProps) {
 
   const translateX = useSharedValue(-currentPage * width);
   const startX = useSharedValue(0);
+  const lastNear = useSharedValue<number>(currentPage);
+  const setNearPage = useUiStore((state) => state.setNearPage);
   /**
    * The page the row last came to rest on (or is being dragged from). Blur runs
    * on it and its neighbours: whatever a swipe can bring on screen is already
@@ -97,6 +99,7 @@ export function Pager({ pages }: PagerProps) {
         .failOffsetY([-10, 10])
         .onStart(() => {
           startX.value = translateX.value;
+          lastNear.value = Math.round(-translateX.value / width);
           // Grabbed mid-slide: it rests (for blur) wherever it's grabbed.
           runOnJS(setRestPage)(Math.round(-translateX.value / width));
         })
@@ -105,6 +108,12 @@ export function Pager({ pages }: PagerProps) {
           const minX = Math.max(-(PAGE_ORDER.length - 1) * width, startX.value - width);
           const maxX = Math.min(0, startX.value + width);
           translateX.value = Math.min(maxX, Math.max(minX, startX.value + event.translationX));
+          // Search follows the page past halfway, not the landing.
+          const near = Math.round(-translateX.value / width);
+          if (near !== lastNear.value) {
+            lastNear.value = near;
+            runOnJS(setNearPage)(near as PageId);
+          }
         })
         .onEnd((event) => {
           const pageWidth = width;
@@ -123,7 +132,7 @@ export function Pager({ pages }: PagerProps) {
           });
           runOnJS(commitSwipe)(targetPage as PageId);
         }),
-    [commitSwipe, settle, startX, translateX, width],
+    [commitSwipe, settle, setNearPage, lastNear, startX, translateX, width],
   );
 
   // Lets anything outside the gesture (e.g. Leaf's "add to tiles" jumping to Drawer)
@@ -131,6 +140,8 @@ export function Pager({ pages }: PagerProps) {
   // it commits the same target, so this is a harmless no-op redundant spring then.
   useEffect(() => {
     const target = -currentPage * width;
+    lastNear.value = currentPage;
+    setNearPage(currentPage);
     // A swipe already springing there (with its own speed): leave it be.
     if (swipedTo.current === currentPage) {
       swipedTo.current = null;
@@ -144,7 +155,7 @@ export function Pager({ pages }: PagerProps) {
     translateX.value = withSpring(target, SPRING_CONFIG, (finished) => {
       if (finished) runOnJS(settle)(currentPage);
     });
-  }, [currentPage, translateX, width, settle]);
+  }, [currentPage, translateX, width, settle, lastNear, setNearPage]);
 
   const pageProgress = useDerivedValue(() => -translateX.value / width);
 

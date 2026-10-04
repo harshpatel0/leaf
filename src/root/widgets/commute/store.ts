@@ -99,6 +99,8 @@ export interface CommuteData {
   watch?: string | null;
   /** Show the wireframe map when expanded. Default on. */
   map?: boolean;
+  /** Carousel only: opens on the map of whichever of this card's stops is closest to you. Off unless turned on (it needs location). */
+  nearest?: boolean;
   leave?: LeaveAlert | null;
   /** Realtime bus times from Transperth's unofficial feed, for this card's bus stops; off (timetable only) unless turned on. */
   busRealtime?: boolean;

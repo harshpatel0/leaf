@@ -1,4 +1,4 @@
-import * as Location from 'expo-location';
+import { currentFix } from '@/location/locationStore';
 
 import type { Spot } from '@/root/widgets/traffic/api';
 import { distanceM, type LatLon } from '@/root/widgets/traffic/geo';
@@ -34,9 +34,8 @@ export async function closestMatch(found: Suggestion[], near: LatLon | null, goo
 /** Where you are, without asking for anything new: null unless Leaf already has location permission. */
 export async function hereNow(): Promise<LatLon | null> {
   try {
-    if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
-    const fix = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-    return fix ? [fix.coords.latitude, fix.coords.longitude] : null;
+    const fix = await currentFix();
+    return fix ? [fix.lat, fix.lon] : null;
   } catch {
     return null;
   }

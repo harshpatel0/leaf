@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 
+import { currentFix } from '@/location/locationStore';
 import type { Place } from '@/root/widgets/weather/api';
 
 /** A fix this recent (and this rough - a few km is plenty for weather) is used instead of asking the GPS again. */
@@ -37,15 +38,8 @@ export async function locateHere({ ask }: { ask: boolean }): Promise<Place> {
   if (!permission.granted && ask && permission.canAskAgain) permission = await Location.requestForegroundPermissionsAsync();
   if (!permission.granted) throw new Error('Location is off for Leaf - allow it in Android’s settings');
 
-  const last = await Location.getLastKnownPositionAsync({ maxAge: LAST_FIX_MAX_AGE_MS, requiredAccuracy: LAST_FIX_ACCURACY_M });
-  let fix = last;
-  if (!fix) {
-    try {
-      fix = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
-    } catch {
-      throw new Error('Couldn’t find where you are - is location switched on?');
-    }
-  }
-  const { latitude, longitude } = fix.coords;
+  const fix = await currentFix({ maxAgeMs: LAST_FIX_MAX_AGE_MS, accuracyM: LAST_FIX_ACCURACY_M });
+  if (!fix) throw new Error('Couldn’t find where you are - is location switched on?');
+  const { lat: latitude, lon: longitude } = fix;
   return { ...(await nameOf(latitude, longitude)), latitude, longitude, here: true };
 }

@@ -11,6 +11,7 @@
 import * as Location from 'expo-location';
 import { create } from 'zustand';
 
+import { currentFix } from '@/location/locationStore';
 import { serviceKey, useServiceKey } from '@/data/connectionsStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import {
@@ -211,9 +212,9 @@ export async function askForLocation(cardId: string): Promise<void> {
 }
 
 async function locate(): Promise<LatLon> {
-  const last = await Location.getLastKnownPositionAsync({ maxAge: HERE_MS, requiredAccuracy: 500 });
-  const fix = last ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-  return [fix.coords.latitude, fix.coords.longitude];
+  const fix = await currentFix({ maxAgeMs: HERE_MS, accuracyM: 500 });
+  if (!fix) throw new Error('Couldn’t find where you are');
+  return [fix.lat, fix.lon];
 }
 
 /**

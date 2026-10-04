@@ -9,6 +9,7 @@ import { PageId } from '@/consts/pages';
 import { useServiceKey } from '@/data/connectionsStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
+import { askForLocation, currentFix, hasLocationPermission, useLocationStore } from '@/location/locationStore';
 import { SETTLE_DELAY } from '@/root/settleDelay';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
@@ -18,11 +19,12 @@ import { getRouteTimetable, searchStops, type RouteTimetable, type StopTimetable
 import { Chip, ChipRow, ConnectionsRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
-import { breakAtLandmark } from '@/root/widgets/commute/buses';
+import { breakAtLandmark, splitStand } from '@/root/widgets/commute/buses';
 import { BusMap } from '@/root/widgets/commute/BusMap';
 import { routeDirections } from '@/root/widgets/commute/routeFinder';
 import { BUS_LIVE_SOURCE_ENABLED } from '@/root/widgets/commute/busLive';
 import { POLL_MODES, usePollingStore, type PollMode } from '@/root/widgets/commute/pollingStore';
+import { closestStopId } from '@/root/widgets/commute/nearest';
 import { RailMap } from '@/root/widgets/commute/RailMap';
 import { MAP_TICK_MS } from '@/root/widgets/commute/useGlide';
 import {
@@ -206,10 +208,22 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   usePollingStore((s) => s.liveTrains);
   const state = useMemo(() => ({ trains, buses, alerts: alertList, busLive, railStops }), [trains, buses, alertList, busLive, railStops]);
   const shown = open ? stops : stops.slice(0, COLLAPSED_STOPS);
+  const eachMap = data.mapLayout === 'each';
   const mapStops = open && data.map !== false ? mapStopsOf(stops, buses) : [];
+  // Start on the stop closest to you (of the ones on this card): its own fix request, shared with every other card that wants
+  // a position, about once a minute; the card re-draws only when the closest stop changes.
+  const wantsNearest = open && data.map !== false && !eachMap && data.nearest === true;
+  const closestId = useLocationStore((s) => (wantsNearest ? closestStopId(s.fix, mapStops, buses) : null));
+  useEffect(() => {
+    if (wantsNearest && active) void currentFix({ maxAgeMs: 90_000, accuracyM: 1000 });
+  }, [wantsNearest, active, minute]);
+  // Coming back to the card (or opening it), the carousel starts on that stop. Swiping elsewhere sticks until you leave and come back.
+  const entered = active && open;
+  useEffect(() => {
+    if (entered && wantsNearest && closestId) useRootStore.getState().updateCardData(card.id, { watch: closestId });
+  }, [entered, wantsNearest, closestId, card.id]);
   const watch = mapStops.length > 0 ? watchedStop(data, mapStops) : null;
   const realtime = busRealtimeOn(data);
-  const eachMap = data.mapLayout === 'each';
   const watchStop = (id: string) => {
     if (id !== data.watch) useRootStore.getState().updateCardData(card.id, { watch: id });
   };
@@ -539,6 +553,7 @@ function StopBlock({
   const refreshNow = () => {
     if (onRefresh()) haptics.confirm();
   };
+  const title = splitStand(stopTitle(stop));
   const subtitle =
     stop.kind === 'train'
       ? `${stop.line}${stop.towards ? ` → ${stationLabel(stop.towards)}` : ''}`
@@ -548,9 +563,16 @@ function StopBlock({
     <View style={styles.stop}>
       <Pressable style={styles.stopHead} onPress={onShowMap} disabled={!onShowMap}>
         <Icon size={15} color={colors.accent} />
-        <Text style={[styles.stopName, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={2}>
-          {breakAtLandmark(stopTitle(stop))}
-        </Text>
+        <View style={styles.stopTitle}>
+          <Text style={[styles.stopName, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={2}>
+            {breakAtLandmark(title.main)}
+          </Text>
+          {title.stand ? (
+            <Text style={[styles.stopStand, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+              {title.stand}
+            </Text>
+          ) : null}
+        </View>
         <Text style={[styles.stopSub, { color: colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={1}>
           {subtitle}
         </Text>
@@ -857,7 +879,7 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
       onRemove={() => setStops(stops.filter((s) => s.id !== stop.id))}
     />
   );
-  const mapSummary = data.map === false ? 'Map off' : `Map on · ${data.mapLayout === 'each' ? 'under each stop' : 'carousel'}`;
+  const mapSummary = data.map === false ? 'Map off' : `Map on · ${data.mapLayout === 'each' ? 'under each stop' : data.nearest ? 'carousel, starts nearest' : 'carousel'}`;
   const realtime = busRealtimeOn(data);
 
   return (
@@ -946,6 +968,23 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
                 <Chip label="Carousel" selected={data.mapLayout !== 'each'} onPress={() => update({ mapLayout: 'carousel' })} />
                 <Chip label="Under each stop" selected={data.mapLayout === 'each'} onPress={() => update({ mapLayout: 'each' })} />
               </ChipRow>
+            ) : null}
+            {data.map !== false && data.mapLayout !== 'each' ? (
+              <SettingRow label="Start on nearest stop">
+                <SmallButton
+                  selected={data.nearest === true}
+                  onPress={() => {
+                    const on = data.nearest !== true;
+                    update({ nearest: on });
+                    // Turning it on is the moment to ask, if Leaf may not know where you are yet.
+                    if (on) void hasLocationPermission().then((ok) => (ok ? null : askForLocation()));
+                  }}
+                >
+                  <Text style={[styles.buttonLabel, { color: data.nearest === true ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
+                    {data.nearest === true ? 'On' : 'Off'}
+                  </Text>
+                </SmallButton>
+              </SettingRow>
             ) : null}
             {data.map !== false && stops.length > 1 && data.mapLayout !== 'each' ? (
               <ChipRow label="Watch">
@@ -1634,9 +1673,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  stopTitle: {
+    flexShrink: 1,
+  },
   stopName: {
     fontSize: 15,
     flexShrink: 1,
+  },
+  stopStand: {
+    fontSize: 11,
   },
   stopSub: {
     fontSize: 12,
