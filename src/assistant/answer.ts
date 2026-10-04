@@ -8,11 +8,11 @@ import { launchApp } from '@/native/apps';
 import { runAsAssistant } from '@/data/requestLog';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { fitToCommand, planAction, tidy, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
+import { fitToCommand, planAction, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
 import { buildEntities, cardIdOf, partOf, typeOfWidgetId } from '@/assistant/catalog';
 import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from '@/assistant/store';
 import { busRouteIn, definitionOf, explicitSearch, flightCodeIn, songQuery, subjectOf, videoQuery } from '@/assistant/specifiers';
-import { playOnSpotify, SPOTIFY } from '@/assistant/spotify';
+import { playMedia } from '@/assistant/playMedia';
 import { busWhereLookup, isNeeds, lookupFor, namesStation, webLookup, youtubeLookup, youtubeSearchUrl, type Looked, type Lookup, type Needs } from '@/assistant/lookups';
 import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
@@ -1013,10 +1013,9 @@ function answerFor(question: string): Reply | null {
   if (plan?.kind === 'theme') return themeReply(plan.theme);
   if (plan?.kind === 'date') return dateReply();
   if (plan?.kind === 'flirt') return flirtReply(text);
-  // "Play thriller by michael jackson", "play despacito on spotify": Spotify plays the best match.
+  // "Play thriller by michael jackson": whichever music app Android picks (or the user chooses) plays the best match.
   const song = songQuery(text);
   if (song) return songReply(song);
-  if (/^(?:open|launch|start|go to)\s+(?:up\s+)?spotify$/i.test(tidy(text))) return openSpotifyReply();
   const until = untilTarget(text);
   const counted = until ? untilReply(until) : null;
   if (counted) return counted;
@@ -1107,18 +1106,9 @@ function answerFor(question: string): Reply | null {
   return { ...reply('unknown', REFUSAL, { unresolved: true }), understood: false };
 }
 
-/** "Open Spotify": starts the app. */
-function openSpotifyReply(): Reply {
-  const installed = useInstalledAppsStore.getState().apps.some((app) => app.packageName === SPOTIFY);
-  if (!installed) return reply('song', 'Spotify isn’t installed on this phone.', { type: 'media', unresolved: true });
-  return doing('song', 'Open Spotify', { label: 'Open Spotify', doneSay: 'Opening Spotify.', auto: true, closes: true, run: () => void launchApp(SPOTIFY) }, { type: 'media' });
-}
-
-/** Plays a song in Spotify (Spotify does the searching; Leaf only asks it to play). */
+/** Plays a song in a music app (the app does the searching; Leaf only asks for it to be played). Doesn't bring up the Media card. */
 function songReply(query: string): Reply {
-  const installed = useInstalledAppsStore.getState().apps.some((app) => app.packageName === SPOTIFY);
-  if (!installed) return reply('song', 'Spotify isn’t installed on this phone.', { type: 'media', lines: ['Install Spotify and I can play songs in it.'], unresolved: true });
-  return doing('song', `Play “${query}” on Spotify`, { label: 'Play song here', doneSay: `Playing “${query}” in Spotify.`, auto: true, closes: true, run: () => void playOnSpotify(query) }, { type: 'media', lines: ['Spotify finds the best match and starts it.'], source: 'Opens Spotify' });
+  return doing('song', `Play “${query}”`, { label: 'Play song here', doneSay: `Playing “${query}”.`, auto: true, closes: true, run: () => void playMedia(query) }, { lines: ['Your music app finds the best match and starts it.'], source: 'Opens your music app' });
 }
 
 /** A YouTube search: read out from the card's key when it has one, else a button to YouTube's own results. */

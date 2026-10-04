@@ -45,6 +45,7 @@ import {
   FONT_FAMILY_ORDER,
   FONT_WEIGHTS,
 } from "@/consts/fonts";
+import { confirmRestore } from "@/data/backup";
 import { useTilesStore } from "@/data/tilesStore";
 import { useUiStore } from "@/data/uiStore";
 import { useColors } from "@/hooks/useColors";
@@ -348,6 +349,26 @@ function Hey() {
         Welcome to {APP_NAME}. Let’s make it yours - it only takes a minute, and
         everything can be changed later.
       </Text>
+      <Pressable
+        onPress={() => {
+          haptics.tick();
+          confirmRestore();
+        }}
+        hitSlop={10}
+        style={styles.restore}
+      >
+        <Text
+          style={[
+            styles.restoreLabel,
+            { color: colors.textMuted, fontFamily: fonts.regular },
+          ]}
+        >
+          Have a Leaf backup?{" "}
+          <Text style={{ color: colors.accent, fontFamily: fonts.semibold }}>
+            Restore it
+          </Text>
+        </Text>
+      </Pressable>
     </View>
   );
 }
@@ -891,6 +912,13 @@ const styles = StyleSheet.create({
   heroSub: {
     fontSize: 17,
     lineHeight: 24,
+  },
+  restore: {
+    alignSelf: "flex-start",
+    paddingVertical: 6,
+  },
+  restoreLabel: {
+    fontSize: 15,
   },
   list: {
     gap: 8,

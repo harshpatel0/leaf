@@ -21,6 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.7.2',
+    date: '2026-10-04',
+    changes: [
+      { kind: 'new', text: 'Fraunces is now a font choice.' },
+      { kind: 'new', text: 'First-run setup offers “Restore it” if you already have a Leaf backup.' },
+      { kind: 'improved', text: '“Play …” in the assistant now hands the song to whichever music app Android picks (or asks you to choose) instead of only Spotify.' },
+      { kind: 'removed', text: 'The assistant’s Spotify-only “open Spotify” command.' },
+    ],
+  },
+  {
     version: '1.7.1',
     date: '2026-10-03',
     changes: [

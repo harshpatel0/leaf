@@ -1,4 +1,4 @@
-export type FontFamilyId = 'jost' | 'space-grotesk' | 'glacial-indifference' | 'fira-code' | 'plus-jakarta-sans' | 'lexend';
+export type FontFamilyId = 'jost' | 'space-grotesk' | 'glacial-indifference' | 'fira-code' | 'plus-jakarta-sans' | 'lexend' | 'fraunces';
 
 export interface FontWeights {
   regular: string;
@@ -16,9 +16,10 @@ export const FONT_FAMILY_LABEL: Record<FontFamilyId, string> = {
   'fira-code': 'Fira Code',
   'plus-jakarta-sans': 'Plus Jakarta Sans',
   lexend: 'Lexend',
+  fraunces: 'Fraunces',
 };
 
-export const FONT_FAMILY_ORDER: FontFamilyId[] = ['jost', 'space-grotesk', 'glacial-indifference', 'plus-jakarta-sans', 'lexend', 'fira-code'];
+export const FONT_FAMILY_ORDER: FontFamilyId[] = ['jost', 'space-grotesk', 'glacial-indifference', 'plus-jakarta-sans', 'lexend', 'fraunces', 'fira-code'];
 
 export const FONT_WEIGHTS: Record<FontFamilyId, FontWeights> = {
   jost: {
@@ -64,5 +65,12 @@ export const FONT_WEIGHTS: Record<FontFamilyId, FontWeights> = {
     semibold: 'Lexend_600SemiBold',
     bold: 'Lexend_700Bold',
     heavy: 'Lexend_800ExtraBold',
+  },
+  fraunces: {
+    regular: 'Fraunces_400Regular',
+    medium: 'Fraunces_500Medium',
+    semibold: 'Fraunces_600SemiBold',
+    bold: 'Fraunces_700Bold',
+    heavy: 'Fraunces_800ExtraBold',
   },
 };

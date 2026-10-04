@@ -6,6 +6,7 @@
       "name": "launcher",
       "dependencies": {
         "@expo-google-fonts/fira-code": "^0.4.1",
+        "@expo-google-fonts/fraunces": "^0.4.1",
         "@expo-google-fonts/jost": "^0.4.2",
         "@expo-google-fonts/lexend": "^0.4.1",
         "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
@@ -238,6 +239,8 @@
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.4.1", "", { "dependencies": { "@eslint/core": "^0.17.0", "levn": "^0.4.1" } }, "sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA=="],
 
     "@expo-google-fonts/fira-code": ["@expo-google-fonts/fira-code@0.4.1", "", {}, "sha512-b0fx07WCnZoM1epBJUfZQX36zs2W3ASfVneIsn1hNGc8xNHMBRDnI0vUdNJsb8ix0wkcilwJknyYhCoX5a3lMA=="],
+
+    "@expo-google-fonts/fraunces": ["@expo-google-fonts/fraunces@0.4.1", "", {}, "sha512-gYc9P92ObyWvz1rWPOeWSvVKyBFIuA8hgOdhvo4DSiPBaWLbFA6v8uLIEIBwW+0oWTlXbBzjeBReHQI2H7UNjQ=="],
 
     "@expo-google-fonts/jost": ["@expo-google-fonts/jost@0.4.2", "", {}, "sha512-3iFG70tU53VEt+SRz6ItDUH7S8xBv/m2NNfE3aVRfpZgdLus8HmE1Bjib9iAni/nr0hqT06pfL56ahHjCR6uiw=="],
 

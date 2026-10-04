@@ -96,7 +96,7 @@ import { useIconPackStore } from "@/data/iconPackStore";
 import { useUiStore, type IconSource } from "@/data/uiStore";
 import { useColors } from "@/hooks/useColors";
 import { useFontFamily } from "@/hooks/useFontFamily";
-import { backupToFile, restoreFromFile } from "@/data/backup";
+import { backupToFile, confirmRestore } from "@/data/backup";
 import { isLockAccessEnabled, openAccessibilitySettings, restartApp } from "@/native/apps";
 import { hasNotificationAccess } from "@/native/notifications";
 import { hasUsageAccess } from "@/native/usageStats";
@@ -234,30 +234,6 @@ function confirmBackup() {
         "Leaf couldn’t write the file there. Try another folder.",
       ),
     );
-}
-
-function confirmRestore() {
-  Alert.alert(
-    "Restore from a backup?",
-    "This replaces your current setup with the backup, then restarts Leaf.",
-    [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Choose file",
-        onPress: () => {
-          restoreFromFile()
-            .then((count) => {
-              if (count === 0) return;
-              if (!restartApp())
-                void reloadAppAsync("Restored from backup").catch(() => {});
-            })
-            .catch(() =>
-              Alert.alert("Couldn’t restore", "That file isn’t a Leaf backup."),
-            );
-        },
-      },
-    ],
-  );
 }
 
 export default function SettingsScreen() {
