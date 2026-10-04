@@ -42,6 +42,9 @@ interface AssistantState {
   /** A question asked by voice is answered out loud too. On by default (it only speaks when you spoke). */
   speakReplies: boolean;
   setSpeakReplies: (on: boolean) => void;
+  /** Pull a blob down from the camera to open Leaf Assistant (the zone just under the status bar). On with the assistant. */
+  pullDown: boolean;
+  setPullDown: (on: boolean) => void;
   /** The 1.6 "supercharge Leaf Assistant" prompt (or the first-run tour that covers it) has been shown. */
   superchargeSeen: boolean;
   setSuperchargeSeen: (seen: boolean) => void;
@@ -66,13 +69,15 @@ export const useAssistantStore = create<AssistantState>()(
       setAnswerAnything: (answerAnything) => set({ answerAnything }),
       speakReplies: true,
       setSpeakReplies: (speakReplies) => set({ speakReplies }),
+      pullDown: true,
+      setPullDown: (pullDown) => set({ pullDown }),
       superchargeSeen: false,
       setSuperchargeSeen: (superchargeSeen) => set({ superchargeSeen }),
     }),
     {
       name: 'canopy.assistant.v1',
       storage: createJSONStorage(() => mmkvStorage),
-      partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted, embedding: s.embedding, answerAnything: s.answerAnything, speakReplies: s.speakReplies, superchargeSeen: s.superchargeSeen }),
+      partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted, embedding: s.embedding, answerAnything: s.answerAnything, speakReplies: s.speakReplies, pullDown: s.pullDown, superchargeSeen: s.superchargeSeen }),
     },
   ),
 );

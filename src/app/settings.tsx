@@ -315,6 +315,7 @@ export default function SettingsScreen() {
   const assistantOn = useAssistantStore((state) => state.enabled);
   const naasChosen = useAssistantStore((state) => state.naas);
   const assistantSearch = useAssistantStore((state) => state.replaceSearch);
+  const assistantPullDown = useAssistantStore((state) => state.pullDown);
   const assistantTemp = useAssistantStore((state) => state.tempCards);
   const assistantDeleted = useAssistantStore((state) => state.useDeleted);
   const assistantSpeaks = useAssistantStore((state) => state.speakReplies);
@@ -949,6 +950,15 @@ export default function SettingsScreen() {
                 description="Or tap the sparkle in a search bar, or find it in the Leaf menu"
                 keywords="assistant try ask question"
                 onPress={() => useAssistantSheet.getState().show()}
+              />
+              <Row
+                variant="toggle"
+                icon={<Sparkles size={18} color={colors.textMuted} />}
+                label="Pull down from the camera"
+                description="Grab just under the camera and pull a blob down: let go and it drops into Leaf Assistant. A small spot there stops passing taps through"
+                keywords="assistant pull down swipe camera blob gesture invoke"
+                value={assistantPullDown}
+                onValueChange={(on) => useAssistantStore.getState().setPullDown(on)}
               />
               <Row
                 variant="toggle"

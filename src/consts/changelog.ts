@@ -27,6 +27,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'Leaf Assistant can search what’s written on your cards: “search my cards for milk”, “find passport in my notes”. Root’s search bar has the same, as “cards milk”.' },
       { kind: 'improved', text: 'Leaf Assistant now understands everything Root’s command line does (“convert 5 km to mi”, “stock AAPL”, “wiki …”, “news bbc”, bare maths), and tries it whenever it can’t place a question. It also answers “how many cm in 5 inches”.' },
       { kind: 'fixed', text: 'Tiles: swipe down and hold now times the hold from when your finger stops moving, and no longer closes the drawers again if the touch is taken away while they open. Another go at it.' },
+      { kind: 'new', text: 'Pull down from the camera to open Leaf Assistant: grab just under the camera, pull a blob of your accent colour down like liquid, and let go to drop it into the assistant. Settings → Leaf Assistant → Pull down from the camera.' },
       { kind: 'new', text: 'More units: Data, Time, Pressure, Energy, Power and Angle in the Converter, plus micrometres, light years, milligrams, carats, US tons, centilitres, decilitres, cubic metres, pints (US and UK), quarts, UK gallons, schooners, middies, ft/s, Mach and more areas.' },
     ],
   },
