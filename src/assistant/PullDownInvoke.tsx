@@ -136,14 +136,14 @@ export function usePullDownGesture(anywhere: boolean, page?: SharedValue<number>
     }
     return pan
       .onStart(() => {
-        if (blob.dropping.value) return;
+        if (blob.dropping.value || pullGate.blocked.value) return;
         blob.fade.value = withTiming(1, { duration: 90 });
         blob.sever.value = 0;
         blob.squash.value = 0;
         blob.armed.value = 0;
       })
       .onUpdate((e) => {
-        if (blob.dropping.value) return;
+        if (blob.dropping.value || pullGate.blocked.value) return;
         const next = Math.min(MAX_PULL, Math.max(0, e.translationY * RESISTANCE));
         blob.pull.value = next;
         const nowArmed = next >= COMMIT_PULL ? 1 : 0;
@@ -154,7 +154,7 @@ export function usePullDownGesture(anywhere: boolean, page?: SharedValue<number>
         }
       })
       .onEnd((e) => {
-        if (blob.dropping.value) return;
+        if (blob.dropping.value || pullGate.blocked.value) return;
         const commit = blob.pull.value >= COMMIT_PULL || e.velocityY > COMMIT_VELOCITY;
         if (!commit) {
           // Springs back up into the camera, and the blob fades as it arrives.
