@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, G, Line, Polygon, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { fitView, key, layOut, projector, trainDirection, trainPoint, trainPointAfter, viewMetres, viewPx, type XY } from '@/root/widgets/commute/railGeometry';
+import { fitView, key, layOut, projector, trainDirection, trainPoint, trainPointAfter, viewMetres, viewPx, type MapView, type XY } from '@/root/widgets/commute/railGeometry';
 import { RAIL_LINES } from '@/root/widgets/commute/railLines';
 import { useGlide } from '@/root/widgets/commute/useGlide';
 import { lineStations, servesJourney, stationLabel, type TrainDeparture } from '@/root/widgets/commute/trains';
@@ -70,11 +70,10 @@ function RailMapDrawn({ line, station, towards, departures, left = [], now, heig
   const colors = useColors();
   const fonts = useFontFamily();
   const [width, setWidth] = useState(0);
-  const { data, order, here, layout, others, framed } = scene;
+  const { data, here, layout, framed } = scene;
   // The framed stations spread over the whole container (room on the right for their names).
   const view = fitView(framed, width, height, { minSpan: MIN_SPAN_M, zoom, pad: { left: 14, right: 72, top: 22, bottom: 14 } });
   const px = (p: XY): XY => viewPx(view, p);
-  const points = (track: XY[]) => track.map((p) => px(p).map((v) => v.toFixed(1)).join(',')).join(' ');
 
   const trains = departures
     .filter((d) => !d.cancelled && d.time - now < HORIZON_S * 1000)
@@ -138,17 +137,53 @@ function RailMapDrawn({ line, station, towards, departures, left = [], now, heig
   const trainsDrawn = trains.map(drawn);
   const goneDrawn = gone.map(drawn);
 
-  // Grid lines through the view.
-  const [west, north] = width > 0 ? viewMetres(view, 0, 0) : [0, 0];
-  const [east, south] = width > 0 ? viewMetres(view, width, height) : [0, 0];
-  const first = Math.ceil(Math.min(west, north) / GRID_M);
-  const last = Math.floor(Math.max(east, south) / GRID_M);
-  const grid = width > 0 ? Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => (first + i) * GRID_M) : [];
-
   return (
     <View style={[styles.map, { height }]} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} pointerEvents="none">
       {width > 0 ? (
         <Svg width={width} height={height}>
+          <RailMapBase scene={scene} width={width} height={height} {...view} />
+          {goneDrawn.map((t) => (
+            <G key={t.id} opacity={t.yours ? 0.6 : 0.3}>
+              {t.heading ? <Polygon points={arrow(t.at, t.heading)} fill={colors.textMuted} stroke={colors.backgroundSolid} strokeWidth={1} /> : null}
+              <Circle cx={t.at[0]} cy={t.at[1]} r={4} fill={colors.backgroundSolid} stroke={data.color} strokeWidth={1.5} strokeDasharray="2 2" />
+              <SvgText x={t.at[0]} y={t.at[1] - 10} fontSize={9} fontFamily={fonts.medium} fill={colors.textMuted} textAnchor="middle">
+                {`${t.minutes}m ago`}
+              </SvgText>
+            </G>
+          ))}
+          {trainsDrawn.map((t) => (
+            <G key={t.id} opacity={t.yours ? 1 : 0.45}>
+              <Circle cx={t.at[0]} cy={t.at[1]} r={9} fill={data.color} opacity={0.25} />
+              {t.heading ? <Polygon points={arrow(t.at, t.heading)} fill={colors.text} stroke={colors.backgroundSolid} strokeWidth={1} /> : null}
+              <Circle cx={t.at[0]} cy={t.at[1]} r={5} fill={data.color} stroke={colors.backgroundSolid} strokeWidth={1.5} />
+              <SvgText x={t.at[0]} y={t.at[1] - 12} fontSize={10} fontFamily={fonts.heavy} fill={colors.text} textAnchor="middle">
+                {t.minutes === 0 ? 'now' : `${t.minutes}m`}
+              </SvgText>
+            </G>
+          ))}
+        </Svg>
+      ) : null}
+    </View>
+  );
+}
+
+/** The map's still part - grid, every line, the watched line's stations - drawn again only when the framing changes, not every glide frame. */
+const RailMapBase = memo(function RailMapBase({ scene, width, height, scale, cx, cy, ox, oy }: { scene: NonNullable<ReturnType<typeof useRailScene>>; width: number; height: number } & MapView) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const { data, order, here, layout, others } = scene;
+  const view: MapView = { scale, cx, cy, ox, oy };
+  const px = (p: XY): XY => viewPx(view, p);
+  const points = (track: XY[]) => track.map((p) => px(p).map((v) => v.toFixed(1)).join(',')).join(' ');
+  // Grid lines through the view.
+  const [west, north] = viewMetres(view, 0, 0);
+  const [east, south] = viewMetres(view, width, height);
+  const first = Math.ceil(Math.min(west, north) / GRID_M);
+  const last = Math.floor(Math.max(east, south) / GRID_M);
+  const grid = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => (first + i) * GRID_M);
+
+  return (
+    <>
           <G opacity={0.35}>
             {grid.map((m) => {
               const [gx] = px([m, 0]);
@@ -184,30 +219,9 @@ function RailMapDrawn({ line, station, towards, departures, left = [], now, heig
               </G>
             );
           })}
-          {goneDrawn.map((t) => (
-            <G key={t.id} opacity={t.yours ? 0.6 : 0.3}>
-              {t.heading ? <Polygon points={arrow(t.at, t.heading)} fill={colors.textMuted} stroke={colors.backgroundSolid} strokeWidth={1} /> : null}
-              <Circle cx={t.at[0]} cy={t.at[1]} r={4} fill={colors.backgroundSolid} stroke={data.color} strokeWidth={1.5} strokeDasharray="2 2" />
-              <SvgText x={t.at[0]} y={t.at[1] - 10} fontSize={9} fontFamily={fonts.medium} fill={colors.textMuted} textAnchor="middle">
-                {`${t.minutes}m ago`}
-              </SvgText>
-            </G>
-          ))}
-          {trainsDrawn.map((t) => (
-            <G key={t.id} opacity={t.yours ? 1 : 0.45}>
-              <Circle cx={t.at[0]} cy={t.at[1]} r={9} fill={data.color} opacity={0.25} />
-              {t.heading ? <Polygon points={arrow(t.at, t.heading)} fill={colors.text} stroke={colors.backgroundSolid} strokeWidth={1} /> : null}
-              <Circle cx={t.at[0]} cy={t.at[1]} r={5} fill={data.color} stroke={colors.backgroundSolid} strokeWidth={1.5} />
-              <SvgText x={t.at[0]} y={t.at[1] - 12} fontSize={10} fontFamily={fonts.heavy} fill={colors.text} textAnchor="middle">
-                {t.minutes === 0 ? 'now' : `${t.minutes}m`}
-              </SvgText>
-            </G>
-          ))}
-        </Svg>
-      ) : null}
-    </View>
+    </>
   );
-}
+});
 
 /** A small arrowhead just ahead of a train's dot, pointing the way it's going. */
 function arrow([x, y]: XY, [dx, dy]: XY): string {
