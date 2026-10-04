@@ -836,7 +836,7 @@ function themeReply(theme: 'light' | 'dark' | 'focus' | 'sun'): Reply {
 
 /** Turn a card on or off (Leaf's Cards switches, or a card's own Turn on), or add one. */
 function powerReply(plan: Extract<Plan, { kind: 'power' }>, matches: AssistantMatch[]): Reply {
-  const type = cardFor(matches)?.type ?? topicFor(plan.target);
+  const type = plan.type ?? cardFor(matches)?.type ?? topicFor(plan.target);
   if (!type) return reply('power', `I couldn’t find a card called “${plan.target}”.`, { unresolved: true });
   const name = nameOf(type);
   const { cards } = useRootStore.getState();

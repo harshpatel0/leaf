@@ -141,3 +141,33 @@ export function topicFor(question: string): WidgetType | null {
   }
   return tied ? null : best;
 }
+
+/** Other names people give a card, beyond its aliases: "add trains", "add maps". */
+const CARD_NAMES: Record<string, WidgetType> = {
+  transtrack: 'commute', train: 'commute', trains: 'commute', bus: 'commute', buses: 'commute', tram: 'commute', trams: 'commute',
+  ferry: 'commute', transport: 'commute', 'public transport': 'commute', transit: 'commute', transperth: 'commute',
+  map: 'gps', maps: 'gps', gps: 'gps', navigation: 'gps', navigator: 'gps', speedometer: 'gps', compass: 'gps',
+  traffic: 'traffic', 'traffic map': 'traffic', todo: 'todo', 'to do': 'todo', 'to do list': 'todo', list: 'todo', lists: 'todo', task: 'todo', tasks: 'todo',
+  reminder: 'todo', reminders: 'todo', note: 'notes', notes: 'notes', clock: 'worldtime', clocks: 'worldtime', 'time zones': 'worldtime', 'world clock': 'worldtime',
+  music: 'media', player: 'media', song: 'media', film: 'popcorn', films: 'popcorn', movie: 'popcorn', movies: 'popcorn', tv: 'popcorn', 'tv shows': 'popcorn',
+  share: 'stocks', shares: 'stocks', stock: 'stocks', stocks: 'stocks', score: 'sports', scores: 'sports', headlines: 'news', headline: 'news',
+  plane: 'flight', flights: 'flight', 'screen time': 'screentime', usage: 'screentime', calc: 'calculator', currency: 'converter', 'unit converter': 'converter',
+  wiki: 'wikipedia', yt: 'youtube', ddg: 'duckduckgo', 'duck duck go': 'duckduckgo', 'web search': 'websearch', tavily: 'websearch', agenda: 'calendar', schedule: 'calendar',
+};
+
+/**
+ * The card a short name is, exactly - "TransTrack", "trains", "maps", "GPS", "the traffic card" - or null. Strict, unlike [topicFor]:
+ * "add milk" must not be a card, so only a card's own names, aliases and the common other words for it count.
+ */
+export function cardKindNamed(text: string): WidgetType | null {
+  const t = plainText(text).replace(/^(?:the|a|an|my)\s+/, '').replace(/\s+card$/, '').trim();
+  if (!t) return null;
+  const forms = [t, stem(t)];
+  for (const form of forms) if (CARD_NAMES[form]) return CARD_NAMES[form];
+  for (const type of Object.keys(TOPICS) as WidgetType[]) {
+    if (type === 'no' || type === 'android') continue;
+    const names = [type, ...(TOPICS[type].aliases ?? []).map(plainText)];
+    if (names.some((n) => forms.includes(n) || forms.includes(stem(n)))) return type;
+  }
+  return null;
+}

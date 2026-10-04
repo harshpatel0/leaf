@@ -3,6 +3,7 @@ import { Sparkles, type LucideIcon } from 'lucide-react-native';
 
 import { ask } from '@/assistant/answer';
 import { cardSearchQuery, searchCards } from '@/assistant/search';
+import { cardKindNamed } from '@/assistant/topics';
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { serviceKey } from '@/data/connectionsStore';
 import { useLiveStore } from '@/data/liveStore';
@@ -570,6 +571,26 @@ const card: Parser = (input) => {
   return { key: `card:add:${type}`, type, title: `Add ${WIDGETS[type].name}`, sub: 'A new card on Root', run: () => void openCard(type, {}) };
 };
 
+/** "add trains", "add TransTrack", "add GPS": a new card of that kind on Root (switching the kind on if it was off). */
+const addCard: Parser = (input) => {
+  const m = /^(?:add|new)\s+(?:a\s+|an\s+|the\s+|my\s+)?(.+?)$/i.exec(input);
+  const type = m ? cardKindNamed(m[1]) : null;
+  if (!type || WIDGETS[type].hiddenFromPicker) return null;
+  return {
+    key: `addcard:${type}`,
+    type,
+    title: `Add ${WIDGETS[type].name}`,
+    sub: 'A new card on Root',
+    run: () => {
+      const store = useRootStore.getState();
+      if (!isWidgetEnabled(type)) store.setWidgetEnabled(type, true);
+      const id = store.addCard(type);
+      store.setCollapsed(id, false);
+      store.setFocusCard(id);
+    },
+  };
+};
+
 /** "cards milk", "search my cards for milk": what the cards hold that mentions it. Needs Leaf Assistant (the answer is shown in its sheet). */
 const cardSearch: Parser = (input) => {
   const q = useAssistantStore.getState().enabled ? cardSearchQuery(input) : null;
@@ -605,7 +626,7 @@ const assistant: Parser = (input) => {
 
 // Order matters: specific keywords first, a card by name next to last, bare maths last.
 const CARD_PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, wikipedia, webSearch, duckDuckGo, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
-const PARSERS: Parser[] = [cardSearch, ...CARD_PARSERS, assistant];
+const PARSERS: Parser[] = [cardSearch, addCard, ...CARD_PARSERS, assistant];
 
 /** A card's own command for this text, without Leaf Assistant's answer - what the assistant runs when asked to do something. */
 export function parseCardCommand(input: string): Command | null {

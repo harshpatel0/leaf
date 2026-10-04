@@ -8,6 +8,8 @@
  * is offered as a button, so nothing leaves the phone unless you tap it.
  */
 import { findSetting } from '@/assistant/rootSettings';
+import { cardKindNamed } from '@/assistant/topics';
+import type { WidgetType } from '@/data/rootStore';
 
 export type Plan =
   | { kind: 'command'; command: string; auto: boolean }
@@ -20,7 +22,7 @@ export type Plan =
   | { kind: 'timer-op'; op: 'pause' | 'resume' | 'reset' }
   | { kind: 'stopwatch-op'; op: 'stop' | 'lap' | 'reset' }
   /** Turn a card on or off (Leaf's Cards switches) or add one. `target` is how the question named it. */
-  | { kind: 'power'; op: 'on' | 'off' | 'add'; target: string }
+  | { kind: 'power'; op: 'on' | 'off' | 'add'; target: string; /** Set when the name is a card's own ('add trains'). */ type?: WidgetType }
   | { kind: 'theme'; theme: 'light' | 'dark' | 'focus' | 'sun' }
   /** A switch under Settings → Root, named in the question's words ("compact cards", "the pinned strip"). */
   | { kind: 'setting'; on: boolean; target: string }
@@ -337,6 +339,11 @@ export function planAction(question: string, now = Date.now()): Plan | null {
   if ((m = /^(?:turn|switch)\s+(on|off)\s+(?:the\s+|my\s+)?(.+?)(?:\s+card)?$/i.exec(t))) return { kind: 'power', op: m[1].toLowerCase() as 'on' | 'off', target: m[2] };
   if ((m = /^(enable|disable)\s+(?:the\s+|my\s+)?(.+?)(?:\s+card)?$/i.exec(t))) return { kind: 'power', op: m[1].toLowerCase() === 'enable' ? 'on' : 'off', target: m[2] };
   if ((m = /^(?:add|create|new|make)\s+(?:me\s+)?(?:a|an|the)?\s*(.+?)\s+card$/i.exec(t))) return { kind: 'power', op: 'add', target: m[1] };
+  // "Add TransTrack", "add trains", "add GPS", "add maps": a card's own name, said bare. Anything else ("add milk") is for the patterns below.
+  if ((m = /^(?:add|create|new|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+|my\s+)?(.+)$/i.exec(t))) {
+    const named = cardKindNamed(m[1]);
+    if (named) return { kind: 'power', op: 'add', target: m[1], type: named };
+  }
 
   // Today.
   if (/^(?:what(?:'s| is)?\s+)?(?:the\s+)?(?:date|day)(?:\s+(?:today|is it|it is|is it today))?$/i.test(t) || /^what day is (?:it|today)$/i.test(t) || /^(?:today's|todays)\s+date$/i.test(t)) return { kind: 'date' };
