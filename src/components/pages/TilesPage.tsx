@@ -74,6 +74,12 @@ const CELL_PAD = 4;
 /** Swipe-down held this long (without lifting) peeks every drawer open. */
 const HOLD_MS = 420;
 const MIN_SWIPE_DISTANCE = 40;
+/** The hold counts from when the finger stops moving (this much or less between updates, px), so a slow swipe isn't mistaken for it. */
+const STILL_PX = 4;
+/** A swipe has to have gone this far down before holding still peeks. */
+const PEEK_MIN_DISTANCE = 30;
+/** If the touch was taken away mid-peek (cancelled, so no lift is ever seen), the peek closes by itself after this. */
+const PEEK_SAFETY_MS = 8000;
 const PINNED_SOURCE: DragSource = { kind: 'pinned' };
 
 /** A drawer holds apps, and shortcut tiles moved into it. */
@@ -301,6 +307,24 @@ export function TilesPage() {
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = null;
   }, []);
+  const lastY = useRef(0);
+  const safetyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Close a peek: back to the drawers that were open before it. */
+  const endPeek = useCallback(() => {
+    if (safetyTimer.current) clearTimeout(safetyTimer.current);
+    safetyTimer.current = null;
+    if (!peekSnapshot.current) return;
+    useTilesStore.getState().endPeekAllDrawers(peekSnapshot.current);
+    peekSnapshot.current = null;
+  }, []);
+  /** Open every drawer (remembering what was open). */
+  const startPeek = useCallback(() => {
+    holdTimer.current = null;
+    if (peekSnapshot.current) return;
+    peekSnapshot.current = useTilesStore.getState().openDrawerIds;
+    useTilesStore.getState().peekAllDrawers();
+    haptics.select();
+  }, []);
 
   const swipe = useMemo(() => {
     const native = Gesture.Native();
@@ -311,6 +335,8 @@ export function TilesPage() {
       .simultaneousWithExternalGesture(native)
       .onBegin((e) => {
         fromBar.current = e.absoluteY >= barTop.current;
+        // A peek whose touch was taken away is still open: the next touch closes it.
+        endPeek();
       })
       .onStart(() => {
         // Which way it's going isn't known yet at activation (translation
@@ -335,14 +361,16 @@ export function TilesPage() {
           if (!drivingTray.current && !up) {
             // Down: collapse / restore drawers on release, or hold to peek them all.
             startedAtTop.current = scrollY.current <= 1;
-            if (startedAtTop.current) {
-              holdTimer.current = setTimeout(() => {
-                holdTimer.current = null;
-                peekSnapshot.current = useTilesStore.getState().openDrawerIds;
-                useTilesStore.getState().peekAllDrawers();
-                haptics.select();
-              }, HOLD_MS);
-            }
+            lastY.current = e.translationY;
+          }
+        }
+        // Down from the top and then held still: the hold is timed from the last movement, so only a pause peeks.
+        if (!drivingTray.current && startedAtTop.current && !peekSnapshot.current) {
+          const moved = Math.abs(e.translationY - lastY.current) > STILL_PX;
+          lastY.current = e.translationY;
+          if (moved || !holdTimer.current) {
+            clearHold();
+            if (e.translationY > PEEK_MIN_DISTANCE) holdTimer.current = setTimeout(startPeek, HOLD_MS);
           }
         }
         if (!drivingTray.current) return;
@@ -369,26 +397,29 @@ export function TilesPage() {
           return;
         }
         if (peekSnapshot.current) {
-          useTilesStore.getState().endPeekAllDrawers(peekSnapshot.current);
-          peekSnapshot.current = null;
+          endPeek();
         } else if (startedAtTop.current && e.translationY > MIN_SWIPE_DISTANCE) {
           useTilesStore.getState().collapseOrRestoreDrawers();
         }
       })
-      .onFinalize(() => {
+      .onFinalize((_e, success) => {
         clearHold();
         // Cancelled mid-drag: settle back where it was.
         if (drivingTray.current) {
           drivingTray.current = false;
           setTray(trayOpenRef.current);
         }
-        if (peekSnapshot.current) {
-          useTilesStore.getState().endPeekAllDrawers(peekSnapshot.current);
-          peekSnapshot.current = null;
+        // Cancelled (not lifted) while peeking: opening every drawer reshuffles the page under the finger and the touch can be
+        // taken away. Closing them then is what made the peek vanish at once; they stay until the next touch (or a safety timer).
+        if (peekSnapshot.current && !success) {
+          if (safetyTimer.current) clearTimeout(safetyTimer.current);
+          safetyTimer.current = setTimeout(endPeek, PEEK_SAFETY_MS);
+        } else {
+          endPeek();
         }
       });
     return { native, pan };
-  }, [clearHold, reconcileTray, setTray, tray, veilFade]);
+  }, [clearHold, endPeek, reconcileTray, setTray, startPeek, tray, veilFade]);
 
   const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
   // Drawers move up by the tray's height, into the space the widgets left.
