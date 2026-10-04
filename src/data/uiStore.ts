@@ -235,11 +235,13 @@ export const useUiStore = create<UiState>()(
     }),
     {
       name: 'canopy.ui',
-      version: 1,
-      // v1: pinned tiles tuck away by default.
+      version: 2,
+      // v1: pinned tiles tuck away by default. v2: Fraunces became Source Serif 4.
       migrate: (persisted, version) => {
-        const state = persisted as Partial<UiState>;
-        return version < 1 ? { ...state, hidePinnedTiles: true } : state;
+        let state = persisted as Partial<UiState>;
+        if (version < 1) state = { ...state, hidePinnedTiles: true };
+        if ((state.fontFamily as string) === 'fraunces') state = { ...state, fontFamily: 'source-serif' };
+        return state;
       },
       storage: createJSONStorage(() => mmkvStorage),
       // currentPage isn't persisted: a launcher always reopens on Tiles, not wherever it was left.

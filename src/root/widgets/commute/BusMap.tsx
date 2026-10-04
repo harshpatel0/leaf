@@ -222,7 +222,7 @@ const BusMapBase = memo(function BusMapBase({ routes, width, height, scale, cx, 
  * two stops either side of where it should be by now (nothing here is tracked), each labelled with
  * its route and minutes away.
  */
-type BusMapProps = { table: StopTimetable; rows: Upcoming[]; /** Buses that have already left this stop (timetable). */ left?: Upcoming[]; now: number; height?: number; zoom?: number };
+type BusMapProps = { table: StopTimetable; rows: Upcoming[]; /** Buses that have already left this stop (timetable). */ left?: Upcoming[]; now: number; /** The live clock for the minute labels (positions move on the slower `now`). */ clock?: number; height?: number; zoom?: number };
 
 export function BusMap(props: BusMapProps) {
   const { table } = props;
@@ -261,7 +261,7 @@ export function BusMap(props: BusMapProps) {
   return routes ? <BusMapDrawn {...props} routes={routes} /> : null;
 }
 
-function BusMapDrawn({ table, rows, left = [], now, height = 190, zoom = 1, routes }: BusMapProps & { routes: MapRoute[] }) {
+function BusMapDrawn({ table, rows, left = [], now, clock = now, height = 190, zoom = 1, routes }: BusMapProps & { routes: MapRoute[] }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [width, setWidth] = useState(0);
@@ -291,7 +291,7 @@ function BusMapDrawn({ table, rows, left = [], now, height = 190, zoom = 1, rout
         at = pointAt(match.path, away, match.dwell);
       }
       const color = match?.color ?? routeColor(row.route);
-      return at ? [{ id: row.key, at, route: row.route, color, minutes: Math.ceil(away / 60), gps: !!row.position }] : [];
+      return at ? [{ id: row.key, at, route: row.route, color, minutes: Math.max(0, Math.ceil((row.time - clock) / 60_000)), gps: !!row.position }] : [];
     });
 
   // Buses that have just left: on along the stops after this one (nothing is tracked past the stop, so by the timetable).
@@ -299,7 +299,7 @@ function BusMapDrawn({ table, rows, left = [], now, height = 190, zoom = 1, rout
     const since = (now - row.time) / 1000;
     const match = routes.find((r) => r.route === row.route && r.headsign === row.destination) ?? routes.find((r) => r.route === row.route);
     const at = match ? pointAfter(match.away, since) : null;
-    return match && at ? [{ id: row.key, at, route: match.route, color: match.color, minutes: Math.max(1, Math.round(since / 60)) }] : [];
+    return match && at ? [{ id: row.key, at, route: match.route, color: match.color, minutes: Math.max(1, Math.round((clock - row.time) / 60_000)) }] : [];
   });
 
   // Frame the stop and the buses being shown across the whole container (the farthest kept within MAX_SPAN_M of the stop).

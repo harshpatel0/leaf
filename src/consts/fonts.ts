@@ -1,4 +1,4 @@
-export type FontFamilyId = 'jost' | 'space-grotesk' | 'glacial-indifference' | 'fira-code' | 'plus-jakarta-sans' | 'lexend' | 'fraunces';
+export type FontFamilyId = 'jost' | 'space-grotesk' | 'glacial-indifference' | 'fira-code' | 'plus-jakarta-sans' | 'lexend' | 'source-serif' | 'cascadia-code';
 
 export interface FontWeights {
   regular: string;
@@ -16,10 +16,11 @@ export const FONT_FAMILY_LABEL: Record<FontFamilyId, string> = {
   'fira-code': 'Fira Code',
   'plus-jakarta-sans': 'Plus Jakarta Sans',
   lexend: 'Lexend',
-  fraunces: 'Fraunces',
+  'source-serif': 'Source Serif 4',
+  'cascadia-code': 'Cascadia Code',
 };
 
-export const FONT_FAMILY_ORDER: FontFamilyId[] = ['jost', 'space-grotesk', 'glacial-indifference', 'plus-jakarta-sans', 'lexend', 'fraunces', 'fira-code'];
+export const FONT_FAMILY_ORDER: FontFamilyId[] = ['jost', 'space-grotesk', 'glacial-indifference', 'plus-jakarta-sans', 'lexend', 'source-serif', 'fira-code', 'cascadia-code'];
 
 export const FONT_WEIGHTS: Record<FontFamilyId, FontWeights> = {
   jost: {
@@ -66,11 +67,19 @@ export const FONT_WEIGHTS: Record<FontFamilyId, FontWeights> = {
     bold: 'Lexend_700Bold',
     heavy: 'Lexend_800ExtraBold',
   },
-  fraunces: {
-    regular: 'Fraunces_400Regular',
-    medium: 'Fraunces_500Medium',
-    semibold: 'Fraunces_600SemiBold',
-    bold: 'Fraunces_700Bold',
-    heavy: 'Fraunces_800ExtraBold',
+  'source-serif': {
+    regular: 'SourceSerif4_400Regular',
+    medium: 'SourceSerif4_500Medium',
+    semibold: 'SourceSerif4_600SemiBold',
+    bold: 'SourceSerif4_700Bold',
+    heavy: 'SourceSerif4_800ExtraBold',
+  },
+  'cascadia-code': {
+    // Monospace; stops at 700, so heavy uses Bold.
+    regular: 'CascadiaCode_400Regular',
+    medium: 'CascadiaCode_500Medium',
+    semibold: 'CascadiaCode_600SemiBold',
+    bold: 'CascadiaCode_700Bold',
+    heavy: 'CascadiaCode_700Bold',
   },
 };

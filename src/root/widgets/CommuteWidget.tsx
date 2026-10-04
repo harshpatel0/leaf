@@ -386,16 +386,22 @@ function GroupTabs({ card }: { card: RootCard }) {
 
 /** One stop's map: trains on their line, or the buses due on their way in. */
 const StopMap = memo(function StopMap({ stop, state, now, height }: { stop: CommuteStop; state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive' | 'railStops'>; now: number; height: number }) {
-  // Memoised on the 5 s tick, so the per-second clock doesn't rebuild the map.
+  // Where things are is worked out on the 5 s tick, so the per-second clock doesn't redo it; the minute labels
+  // read the live clock instead, so the map and the card's text always say the same.
   const at = Math.floor(now / MAP_TICK_MS) * MAP_TICK_MS;
-  return useMemo(() => {
+  const data = useMemo(() => {
     if (stop.kind === 'train') {
-      return <RailMap line={stop.line} station={stop.station} towards={stop.towards} departures={trainBoard(stop, state, at).departures.filter((d) => !d.notListed)} left={trainsLeft(stop, state, at)} now={at} height={height} zoom={stop.zoom} />;
+      return { kind: 'train' as const, departures: trainBoard(stop, state, at).departures.filter((d) => !d.notListed), left: trainsLeft(stop, state, at) };
     }
     const table = state.buses[stop.stopId];
-    return table ? <BusMap table={table} rows={upcomingFor(stop, state, at, 10)} left={busesLeft(stop, state, at)} now={at} height={height} zoom={stop.zoom} /> : null;
+    return table ? { kind: 'bus' as const, table, rows: upcomingFor(stop, state, at, 10), left: busesLeft(stop, state, at) } : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stop, state.trains, state.buses, state.alerts, state.busLive, state.railStops, at, height]);
+  }, [stop, state.trains, state.buses, state.alerts, state.busLive, state.railStops, at]);
+  if (!data) return null;
+  if (data.kind === 'train' && stop.kind === 'train') {
+    return <RailMap line={stop.line} station={stop.station} towards={stop.towards} departures={data.departures} left={data.left} now={at} clock={now} height={height} zoom={stop.zoom} />;
+  }
+  return data.kind === 'bus' ? <BusMap table={data.table} rows={data.rows} left={data.left} now={at} clock={now} height={height} zoom={stop.zoom} /> : null;
 });
 
 /**

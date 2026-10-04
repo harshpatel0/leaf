@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.7.3.2',
+    date: '2026-10-04',
+    changes: [
+      { kind: 'fixed', text: 'Commute: the minute labels on the maps now come from the same clock as the card’s text, so the two no longer disagree for a few seconds.' },
+      { kind: 'new', text: 'Cascadia Code is now a font choice.' },
+      { kind: 'improved', text: 'Fraunces is replaced by Source Serif 4, a cleaner serif that reads better at small sizes. If you had Fraunces selected, you’re moved over.' },
+    ],
+  },
+  {
     version: '1.7.3.1',
     date: '2026-10-04',
     changes: [

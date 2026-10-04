@@ -38,6 +38,8 @@ type RailMapProps = {
   /** Trains that have already left the station (from the timetable), shown running on from it. */
   left?: TrainDeparture[];
   now: number;
+  /** The live clock: the minute labels read it, so they say what the card's text says, while positions move on the slower `now`. */
+  clock?: number;
   height?: number;
   /** 1 is framed automatically; 2 is twice as close. */
   zoom?: number;
@@ -66,7 +68,7 @@ export function RailMap(props: RailMapProps) {
   return scene ? <RailMapDrawn {...props} scene={scene} /> : null;
 }
 
-function RailMapDrawn({ line, station, towards, departures, left = [], now, height = 190, zoom = 1, scene }: RailMapProps & { scene: NonNullable<ReturnType<typeof useRailScene>> }) {
+function RailMapDrawn({ line, station, towards, departures, left = [], now, clock = now, height = 190, zoom = 1, scene }: RailMapProps & { scene: NonNullable<ReturnType<typeof useRailScene>> }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [width, setWidth] = useState(0);
@@ -94,7 +96,7 @@ function RailMapDrawn({ line, station, towards, departures, left = [], now, heig
           at,
           heading: length > 0 ? ([ax / length, ay / length] as XY) : null,
           yours: !towards || servesJourney(line, station, d.destination, towards),
-          minutes: Math.max(0, Math.ceil((d.time - now) / 60_000)),
+          minutes: Math.max(0, Math.ceil((d.time - clock) / 60_000)),
         },
       ];
     });
@@ -115,7 +117,7 @@ function RailMapDrawn({ line, station, towards, departures, left = [], now, heig
         at,
         heading: length > 0 ? ([ax / length, ay / length] as XY) : null,
         yours: !towards || servesJourney(line, station, d.destination, towards),
-        minutes: Math.max(1, Math.round(since / 60)),
+        minutes: Math.max(1, Math.round((clock - d.time) / 60_000)),
       },
     ];
   });
