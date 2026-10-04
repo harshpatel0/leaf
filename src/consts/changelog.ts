@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.7.3.3',
+    date: '2026-10-04',
+    changes: [
+      { kind: 'new', text: 'To do: hold a task to edit its text in place. A timed task’s reminder is set again with the new words.' },
+    ],
+  },
+  {
     version: '1.7.3.2',
     date: '2026-10-04',
     changes: [

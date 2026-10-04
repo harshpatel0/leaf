@@ -204,6 +204,20 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
     );
   };
 
+  // Hold a task to edit its text in place; a timed task's alarm is set again with the new words.
+  const rename = (item: TodoItem, raw: string) => {
+    const text = raw.trim();
+    if (!text || text === item.text) return;
+    const listId = list.id;
+    const patch = (alarmId?: string | null) =>
+      writeFresh(card.id, (all) =>
+        all.map((l) => (l.id === listId ? { ...l, items: l.items.map((i) => (i.id === item.id ? { ...i, text, ...(alarmId === undefined ? {} : { alarmId }) } : i)) } : l)),
+      );
+    if (item.at === undefined || item.done || item.at <= Date.now()) return patch();
+    void cancelTimerAlarm(item.alarmId);
+    void scheduleReminderAlarm(item.at, text).then(patch);
+  };
+
   const remove = (item: TodoItem) => {
     cancelAlarms([item]);
     setItems(items.filter((i) => i.id !== item.id));
@@ -312,16 +326,7 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
             {item.done ? <Check size={13} color={colors.accentInk} strokeWidth={3} /> : null}
           </Pressable>
           <View style={styles.itemBody}>
-            <Text
-              style={[
-                styles.itemText,
-                { color: item.done ? colors.textFaint : colors.text, fontFamily: fonts.regular },
-                item.done && styles.done,
-              ]}
-              numberOfLines={expanded ? undefined : 1}
-            >
-              {item.text}
-            </Text>
+            <ItemText item={item} expanded={expanded} onSave={(text) => rename(item, text)} />
             {item.at !== undefined ? (
               <Text style={[styles.when, { color: !item.done && item.at <= now ? colors.danger : colors.textFaint, fontFamily: fonts.medium }]}>
                 {!item.done && item.at <= now ? `Was due ${whenLabel(item.at, now)}` : whenLabel(item.at, now)}
@@ -394,6 +399,48 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** A task's words: hold to edit them in place; saved when you're done typing (an empty one keeps what was there). */
+function ItemText({ item, expanded, onSave }: { item: TodoItem; expanded: boolean; onSave: (text: string) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [text, setText] = useState(item.text);
+  const [editing, setEditing] = useState(false);
+  const finish = () => {
+    setEditing(false);
+    onSave(text);
+  };
+  if (editing) {
+    return (
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        onBlur={finish}
+        onSubmitEditing={finish}
+        autoFocus
+        multiline={false}
+        returnKeyType="done"
+        style={[styles.itemText, styles.itemInput, { color: colors.text, fontFamily: fonts.regular }]}
+      />
+    );
+  }
+  return (
+    <Pressable
+      onLongPress={() => {
+        haptics.select();
+        setText(item.text);
+        setEditing(true);
+      }}
+    >
+      <Text
+        style={[styles.itemText, { color: item.done ? colors.textFaint : colors.text, fontFamily: fonts.regular }, item.done && styles.done]}
+        numberOfLines={expanded ? undefined : 1}
+      >
+        {item.text}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -543,6 +590,9 @@ const styles = StyleSheet.create({
   },
   itemText: {
     fontSize: 15,
+  },
+  itemInput: {
+    paddingVertical: 0,
   },
   when: {
     fontSize: 12,
