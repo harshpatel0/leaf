@@ -60,3 +60,6 @@ build-server/src/
 tools/assistant-model/.venv/
 tools/assistant-model/out/
 tools/assistant-model/__pycache__/
+
+# build server secrets
+build-server/.env
