@@ -204,7 +204,7 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
     );
   };
 
-  // Hold a task to edit its text in place; a timed task's alarm is set again with the new words.
+  // Tap a task to edit its text in place; a timed task's alarm is set again with the new words.
   const rename = (item: TodoItem, raw: string) => {
     const text = raw.trim();
     if (!text || text === item.text) return;
@@ -402,7 +402,7 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
   );
 }
 
-/** A task's words: hold to edit them in place; saved when you're done typing (an empty one keeps what was there). */
+/** A task's words: tap to edit them in place; saved when you're done typing (an empty one keeps what was there). */
 function ItemText({ item, expanded, onSave }: { item: TodoItem; expanded: boolean; onSave: (text: string) => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -428,7 +428,7 @@ function ItemText({ item, expanded, onSave }: { item: TodoItem; expanded: boolea
   }
   return (
     <Pressable
-      onLongPress={() => {
+      onPress={() => {
         haptics.select();
         setText(item.text);
         setEditing(true);
