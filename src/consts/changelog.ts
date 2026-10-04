@@ -29,6 +29,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'fixed', text: 'Tiles: swipe down and hold now times the hold from when your finger stops moving, and no longer closes the drawers again if the touch is taken away while they open. Another go at it.' },
       { kind: 'new', text: 'Pull down to open Leaf Assistant: pull a frosted veil the width of the screen down from the camera, its glowing edge leading, and let go to sweep it down the whole screen as the assistant opens. Choose to grab it just under the camera, or pull down from anywhere on a page at its top (this replaces Tiles’ swipe down to close drawers and hold to peek). Settings → Leaf Assistant → Pull down to ask.' },
       { kind: 'new', text: 'Add a card by name, in Leaf Assistant or Root’s search: “add TransTrack”, “add trains”, “add commute”, “add GPS”, “add maps”, “add traffic”, “add weather”… (switches the card on if it was off).' },
+      { kind: 'new', text: 'TransTrack has its own weekly schedule (its settings → Schedule): pick the days you need to go somewhere and the time it wakes and sleeps on each, so it only polls on those days. It replaces the idle sleep and wake-up time for that card.' },
       { kind: 'new', text: 'More units: Data, Time, Pressure, Energy, Power and Angle in the Converter, plus micrometres, light years, milligrams, carats, US tons, centilitres, decilitres, cubic metres, pints (US and UK), quarts, UK gallons, schooners, middies, ft/s, Mach and more areas.' },
     ],
   },

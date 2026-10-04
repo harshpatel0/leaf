@@ -84,6 +84,10 @@ export interface LeaveAlert {
 export type MapLayout = 'carousel' | 'each';
 
 export interface CommuteData {
+  /** TransTrack's own weekly wake and sleep times (see schedule.ts); it stands in for Settings' idle sleep and wake-up time. */
+  schedule?: import('@/root/widgets/commute/schedule').CommuteSchedule;
+  /** The wake or sleep moment (epoch ms) the schedule last applied to this card, so each applies once. */
+  scheduleEdge?: number;
   /** The stop the pinned card shows (tap it to move along); missing: the one being tracked, else the first. */
   pin?: string | null;
   /** How the maps are laid out when the card is open. Default carousel. */
