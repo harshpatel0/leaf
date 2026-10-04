@@ -21,7 +21,7 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
-    version: '1.7.4',
+    version: '1.7.3.1',
     date: '2026-10-04',
     changes: [
       { kind: 'improved', text: 'Commute: the train map no longer redraws its grid, lines and stations every frame while trains glide, only the trains themselves, so it runs smoother.' },
