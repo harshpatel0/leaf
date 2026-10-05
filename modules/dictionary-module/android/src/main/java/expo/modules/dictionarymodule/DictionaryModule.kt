@@ -20,7 +20,15 @@ private const val DIR = "dictionary"
 private const val FIELD = '\u0009'
 private const val SENSE = '\u001f'
 /** A pack's format: older ones are not read (the card offers to update them). */
-private const val PACK_VERSION = 1
+private const val PACK_VERSION = 2
+/** Word forms ("plural of kitabu", conjugations) are kept for languages whose dictionary is no bigger than this - a big language has millions of them. */
+private const val FORMS_MAX_BYTES = 300L * 1024 * 1024
+private const val MAX_ETYMOLOGY = 140
+private const val MAX_INFO = 140
+private val FIRST_SENTENCE = Regex("^(.+?[.!?])(?:\\s+\\p{Lu}|$)")
+private val CITATION = Regex("\\s*\\((?:[^)]*\\b(?:cf|see|compare)\\b\\.?[^)]*)\\)")
+private val SPACES = Regex("\\s{2,}")
+private val ORIGIN_START = Regex("\\b(?:From|Borrowed from|Inherited from|Derived from|Compound of|Calque of|Clipping of|Learned borrowing from|Back-formation from|Onomatopoeic)\\b")
 private const val MAX_SENSES = 10
 private const val MAX_GLOSS = 220
 /** Parts of speech that aren't words to learn. */
@@ -41,7 +49,16 @@ private class Entry(
   val romanNorm: String,
   val ipa: String,
   val senses: List<String>,
+  /** Its grammar, as Wiktionary's headword line says it ("class VII (plural vitabu class VIII)"). */
+  val info: String,
+  /** Where it comes from, in a sentence. */
+  val etymology: String,
+  /** The word this is a form of ("kitabu" for "vitabu"); empty for a word in its own right. */
+  val base: String,
 )
+
+/** A loaded pack: its entries, and the base words forms point to. */
+private class Pack(val list: List<Entry>, val bases: Map<String, Entry>)
 
 private class Cancelled : Exception()
 
@@ -58,7 +75,7 @@ class DictionaryModule : Module() {
   private val dir: File
     get() = File(context.filesDir, DIR).apply { mkdirs() }
 
-  private val loaded = ConcurrentHashMap<String, List<Entry>>()
+  private val loaded = ConcurrentHashMap<String, Pack>()
   private val cancelled = ConcurrentHashMap.newKeySet<String>()
   private val installing = ConcurrentHashMap.newKeySet<String>()
 
@@ -125,7 +142,13 @@ class DictionaryModule : Module() {
       try {
         val meta = JSONObject(file.readText())
         val pack = File(dir, file.name.removeSuffix(".meta") + ".dict")
-        if (!pack.exists() || meta.optInt("v", 0) != PACK_VERSION) return@mapNotNull null
+        if (!pack.exists()) return@mapNotNull null
+        // Built by an older version (no word forms, grammar or origins): gone, so the card offers it for download again.
+        if (meta.optInt("v", 0) != PACK_VERSION) {
+          pack.delete()
+          file.delete()
+          return@mapNotNull null
+        }
         mapOf(
           "language" to meta.getString("language"),
           "words" to meta.optInt("words", 0),
@@ -191,7 +214,7 @@ class DictionaryModule : Module() {
         connection.disconnect()
       }
 
-      val words = build(language, slug, raw, built, raw.length())
+      val words = build(language, slug, raw, built, raw.length(), raw.length() <= FORMS_MAX_BYTES)
       if (words == 0) throw Exception("No words found in the $language dictionary")
       val pack = File(dir, "$slug.dict")
       if (!built.renameTo(pack)) {
@@ -224,7 +247,7 @@ class DictionaryModule : Module() {
   }
 
   /** Reads kaikki's JSON lines (one entry each) and writes the compact pack. Returns the entries kept. */
-  private fun build(language: String, slug: String, raw: File, out: File, total: Long): Int {
+  private fun build(language: String, slug: String, raw: File, out: File, total: Long, keepForms: Boolean): Int {
     var read = 0L
     var last = 0L
     var kept = 0
@@ -244,7 +267,7 @@ class DictionaryModule : Module() {
             progress(language, "build", read, total)
           }
           val entry = try {
-            compact(JSONObject(line))
+            compact(JSONObject(line), keepForms)
           } catch (e: Exception) {
             null
           } ?: continue
@@ -258,39 +281,51 @@ class DictionaryModule : Module() {
     return kept
   }
 
-  /** One kaikki entry as a pack line: word, part of speech, romanisation, IPA, then its English senses. Null when there's nothing to learn from it. */
-  private fun compact(entry: JSONObject): String? {
+  /** One kaikki entry as a pack line: word, part of speech, romanisation, IPA, its English senses, grammar, origin, and the word it's a form of. Null when there's nothing to learn from it. */
+  private fun compact(entry: JSONObject, keepForms: Boolean): String? {
     val word = entry.optString("word").trim()
     val pos = entry.optString("pos")
     if (word.isEmpty() || pos in SKIP_POS) return null
     val senses = ArrayList<String>()
+    var real = 0
+    var base = ""
     val list = entry.optJSONArray("senses") ?: return null
     for (i in 0 until list.length()) {
       if (senses.size >= MAX_SENSES) break
       val sense = list.optJSONObject(i) ?: continue
-      // "plural of ...", "alternative spelling of ...": not meanings.
-      if (sense.has("form_of") || sense.has("alt_of")) continue
       val glosses = sense.optJSONArray("glosses") ?: continue
       val parts = (0 until glosses.length()).map { glosses.optString(it).trim() }.filter { it.isNotEmpty() }
       if (parts.isEmpty()) continue
-      var gloss = parts.joinToString(": ")
-      // Its context ("informal", "of a person") leads in brackets.
       val tags = ArrayList<String>()
       sense.optJSONArray("tags")?.let { a -> for (t in 0 until a.length()) tags.add(a.optString(t)) }
       sense.optJSONArray("raw_tags")?.let { a -> for (t in 0 until a.length()) tags.add(a.optString(t)) }
-      if (tags.any { it == "form-of" || it == "alt-of" }) continue
-      if (tags.isNotEmpty()) gloss = "(${tags.distinct().sortedByDescending { it in EXPLICIT_TAGS }.take(3).joinToString(", ")}) $gloss"
+      // "plural of ...", "alternative spelling of ...": a form of another word - kept (when the pack is small enough) so it can be looked up and pointed home.
+      val of = (sense.optJSONArray("form_of") ?: sense.optJSONArray("alt_of"))?.optJSONObject(0)?.optString("word").orEmpty()
+      val form = of.isNotEmpty() || tags.any { it == "form-of" || it == "alt-of" }
+      if (form) {
+        if (!keepForms) continue
+        if (base.isEmpty()) base = of
+        senses.add(clean(parts.joinToString(": ").take(MAX_GLOSS)))
+        continue
+      }
+      real++
+      var gloss = parts.joinToString(": ")
+      // Its context ("informal", "of a person") leads in brackets; noun classes are in the grammar line instead.
+      val context = tags.filter { !it.startsWith("class-") }.distinct().sortedByDescending { it in EXPLICIT_TAGS }.take(3)
+      if (context.isNotEmpty()) gloss = "(${context.joinToString(", ")}) $gloss"
       if (gloss.length > MAX_GLOSS) gloss = gloss.substring(0, MAX_GLOSS - 1) + "…"
       senses.add(clean(gloss))
     }
     if (senses.isEmpty()) return null
+    // A word with a meaning of its own isn't a form, even if it is also the plural of something.
+    if (real > 0) base = ""
     var roman = ""
     entry.optJSONArray("forms")?.let { forms ->
       for (i in 0 until forms.length()) {
-        val form = forms.optJSONObject(i) ?: continue
-        val tags = form.optJSONArray("tags") ?: continue
+        val f = forms.optJSONObject(i) ?: continue
+        val tags = f.optJSONArray("tags") ?: continue
         if ((0 until tags.length()).any { tags.optString(it) == "romanization" }) {
-          roman = form.optString("form")
+          roman = f.optString("form")
           break
         }
       }
@@ -305,7 +340,29 @@ class DictionaryModule : Module() {
         }
       }
     }
-    return listOf(clean(word), pos, clean(roman), clean(ipa), senses.joinToString(SENSE.toString())).joinToString(FIELD.toString())
+    // The headword line: gender, noun class, plural, conjugation - "kitabu class VII (plural vitabu class VIII)". Plain forms have none.
+    var info = ""
+    entry.optJSONArray("head_templates")?.optJSONObject(0)?.optString("expansion")?.let { text ->
+      val line = clean(text)
+      if (line.isNotEmpty() && line != word && base.isEmpty()) info = if (line.length > MAX_INFO) line.substring(0, MAX_INFO - 1) + "…" else line
+    }
+    return listOf(clean(word), pos, clean(roman), clean(ipa), senses.joinToString(SENSE.toString()), info, summarise(entry.optString("etymology_text")), clean(base))
+      .joinToString(FIELD.toString())
+  }
+
+  /** An etymology in a line: its first sentence, without citations, cut at a word if it's still long ("Borrowed from Arabic كِتَاب (kitāb)."). */
+  private fun summarise(text: String): String {
+    var t = clean(text)
+    // Wiktionary's descendant tree leaks in as "Etymology tree Proto-Bantu ... Swahili Mhindu From m- + ...": the origin sentence is what follows it (none: nothing to say).
+    if (t.startsWith("Etymology tree")) t = ORIGIN_START.find(t)?.let { t.substring(it.range.first) } ?: return ""
+    if (t.isEmpty() || t.startsWith("See the etymology")) return ""
+    var s = FIRST_SENTENCE.find(t)?.groupValues?.get(1) ?: t
+    s = s.replace(CITATION, "").replace(SPACES, " ").trim()
+    if (s.length > MAX_ETYMOLOGY) {
+      val cut = s.lastIndexOf(' ', MAX_ETYMOLOGY)
+      s = s.substring(0, if (cut > 40) cut else MAX_ETYMOLOGY).trimEnd(',', ';', ' ') + "…"
+    }
+    return s
   }
 
   private fun clean(text: String) = text.replace(FIELD, ' ').replace(SENSE, ' ').replace('\n', ' ').trim()
@@ -315,7 +372,7 @@ class DictionaryModule : Module() {
   private fun normalise(text: String): String =
     Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(MARKS, "").trim()
 
-  private fun entries(language: String): List<Entry> {
+  private fun entries(language: String): Pack {
     val slug = slugOf(language)
     loaded[slug]?.let { return it }
     synchronized(loaded) {
@@ -326,23 +383,27 @@ class DictionaryModule : Module() {
       file.bufferedReader(Charsets.UTF_8).useLines { lines ->
         for (line in lines) {
           val f = line.split(FIELD)
-          if (f.size < 5) continue
-          list.add(Entry(f[0], normalise(f[0]), f[1], f[2], normalise(f[2]), f[3], f[4].split(SENSE)))
+          if (f.size < 8) continue
+          list.add(Entry(f[0], normalise(f[0]), f[1], f[2], normalise(f[2]), f[3], f[4].split(SENSE), f[5], f[6], f[7]))
         }
       }
-      loaded[slug] = list
-      return list
+      // A form's base word, by the word (the first of that word that isn't itself a form).
+      val bases = HashMap<String, Entry>()
+      for (e in list) if (e.base.isEmpty()) bases.putIfAbsent(e.word, e)
+      val pack = Pack(list, bases)
+      loaded[slug] = pack
+      return pack
     }
   }
 
   /** The words matching, best first: by the word or its romanisation, else by English meaning. */
-  private fun search(all: List<Entry>, query: String, limit: Int): List<Map<String, Any>> {
+  private fun search(pack: Pack, query: String, limit: Int): List<Map<String, Any>> {
     val q = normalise(query)
     if (q.isEmpty()) return emptyList()
     val whole = Regex("(^|[^\\p{L}\\p{N}])${Regex.escape(q)}($|[^\\p{L}\\p{N}])")
     class Scored(val entry: Entry, val score: Int, val matched: String, val sense: Int)
     val found = ArrayList<Scored>()
-    for (entry in all) {
+    for (entry in pack.list) {
       var best = 0
       var bestSense = 0
       var matched = "meaning"
@@ -372,21 +433,33 @@ class DictionaryModule : Module() {
           }
         }
       }
+      // A word form ranks just under the word it is a form of.
+      if (best > 0 && entry.base.isNotEmpty()) best -= 5
       if (best > 0) found.add(Scored(entry, best, matched, bestSense))
     }
     found.sortByDescending { it.score }
-    return found.take(limit).map { hit(it.entry, it.sense, it.matched) }
+    return found.take(limit).map { hit(pack, it.entry, it.sense, it.matched) }
   }
 
-  private fun hit(entry: Entry, sense: Int, matched: String): Map<String, Any> = mapOf(
-    "word" to entry.word,
-    "pos" to entry.pos,
-    "roman" to entry.roman,
-    "ipa" to entry.ipa,
-    "gloss" to entry.senses[sense],
-    "matched" to matched,
-    "more" to entry.senses.filterIndexed { i, _ -> i != sense }.take(4),
-  )
+  private fun hit(pack: Pack, entry: Entry, sense: Int, matched: String): Map<String, Any> {
+    val more = ArrayList<String>(entry.senses.filterIndexed { i, _ -> i != sense }.take(4))
+    // A form points home: what the word it's a form of means.
+    if (entry.base.isNotEmpty()) pack.bases[entry.base]?.let { home ->
+      more.add(0, "${home.word}: ${home.senses.take(2).joinToString("; ")}")
+    }
+    return mapOf(
+      "word" to entry.word,
+      "pos" to entry.pos,
+      "roman" to entry.roman,
+      "ipa" to entry.ipa,
+      "gloss" to entry.senses[sense],
+      "matched" to matched,
+      "more" to more,
+      "info" to entry.info,
+      "etymology" to entry.etymology,
+      "base" to entry.base,
+    )
+  }
 
   /** Whether a sense is marked vulgar, offensive and the like (its context leads the gloss in brackets). */
   private fun explicit(sense: String): Boolean {
@@ -396,19 +469,20 @@ class DictionaryModule : Module() {
   }
 
   /** A word to learn: the same one for the same seed. Skips tiny glosses and long ones, things that aren't plain words, and (unless allowed) explicit ones. */
-  private fun pick(all: List<Entry>, seed: Int, allowExplicit: Boolean): Map<String, Any>? {
+  private fun pick(pack: Pack, seed: Int, allowExplicit: Boolean): Map<String, Any>? {
+    val all = pack.list
     if (all.isEmpty()) return null
     val start = Math.floorMod(seed.toLong() * 2654435761L, all.size.toLong()).toInt()
     for (step in 0 until minOf(all.size, 400)) {
       val entry = all[(start + step) % all.size]
-      if (entry.pos in setOf("noun", "verb", "adj", "adv") && entry.word.length in 3..14 && !entry.word.contains(' ') && entry.senses[0].length in 3..90 &&
+      if (entry.base.isEmpty() && entry.pos in setOf("noun", "verb", "adj", "adv") && entry.word.length in 3..14 && !entry.word.contains(' ') && entry.senses[0].length in 3..90 &&
         (allowExplicit || !explicit(entry.senses[0]))
       ) {
-        return hit(entry, 0, "word")
+        return hit(pack, entry, 0, "word")
       }
     }
     // Nothing suitable in reach: fall back to any entry that isn't explicit (or any at all when allowed).
-    val fallback = all.firstOrNull { allowExplicit || !explicit(it.senses[0]) } ?: return null
-    return hit(fallback, 0, "word")
+    val fallback = all.firstOrNull { it.base.isEmpty() && (allowExplicit || !explicit(it.senses[0])) } ?: return null
+    return hit(pack, fallback, 0, "word")
   }
 }

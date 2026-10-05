@@ -590,6 +590,8 @@ function StopBlock({
   const liveOn = usePollingStore((s) => s.liveTrains);
   // Not within walking distance: nothing is asked of Transperth for it, so it shows the timetable (re-checked as the card re-draws).
   const farM = useCommuteStore((s) => (isNearStop(stop, s.buses) ? null : distanceToStop(stop, s.buses)));
+  // ...and a board refreshed by hand shows for a few minutes (see trainBoard).
+  const handAge = useCommuteStore((s) => (stop.kind === 'train' && s.trains[trainKey(stop)]?.manual ? now - s.trains[trainKey(stop)].okAt : null));
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
   const refreshNow = () => {
     if (onRefresh()) haptics.confirm();
@@ -632,7 +634,7 @@ function StopBlock({
               ? !liveOn
                 ? 'Live trains are off (Transperth settings) - showing the timetable (~)'
                 : farM != null
-                ? `${farM < 10_000 ? `${(farM / 1000).toFixed(1)} km` : `${Math.round(farM / 1000)} km`} away - live times start when you’re within walking distance; showing the timetable (~)`
+                ? `Not live updating - you’re ${farM < 10_000 ? `${(farM / 1000).toFixed(1)} km` : `${Math.round(farM / 1000)} km`} from here, so Leaf chose not to ask Transperth. ${handAge != null && handAge < 5 * 60_000 ? `Refreshed by hand ${ago(handAge)}` : 'Showing the timetable (~)'} · tap to refresh now`
                 : rows.some((r) => r.timetable)
                 ? `Live times unavailable${error ? ` (${error})` : ''} - showing the timetable (~)`
                 : age == null
@@ -1068,6 +1070,11 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
                     <Text style={[styles.buttonLabel, { color: polling.nearOnly ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{polling.nearOnly ? 'On' : 'Off'}</Text>
                   </SmallButton>
                 </SettingRow>
+                <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+                  {polling.nearOnly
+                    ? 'Leaf only asks Transperth for live times at the stops and stations you could walk to - not ones you’re nowhere near. Those show the timetable instead, marked “not live updating”, and you can still tap their status line to refresh by hand. It uses your location while the app is open; without it, every stop updates as usual.'
+                    : 'Every stop on your cards is asked about, wherever you are.'}
+                </Text>
                 {polling.nearOnly ? (
                   <ChipRow label="Walking distance">
                     {NEAR_RADII_M.map((m) => (

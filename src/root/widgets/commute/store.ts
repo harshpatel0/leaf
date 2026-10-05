@@ -232,6 +232,8 @@ interface LiveTrains {
   error: string | null;
   /** How late the last tracked train here was (kept through failed tries): what's carried to trains not tracked yet. */
   lastDelay?: Recent | null;
+  /** Asked for by hand (the refresh tap) - for a stop that isn't being live-updated because you're not near it. */
+  manual?: boolean;
 }
 
 export interface CommuteState {
@@ -378,7 +380,7 @@ export async function refreshTrains(stop: TrainStop, maxAgeMs = trainPollMs() - 
       lastDelay = { sec: seen[0].sec, at: now };
       for (const { sec } of seen) recordDelay(delayBucket(`${stop.line}|${stop.station}`, now), sec, now);
     }
-    setTrains(key, { at: now, okAt: now, departures, error: null, lastDelay });
+    setTrains(key, { at: now, okAt: now, departures, error: null, lastDelay, manual: maxAgeMs === 0 });
   } catch (e) {
     let message = e instanceof Error ? e.message : 'Couldn’t reach Transperth';
     if (e instanceof TransperthError && e.status === 429) {
@@ -427,6 +429,9 @@ const TRAIN_CHECKS_MIN = [20, 12, 8, 5, 3, 1.5];
 /** Between trains: with the next one over 30 minutes off, a check this often; over 15, this often. */
 const REST_LONG_MS = 5 * 60_000;
 const REST_MEDIUM_MS = 3 * 60_000;
+
+/** A board refreshed by hand for a stop you're not near keeps showing this long, then it's the timetable again (nothing keeps it up to date). */
+const HAND_REFRESH_MS = 5 * 60_000;
 
 /** A hand-triggered refresh is allowed this often (for the whole app), apart from the automatic polling and its budget. */
 const MANUAL_GAP_MS = 60_000;
@@ -836,7 +841,8 @@ export function trainBoard(
   };
   // Switched off in settings: the timetable alone (the live board is never asked for).
   // Also when you're not within walking distance: nothing is asked for it, so the timetable is all there is.
-  const off = !usePollingStore.getState().liveTrains || !isNearStop(stop, state.buses);
+  const refreshedByHand = !!live?.manual && now - live.okAt < HAND_REFRESH_MS;
+  const off = !usePollingStore.getState().liveTrains || (!isNearStop(stop, state.buses) && !refreshedByHand);
   const unavailable = off || (!!live?.error && now - live.okAt > LIVE_FALLBACK_AFTER_MS);
   if (unavailable && planned.length > 0) return { departures: plannedBoard(planned, context), timetable: true };
   if (!live) return { departures: [], timetable: false };

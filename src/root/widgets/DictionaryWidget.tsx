@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { RootCard } from '@/data/rootStore';
+import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
@@ -64,6 +65,78 @@ function HitRow({ hit, roman, reveal = true, onReveal }: { hit: DictionaryHit; r
   );
 }
 
+/** Today's word for a card: the same all day (the card's `nudge` picks another), never explicit unless the card allows it. */
+function useWordOfDay(data: DictionaryData, lang: string | null): DictionaryHit | null {
+  const now = useNow();
+  const day = Math.floor((now + 8 * 3600_000) / DAY_MS);
+  const nudge = data.nudge ?? 0;
+  const explicitOk = data.explicitWotd === true;
+  const [word, setWord] = useState<DictionaryHit | null>(null);
+  useEffect(() => {
+    if (!lang) return;
+    let cancelled = false;
+    void pickWord(lang, day * 31 + nudge, explicitOk).then((found) => {
+      if (!cancelled) setWord(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lang, day, nudge, explicitOk]);
+  return lang ? word : null;
+}
+
+/** Pinned to Tiles: today's word with what it means; tap for another. */
+function DictionaryPinned({ card, update }: { card: RootCard; update: (patch: Record<string, unknown>) => void }) {
+  const data = card.data as DictionaryData;
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const slim = useUiStore((s) => s.slimPinned);
+  const packs = usePackStore((s) => s.packs);
+  useEffect(() => {
+    void refreshPacks();
+  }, []);
+  const lang = activeLang(data, packs.map((p) => p.language));
+  const word = useWordOfDay(data, lang);
+  const say = word ? [LANGUAGES.find((l) => l.name === lang)?.roman ? word.roman : '', word.ipa].filter(Boolean).join(' · ') : '';
+  return (
+    <Surface radius={slim ? 14 : 18} style={[styles.pinned, slim && styles.pinnedSlim]}>
+      <Pressable
+        style={styles.pinnedMain}
+        onPress={() => {
+          if (!word) return;
+          haptics.select();
+          update({ nudge: (data.nudge ?? 0) + 1 });
+        }}
+      >
+        <BookA size={slim ? 14 : 16} color={colors.accent} />
+        {word && lang ? (
+          slim ? (
+            <Text style={[styles.pinnedText, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+              <Text style={{ color: colors.accent, fontFamily: fonts.heavy }}>{`${word.word}  `}</Text>
+              {word.gloss}
+            </Text>
+          ) : (
+            <View style={styles.pinnedText}>
+              <Text style={[styles.pinnedWord, { color: colors.accent, fontFamily: fonts.heavy }]} numberOfLines={1}>
+                {word.word}
+                <Text style={{ color: colors.textFaint, fontFamily: fonts.medium }}>{`  ${say || labelOf(lang)}`}</Text>
+              </Text>
+              <Text style={[styles.pinnedGloss, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={2}>
+                {word.gloss}
+              </Text>
+            </View>
+          )
+        ) : (
+          <Text style={[styles.pinnedText, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+            {lang ? 'Finding a word…' : 'Download a language to start'}
+          </Text>
+        )}
+        {word ? <Shuffle size={15} color={colors.textFaint} /> : null}
+      </Pressable>
+    </Surface>
+  );
+}
+
 function DictionaryBody({ card, expanded, fullscreen, header, update, toggleExpanded }: WidgetBodyProps) {
   const data = card.data as DictionaryData;
   const colors = useColors();
@@ -73,15 +146,11 @@ function DictionaryBody({ card, expanded, fullscreen, header, update, toggleExpa
   const lang = activeLang(data, installed);
   const roman = !!LANGUAGES.find((l) => l.name === lang)?.roman;
   const open = expanded || fullscreen;
-  const now = useNow();
-  const day = Math.floor((now + 8 * 3600_000) / DAY_MS);
   const nudge = data.nudge ?? 0;
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<DictionaryHit[] | null>(null);
-  const [word, setWord] = useState<DictionaryHit | null>(null);
+  const word = useWordOfDay(data, lang);
   const [revealed, setRevealed] = useState(false);
-  const explicitOk = data.explicitWotd === true;
-
   useEffect(() => {
     void refreshPacks();
   }, []);
@@ -99,18 +168,10 @@ function DictionaryBody({ card, expanded, fullscreen, header, update, toggleExpa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending]);
 
-  // The word to learn: the same all day, another when asked.
+  // A new word (another day, or asked for) is covered again.
   useEffect(() => {
-    if (!lang) return;
-    let cancelled = false;
     setRevealed(false);
-    void pickWord(lang, day * 31 + nudge, explicitOk).then((found) => {
-      if (!cancelled) setWord(found);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [lang, day, nudge, explicitOk]);
+  }, [word]);
 
   // Searching as you type, a beat after the last key.
   useEffect(() => {
@@ -248,6 +309,7 @@ export const dictionaryWidget: WidgetDefinition = {
   title: () => 'Dictionary',
   Body: DictionaryBody,
   Settings: DictionarySettings,
+  Pinned: DictionaryPinned,
   summary: (card: RootCard) => {
     const data = card.data as DictionaryData;
     const packs = usePackStore.getState().packs.map((p) => p.language);
@@ -278,5 +340,11 @@ const styles = StyleSheet.create({
   results: { gap: 6 },
   resultRow: { paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   note: { fontSize: 13, lineHeight: 18 },
+  pinned: { paddingHorizontal: 12, paddingVertical: 9, marginHorizontal: 4 },
+  pinnedSlim: { paddingVertical: 7 },
+  pinnedMain: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pinnedText: { flex: 1, fontSize: 12 },
+  pinnedWord: { fontSize: 16 },
+  pinnedGloss: { fontSize: 12, lineHeight: 16 },
   hint: { fontSize: 11, lineHeight: 16 },
 });

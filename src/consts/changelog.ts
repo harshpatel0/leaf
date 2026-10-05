@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.0.1',
+    date: '2026-10-06',
+    changes: [
+      { kind: 'improved', text: 'Dictionary keeps more of each language: word forms (Swahili plurals like vitabu → kitabu, verb forms), each word’s noun class and plural, and a one-line origin (“Borrowed from Arabic كِتَاب (kitāb)”). Searching a form shows what its base word means. Dictionaries downloaded in 1.9.0 are removed and need downloading again to get these.' },
+      { kind: 'new', text: 'The pinned Dictionary card shows the word of the day with its meaning; tap it for another word.' },
+      { kind: 'improved', text: 'TransTrack’s “Only stops near me” setting now says what it does. A stop you’re not near says so in a small status line (“Not live updating - you’re 12 km from here, so Leaf chose not to ask Transperth”), and tapping it refreshes that stop by hand.' },
+    ],
+  },
+  {
     version: '1.9.0',
     date: '2026-10-05',
     changes: [
