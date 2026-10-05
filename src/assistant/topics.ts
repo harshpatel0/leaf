@@ -42,6 +42,7 @@ export const TOPICS: Record<WidgetType, Topic> = {
   duckduckgo: { words: ['duckduckgo', 'ddg', 'instant answer'], aliases: ['duck duck go'] },
   websearch: { words: ['tavily', 'web search', 'search engine'], aliases: ['web search', 'search the web'] },
   wikipedia: { words: ['wikipedia', 'wiki', 'encyclopedia'], aliases: ['wiki'] },
+  dictionary: { words: ['dictionary', 'define', 'definition', 'translate', 'vocabulary', 'swahili'], aliases: ['dict'] },
   android: { words: ['android widget'], aliases: ['widget'] },
 };
 

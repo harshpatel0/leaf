@@ -21,6 +21,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.0',
+    date: '2026-10-05',
+    changes: [
+      { kind: 'new', text: 'Dictionary card: download a language (Swahili, Zulu, Spanish, Arabic, Japanese and more - or any other Wiktionary has) and look words up completely offline. Type an English word and see every sense of it apart (hot the temperature, hot the spice), each with the word in that language; languages in other scripts also show how they’re said in Latin letters. A word of the day with tap-to-reveal. Explicit words are found when searched for, but only come up as the word of the day if you turn that on. Each language shows download progress, can be updated, and can be deleted on its own.' },
+      { kind: 'new', text: 'The command line and Leaf Assistant know the Dictionary: “dict hot”, “hot in swahili”, “how do you say thank you in zulu”, “word of the day”.' },
+      { kind: 'improved', text: 'TransTrack only asks Transperth about stops and stations within walking distance of you (1 km by default, changeable in its Transperth settings); the rest show the timetable. It needs location, and does nothing different without it.' },
+      { kind: 'improved', text: 'The pinned TransTrack card follows you to the nearest stop. Tap it to move along - that holds until a different stop is nearest.' },
+      { kind: 'improved', text: 'TransTrack maps: lighter to draw (only the map in view animates, the neighbours load a moment later), and the map shown always matches the stop named. Another go at the wrong-map problem.' },
+      { kind: 'improved', text: 'Notes: hold a page’s tab to export it as Markdown, share it, or share it as a PDF - in your font or Roboto. The PDF no longer carries Leaf branding.' },
+      { kind: 'improved', text: 'The assistant asks the No card’s server for a fresh no far less: always for a new Leaf, then less and less as nos are saved, down to a 5% chance.' },
+    ],
+  },
+  {
     version: '1.8.0.1',
     date: '2026-10-04',
     changes: [

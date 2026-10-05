@@ -1,11 +1,13 @@
 import { NotePencil } from 'phosphor-react-native';
+import { FileDown, FileText, Share2 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { PageTabs, pageLabel } from '@/root/PageTabs';
+import { useUiStore } from '@/data/uiStore';
+import { PageTabs, pageLabel, type MenuAction } from '@/root/PageTabs';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { chooseExportFolder, exportFolderLabel, exportNote, shareNote, useExportFolderStore } from '@/root/widgets/notes/exportNote';
@@ -13,6 +15,7 @@ import { markdownNodes, type MarkdownTheme } from '@/root/widgets/notes/Markdown
 import { titleOf } from '@/root/widgets/notes/markdown';
 import { NoteEditor } from '@/root/widgets/notes/NoteEditor';
 import { sharePdf } from '@/root/widgets/notes/pdf';
+import { pdfFontLabel } from '@/root/widgets/notes/pdfFont';
 import { toast } from '@/ui/toast';
 
 export interface NotePage {
@@ -52,6 +55,45 @@ function NotesBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
   const index = currentIndex(data, pages);
   const page = pages[index];
   const showEditor = expanded || fullscreen;
+  const colors = useColors();
+  const family = useUiStore((state) => state.fontFamily);
+
+  // What holding a page's tab offers besides rename / spin off / delete: getting the note out.
+  const exportActions = (i: number): MenuAction[] => {
+    const text = pages[i].text;
+    const empty = !text.trim();
+    const title = titleOf(text, 'Note');
+    const pdf = async (font: 'app' | 'roboto') => {
+      const result = await sharePdf(text, { accent: colors.accent, accentInk: colors.accentInk }, font, family);
+      if (!result.ok) toast(`Couldn’t make the PDF: ${result.reason}`, true);
+    };
+    return [
+      {
+        label: 'Export as Markdown',
+        icon: <FileDown size={18} color={empty ? colors.textFaint : colors.text} />,
+        disabled: empty,
+        onPress: async () => {
+          const result = await exportNote(title, text);
+          toast(result.ok ? `Saved to ${result.where}` : `Couldn’t export: ${result.reason}`, true);
+        },
+      },
+      {
+        label: 'Share Markdown',
+        icon: <Share2 size={18} color={empty ? colors.textFaint : colors.text} />,
+        disabled: empty,
+        onPress: () => void shareNote(title, text),
+      },
+      {
+        label: 'Share as PDF',
+        icon: <FileText size={18} color={empty ? colors.textFaint : colors.text} />,
+        disabled: empty,
+        choices: [
+          { label: pdfFontLabel('app', family), onPress: () => void pdf('app') },
+          { label: pdfFontLabel('roboto', family), onPress: () => void pdf('roboto') },
+        ],
+      },
+    ];
+  };
 
   // Pages are always written whole (and the old single `text` dropped).
   const savePage = (id: string, text: string) => {
@@ -74,6 +116,7 @@ function NotesBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
           current={index}
           onSelect={(i) => update({ page: i })}
           onAdd={() => update({ pages: [...pages, { id: `p_${Date.now()}`, text: '' }], page: pages.length, text: undefined })}
+          actions={exportActions}
           onRename={(i, name) => {
             // A page is called by its first line: renaming changes that line (keeping a "# " heading mark).
             const lines = pages[i].text.split('\n');
@@ -147,34 +190,11 @@ function NotesSettings({ card, update }: WidgetSettingsProps) {
   const empty = !pages[index].text;
   const folderName = useExportFolderStore((state) => state.folderName);
   const folderUri = useExportFolderStore((state) => state.folderUri);
-  const text = pages[index].text;
   return (
     <>
-    <SettingRow label="Export as Markdown">
-      <SmallButton
-        disabled={empty}
-        onPress={async () => {
-          const result = await exportNote(titleOf(text, 'Note'), text);
-          toast(result.ok ? `Saved to ${result.where}` : `Couldn’t export: ${result.reason}`, true);
-        }}
-      >
-        <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Export</Text>
-      </SmallButton>
-      <SmallButton disabled={empty} onPress={() => void shareNote(titleOf(text, 'Note'), text)}>
-        <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Share</Text>
-      </SmallButton>
-    </SettingRow>
-    <SettingRow label="Share as PDF">
-      <SmallButton
-        disabled={empty}
-        onPress={async () => {
-          const result = await sharePdf(text, { accent: colors.accent, accentInk: colors.accentInk });
-          if (!result.ok) toast(`Couldn’t make the PDF: ${result.reason}`, true);
-        }}
-      >
-        <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Share</Text>
-      </SmallButton>
-    </SettingRow>
+    <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+      Hold a page’s tab to export it as Markdown or share it as a PDF.
+    </Text>
     <SettingRow label={`Export folder · ${exportFolderLabel(folderName)}`}>
       <SmallButton onPress={() => void chooseExportFolder()}>
         <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Choose</Text>
@@ -248,5 +268,9 @@ const styles = StyleSheet.create({
   },
   buttonLabel: {
     fontSize: 13,
+  },
+  hint: {
+    fontSize: 12,
+    lineHeight: 17,
   },
 });

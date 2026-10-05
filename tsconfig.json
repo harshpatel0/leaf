@@ -38,6 +38,9 @@
       ],
       "assistant-module": [
         "./modules/assistant-module"
+      ],
+      "dictionary-module": [
+        "./modules/dictionary-module"
       ]
     }
   },

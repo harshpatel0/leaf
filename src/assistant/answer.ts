@@ -11,9 +11,9 @@ import { useUiStore } from '@/data/uiStore';
 import { fitToCommand, planAction, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
 import { buildEntities, cardIdOf, partOf, typeOfWidgetId } from '@/assistant/catalog';
 import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from '@/assistant/store';
-import { busRouteIn, definitionOf, explicitSearch, flightCodeIn, songQuery, subjectOf, videoQuery } from '@/assistant/specifiers';
+import { busRouteIn, definitionOf, dictionaryAsk, explicitSearch, flightCodeIn, songQuery, subjectOf, videoQuery } from '@/assistant/specifiers';
 import { playMedia } from '@/assistant/playMedia';
-import { busWhereLookup, isNeeds, lookupFor, namesStation, webLookup, youtubeLookup, youtubeSearchUrl, type Looked, type Lookup, type Needs } from '@/assistant/lookups';
+import { busWhereLookup, dictionaryLookup, isNeeds, lookupFor, namesStation, webLookup, youtubeLookup, youtubeSearchUrl, type Looked, type Lookup, type Needs } from '@/assistant/lookups';
 import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
 import { topicFor, topicsFor } from '@/assistant/topics';
@@ -25,6 +25,8 @@ import type { Command } from '@/root/commands';
 import { cardTitle, isWidgetEnabled, WIDGETS } from '@/root/registry';
 import { askForLocation, useLocationStore } from '@/location/locationStore';
 import { stopTitle, upcomingFor, useCommuteStore, visibleStops, type CommuteData, type CommuteStop } from '@/root/widgets/commute/store';
+import { labelOf } from '@/root/widgets/dictionary/languages';
+import { usePackStore } from '@/root/widgets/dictionary/packs';
 import { notePages } from '@/root/widgets/NotesWidget';
 import { todoLists, withNewTask } from '@/root/widgets/TodoWidget';
 import { cityFor, describeOffset, offsetMinutes, partsIn, placesNamed } from '@/root/widgets/WorldTimeWidget';
@@ -1119,6 +1121,9 @@ function answerFromModel(text: string): Reply | null {
   // The engine didn't have a phrase for it. "Time in Kenya", a word that belongs to a card ("any good movies on?"),
   // or a command a card already understands - before giving up.
   if (/\btime\b/i.test(text) && timePlace(text)) return timeNow(matches, text);
+  // A word in a downloaded language ("hot in Swahili", "word of the day"): the Dictionary card's, answered offline.
+  const dictionary = dictionaryAsk(text);
+  if (dictionary) return dictionaryReply(dictionary.word, dictionary.language);
   // YouTube: "videos about sourdough", "play lofi on youtube" - searched with the YouTube card's key, or opened on YouTube's own search.
   const video = videoQuery(text);
   if (video) return youtubeReply(video);
@@ -1149,6 +1154,33 @@ function answerFromModel(text: string): Reply | null {
 /** Plays a song in a music app (the app does the searching; Leaf only asks for it to be played). Doesn't bring up the Media card. */
 function songReply(query: string): Reply {
   return doing('song', `Play “${query}”`, { label: 'Play song here', doneSay: `Playing “${query}”.`, auto: true, closes: true, run: () => void playMedia(query) }, { lines: ['Your music app finds the best match and starts it.'], source: 'Opens your music app' });
+}
+
+/** A Dictionary question: answered from a downloaded pack, offline. Not downloaded yet: it says so, with a button to the card. */
+function dictionaryReply(word: string | null, asked: string | null): Reply {
+  const gate = available('dictionary', 'dictionary');
+  // Switched off: said so. With no card: the lookup needs none (it reads the downloaded packs), so only the switch matters.
+  if ('reply' in gate && !isWidgetEnabled('dictionary')) return gate.reply;
+  const packs = usePackStore.getState().packs.map((p) => p.language);
+  const language = asked ?? packs[0] ?? null;
+  const addCard = () => {
+    const card = useRootStore.getState().cards.find((c) => c.type === 'dictionary');
+    focus(card ? card.id : useRootStore.getState().addCard('dictionary', language ? { lang: language } : {}));
+  };
+  if (!language || !packs.includes(language)) {
+    return reply('dictionary', language ? `${labelOf(language)} isn’t downloaded yet.` : 'No dictionary is downloaded yet.', {
+      lines: ['Download it in the Dictionary card - it then works completely offline.'],
+      type: 'dictionary',
+      act: { label: 'Open the Dictionary card', doneSay: 'Opened.', auto: false, closes: true, run: addCard },
+    });
+  }
+  const lookup = dictionaryLookup(language, word);
+  return reply('dictionary', `Looking up ${lookup.name}`, {
+    lines: ['From your downloaded dictionary.'],
+    type: 'dictionary',
+    source: 'Offline - nothing goes online',
+    act: { label: `Look up ${lookup.name}`, doneSay: '', auto: true, closes: false, shows: true, run: () => runLookup('dictionary', lookup) },
+  });
 }
 
 /** A YouTube search: read out from the card's key when it has one, else a button to YouTube's own results. */

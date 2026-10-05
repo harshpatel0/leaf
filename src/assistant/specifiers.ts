@@ -1,8 +1,10 @@
 /**
  * Pulling the thing a question is ABOUT out of its words - the place, the destination, the stock - when the
  * question names it ("traffic to Fremantle", "how is Apple doing"). With no card to say what you mean, that is all
- * Leaf Assistant has to go on. Plain text matching; no imports so it can be tested alone.
+ * Leaf Assistant has to go on. Plain text matching; it imports only a plain list of language names, so it can be tested alone.
  */
+
+import { languageNamed } from '@/root/widgets/dictionary/languages';
 
 const clean = (s: string) =>
   s
@@ -167,4 +169,41 @@ export function songQuery(question: string): string | null {
   // Nothing to go on: "play", "play something", "play music", "play the music".
   if (!rest || /^(?:something|some music|music|the music|my music|anything|a song|songs|it|that|this|again|next|previous|the next one)$/i.test(rest)) return null;
   return onSpotify || named || byArtist ? rest : null;
+}
+
+/** The language a question names ("in Swahili", "Zulu for hello"), as kaikki's name for it. */
+function languageIn(text: string): string | null {
+  for (const word of text.toLowerCase().split(/[^a-z()]+/)) {
+    const found = languageNamed(word);
+    if (found) return found;
+  }
+  return /\bchinese\b/i.test(text) ? 'Mandarin' : null;
+}
+
+/**
+ * A question for the Dictionary card: "what is hot in Swahili", "how do you say thank you in Zulu", "translate water to French",
+ * "Swahili for friend", "what does moto mean in Swahili", "word of the day". A language must be named (that is what tells it
+ * from "weather in Perth"). `word` is null for the word of the day.
+ */
+export function dictionaryAsk(question: string): { word: string | null; language: string | null; wotd: boolean } | null {
+  const q = clean(question)
+    .replace(/^(?:hey |ok |okay )?leaf[,:]?\s+/i, '')
+    .replace(/^(?:can|could|would|will) you\s+(?:please\s+)?/i, '')
+    .replace(/^please\s+/i, '');
+  if (/\bword of the day\b/i.test(q)) return { word: null, language: languageIn(q), wotd: true };
+  const unquote = (w: string) => w.replace(/^["'“‘]+|["'”’]+$/g, '').replace(/^(?:the word|the)\s+/i, '').trim();
+  let m: RegExpExecArray | null;
+  // "how do you say X in Y", "translate X to Y", "say X in Y".
+  if ((m = /^(?:how (?:do|would|can|could) (?:you|i|we) say|translate|say)\s+(.+?)\s+(?:in|into|to|in to)\s+(.+)$/i.exec(q)) && languageNamed(m[2].replace(/\s+please$/i, ''))) {
+    return { word: unquote(m[1]), language: languageNamed(m[2].replace(/\s+please$/i, '')), wotd: false };
+  }
+  // "Swahili for X", "Swahili word for X", "the Swahili for X".
+  if ((m = /^(?:what(?:'s| is)\s+)?(?:the\s+)?([a-z() ]+?)\s+(?:word\s+)?(?:for|of)\s+(.+)$/i.exec(q)) && languageNamed(m[1])) {
+    return { word: unquote(m[2]), language: languageNamed(m[1]), wotd: false };
+  }
+  // "what is X in Y", "what does X mean in Y", "meaning of X in Y", "X in Y".
+  if ((m = /^(?:what(?:'s| is| does)\s+)?(?:the\s+)?(?:word\s+(?:for\s+)?|meaning\s+of\s+|translation\s+of\s+)?(.+?)\s+(?:mean\s+)?(?:in|into)\s+([a-z() ]+)$/i.exec(q)) && languageNamed(m[2])) {
+    return { word: unquote(m[1]), language: languageNamed(m[2]), wotd: false };
+  }
+  return null;
 }

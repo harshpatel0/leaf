@@ -49,6 +49,12 @@ const REMOVE_CLOSE_MS = 220;
 const BODY_SPRING = { duration: 540, dampingRatio: 0.9 };
 const ARROW_SPRING = { duration: 420, dampingRatio: 0.78 };
 const SETTLE_SPRING = { duration: 480, dampingRatio: 0.95 };
+/** Whether a tab's hold claimed the touch a moment ago (a module-level worklet, so the gesture callback stays free of impure calls). */
+function claimedByTab(stampedAt: number): boolean {
+  'worklet';
+  return Date.now() - stampedAt < CARD_HOLD_CLAIM_MS;
+}
+
 /** Holding a card this long opens its actions. */
 const CARD_HOLD_MS = 420;
 
@@ -147,7 +153,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     .minDuration(CARD_HOLD_MS)
     .enabled(!isOpen)
     .onStart(() => {
-      if (Date.now() - holdGuard.value < CARD_HOLD_CLAIM_MS) return;
+      if (claimedByTab(holdGuard.value)) return;
       offset.value = withTiming(openWidth.value, { duration: 160 });
       runOnJS(onOpened)(true);
     });

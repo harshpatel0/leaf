@@ -7,6 +7,7 @@ import { calculatorWidget } from '@/root/widgets/CalculatorWidget';
 import { calendarWidget } from '@/root/widgets/CalendarWidget';
 import { commuteWidget } from '@/root/widgets/CommuteWidget';
 import { converterWidget } from '@/root/widgets/ConverterWidget';
+import { dictionaryWidget } from '@/root/widgets/DictionaryWidget';
 import { flightWidget } from '@/root/widgets/FlightWidget';
 import { gpsWidget } from '@/root/widgets/GpsWidget';
 import { mediaWidget } from '@/root/widgets/MediaWidget';
@@ -56,6 +57,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   countdown: countdownWidget,
   duckduckgo: duckDuckGoWidget,
   wikipedia: wikipediaWidget,
+  dictionary: dictionaryWidget,
   websearch: webSearchWidget,
   android: androidWidget,
 };
@@ -87,6 +89,7 @@ export const WIDGET_ORDER: WidgetType[] = [
   'youtube',
   'duckduckgo',
   'wikipedia',
+  'dictionary',
   'websearch',
 ];
 

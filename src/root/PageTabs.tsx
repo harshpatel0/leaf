@@ -1,4 +1,4 @@
-import { CopyPlus, Pencil, Plus, Trash2 } from 'lucide-react-native';
+import { ChevronLeft, CopyPlus, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -23,6 +23,15 @@ export interface SpinOffTarget {
   label: string;
 }
 
+/** One more row in a held page's menu. With `choices`, tapping it opens them in place (with a way back) instead of running. */
+export interface MenuAction {
+  label: string;
+  icon: React.ReactNode;
+  onPress?: () => void;
+  choices?: { label: string; onPress: () => void }[];
+  disabled?: boolean;
+}
+
 /**
  * Pages inside one card (note pages, to do lists): a chip per page, the
  * current one in the accent, + for a new one, and a bin that deletes the one
@@ -41,6 +50,7 @@ export function PageTabs({
   onRename,
   onSpinOff,
   targets,
+  actions,
 }: {
   labels: string[];
   current: number;
@@ -54,6 +64,8 @@ export function PageTabs({
   onSpinOff?: (index: number, target: string | null) => void;
   /** Other cards of this kind a page could go to (asked when the menu opens). */
   targets?: () => SpinOffTarget[];
+  /** Extra rows in the held page's menu (above delete): exports, say. Asked when the menu opens, with the held page's index. */
+  actions?: (index: number) => MenuAction[];
 }) {
   const colors = useColors();
   const [menu, setMenu] = useState<number | null>(null);
@@ -81,7 +93,7 @@ export function PageTabs({
               onSelect(index);
             }}
             onHold={
-              onRename || onSpinOff
+              onRename || onSpinOff || actions
                 ? () => {
                     haptics.confirm();
                     setMenu(index);
@@ -114,6 +126,7 @@ export function PageTabs({
         only={labels.length < 2}
         visible={menu !== null}
         targets={menu !== null && targets ? targets() : []}
+        actions={menu !== null && actions ? actions(menu) : undefined}
         onClose={() => setMenu(null)}
         onRename={onRename && menu !== null ? (name) => onRename(menu, name) : undefined}
         onDelete={() => menu !== null && confirmRemove(menu)}
@@ -127,6 +140,12 @@ export function PageTabs({
  * Holding what it wraps is a gesture of its own that holds the card's hold back - otherwise holding a tab would also open
  * the card's actions. Used by every tab with a menu (page tabs here, Commute's group tabs).
  */
+/** Marks the card's hold guard with the time (a module-level worklet, so the gesture callbacks stay free of impure calls). */
+function stamp(guard: { value: number } | null | undefined) {
+  'worklet';
+  if (guard) guard.value = Date.now();
+}
+
 export function Holdable({ onHold, children }: { onHold?: () => void; children: React.ReactElement }) {
   const cardSwipe = useCardGesture();
   const guard = useCardHoldGuard();
@@ -135,13 +154,13 @@ export function Holdable({ onHold, children }: { onHold?: () => void; children: 
     .minDuration(HOLD_MS)
     .enabled(onHold !== undefined)
     .onBegin(() => {
-      if (guard) guard.value = Date.now();
+      stamp(guard);
     })
     .onTouchesDown(() => {
-      if (guard) guard.value = Date.now();
+      stamp(guard);
     })
     .onStart(() => {
-      if (guard) guard.value = Date.now();
+      stamp(guard);
       if (onHold) runOnJS(onHold)();
     });
   // A sideways drag on a tab still scrolls the tabs rather than swiping the card.
@@ -170,6 +189,7 @@ export function PageMenu({
   only,
   visible,
   targets,
+  actions,
   onClose,
   onRename,
   onDelete,
@@ -180,6 +200,7 @@ export function PageMenu({
   only: boolean;
   visible: boolean;
   targets: SpinOffTarget[];
+  actions?: MenuAction[];
   onClose: () => void;
   onRename?: (name: string) => void;
   onDelete: () => void;
@@ -188,12 +209,15 @@ export function PageMenu({
   const colors = useColors();
   const fonts = useFontFamily();
   const [name, setName] = useState(label);
+  // An action with choices (PDF font) swaps the menu for them until you go back.
+  const [open, setOpen] = useState<MenuAction | null>(null);
   const save = () => {
     const next = name.trim();
     if (next && next !== label) onRename?.(next);
   };
   const close = () => {
     save();
+    setOpen(null);
     onClose();
   };
   const row = (icon: React.ReactNode, text: string, onPress: () => void, danger = false, disabled = false) => (
@@ -213,9 +237,20 @@ export function PageMenu({
     </Pressable>
   );
   return (
-    <Sheet visible={visible} onClose={close} title={label}>
+    <Sheet visible={visible} onClose={close} title={open ? open.label : label}>
       <View style={styles.menu}>
-        {onRename ? (
+        {open ? (
+          <>
+            {row(<ChevronLeft size={18} color={colors.textMuted} />, 'Back', () => setOpen(null))}
+            {open.choices?.map((choice) =>
+              row(<View style={styles.choiceDot} />, choice.label, () => {
+                close();
+                choice.onPress();
+              }),
+            )}
+          </>
+        ) : null}
+        {open ? null : onRename ? (
           <Surface material="inset" radius={22} style={styles.rename}>
             <Pencil size={16} color={colors.textMuted} />
             <TextInput
@@ -229,7 +264,22 @@ export function PageMenu({
             />
           </Surface>
         ) : null}
-        {onSpinOff
+        {open
+          ? null
+          : (actions ?? []).map((action) =>
+              row(
+                action.icon,
+                action.label,
+                () => {
+                  if (action.choices) return setOpen(action);
+                  close();
+                  action.onPress?.();
+                },
+                false,
+                action.disabled,
+              ),
+            )}
+        {open ? null : onSpinOff
           ? [
               // Greyed out while it's the only one: there'd be nothing left on this card.
               row(<CopyPlus size={18} color={only ? colors.textFaint : colors.text} />, `Spin off to a new card`, () => {
@@ -246,7 +296,7 @@ export function PageMenu({
                   )),
             ]
           : null}
-        {row(<Trash2 size={18} color={colors.danger} />, only ? `Clear this ${noun}` : `Delete this ${noun}`, () => {
+        {open ? null : row(<Trash2 size={18} color={colors.danger} />, only ? `Clear this ${noun}` : `Delete this ${noun}`, () => {
           onClose();
           onDelete();
         }, true)}
@@ -297,6 +347,10 @@ const styles = StyleSheet.create({
   },
   menuRowOff: {
     opacity: 0.45,
+  },
+  choiceDot: {
+    width: 18,
+    height: 18,
   },
   menuText: {
     flex: 1,

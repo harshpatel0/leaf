@@ -3,6 +3,8 @@ import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 
 import { blockOf, inlineSpans, plainTitle } from '@/root/widgets/notes/markdown';
+import { pdfFontCss, type PdfFont, type PdfFontCss } from '@/root/widgets/notes/pdfFont';
+import type { FontFamilyId } from '@/consts/fonts';
 
 /** The two colours of Leaf's accent surfaces: what fills a pill / checkbox, and the ink written on it. */
 export interface PdfPalette {
@@ -108,23 +110,20 @@ function bodyHtml(markdown: string): string {
 }
 
 /**
- * The page, in Leaf's design language: big heavy headings, a lime pill and soft grey insets, quotes with an
- * accent bar, rounded checkboxes - on paper (white), so it prints and reads anywhere.
+ * The page: big heavy headings, soft grey insets, quotes with an accent bar, rounded checkboxes - on paper (white), so it
+ * prints and reads anywhere. No branding: just the note.
  */
-export function noteHtml(markdown: string, palette: PdfPalette, now: number): string {
+export function noteHtml(markdown: string, palette: PdfPalette, font: PdfFontCss): string {
   const { accent, accentInk } = palette;
-  const date = new Date(now).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
+  ${font.faces}
   @page { margin: 34px 38px 40px; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif; color: #111; font-size: 13.5px; line-height: 1.62; }
-  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
-  .pill { background: ${accent}; color: ${accentInk}; font-weight: 800; font-size: 11px; letter-spacing: 0.7px; padding: 5px 13px; border-radius: 999px; }
-  .stamp { color: #8c8c88; font-size: 10.5px; letter-spacing: 0.6px; text-transform: uppercase; font-weight: 500; }
+  body { margin: 0; font-family: ${font.family}; color: #111; font-size: 13.5px; line-height: 1.62; }
   h1, h2, h3, h4, h5, h6 { margin: 20px 0 8px; line-height: 1.2; font-weight: 900; letter-spacing: -0.3px; }
-  h1 { font-size: 30px; margin-top: 4px; letter-spacing: -0.6px; }
+  h1 { font-size: 30px; margin-top: 0; letter-spacing: -0.6px; }
   h2 { font-size: 24px; }
   h3 { font-size: 19.5px; }
   h4 { font-size: 16.5px; }
@@ -134,7 +133,7 @@ export function noteHtml(markdown: string, palette: PdfPalette, now: number): st
   .gap { height: 8px; }
   strong { font-weight: 800; }
   del { color: #8c8c88; }
-  code { font-family: 'Roboto Mono', monospace; font-size: 12px; background: #f1f1ed; border-radius: 6px; padding: 1px 6px; }
+  code { font-family: ${font.mono ? font.family : "'Roboto Mono', monospace"}; font-size: 12px; background: #f1f1ed; border-radius: 6px; padding: 1px 6px; }
   a { color: #111; text-decoration: none; border-bottom: 2px solid ${accent}; }
   ul, ol { margin: 4px 0 8px; padding-left: 0; list-style: none; counter-reset: item; }
   ul > li, ol > li { position: relative; padding-left: 22px; margin: 3px 0; }
@@ -148,21 +147,18 @@ export function noteHtml(markdown: string, palette: PdfPalette, now: number): st
   li.task.done span:last-child { color: #8c8c88; text-decoration: line-through; }
   blockquote { margin: 8px 0; padding: 8px 14px; background: #f6f6f2; border-left: 4px solid ${accent}; border-radius: 0 14px 14px 0; color: #4d4d48; font-style: italic; }
   blockquote p { margin: 0; }
-  .foot { margin-top: 30px; padding-top: 10px; border-top: 1px solid #ececE8; display: flex; justify-content: space-between; color: #a3a39d; font-size: 10px; letter-spacing: 0.4px; }
 </style></head>
 <body>
-  <div class="top"><span class="pill">LEAF</span><span class="stamp">Note · ${escapeHtml(date)}</span></div>
   ${bodyHtml(markdown)}
-  <div class="foot"><span>Made with Leaf</span><span>${escapeHtml(date)}</span></div>
 </body></html>`;
 }
 
 /** Makes the note a PDF and opens the system share sheet with it. Resolves with why not when it can't. */
-export async function sharePdf(markdown: string, palette: PdfPalette): Promise<{ ok: true } | { ok: false; reason: string }> {
+export async function sharePdf(markdown: string, palette: PdfPalette, font: PdfFont, family: FontFamilyId): Promise<{ ok: true } | { ok: false; reason: string }> {
   try {
     if (!(await Sharing.isAvailableAsync())) return { ok: false, reason: 'Sharing isn’t available on this phone' };
     // A4 at 72 PPI.
-    const printed = await Print.printToFileAsync({ html: noteHtml(markdown, palette, Date.now()), width: 595, height: 842 });
+    const printed = await Print.printToFileAsync({ html: noteHtml(markdown, palette, await pdfFontCss(font, family)), width: 595, height: 842 });
     let uri = printed.uri;
     // Named after the note, so the receiving app shows something better than a random file name.
     try {

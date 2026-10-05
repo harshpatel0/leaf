@@ -14,6 +14,8 @@ import { busesOnRoute, describeBus } from '@/root/widgets/commute/routeFinder';
 import { stopTitle, upcomingFor, useCommuteStore, visibleStops, refreshTrains, ensureTimetable, type CommuteData } from '@/root/widgets/commute/store';
 import { fetchTrainDepartures, lineStations, stationLabel, TRAIN_LINES, type TrainDeparture } from '@/root/widgets/commute/trains';
 import { fetchAnswer, hasAnswer, searchUrl } from '@/root/widgets/duckduckgo/api';
+import { pickWord, searchPack, type DictionaryHit } from '@/native/dictionary';
+import { labelOf } from '@/root/widgets/dictionary/languages';
 import { fetchArticle, findArticle, firstSentence } from '@/root/widgets/wikipedia/api';
 import { bestSentences, extractPage, hostOf, searchWeb } from '@/root/widgets/websearch/api';
 import { fetchAircraft, fetchRoute as fetchFlightRoute, isAirborne, parseQuery } from '@/root/widgets/flight/api';
@@ -468,3 +470,35 @@ export function youtubeLookup(query: string): Lookup | null {
 }
 
 export { youtubeSearchUrl };
+
+/** One dictionary hit as a line: "moto (noun) - fire; heat" - with how it's said when the language has another script. */
+const hitLine = (hit: DictionaryHit) => `${hit.word}${hit.roman ? ` (${hit.roman})` : ''} · ${hit.pos} - ${hit.gloss}`;
+
+/**
+ * A word in a downloaded dictionary - fully offline, nothing goes online. Typing English finds the words in `language` that mean it, each
+ * sense apart; `word: null` is the word of the day. `language` must be downloaded (the caller checks).
+ */
+export function dictionaryLookup(language: string, word: string | null): Lookup {
+  const label = labelOf(language);
+  return {
+    name: word ? `“${word}” in ${label}` : `a ${label} word of the day`,
+    run: async () => {
+      if (word === null) {
+        const day = Math.floor((Date.now() + 8 * 3600_000) / 86_400_000);
+        const picked = await pickWord(language, day * 31, false);
+        if (!picked) return null;
+        return { say: `${picked.word}${picked.roman ? ` (${picked.roman})` : ''}`, lines: [picked.gloss, ...picked.more.slice(0, 2)], keep: { lang: language }, keepType: 'dictionary' };
+      }
+      const hits = await searchPack(language, word, 6);
+      if (hits.length === 0) return null;
+      // The words themselves lead the answer; every sense is on its own line.
+      const [top, ...rest] = hits;
+      return {
+        say: `${top.word}${top.roman ? ` (${top.roman})` : ''}${top.ipa ? ` ${top.ipa}` : ''}`,
+        lines: [`${top.pos} - ${top.gloss}`, ...rest.slice(0, 5).map(hitLine), 'From your offline dictionary - nothing went online'],
+        keep: { lang: language, pending: word },
+        keepType: 'dictionary',
+      };
+    },
+  };
+}

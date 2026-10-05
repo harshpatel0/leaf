@@ -15,6 +15,7 @@ import {
   type BusLiveDeparture,
 } from '@/root/widgets/commute/busLive';
 import { POLL_MODES, trainPollMs, usePollingStore } from '@/root/widgets/commute/pollingStore';
+import { isNearStop } from '@/root/widgets/commute/proximity';
 import { blendBoard, carryMs, delayBucket, observedDelays, plannedBoard, recordDelay, typicalDelay, type Recent } from '@/root/widgets/commute/blend';
 import { fetchTrainDepartures, isLateNight, servesJourney, stationLabel, TransperthError, type TrainDeparture } from '@/root/widgets/commute/trains';
 import { recordRequest, tagged } from '@/data/requestLog';
@@ -90,6 +91,8 @@ export interface CommuteData {
   scheduleEdge?: number;
   /** The stop the pinned card shows (tap it to move along); missing: the one being tracked, else the first. */
   pin?: string | null;
+  /** The stop that was nearest to you when `pin` was chosen by hand: the choice holds until a different one is nearest (null: nothing was near). */
+  pinFor?: string | null;
   /** How the maps are laid out when the card is open. Default carousel. */
   mapLayout?: MapLayout;
   /** What you've called this journey ("Work", "Uni"); empty: named after its first stop. */
@@ -341,6 +344,8 @@ export const trainBackoffLeft = () => Math.max(0, trainGate.until - Date.now());
 /** Live departures for a train stop, unless fetched in the last `maxAgeMs`. */
 export async function refreshTrains(stop: TrainStop, maxAgeMs = trainPollMs() - 2000): Promise<void> {
   if (!usePollingStore.getState().liveTrains) return;
+  // Out of walking distance: nothing is asked (only a refresh by hand - maxAgeMs 0 - goes through).
+  if (maxAgeMs > 0 && !isNearStop(stop, useCommuteStore.getState().buses)) return;
   const key = trainKey(stop);
   const current = useCommuteStore.getState().trains[key];
   // Lines close overnight: with an empty board late at night, hold off until the timetable's first train is
@@ -478,6 +483,7 @@ function carried(stop: BusStop, route: string, time: number, now: number, recent
 /** Realtime times for a bus stop, unless fetched in the last ~18 s or the feed is backing off. Falls back to the timetable by itself. */
 export async function refreshBusLive(stop: BusStop, maxAgeMs = BUS_LIVE_POLL_MS - 2000): Promise<void> {
   if (!BUS_LIVE_SOURCE_ENABLED || !stop.code) return;
+  if (maxAgeMs > 0 && !isNearStop(stop, useCommuteStore.getState().buses)) return;
   const key = `live:${stop.stopId}`;
   const current = useCommuteStore.getState().busLive[stop.stopId];
   if (inFlight.has(key) || Date.now() < busLiveGate.until || (current && Date.now() - current.at < maxAgeMs)) return;
@@ -829,7 +835,8 @@ export function trainBoard(
     typical: typicalDelay(delayBucket(`${stop.line}|${stop.station}`, now), now),
   };
   // Switched off in settings: the timetable alone (the live board is never asked for).
-  const off = !usePollingStore.getState().liveTrains;
+  // Also when you're not within walking distance: nothing is asked for it, so the timetable is all there is.
+  const off = !usePollingStore.getState().liveTrains || !isNearStop(stop, state.buses);
   const unavailable = off || (!!live?.error && now - live.okAt > LIVE_FALLBACK_AFTER_MS);
   if (unavailable && planned.length > 0) return { departures: plannedBoard(planned, context), timetable: true };
   if (!live) return { departures: [], timetable: false };

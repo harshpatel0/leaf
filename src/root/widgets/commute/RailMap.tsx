@@ -43,6 +43,8 @@ type RailMapProps = {
   height?: number;
   /** 1 is framed automatically; 2 is twice as close. */
   zoom?: number;
+  /** Not on screen: no animation between ticks. */
+  still?: boolean;
 };
 
 /** The network around the watched station: the line's layout, the other lines, the stations framed. */
@@ -63,12 +65,12 @@ function useRailScene(line: string, station: string) {
   }, [line, station]);
 }
 
-export function RailMap(props: RailMapProps) {
+export const RailMap = memo(function RailMap(props: RailMapProps) {
   const scene = useRailScene(props.line, props.station);
   return scene ? <RailMapDrawn {...props} scene={scene} /> : null;
-}
+});
 
-function RailMapDrawn({ line, station, towards, departures, left = [], now, clock = now, height = 190, zoom = 1, scene }: RailMapProps & { scene: NonNullable<ReturnType<typeof useRailScene>> }) {
+function RailMapDrawn({ line, station, towards, departures, left = [], now, clock = now, height = 190, zoom = 1, still = false, scene }: RailMapProps & { scene: NonNullable<ReturnType<typeof useRailScene>> }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [width, setWidth] = useState(0);
@@ -125,10 +127,13 @@ function RailMapDrawn({ line, station, towards, departures, left = [], now, cloc
   // Slide each train from where it was drawn to where it is now, so a tick or a fresh time moves it rather than jumping it.
   // The arrows glide too (as unit vectors, turned by sliding between them), so a heading change swings round rather than snapping.
   const all = [...trains, ...gone];
-  const glided = useGlide({
-    ...Object.fromEntries(all.map((t) => [t.id, t.at])),
-    ...Object.fromEntries(all.flatMap((t) => (t.heading ? [[`heading-${t.id}`, t.heading]] : []))),
-  });
+  const glided = useGlide(
+    {
+      ...Object.fromEntries(all.map((t) => [t.id, t.at])),
+      ...Object.fromEntries(all.flatMap((t) => (t.heading ? [[`heading-${t.id}`, t.heading]] : []))),
+    },
+    !still,
+  );
   const drawn = <T extends { id: string; at: XY; heading: XY | null }>(t: T) => {
     const turning = glided[`heading-${t.id}`];
     const length = turning ? Math.hypot(turning[0], turning[1]) : 0;

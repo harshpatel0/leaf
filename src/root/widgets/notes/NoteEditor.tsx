@@ -27,6 +27,7 @@ import {
   type TextLayoutEventData,
 } from 'react-native';
 
+import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { exportNote, shareNote } from '@/root/widgets/notes/exportNote';
@@ -192,7 +193,7 @@ export function NoteEditor({
   };
   const doPdf = async () => {
     haptics.select();
-    const result = await sharePdf(latest.current, { accent: colors.accent, accentInk: colors.accentInk });
+    const result = await sharePdf(latest.current, { accent: colors.accent, accentInk: colors.accentInk }, 'app', useUiStore.getState().fontFamily);
     if (!result.ok) toast(`Couldn’t make the PDF: ${result.reason}`, true);
   };
 

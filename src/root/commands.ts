@@ -11,6 +11,10 @@ import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { mediaCommand } from '@/native/notifications';
 import { cardName, cardTitle, isWidgetEnabled, WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { resetFor } from '@/root/widgets/FlightWidget';
+import { dictionaryAsk } from '@/assistant/specifiers';
+import { labelOf } from '@/root/widgets/dictionary/languages';
+import { refreshPacks, usePackStore } from '@/root/widgets/dictionary/packs';
+import { searchPack } from '@/native/dictionary';
 import { fetchNo } from '@/root/widgets/NoWidget';
 import { withNewPage } from '@/root/widgets/NotesWidget';
 import { withNewTask } from '@/root/widgets/TodoWidget';
@@ -208,6 +212,37 @@ const stopwatch: Parser = (input) => {
     sub: 'From zero',
     run: () => {
       openCard('stopwatch', { startedAt: Date.now(), accumulatedMs: 0, laps: [] });
+    },
+  };
+};
+
+/**
+ * Dictionary: `dict hot` (or `define`, `translate`) looks the word up in the language the card is on; `hot in swahili`, `swahili for hot`
+ * and `how do you say hot in zulu` name the language; `word of the day` opens the card on its word. Offline - the preview is the answer
+ * itself when the pack is loaded.
+ */
+const dictionary: Parser = (input) => {
+  const asked = dictionaryAsk(input);
+  const plain = /^(?:dict|dictionary|define|translate|meaning of)\s+(.+)$/i.exec(input);
+  if (!asked && !plain) return null;
+  const packs = usePackStore.getState().packs.map((p) => p.language);
+  if (packs.length === 0) void refreshPacks();
+  const card = useRootStore.getState().cards.find((c) => c.type === 'dictionary');
+  const cardLang = (card?.data as { lang?: string } | undefined)?.lang;
+  const language = asked?.language ?? (cardLang && packs.includes(cardLang) ? cardLang : packs[0]) ?? null;
+  const word = asked ? asked.word : (plain?.[1].trim() ?? null);
+  const wotd = asked?.wotd === true;
+  if (!wotd && !word) return null;
+  const preview = language && word ? `Look up “${word}” in ${labelOf(language)}` : wotd ? 'Today’s word' : 'Dictionary';
+  return {
+    key: `dict:${language}:${word ?? 'wotd'}`,
+    type: 'dictionary',
+    title: language && packs.includes(language) ? preview : language ? `${labelOf(language)} isn’t downloaded yet` : 'Download a language first',
+    sub: language && packs.includes(language) ? 'Dictionary · offline' : 'Opens the Dictionary card, where it can be downloaded',
+    run: () => {
+      openCard('dictionary', { ...(language ? { lang: language } : {}), pending: wotd ? '' : word });
+      // The card does the looking up; this just warms the pack so the answer is there as it opens.
+      if (language && word && packs.includes(language)) void searchPack(language, word, 1);
     },
   };
 };
@@ -625,7 +660,7 @@ const assistant: Parser = (input) => {
 };
 
 // Order matters: specific keywords first, a card by name next to last, bare maths last.
-const CARD_PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, wikipedia, webSearch, duckDuckGo, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
+const CARD_PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, dictionary, wikipedia, webSearch, duckDuckGo, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
 const PARSERS: Parser[] = [cardSearch, addCard, ...CARD_PARSERS, assistant];
 
 /** A card's own command for this text, without Leaf Assistant's answer - what the assistant runs when asked to do something. */

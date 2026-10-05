@@ -25,8 +25,9 @@ import { breakAtLandmark, splitStand } from '@/root/widgets/commute/buses';
 import { BusMap } from '@/root/widgets/commute/BusMap';
 import { routeDirections } from '@/root/widgets/commute/routeFinder';
 import { BUS_LIVE_SOURCE_ENABLED } from '@/root/widgets/commute/busLive';
-import { POLL_MODES, usePollingStore, type PollMode } from '@/root/widgets/commute/pollingStore';
+import { NEAR_RADII_M, POLL_MODES, usePollingStore, type PollMode } from '@/root/widgets/commute/pollingStore';
 import { closestStopId } from '@/root/widgets/commute/nearest';
+import { distanceToStop, isNearStop, useKeepFixFresh } from '@/root/widgets/commute/proximity';
 import { RailMap } from '@/root/widgets/commute/RailMap';
 import { MAP_TICK_MS } from '@/root/widgets/commute/useGlide';
 import {
@@ -121,6 +122,8 @@ const mapStopsOf = (stops: CommuteStop[], buses: Record<string, StopTimetable | 
 
 /** Keeps a set of stops fresh while `active`: live trains every 30s, bus timetable extracts in place. */
 function useCommuteRefresh(stops: CommuteStop[], active: boolean, realtime = false, watching = true) {
+  // Which stops are worth asking about depends on where you are: keep the position about a minute fresh.
+  useKeepFixFresh(active, useNow());
   const trainStops = stops.filter((s): s is TrainStop => s.kind === 'train');
   const busIds = stops.filter((s): s is BusStop => s.kind === 'bus').map((s) => s.stopId);
   const trainsKey = trainStops.map(trainKey).join(',');
@@ -167,11 +170,20 @@ function useCommuteRefresh(stops: CommuteStop[], active: boolean, realtime = fal
   }, [active, realtime, busKey, watching]);
 
   // Service alerts: checked when the card is on screen, and every few minutes after (it only asks Transperth every 15).
+  // Only while you're within walking distance of one of the card's stops: no point asking about a line you can't get to.
   const anyStops = stops.length > 0;
+  const stopsRef = useRef(stops);
+  useEffect(() => {
+    stopsRef.current = stops;
+  });
   useEffect(() => {
     if (!active || !anyStops) return;
-    const first = setTimeout(() => void refreshAlerts(), SETTLE_DELAY.commute);
-    const id = setInterval(() => void refreshAlerts(), 5 * 60_000);
+    const check = () => {
+      const buses = useCommuteStore.getState().buses;
+      if (stopsRef.current.some((s) => isNearStop(s, buses))) void refreshAlerts();
+    };
+    const first = setTimeout(check, SETTLE_DELAY.commute);
+    const id = setInterval(check, 5 * 60_000);
     return () => {
       clearTimeout(first);
       clearInterval(id);
@@ -387,7 +399,7 @@ function GroupTabs({ card }: { card: RootCard }) {
 }
 
 /** One stop's map: trains on their line, or the buses due on their way in. */
-const StopMap = memo(function StopMap({ stop, state, now, height }: { stop: CommuteStop; state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive' | 'railStops'>; now: number; height: number }) {
+const StopMap = memo(function StopMap({ stop, state, now, height, still = false }: { stop: CommuteStop; state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive' | 'railStops'>; now: number; height: number; /** Off screen (a neighbour in the carousel): placed at each tick, not animated, and no per-second redraw. */ still?: boolean }) {
   // Where things are is worked out on the 5 s tick, so the per-second clock doesn't redo it; the minute labels
   // read the live clock instead, so the map and the card's text always say the same.
   const at = Math.floor(now / MAP_TICK_MS) * MAP_TICK_MS;
@@ -400,10 +412,11 @@ const StopMap = memo(function StopMap({ stop, state, now, height }: { stop: Comm
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stop, state.trains, state.buses, state.alerts, state.busLive, state.railStops, at]);
   if (!data) return null;
+  const clock = still ? at : now;
   if (data.kind === 'train' && stop.kind === 'train') {
-    return <RailMap line={stop.line} station={stop.station} towards={stop.towards} departures={data.departures} left={data.left} now={at} clock={now} height={height} zoom={stop.zoom} />;
+    return <RailMap line={stop.line} station={stop.station} towards={stop.towards} departures={data.departures} left={data.left} now={at} clock={clock} height={height} zoom={stop.zoom} still={still} />;
   }
-  return data.kind === 'bus' ? <BusMap table={data.table} rows={data.rows} left={data.left} now={at} clock={now} height={height} zoom={stop.zoom} /> : null;
+  return data.kind === 'bus' ? <BusMap table={data.table} rows={data.rows} left={data.left} now={at} clock={clock} height={height} zoom={stop.zoom} still={still} /> : null;
 });
 
 /**
@@ -430,24 +443,39 @@ function MapCarousel({
   const scroller = useRef<ScrollView>(null);
   const [width, setWidth] = useState(0);
   const index = Math.max(0, stops.findIndex((s) => s.id === current));
+  const stopsKey = stops.map((s) => s.id).join(',');
   // Where the carousel sits, so a swipe that ends on the current map (or a tap that moves it) isn't answered twice.
   const settled = useRef(index);
+  // Where the scroller really is: whatever moved the card's idea of the current stop (the nearest-stop pick, a group switch, the
+  // list of mapped stops growing as timetables load), the map shown always matches it - checked against this, not assumed.
+  const offsetX = useRef(0);
+  // The maps either side draw a moment after the one in view, so opening the card isn't three maps' work at once.
+  const [neighbours, setNeighbours] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setNeighbours(true), 450);
+    return () => clearTimeout(id);
+  }, []);
 
   useEffect(() => {
-    if (width === 0 || settled.current === index) return;
+    if (width === 0) return;
+    const want = index * width;
+    const wasAt = settled.current;
     settled.current = index;
-    scroller.current?.scrollTo({ x: index * width, animated: true });
-  }, [index, width]);
+    if (Math.abs(offsetX.current - want) < 1) return;
+    scroller.current?.scrollTo({ x: want, animated: wasAt !== index && Math.abs(offsetX.current - want) < width * 1.5 });
+  }, [index, width, stopsKey]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const next = e.nativeEvent.layout.width;
     if (next === width) return;
     setWidth(next);
+    offsetX.current = index * next;
     scroller.current?.scrollTo({ x: index * next, animated: false });
   };
 
   const onSwiped = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (width === 0) return;
+    offsetX.current = e.nativeEvent.contentOffset.x;
     const at = Math.min(stops.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / width)));
     if (at === settled.current) return;
     settled.current = at;
@@ -468,12 +496,15 @@ function MapCarousel({
         nestedScrollEnabled
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onSwiped}
+        onScroll={(e) => {
+          offsetX.current = e.nativeEvent.contentOffset.x;
+        }}
         scrollEventThrottle={64}
       >
         {stops.map((stop, i) => (
           <View key={stop.id} style={{ width: width || '100%', height }}>
-            {Math.abs(i - index) <= 1 ? (
-              <StopMap stop={stop} state={state} now={now} height={height} />
+            {i === index || (neighbours && Math.abs(i - index) <= 1) ? (
+              <StopMap stop={stop} state={state} now={now} height={height} still={i !== index} />
             ) : null}
           </View>
         ))}
@@ -557,6 +588,8 @@ function StopBlock({
   const soonDue = rows.length > 0 && rows[0].time - now < 20 * 60_000;
   const stale = stop.kind === 'train' && age != null && age > STALE_MS && (soonDue || rows.length === 0);
   const liveOn = usePollingStore((s) => s.liveTrains);
+  // Not within walking distance: nothing is asked of Transperth for it, so it shows the timetable (re-checked as the card re-draws).
+  const farM = useCommuteStore((s) => (isNearStop(stop, s.buses) ? null : distanceToStop(stop, s.buses)));
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
   const refreshNow = () => {
     if (onRefresh()) haptics.confirm();
@@ -598,6 +631,8 @@ function StopBlock({
             {stop.kind === 'train'
               ? !liveOn
                 ? 'Live trains are off (Transperth settings) - showing the timetable (~)'
+                : farM != null
+                ? `${farM < 10_000 ? `${(farM / 1000).toFixed(1)} km` : `${Math.round(farM / 1000)} km`} away - live times start when you’re within walking distance; showing the timetable (~)`
                 : rows.some((r) => r.timetable)
                 ? `Live times unavailable${error ? ` (${error})` : ''} - showing the timetable (~)`
                 : age == null
@@ -1021,6 +1056,25 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
                     <Chip key={mode} label={`${POLL_MODES[mode].label} · ${POLL_MODES[mode].baseMs / 1000}s`} selected={polling.mode === mode} onPress={() => polling.setMode(mode)} />
                   ))}
                 </ChipRow>
+                <SettingRow label="Only stops near me">
+                  <SmallButton
+                    selected={polling.nearOnly}
+                    onPress={() => {
+                      const on = !polling.nearOnly;
+                      polling.setNearOnly(on);
+                      if (on) void hasLocationPermission().then((ok) => (ok ? null : askForLocation()));
+                    }}
+                  >
+                    <Text style={[styles.buttonLabel, { color: polling.nearOnly ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{polling.nearOnly ? 'On' : 'Off'}</Text>
+                  </SmallButton>
+                </SettingRow>
+                {polling.nearOnly ? (
+                  <ChipRow label="Walking distance">
+                    {NEAR_RADII_M.map((m) => (
+                      <Chip key={m} label={m < 1000 ? `${m} m · ${Math.round(m / 80)} min` : `${m / 1000} km · ${Math.round(m / 80)} min`} selected={polling.radiusM === m} onPress={() => polling.setRadiusM(m)} />
+                    ))}
+                  </ChipRow>
+                ) : null}
                 <SettingRow label="Rest between trains">
                   <SmallButton selected={polling.rest} onPress={() => polling.setRest(!polling.rest)}>
                     <Text style={[styles.buttonLabel, { color: polling.rest ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{polling.rest ? 'On' : 'Off'}</Text>
@@ -1034,7 +1088,7 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
               </>
             ) : null}
             <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-              {`These apply to every TransTrack card. Leaf asks Transperth about each station every ${POLL_MODES[polling.mode].baseMs / 1000} s${polling.rest ? ', less often (every 3 to 5 minutes) while the timetable says nothing is due for a while' : ''}${polling.boost ? ', and faster as a train gets close while a card is open on Root' : ''}. It never makes more than ${POLL_MODES[polling.mode].perMinute} requests a minute in all. Transperth limits how often it can be asked; when it says it’s busy Leaf waits, and shows the timetable meanwhile.`}
+              {`These apply to every TransTrack card. ${polling.nearOnly ? `Live times are only asked for stops and stations within ${polling.radiusM < 1000 ? `${polling.radiusM} m` : `${polling.radiusM / 1000} km`} of you (the rest show the timetable), and only while Leaf can see where you are. ` : ''}Leaf asks Transperth about each station every ${POLL_MODES[polling.mode].baseMs / 1000} s${polling.rest ? ', less often (every 3 to 5 minutes) while the timetable says nothing is due for a while' : ''}${polling.boost ? ', and faster as a train gets close while a card is open on Root' : ''}. It never makes more than ${POLL_MODES[polling.mode].perMinute} requests a minute in all. Transperth limits how often it can be asked; when it says it’s busy Leaf waits, and shows the timetable meanwhile.`}
             </Text>
             {BUS_LIVE_SOURCE_ENABLED ? (
               <>
@@ -1598,9 +1652,22 @@ function CommutePinned({ card, update }: { card: RootCard; update: (patch: Recor
   const railStops = useCommuteStore((s) => s.railStops);
   const state = useMemo(() => ({ trains, buses, busLive, railStops }), [trains, buses, busLive, railStops]);
   const slim = useUiStore((s) => s.slimPinned);
-  // The stop you moved to, else the one being tracked live, else the first.
+  // Follows you: the stop nearest to you, within walking distance (tap to move along - that holds until you're nearest to a different
+  // stop). A stop being tracked live always shows; with no position (or nothing within walking distance), the stop you moved to, else the first.
   const stops = orderedStops(data);
-  const stop = stops.find((s) => s.id === data.pin) ?? stops.find((s) => isTracking(data, s.id, now)) ?? stops[0] ?? null;
+  const fix = useLocationStore((s) => s.fix);
+  const radiusM = usePollingStore((s) => s.radiusM);
+  const nearestId = useMemo(() => {
+    const id = closestStopId(fix, stops, buses);
+    const stop = stops.find((s) => s.id === id);
+    const metres = stop ? distanceToStop(stop, buses) : null;
+    return id && metres != null && metres <= radiusM + Math.min(fix?.accuracy ?? 0, 1000) ? id : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fix, buses, radiusM, data.stops, data.groups]);
+  const tracked = stops.find((s) => isTracking(data, s.id, now));
+  const nearStop = nearestId ? stops.find((s) => s.id === nearestId) : undefined;
+  const chosen = data.pinFor === nearestId ? stops.find((s) => s.id === data.pin) : undefined;
+  const stop = tracked ?? chosen ?? nearStop ?? stops.find((s) => s.id === data.pin) ?? stops[0] ?? null;
   useCommuteRefresh(stop ? [stop] : [], appActive, busRealtimeOn(data), false);
   if (!stop) return null;
   const position = stops.indexOf(stop);
@@ -1625,7 +1692,7 @@ function CommutePinned({ card, update }: { card: RootCard; update: (patch: Recor
         onPress={() => {
           if (stops.length < 2) return openCard();
           haptics.select();
-          update({ pin: stops[(position + 1) % stops.length].id });
+          update({ pin: stops[(position + 1) % stops.length].id, pinFor: nearestId });
         }}
         onLongPress={openCard}
       >

@@ -23,11 +23,20 @@ interface PollingState {
   liveTrains: boolean;
   /** Rest between trains: the timetable says when the next is due, so nothing much is asked until it's near. */
   rest: boolean;
+  /** Only ask Transperth about stops and stations you're within walking distance of (needs location; without it, nothing is gated). */
+  nearOnly: boolean;
+  /** How close counts as walking distance, metres: 1 km by default, about a 12-minute walk. */
+  radiusM: number;
   setMode: (mode: PollMode) => void;
   setBoost: (boost: boolean) => void;
   setLiveTrains: (on: boolean) => void;
   setRest: (on: boolean) => void;
+  setNearOnly: (on: boolean) => void;
+  setRadiusM: (metres: number) => void;
 }
+
+/** The walking distances to choose from. */
+export const NEAR_RADII_M = [500, 1000, 1500, 2000];
 
 export const usePollingStore = create<PollingState>()(
   persist(
@@ -36,6 +45,10 @@ export const usePollingStore = create<PollingState>()(
       boost: true,
       liveTrains: true,
       rest: true,
+      nearOnly: true,
+      radiusM: 1000,
+      setNearOnly: (nearOnly) => set({ nearOnly }),
+      setRadiusM: (radiusM) => set({ radiusM }),
       setMode: (mode) => set({ mode }),
       setBoost: (boost) => set({ boost }),
       setLiveTrains: (liveTrains) => set({ liveTrains }),

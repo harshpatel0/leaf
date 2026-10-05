@@ -8,7 +8,7 @@ export const MAP_TICK_MS = 5000;
 const JUMP_M = 150;
 const JUMP_GLIDE_MS = 1100;
 /** Redraws per second while gliding (at most). */
-const FRAME_MS = 50;
+const FRAME_MS = 90;
 /** A redraw is skipped until something has moved this far (metres, about a pixel): a bus crawling along would otherwise redraw the map to no visible effect. */
 const MIN_STEP_M = 4;
 
@@ -20,7 +20,7 @@ const easeOut = (p: number) => 1 - Math.pow(1 - p, 3);
  * a tick so it looks like steady travel, or quickly (eased) when it has to jump a long way to be corrected.
  * New ids appear in place; ids that stop being targets are simply not read by the caller.
  */
-export function useGlide(targets: Record<string, XY>): Record<string, XY> {
+export function useGlide(targets: Record<string, XY>, animate = true): Record<string, XY> {
   const [shown, setShown] = useState<Record<string, XY>>(targets);
   const run = useRef({ shown: targets });
   const signature = Object.keys(targets)
@@ -29,6 +29,12 @@ export function useGlide(targets: Record<string, XY>): Record<string, XY> {
     .join('|');
 
   useEffect(() => {
+    // Not on screen: just placed where it should be, once per change - no frames.
+    if (!animate) {
+      run.current.shown = targets;
+      setShown(targets);
+      return;
+    }
     const from: Record<string, XY> = { ...run.current.shown };
     let farthest = 0;
     for (const id of Object.keys(targets)) {
@@ -68,7 +74,7 @@ export function useGlide(targets: Record<string, XY>): Record<string, XY> {
     return () => cancelAnimationFrame(frame);
     // The targets change exactly when the signature does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature]);
+  }, [signature, animate]);
 
   return shown;
 }

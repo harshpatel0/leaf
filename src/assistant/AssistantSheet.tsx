@@ -94,7 +94,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   useEffect(() => {
     if (!wantsNaas || !base || naasDone) return;
     let cancelled = false;
-    // From the cache first: a fresh no is asked for every third turn-down, or when there's no other one saved.
+    // From the cache first: a fresh no is only a chance (100% for a new Leaf, falling to 5% as nos are saved), or when there's no other one saved.
     runAsAssistant(['no'], () => nextNo(fetchNo))
       .then(({ reason, fresh }) => {
         if (!cancelled) {

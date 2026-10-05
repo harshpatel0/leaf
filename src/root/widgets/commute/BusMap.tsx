@@ -222,9 +222,9 @@ const BusMapBase = memo(function BusMapBase({ routes, width, height, scale, cx, 
  * two stops either side of where it should be by now (nothing here is tracked), each labelled with
  * its route and minutes away.
  */
-type BusMapProps = { table: StopTimetable; rows: Upcoming[]; /** Buses that have already left this stop (timetable). */ left?: Upcoming[]; now: number; /** The live clock for the minute labels (positions move on the slower `now`). */ clock?: number; height?: number; zoom?: number };
+type BusMapProps = { table: StopTimetable; rows: Upcoming[]; /** Buses that have already left this stop (timetable). */ left?: Upcoming[]; now: number; /** The live clock for the minute labels (positions move on the slower `now`). */ clock?: number; height?: number; zoom?: number; /** Not on screen: no animation between ticks. */ still?: boolean };
 
-export function BusMap(props: BusMapProps) {
+export const BusMap = memo(function BusMap(props: BusMapProps) {
   const { table } = props;
   // Routes that start at this stop have no way in on the stop's own extract: their feeder trips are read from the route's timetable.
   const [fed, setFed] = useState<Record<string, Feeder>>({});
@@ -259,9 +259,9 @@ export function BusMap(props: BusMapProps) {
   }, [table, fed]);
 
   return routes ? <BusMapDrawn {...props} routes={routes} /> : null;
-}
+});
 
-function BusMapDrawn({ table, rows, left = [], now, clock = now, height = 190, zoom = 1, routes }: BusMapProps & { routes: MapRoute[] }) {
+function BusMapDrawn({ table, rows, left = [], now, clock = now, height = 190, zoom = 1, still = false, routes }: BusMapProps & { routes: MapRoute[] }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [width, setWidth] = useState(0);
@@ -311,7 +311,7 @@ function BusMapDrawn({ table, rows, left = [], now, clock = now, height = 190, z
   const px = (p: XY): XY => viewPx(view, p);
 
   // Slide each bus from where it was drawn to where it is now (so a tick or a new fix moves it, not jumps it).
-  const glided = useGlide({ ...Object.fromEntries(buses.map((b) => [b.id, b.at])), ...Object.fromEntries(gone.map((b) => [`gone-${b.id}`, b.at])) });
+  const glided = useGlide({ ...Object.fromEntries(buses.map((b) => [b.id, b.at])), ...Object.fromEntries(gone.map((b) => [`gone-${b.id}`, b.at])) }, !still);
   for (const b of buses) b.at = glided[b.id] ?? b.at;
   for (const b of gone) b.at = glided[`gone-${b.id}`] ?? b.at;
 

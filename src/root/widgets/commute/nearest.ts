@@ -6,7 +6,7 @@ import type { CommuteStop } from '@/root/widgets/commute/store';
 import { distanceM, type LatLon } from '@/root/widgets/traffic/geo';
 
 /** Where a stop is: a station from the line table, a bus stop from its timetable extract (null while that's unknown). */
-function stopPoint(stop: CommuteStop, buses: Record<string, StopTimetable | null>): LatLon | null {
+export function stopPoint(stop: CommuteStop, buses: Record<string, StopTimetable | null>): LatLon | null {
   if (stop.kind === 'train') {
     const at = (LINE_STATIONS[stop.line] ?? []).findIndex((s) => key(s) === key(stop.station));
     return RAIL_LINES[stop.line]?.stations[at] ?? null;

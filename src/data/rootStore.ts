@@ -41,6 +41,8 @@ export type WidgetType =
   | 'wikipedia'
   /** Where you are, on a map that follows you - with your speed. */
   | 'gps'
+  /** Offline dictionaries: look a word up in any downloaded language, every sense apart; a word to learn each day. */
+  | 'dictionary'
   /** A real Android home-screen widget, hosted in a card. */
   | 'android';
 
