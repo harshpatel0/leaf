@@ -118,7 +118,7 @@ object Wellbeing {
  * screen content), and when that app is over its limit, brings Leaf's own "blocked" screen up.
  *
  * Strict: over the daily limit, the app opens for a few minutes (the user picks 2 to 10) at most once every 30 minutes.
- * Gentle: no limit at all - the app waits behind a countdown each time you open it.
+ * Gentle: no limit at all - once the free time is used (straight away if it is 0), the app waits behind a countdown each time you open it.
  */
 class WellbeingService : AccessibilityService() {
   private val handler = Handler(Looper.getMainLooper())
@@ -174,17 +174,17 @@ class WellbeingService : AccessibilityService() {
   private fun evaluate(pkg: String) {
     val limit = Wellbeing.limitFor(this, pkg) ?: return
     val now = System.currentTimeMillis()
-    if (!limit.strict) {
-      // Gentle never limits: it only makes you pause before each time you open the app.
-      if (gentlePass != pkg) block(pkg, now)
-      return
-    }
     val allowanceMs = limit.minutes * 60_000L
     val used = Wellbeing.usedTodayMs(this, pkg, now)
 
     if (used < allowanceMs) {
       // Still under: look again the moment it runs out.
       handler.postDelayed(recheck, allowanceMs - used + 250)
+      return
+    }
+    if (!limit.strict) {
+      // Gentle never limits: past the free time it only makes you pause before the app opens.
+      if (gentlePass != pkg) block(pkg, now)
       return
     }
     val until = Wellbeing.grantUntil(this, pkg)

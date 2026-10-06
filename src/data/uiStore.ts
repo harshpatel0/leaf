@@ -67,8 +67,6 @@ interface UiState {
   ownLiveUpdates: boolean;
   /** TransTrack's stop alert: two quiet beeps shortly before your stop, on headphones only. Off unless turned on. */
   stopBeeps: boolean;
-  /** The Media card looks up lyrics and Genius summaries by itself (sending the song and artist to those services). Off: it asks first. */
-  autoFetchSongInfo: boolean;
   /** Search finds shortcuts of hidden apps ("new incognito tab") without the apps themselves. */
   searchHiddenShortcuts: boolean;
   /** Coming home: Leaf's own close (the app shrinking into its tile) on top of Android's. Off: just a landing bounce. */
@@ -133,7 +131,6 @@ interface UiState {
   setSearchHiddenApps: (searchHiddenApps: boolean) => void;
   setOwnLiveUpdates: (ownLiveUpdates: boolean) => void;
   setStopBeeps: (stopBeeps: boolean) => void;
-  setAutoFetchSongInfo: (autoFetchSongInfo: boolean) => void;
   setSearchHiddenShortcuts: (searchHiddenShortcuts: boolean) => void;
   setCloseAnimation: (closeAnimation: boolean) => void;
   setSlimPinned: (slimPinned: boolean) => void;
@@ -181,7 +178,6 @@ export const useUiStore = create<UiState>()(
       searchHiddenApps: false,
       ownLiveUpdates: true,
       stopBeeps: false,
-      autoFetchSongInfo: false,
       searchHiddenShortcuts: false,
       // Off by default: with gesture navigation Android always plays its own close, and both at once fight.
       closeAnimation: false,
@@ -230,7 +226,6 @@ export const useUiStore = create<UiState>()(
       setSearchHiddenApps: (searchHiddenApps) => set({ searchHiddenApps }),
       setOwnLiveUpdates: (ownLiveUpdates) => set({ ownLiveUpdates }),
       setStopBeeps: (stopBeeps) => set({ stopBeeps }),
-      setAutoFetchSongInfo: (autoFetchSongInfo) => set({ autoFetchSongInfo }),
       setSearchHiddenShortcuts: (searchHiddenShortcuts) => set({ searchHiddenShortcuts }),
       setCloseAnimation: (closeAnimation) => set({ closeAnimation }),
       setSlimPinned: (slimPinned) => set({ slimPinned }),
@@ -288,7 +283,6 @@ export const useUiStore = create<UiState>()(
         searchHiddenApps: state.searchHiddenApps,
         ownLiveUpdates: state.ownLiveUpdates,
         stopBeeps: state.stopBeeps,
-        autoFetchSongInfo: state.autoFetchSongInfo,
         searchHiddenShortcuts: state.searchHiddenShortcuts,
         closeAnimation: state.closeAnimation,
         slimPinned: state.slimPinned,

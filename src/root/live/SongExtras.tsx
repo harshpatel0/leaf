@@ -14,7 +14,6 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useServiceKey } from '@/data/connectionsStore';
-import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import type { NativeMediaSession } from '@/native/notifications';
@@ -48,15 +47,15 @@ const firstParagraph = (text: string) => text.split(/\n\s*\n/)[0].trim();
  * line being sung (when they're timed) and follows the song, and can be scrolled through; full screen has a
  * taller window. Under them: the first paragraph of Genius's article on the song, and "Read more on Genius" opens the whole article in a bottom sheet.
  */
-export function SongExtras({ session, fullscreen }: { session: NativeMediaSession; fullscreen: boolean }) {
+export function SongExtras({ session, fullscreen, auto, onAllowApp }: { session: NativeMediaSession; fullscreen: boolean; auto: boolean; onAllowApp: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const { info, loading, held, missing, fetchNow } = useSongInfo(session, true);
+  const { info, loading, held, missing, fetchNow } = useSongInfo(session, true, auto);
   const hasGeniusKey = useServiceKey('genius') !== null;
   const [overviewOpen, setOverviewOpen] = useState(false);
 
   const hasNothing = !info || (!info.lyrics && !info.overview);
-  if (held && hasNothing) return <FetchPrompt onFetch={fetchNow} missing={missing} />;
+  if (held && hasNothing) return <FetchPrompt onFetch={fetchNow} missing={missing} appLabel={session.appLabel} onAllowApp={onAllowApp} />;
   if (loading && !info) return <ActivityIndicator size="small" color={colors.textFaint} style={styles.loading} />;
   if (!info || (!info.lyrics && !info.overview)) {
     if (!info) return null;
@@ -74,7 +73,7 @@ export function SongExtras({ session, fullscreen }: { session: NativeMediaSessio
 
   return (
     <View style={styles.gap}>
-      {held ? <FetchPrompt onFetch={fetchNow} missing={missing} /> : null}
+      {held ? <FetchPrompt onFetch={fetchNow} missing={missing} appLabel={session.appLabel} onAllowApp={onAllowApp} /> : null}
       {info.lyrics ? <Lyrics session={session} lines={info.lyrics} fullscreen={fullscreen} /> : null}
       {info.overview ? (
         <>
@@ -106,7 +105,7 @@ export function SongExtras({ session, fullscreen }: { session: NativeMediaSessio
  * Nothing about the song has been looked up: that would send its title and artist to LRCLIB (and Genius, with a key). The button
  * does it for this song; the switch makes it automatic from then on.
  */
-function FetchPrompt({ onFetch, missing }: { onFetch: () => void; missing: { lyrics: boolean; genius: boolean } }) {
+function FetchPrompt({ onFetch, missing, appLabel, onAllowApp }: { onFetch: () => void; missing: { lyrics: boolean; genius: boolean }; appLabel: string; onAllowApp: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   return (
@@ -121,8 +120,8 @@ function FetchPrompt({ onFetch, missing }: { onFetch: () => void; missing: { lyr
           {`Not fetched automatically - this sends the song and artist to ${missing.lyrics && missing.genius ? 'LRCLIB and Genius' : missing.genius ? 'Genius' : 'LRCLIB'}.`}
         </Text>
       </View>
-      <Pressable onPress={() => useUiStore.getState().setAutoFetchSongInfo(true)} hitSlop={8}>
-        <Text style={[styles.hint, { color: colors.textMuted, fontFamily: fonts.medium }]}>Always fetch automatically</Text>
+      <Pressable onPress={onAllowApp} hitSlop={8}>
+        <Text style={[styles.hint, { color: colors.textMuted, fontFamily: fonts.medium }]}>{`Always fetch when ${appLabel} is playing`}</Text>
       </Pressable>
     </View>
   );

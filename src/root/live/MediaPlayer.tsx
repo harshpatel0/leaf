@@ -58,12 +58,18 @@ export function MediaPlayer({
   session,
   expanded,
   fullscreen = false,
+  autoLyrics = false,
+  onAllowApp,
   onToggleExpanded,
 }: {
   session: NativeMediaSession;
   expanded: boolean;
   /** Filling the screen: all the lyrics and the whole overview. */
   fullscreen?: boolean;
+  /** Lyrics and the Genius summary are looked up without asking (this card's setting, or this app is on its list). */
+  autoLyrics?: boolean;
+  /** "Always fetch when this app plays": adds it to the card's list. */
+  onAllowApp: () => void;
   onToggleExpanded: () => void;
 }) {
   const colors = useColors();
@@ -141,7 +147,7 @@ export function MediaPlayer({
           </View>
         </Pressable>
       ) : null}
-      {expanded ? <SongExtras session={session} fullscreen={fullscreen} /> : null}
+      {expanded ? <SongExtras session={session} fullscreen={fullscreen} auto={autoLyrics} onAllowApp={onAllowApp} /> : null}
       {session.durationMs ? <SeekBar session={session} /> : null}
       {/* Playing on another device (Spotify Connect, a cast): said under the seek bar. */}
       {extras?.remote ? (

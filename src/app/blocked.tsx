@@ -61,7 +61,7 @@ export default function BlockedScreen() {
 
   const name = app?.label ?? 'This app';
   const strict = limit ? limit.mode === 'strict' : (state?.strict ?? false);
-  const allowance = strict ? (limit?.minutes ?? 0) : 0;
+  const allowance = limit?.minutes ?? 0;
   const windowMinutes = state?.windowMinutes ?? limit?.windowMinutes ?? 2;
 
   const waitLeft = strict ? 0 : Math.max(0, (state?.waitSeconds ?? limit?.waitSeconds ?? 15) - (now - shownAt) / 1000);
@@ -81,7 +81,7 @@ export default function BlockedScreen() {
   const title = strict ? `${name} is resting` : 'Take a breath';
   const body = strict
     ? `You've used up today's ${allowance === 0 ? 'time' : minutesLabel(allowance)}. It opens for ${windowMinutes} minutes at a time, once every 30 minutes.`
-    : `You asked Leaf to pause before opening ${name}. Still want in?`;
+    : `You've had ${minutesLabel(used)} of ${name} today${allowance > 0 ? `, past your ${minutesLabel(allowance)} free` : ''}. Still want in?`;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>

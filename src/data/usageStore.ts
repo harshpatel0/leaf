@@ -76,6 +76,19 @@ export function useAppUsageMinutes(packageName: string): number {
   return useUsageStore((state) => state.minutesByPackage[packageName] ?? 0);
 }
 
+/** Everything used today across every app, in minutes. */
+export function useAllUsageMinutes(): number {
+  return useUsageStore((state) => Object.values(state.minutesByPackage).reduce((sum, m) => sum + m, 0));
+}
+
+/** An app's share of today's phone use, 0-100 (0 until anything is used). */
+export function useUsageShare(packageName: string): number {
+  return useUsageStore((state) => {
+    const all = Object.values(state.minutesByPackage).reduce((sum, m) => sum + m, 0);
+    return all > 0 ? Math.round(((state.minutesByPackage[packageName] ?? 0) / all) * 100) : 0;
+  });
+}
+
 /** Summed minutes for a set of apps (e.g. a drawer). */
 export function useTotalUsageMinutes(packageNames: string[]): number {
   return useUsageStore((state) =>

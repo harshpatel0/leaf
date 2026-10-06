@@ -3,7 +3,6 @@ import { create } from 'zustand';
 
 import { serviceKey, useServiceKey } from '@/data/connectionsStore';
 import { mmkvStorage } from '@/data/storage';
-import { useUiStore } from '@/data/uiStore';
 import type { NativeMediaSession } from '@/native/notifications';
 import { cleanArtist } from '@/utils/mediaArtist';
 
@@ -235,13 +234,12 @@ const songKey = (artist: string, title: string) => `${norm(artist)}|${norm(clean
 const cache = new Map<string, SongInfo>();
 
 /** What's known about the playing track; null until looked up (and while it can't be, e.g. a podcast). */
-export function useSongInfo(session: NativeMediaSession, enabled: boolean): { info: SongInfo | null; loading: boolean; held: boolean; missing: { lyrics: boolean; genius: boolean }; fetchNow: () => void } {
+export function useSongInfo(session: NativeMediaSession, enabled: boolean, auto: boolean): { info: SongInfo | null; loading: boolean; held: boolean; missing: { lyrics: boolean; genius: boolean }; fetchNow: () => void } {
   const { artist } = cleanArtist(session.artist);
   const title = session.title;
   const geniusKey = useServiceKey('genius');
   const key = `${artist ?? ''}|${title}|${geniusKey ? 1 : 0}`;
   const song = Boolean(artist) && Boolean(title) && (!session.durationMs || session.durationMs <= MAX_SONG_MS);
-  const auto = useUiStore((s) => s.autoFetchSongInfo);
   // The song the person pressed "Get lyrics" for: nothing is sent for a song before that, unless auto-fetch is on.
   const [asked, setAsked] = useState<string | null>(null);
   const [state, setState] = useState<{ key: string; info: SongInfo | null; loading: boolean; missing?: { lyrics: boolean; genius: boolean } }>({ key, info: cache.get(key) ?? null, loading: false });

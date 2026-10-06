@@ -10,7 +10,7 @@ import { WellbeingAppPickerSheet } from '@/components/settings/WellbeingAppPicke
 import { WellbeingLimitSheet } from '@/components/settings/WellbeingLimitSheet';
 import { BOTTOM_BAR_SPACE } from '@/consts/layout';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
-import { useAppUsageMinutes } from '@/data/usageStore';
+import { useAllUsageMinutes, useAppUsageMinutes, useUsageShare } from '@/data/usageStore';
 import { useWellbeingStore, type AppLimit } from '@/data/wellbeingStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -88,6 +88,7 @@ export default function WellbeingScreen() {
         />
 
         <Row variant="header" label="Limited apps" />
+        <TodayTotal />
         {packages.length === 0 ? (
           <Text style={[styles.empty, { color: colors.textFaint, fontFamily: fonts.regular }]}>
             No limits yet.{ready ? '' : ' Turn on both accesses above first, or the limits can’t hold.'}
@@ -119,12 +120,24 @@ export default function WellbeingScreen() {
   );
 }
 
+function TodayTotal() {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const total = useAllUsageMinutes();
+  return (
+    <Text style={[styles.empty, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+      {total > 0 ? `Your phone today: ${minutesText(total)} across all apps.` : 'Today’s phone use shows once Usage access is on.'}
+    </Text>
+  );
+}
+
 function LimitedApp({ packageName, limit, onPress }: { packageName: string; limit: AppLimit; onPress: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const app = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName));
   const used = useAppUsageMinutes(packageName);
   const strict = limit.mode === 'strict';
+  const share = useUsageShare(packageName);
   const fraction = limit.minutes === 0 ? 1 : Math.min(1, used / limit.minutes);
   return (
     <Pressable onPress={onPress}>
@@ -144,15 +157,16 @@ function LimitedApp({ packageName, limit, onPress }: { packageName: string; limi
             </Text>
           </View>
           <Text style={[styles.cardUse, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-            {strict
-              ? `${minutesText(used)} today · ${limit.minutes === 0 ? 'always limited' : `limit ${minutesText(limit.minutes)}`} · then ${limit.windowMinutes ?? 2} min at a time`
-              : `Pauses ${limit.waitSeconds} sec before it opens · ${minutesText(used)} today`}
+            {`${minutesText(used)} today · ${share}% of your phone time`}
           </Text>
-          {strict ? (
-            <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>
-              <ProgressFill fraction={fraction} color={colors.accent} style={styles.fill} />
-            </View>
-          ) : null}
+          <Text style={[styles.cardUse, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+            {strict
+              ? `${limit.minutes === 0 ? 'Always limited' : `Free for ${minutesText(limit.minutes)}`} · then ${limit.windowMinutes ?? 2} min at a time`
+              : `${limit.minutes === 0 ? 'Pauses' : `Free for ${minutesText(limit.minutes)}, then pauses`} ${limit.waitSeconds} sec before it opens`}
+          </Text>
+          <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>
+            <ProgressFill fraction={fraction} color={colors.accent} style={styles.fill} />
+          </View>
         </View>
       </Surface>
     </Pressable>

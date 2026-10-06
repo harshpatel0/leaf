@@ -8,6 +8,7 @@ import {
   useWellbeingStore,
   type LimitMode,
 } from '@/data/wellbeingStore';
+import { useAppUsageMinutes, useUsageShare } from '@/data/usageStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Sheet } from '@/ui/Sheet';
@@ -17,8 +18,8 @@ import { haptics } from '@/utils/haptics';
 const MINUTE_CHOICES = [0, 5, 10, 15, 30, 45, 60, 90, 120, 180];
 const WAIT_CHOICES = [10, 15, 30, 60];
 
-function minutesText(minutes: number): string {
-  if (minutes === 0) return 'Always';
+function minutesText(minutes: number, zero = 'Always'): string {
+  if (minutes === 0) return zero;
   if (minutes < 60) return `${minutes} min`;
   return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes / 60} h`;
 }
@@ -30,6 +31,8 @@ export function WellbeingLimitSheet({ packageName, onClose }: { packageName: str
   const app = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName));
   const saved = useWellbeingStore((state) => (packageName ? state.limits[packageName] : undefined));
   const limit = saved ?? DEFAULT_LIMIT;
+  const used = useAppUsageMinutes(packageName ?? '');
+  const share = useUsageShare(packageName ?? '');
 
   const update = (patch: Partial<typeof limit>) => {
     if (!packageName) return;
@@ -41,7 +44,7 @@ export function WellbeingLimitSheet({ packageName, onClose }: { packageName: str
     {
       value: 'gentle',
       label: 'Gentle',
-      description: 'No limit. You pause for a moment before the app opens, every time',
+      description: 'No limit. Once your free time is used, you pause for a moment before the app opens, every time',
     },
     {
       value: 'strict',
@@ -53,6 +56,9 @@ export function WellbeingLimitSheet({ packageName, onClose }: { packageName: str
   return (
     <Sheet visible={packageName !== null} onClose={onClose} title={app?.label ?? 'App limit'}>
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
+        <Text style={[styles.usage, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+          {`Today: ${Math.round(used)} min · ${share}% of your phone time`}
+        </Text>
         <Text style={[styles.header, { color: colors.textFaint, fontFamily: fonts.medium }]}>Mode</Text>
         {modes.map((mode) => {
           const on = limit.mode === mode.value;
@@ -71,14 +77,17 @@ export function WellbeingLimitSheet({ packageName, onClose }: { packageName: str
           );
         })}
 
+        <Text style={[styles.header, { color: colors.textFaint, fontFamily: fonts.medium }]}>
+          {limit.mode === 'strict' ? 'Free time each day before it stops' : 'Free time each day before it pauses you'}
+        </Text>
+        <View style={styles.chips}>
+          {MINUTE_CHOICES.map((minutes) => (
+            <Chip key={minutes} label={minutesText(minutes, limit.mode === 'strict' ? 'Always' : 'None')} on={limit.minutes === minutes} onPress={() => update({ minutes })} />
+          ))}
+        </View>
+
         {limit.mode === 'strict' ? (
           <>
-            <Text style={[styles.header, { color: colors.textFaint, fontFamily: fonts.medium }]}>Limit each day</Text>
-            <View style={styles.chips}>
-              {MINUTE_CHOICES.map((minutes) => (
-                <Chip key={minutes} label={minutesText(minutes)} on={limit.minutes === minutes} onPress={() => update({ minutes })} />
-              ))}
-            </View>
             <Text style={[styles.header, { color: colors.textFaint, fontFamily: fonts.medium }]}>Then it opens for</Text>
             <View style={styles.chips}>
               {STRICT_WINDOW_CHOICES.map((minutes) => (
@@ -157,6 +166,7 @@ const styles = StyleSheet.create({
   modeDescription: { fontSize: 12 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   radioDot: { width: 10, height: 10, borderRadius: 5 },
+  usage: { fontSize: 13, paddingTop: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { height: 36, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontSize: 14 },
