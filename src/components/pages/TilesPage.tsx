@@ -59,6 +59,7 @@ import { useAppUsageMinutes, useTotalUsageMinutes } from '@/data/usageStore';
 import { useAppActions } from '@/hooks/useAppActions';
 import { useAppShortcuts } from '@/hooks/useAppShortcuts';
 import { useColors } from '@/hooks/useColors';
+import { useOnReturn } from '@/hooks/useOnReturn';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { usePageTextShadow } from '@/hooks/usePageTextShadow';
 import { useAnyHasNotification, useHasNotification } from '@/hooks/usePackagesWithNotifications';
@@ -872,6 +873,11 @@ function Collapse({ open, children }: { open: boolean; children: React.ReactNode
     return () => clearTimeout(timer);
   }, [open, shown]);
 
+  // Coming back from an app: an open drawer's grid is fully there, whatever the fade left behind.
+  useOnReturn(() => {
+    if (open) shown.value = 1;
+  });
+
   const style = useAnimatedStyle(() => ({ opacity: shown.value }));
 
   if (!present) return null;
@@ -886,6 +892,10 @@ function RowFade({ row, animate, children }: { row: number; animate: boolean; ch
     progress.value = withDelay(row * ROW_STAGGER_MS, withTiming(1, { duration: ROW_FADE_MS, easing: Easing.out(Easing.quad) }));
   }, [animate, row, progress]);
   const style = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ translateY: (progress.value - 1) * ROW_DROP }] }));
+  // Coming back from an app: no tile is left part-way through fading in.
+  useOnReturn(() => {
+    progress.value = 1;
+  });
   // Always the same wrapper (even once the opening is over), so the tiles inside are never remounted.
   return <Animated.View style={style}>{children}</Animated.View>;
 }

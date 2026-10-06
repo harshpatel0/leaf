@@ -2,11 +2,11 @@ import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Stack } from 'expo-router';
-import { useCallback, useEffect, useRef } from 'react';
-import { Dimensions, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Dimensions, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppActionsSheet } from '@/components/AppActionsSheet';
 import { CardsSheet } from '@/root/CardsSheet';
@@ -59,6 +59,18 @@ pruneRemovedCards();
 installRequestLogging();
 
 /**
+ * Coming back from an app, the window can briefly report no status bar inset, which drops every
+ * top-anchored thing (the pinned strip) under the clock. The status bar is always there: the inset never
+ * reads smaller than its height.
+ */
+function StableInsets({ children }: { children: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const top = Math.max(insets.top, RNStatusBar.currentHeight ?? 0);
+  const value = useMemo(() => ({ ...insets, top }), [insets, top]);
+  return <SafeAreaInsetsContext.Provider value={value}>{children}</SafeAreaInsetsContext.Provider>;
+}
+
+/**
  * Nothing async gates the first render: fonts are embedded at build time
  * (expo-font plugin in app.json), and every store hydrates synchronously from
  * MMKV. The app list re-syncs from native in the background after first paint.
@@ -99,6 +111,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.fill}>
       <KeyboardProvider>
         <SafeAreaProvider>
+          <StableInsets>
           <View
             style={[styles.fill, { backgroundColor: drawsPicture ? colors.backgroundSolid : colors.background }]}
             onLayout={onFirstLayout}
@@ -155,6 +168,7 @@ export default function RootLayout() {
               <CloseAnimation />
             </BlurTargetContext.Provider>
           </View>
+          </StableInsets>
         </SafeAreaProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>

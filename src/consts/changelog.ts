@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.0.5',
+    date: '2026-10-06',
+    changes: [
+      { kind: 'fixed', text: 'Coming home from an app, open drawers could show no tiles, leaving a blank gap. Their tiles are now made fully visible on return. A first go at it.' },
+      { kind: 'fixed', text: 'Coming home from an app, the pinned cards at the top could slide up under the status bar clock. The top edge now always leaves room for the status bar. A first go at it.' },
+    ],
+  },
+  {
     version: '1.9.0.4',
     date: '2026-10-06',
     changes: [
