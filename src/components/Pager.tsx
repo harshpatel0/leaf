@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppState, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   runOnJS,
   useAnimatedStyle,
   useDerivedValue,
@@ -158,6 +159,23 @@ export function Pager({ pages }: PagerProps) {
       if (finished) runOnJS(settle)(currentPage);
     });
   }, [currentPage, translateX, width, settle, lastNear, setNearPage]);
+
+  // Coming back from another app: a spring or drag cut off by the pause never finishes, leaving the
+  // row parked between pages (or on another one) while the store - and so the dots, search and blur -
+  // still name the old page. The store wins: drop whatever was running and sit exactly on its page.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      const page = currentPageRef.current;
+      cancelAnimation(translateX);
+      translateX.value = -page * width;
+      lastNear.value = page;
+      swipedTo.current = null;
+      setNearPage(page);
+      settle(page);
+    });
+    return () => sub.remove();
+  }, [translateX, width, lastNear, setNearPage, settle]);
 
   const pageProgress = useDerivedValue(() => -translateX.value / width);
 

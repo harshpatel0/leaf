@@ -25,6 +25,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { PageId } from '@/consts/pages';
 import { PinnedApps, PinnedWidgets, TuckVeil } from '@/components/pinned/PinnedStrip';
@@ -63,7 +65,6 @@ import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { launchShortcut } from '@/native/shortcuts';
 import { AppTile, TILE_HEIGHT_RATIO, type TileChip } from '@/ui/AppTile';
 import { LockTapArea } from '@/ui/LockTapArea';
-import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 import { formatDurationMinutes } from '@/utils/formatDuration';
 import { GrowInX } from '@/ui/micro';
 import { trayProgress, useStickyStripSpace } from '@/data/pinnedStripStore';
@@ -97,6 +98,8 @@ const VEIL_APPEAR_MS = 300;
 const FREED_TOP_KEEP = 18;
 /** Frosted room above the tray's tiles. */
 const TRAY_TOP_ROOM = 4;
+/** The lit edge along the tray's top border. */
+const VEIL_GLOW_HEIGHT = 56;
 
 /**
  * Tiles - the home page. Pinned widgets at the top; drawers as big heavy names
@@ -258,7 +261,9 @@ export function TilesPage() {
     return () => sub.remove();
   }, [trayOpen, setTray]);
 
-  const cell = (width - 2 * (PAGE_GUTTER - CELL_PAD)) / COLUMNS;
+  // Rounded down a hair so five cells (or 2+1+2 with wide tiles) always fit a row: with the exact
+  // fraction, float error in the sum could push the last tile of a full row onto the next one.
+  const cell = Math.floor(((width - 2 * (PAGE_GUTTER - CELL_PAD)) / COLUMNS) * 100) / 100 - 0.01;
 
   /** Launchable, visible apps by package - drawers skip anything uninstalled or hidden. */
   const appsByPackage = useMemo(() => {
@@ -441,9 +446,17 @@ export function TilesPage() {
   const stayShare = drawerVertical === 'top' ? 0 : 1;
   const contentCounterStyle = useAnimatedStyle(() => ({ transform: [{ translateY: tray.value * freedTop * stayShare }] }));
   // A blur rises from the bottom, fading in behind the tiles.
-  const veilStyle = useAnimatedStyle(() => ({
+  // The frost behind the tray: rides up with it (same travel, so it follows the finger) and fades in.
+  const frostStyle = useAnimatedStyle(() => ({
     opacity: tray.value * veilFade.value,
-    transform: [{ translateY: interpolate(tray.value, [0, 1], [60, 0]) }],
+    transform: [{ translateY: (1 - tray.value) * (trayHeight + trayBottom) }],
+  }));
+  // The veil's lit edge: rides the tray's top border exactly (same travel, so it follows the finger),
+  // stretching out of the edge as it comes up. No frost - the tiles bring their own surface.
+  const veilStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(tray.value, [0, 0.25, 1], [0, 1, 0.9]) * veilFade.value,
+    transformOrigin: 'top',
+    transform: [{ translateY: (1 - tray.value) * (trayHeight + trayBottom) }, { scaleY: interpolate(tray.value, [0, 1], [0.35, 1]) }],
   }));
   // Tucked below the screen (behind the bar) until swiped up.
   const trayStyle = useAnimatedStyle(() => ({
@@ -582,11 +595,26 @@ export function TilesPage() {
               <Animated.View
                 pointerEvents="none"
                 // Reaches well above the tiles, so they sit inside the frost with room on top.
-                style={[styles.veil, { height: trayHeight + trayBottom + 28 + TRAY_TOP_ROOM }, veilStyle]}
+                style={[styles.frost, { height: trayHeight + trayBottom + 28 + TRAY_TOP_ROOM }, frostStyle]}
               >
                 <BlurActiveContext.Provider value={veilLive}>
                   <SurfaceFill material="card" borderRadius={28} />
                 </BlurActiveContext.Provider>
+              </Animated.View>
+              <Animated.View
+                pointerEvents="none"
+                // Starts at the tray's top border and glows down into it.
+                style={[styles.veil, { bottom: trayBottom + trayHeight - VEIL_GLOW_HEIGHT + TRAY_TOP_ROOM }, veilStyle]}
+              >
+                <Svg width="100%" height={VEIL_GLOW_HEIGHT}>
+                  <Defs>
+                    <LinearGradient id="trayGlow" x1="0" y1="0" x2="0" y2="1">
+                      <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.22} />
+                      <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+                    </LinearGradient>
+                  </Defs>
+                  <Rect x="0" y="0" width="100%" height={VEIL_GLOW_HEIGHT} fill="url(#trayGlow)" />
+                </Svg>
               </Animated.View>
               <Animated.View
                 style={[styles.tray, { bottom: trayBottom, paddingHorizontal: PAGE_GUTTER - CELL_PAD }, trayStyle]}
@@ -1014,11 +1042,20 @@ const styles = StyleSheet.create({
   widgets: {
     overflow: 'hidden',
   },
-  veil: {
+  frost: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: -28,
+  },
+  veil: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: VEIL_GLOW_HEIGHT,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: 'hidden',
   },
   tray: {
     position: 'absolute',

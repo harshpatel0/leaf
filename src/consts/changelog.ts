@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.0.2',
+    date: '2026-10-06',
+    changes: [
+      { kind: 'fixed', text: 'Coming back from another app, Leaf now snaps to the page it says it is on, so Root, Tiles and the Drawer can’t disagree about where you are. Another go at it.' },
+      { kind: 'fixed', text: 'Tiles: a full row of wide and normal tiles (such as two wide tiles with a normal one) no longer drops its last tile onto the next row.' },
+      { kind: 'improved', text: 'The pinned shelf opens with its frost and a lit top edge that rise with your finger.' },
+    ],
+  },
+  {
     version: '1.9.0.1',
     date: '2026-10-06',
     changes: [
