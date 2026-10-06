@@ -287,6 +287,7 @@ export default function SettingsScreen() {
   const setShowPinnedInRoot = useUiStore((state) => state.setShowPinnedInRoot);
   const drawerVertical = useUiStore((state) => state.drawerVertical);
   const drawerHorizontal = useUiStore((state) => state.drawerHorizontal);
+  const folderBubbles = useUiStore((state) => state.folderBubbles);
   const autoPinLive = useUiStore((state) => state.autoPinLive);
   const useDrawers = useUiStore((state) => state.useDrawers);
   const doubleTapLock = useUiStore((state) => state.doubleTapLock);
@@ -604,6 +605,15 @@ export default function SettingsScreen() {
             keywords="align layout place drawers"
             value={DRAWER_POSITION_LABEL(drawerVertical, drawerHorizontal)}
             onPress={() => setSheet("drawerPosition")}
+          />
+          <Row
+            variant="toggle"
+            icon={<Rows3 size={18} color={colors.textMuted} />}
+            label="Folders open as bubbles"
+            description="On: a pinned folder's apps spring out above it as floating bubbles. Off: they open inline beside the folder, pushing the other tiles along"
+            keywords="folder bubbles floating inline open burst shelf pinned"
+            value={folderBubbles}
+            onValueChange={(on) => useUiStore.getState().setFolderBubbles(on)}
           />
           <Row
             variant="nav"

@@ -51,6 +51,8 @@ interface UiState {
   useDrawers: boolean;
   /** A double tap on a blank spot of a home page locks the screen (needs accessibility access). */
   doubleTapLock: boolean;
+  /** Shelf folders open as floating bubbles above the folder. Off (default): its tiles open inline beside it. */
+  folderBubbles: boolean;
   drawerVertical: DrawerVertical;
   drawerHorizontal: DrawerHorizontal;
   /** Pinned tiles wait below the screen until a gentle swipe up on Tiles. */
@@ -115,6 +117,7 @@ interface UiState {
   setProgressAsLive: (progressAsLive: boolean) => void;
   hideFromLive: (packageName: string) => void;
   unhideFromLive: (packageName: string) => void;
+  setFolderBubbles: (folderBubbles: boolean) => void;
   setDrawerPosition: (vertical: DrawerVertical, horizontal: DrawerHorizontal) => void;
   setHidePinnedTiles: (hidePinnedTiles: boolean) => void;
   setRememberPullOut: (rememberPullOut: boolean) => void;
@@ -159,6 +162,7 @@ export const useUiStore = create<UiState>()(
       progressAsLive: false,
       useDrawers: true,
       doubleTapLock: false,
+      folderBubbles: false,
       drawerVertical: 'bottom',
       drawerHorizontal: 'left',
       hidePinnedTiles: true,
@@ -206,6 +210,7 @@ export const useUiStore = create<UiState>()(
         set((state) =>
           state.liveHiddenPackages.includes(packageName) ? state : { liveHiddenPackages: [...state.liveHiddenPackages, packageName] },
         ),
+      setFolderBubbles: (folderBubbles) => set({ folderBubbles }),
       setDrawerPosition: (drawerVertical, drawerHorizontal) => set({ drawerVertical, drawerHorizontal }),
       setHidePinnedTiles: (hidePinnedTiles) => set({ hidePinnedTiles }),
       setRememberPullOut: (rememberPullOut) => set({ rememberPullOut }),
@@ -260,6 +265,7 @@ export const useUiStore = create<UiState>()(
         progressAsLive: state.progressAsLive,
         useDrawers: state.useDrawers,
         doubleTapLock: state.doubleTapLock,
+        folderBubbles: state.folderBubbles,
         drawerVertical: state.drawerVertical,
         drawerHorizontal: state.drawerHorizontal,
         hidePinnedTiles: state.hidePinnedTiles,

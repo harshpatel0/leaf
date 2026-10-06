@@ -39,6 +39,12 @@ export function onTileHeld(pkg: string, label: string) {
   useAppSheetStore.getState().open({ packageName: pkg, label });
 }
 
+/** Held on something inside an open sheet (a shortcut row): no sheet to open, but page swipes stand aside and a drag can start. */
+export function onSheetItemHeld() {
+  haptics.select();
+  useDragStore.setState({ holding: true });
+}
+
 /** Released (or cancelled) - page swipes come back. */
 export function onTileReleased() {
   useDragStore.setState({ holding: false });

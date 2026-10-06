@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Animated, { LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, ZoomIn, ZoomOut, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { hasPinnedCardRenderer, renderPinnedCard } from '@/components/pinned/registry';
 import { isShelfItem, LIVE_CARD_ID, usePinnedStore, type PinnedFolder, type PinnedShortcut } from '@/data/pinnedStore';
+import { MEMBER_STAGGER_MS } from '@/components/tiles/ShelfTiles';
 import { useRootStore, type WidgetType } from '@/data/rootStore';
+import { useShelfStore } from '@/data/shelfUiStore';
 import { useUiStore } from '@/data/uiStore';
 import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 
@@ -164,19 +166,23 @@ export function PinnedApps({
   renderApp,
   renderShortcut,
   renderFolder,
+  renderFolderMember,
 }: {
   renderApp: (packageName: string) => React.ReactNode;
   renderShortcut: (item: PinnedShortcut) => React.ReactNode;
   renderFolder: (item: PinnedFolder) => React.ReactNode;
+  /** One tile of an open folder (an app or a shortcut), by member key. */
+  renderFolderMember: (key: string) => React.ReactNode;
 }) {
   const items = usePinnedStore((state) => state.items);
+  const openFolderId = useShelfStore((state) => state.openFolderId);
   const shelf = items.filter(isShelfItem);
   if (shelf.length === 0) return null;
 
   return (
     <View style={styles.apps}>
-      {shelf.map((item) => (
-        <View key={item.id}>
+      {shelf.flatMap((item) => [
+        <Animated.View key={item.id} layout={LinearTransition.duration(220)}>
           {item.kind === 'app'
             ? renderApp(item.packageName)
             : item.kind === 'shortcut'
@@ -184,8 +190,21 @@ export function PinnedApps({
               : item.kind === 'folder'
                 ? renderFolder(item)
                 : null}
-        </View>
-      ))}
+        </Animated.View>,
+        // An open folder's tiles sit right after it, so everything behind them is pushed along (and wraps).
+        ...(item.kind === 'folder' && item.id === openFolderId
+          ? item.packageNames.map((key, i) => (
+              <Animated.View
+                key={`${item.id}/${key}`}
+                layout={LinearTransition.duration(220)}
+                entering={ZoomIn.duration(200).delay(i * MEMBER_STAGGER_MS)}
+                exiting={ZoomOut.duration(120)}
+              >
+                {renderFolderMember(key)}
+              </Animated.View>
+            ))
+          : []),
+      ])}
     </View>
   );
 }

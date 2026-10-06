@@ -5,12 +5,14 @@ import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput,
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 
+import { PageId } from '@/consts/pages';
 import { useAppSheetStore } from '@/data/appSheetStore';
 import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
 import { isShortcutKey, shortcutKey, usePinnedStore, useShortcutRefsStore, type PinnedFolder, type ShortcutRef } from '@/data/pinnedStore';
 import { folderKey, useShelfStore } from '@/data/shelfUiStore';
 import { placeShortcut, removeShortcutTile } from '@/data/shortcutTiles';
 import { DEFAULT_TILE_SETTINGS, useTilesStore, type TileStyle } from '@/data/tilesStore';
+import { useUiStore } from '@/data/uiStore';
 import { registerDropTarget, useDragStore, type DragSource } from '@/drag/dragStore';
 import { useAppDragGesture } from '@/drag/useAppDragGesture';
 import { useAppActions } from '@/hooks/useAppActions';
@@ -20,10 +22,10 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { launchShortcut } from '@/native/shortcuts';
 import { AppTile } from '@/ui/AppTile';
-import { Portal } from '@/ui/Portal';
 import { Sheet } from '@/ui/Sheet';
+import { Portal } from '@/ui/Portal';
 import { PressableSurface, Surface } from '@/ui/Surface';
-import { haptics } from '@/utils/haptics';
+import { getHapticsCapabilities, haptics } from '@/utils/haptics';
 
 /** Sizing shared with the grid's app tiles. */
 interface CellSize {
@@ -137,7 +139,7 @@ export function ShortcutTile({ shortcut, cell, pad, tileHeight, source, targetId
 /**
  * A folder on the shelf: a box of its own - accent-edged (or in its tile
  * style), with up to four of its apps' and shortcuts' icons in a little grid
- * and its name underneath. Tap: they spring out above it. Hold: rename it,
+ * and its name underneath. Tap: its tiles open out beside it (or spring out above it, in Settings). Hold: rename it,
  * restyle it, take things out, or break it up.
  */
 export function FolderTile({ folder, cell, pad, tileHeight, source }: { folder: PinnedFolder } & CellSize & { source: DragSource }) {
@@ -145,8 +147,7 @@ export function FolderTile({ folder, cell, pad, tileHeight, source }: { folder: 
   const fonts = useFontFamily();
   const members = useMembers(folder.packageNames);
   const style = useTilesStore((state) => (state.tileSettings[folderStyleKey(folder.id)] ?? DEFAULT_TILE_SETTINGS).style);
-  const boxRef = useRef<View | null>(null);
-  const open = useShelfStore((state) => state.burst?.folderId === folder.id);
+  const open = useShelfStore((state) => state.openFolderId === folder.id);
   const onAccent = style === 'marker';
   const key = folderKey(folder.id);
   // Hold: the folder editor; keep holding and move: drag it along the shelf.
@@ -155,6 +156,8 @@ export function FolderTile({ folder, cell, pad, tileHeight, source }: { folder: 
   // Something dragged over it goes inside.
   const targeted = useDragStore((state) => state.hover === key && state.drag?.pkg !== key);
   const bounceStyle = useBounceStyle(`app:${key}`);
+  const boxRef = useRef<View | null>(null);
+  const bubbles = useUiStore((state) => state.folderBubbles);
   const setView = useCallback(
     (view: View | null) => {
       boxRef.current = view;
@@ -163,7 +166,12 @@ export function FolderTile({ folder, cell, pad, tileHeight, source }: { folder: 
     [key],
   );
 
+  // Inline: its tiles open out beside it. Bubbles: they spring out above it.
   const spring = () => {
+    if (!bubbles) {
+      toggleFolder(folder.id, folder.packageNames.length);
+      return;
+    }
     haptics.select();
     boxRef.current?.measureInWindow((x, y, w, h) => {
       useShelfStore.setState({ burst: { folderId: folder.id, x, y, w, h } });
@@ -209,6 +217,75 @@ function MiniIcon({ member }: { member: Member }) {
   return icon ? <Image source={{ uri: icon }} style={styles.miniIcon} contentFit="contain" transition={0} /> : <View style={styles.miniIcon} />;
 }
 
+// --- Opening a folder: its tiles slide in beside it, pushing the rest of the shelf along ---
+
+/** Each member pops in this long after the one before; the haptics follow the same beat. */
+export const MEMBER_STAGGER_MS = 60;
+/** The first click lands as the first tile is visibly on its way in. */
+const FIRST_CLICK_MS = 90;
+const MAX_CLICKS = 3;
+
+let clickTimers: ReturnType<typeof setTimeout>[] = [];
+
+/** Opens the folder inline (or folds it back). Rich-haptic phones feel a faint click per tile as it lands; others one soft tick. */
+export function toggleFolder(folderId: string, count: number): void {
+  clickTimers.forEach(clearTimeout);
+  clickTimers = [];
+  const opening = useShelfStore.getState().openFolderId !== folderId;
+  useShelfStore.setState({ openFolderId: opening ? folderId : null });
+  if (!opening) {
+    haptics.tick();
+    return;
+  }
+  if (!getHapticsCapabilities().hasRichHaptics) {
+    clickTimers.push(setTimeout(() => haptics.tick(), FIRST_CLICK_MS));
+    return;
+  }
+  for (let i = 0; i < Math.min(MAX_CLICKS, count); i++) {
+    clickTimers.push(setTimeout(() => haptics.faint(), FIRST_CLICK_MS + i * MEMBER_STAGGER_MS));
+  }
+}
+
+/** Mounted once (on Tiles): keeps the open folder honest, and hosts the folder editor. */
+export function ShelfOverlays() {
+  const openFolderId = useShelfStore((state) => state.openFolderId);
+  const editing = useShelfStore((state) => state.editing);
+  const count = usePinnedStore((state) => {
+    const folder = state.items.find((i) => i.kind === 'folder' && i.id === openFolderId) as PinnedFolder | undefined;
+    return folder?.packageNames.length ?? 0;
+  });
+
+  // Emptied or broken up: nothing left to show.
+  useEffect(() => {
+    if (openFolderId && count === 0) useShelfStore.setState({ openFolderId: null });
+  }, [openFolderId, count]);
+
+  // Back folds it away; so does leaving the Tiles page (it only opens temporarily).
+  useEffect(() => {
+    if (!openFolderId) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      useShelfStore.setState({ openFolderId: null });
+      return true;
+    });
+    const unsub = useUiStore.subscribe((state, prev) => {
+      if (state.nearPage !== prev.nearPage && state.nearPage !== PageId.Tiles) useShelfStore.setState({ openFolderId: null });
+    });
+    return () => {
+      sub.remove();
+      unsub();
+    };
+  }, [openFolderId]);
+
+  const burst = useShelfStore((state) => state.burst);
+  return (
+    <>
+      {burst ? <FolderBurst key={burst.folderId} {...burst} /> : null}
+      <FolderEditor folderId={editing} onClose={() => useShelfStore.setState({ editing: null })} />
+    </>
+  );
+}
+
+
 // --- The burst: a folder's apps springing out above it ---
 
 const BURST_ICON = 52;
@@ -217,18 +294,6 @@ const BURST_PER_ROW = 4;
 const BURST_GAP = 14;
 /** Each app leaves a moment after the one before. */
 const BURST_STAGGER_MS = 28;
-
-/** Mounted once (on Tiles): the open folder's apps, and the folder editor. */
-export function ShelfOverlays() {
-  const burst = useShelfStore((state) => state.burst);
-  const editing = useShelfStore((state) => state.editing);
-  return (
-    <>
-      {burst ? <FolderBurst key={burst.folderId} {...burst} /> : null}
-      <FolderEditor folderId={editing} onClose={() => useShelfStore.setState({ editing: null })} />
-    </>
-  );
-}
 
 function clearBurst() {
   useShelfStore.setState({ burst: null });

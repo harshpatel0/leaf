@@ -3,7 +3,7 @@ import { Gesture } from 'react-native-gesture-handler';
 import { runOnJS, useSharedValue } from 'react-native-reanimated';
 
 import { usePagerGesture } from '@/context/PagerGestureContext';
-import { beginDrag, finishDrag, onTileHeld, onTileReleased, setDragHover } from '@/drag/dragActions';
+import { beginDrag, finishDrag, onSheetItemHeld, onTileHeld, onTileReleased, setDragHover } from '@/drag/dragActions';
 import { dragX, dragY, hitTest, type DragSource } from '@/drag/dragStore';
 
 /** Hold this long: the app's sheet opens. */
@@ -23,6 +23,11 @@ export interface AppDragOptions {
   height: number;
   /** Inset of the tile inside the gesture's view (the cell's padding). */
   inset?: number;
+  /**
+   * Set for a row inside an open sheet: the hold doesn't open a sheet (it's already open), `onHold`
+   * runs instead, and the lifted tile is centred on the finger (the row is much wider than a tile).
+   */
+  fromSheet?: () => void;
 }
 
 /**
@@ -31,7 +36,7 @@ export interface AppDragOptions {
  * the sheet goes down and the tile lifts off to be dropped on another spot,
  * another drawer, the pin zone, or Uninstall / Remove / Unpin at the top.
  */
-export function useAppDragGesture({ pkg, label, iconUri, source, width, height, inset = 0 }: AppDragOptions) {
+export function useAppDragGesture({ pkg, label, iconUri, source, width, height, inset = 0, fromSheet }: AppDragOptions) {
   const pager = usePagerGesture();
   const armed = useSharedValue(false);
   const dragging = useSharedValue(false);
@@ -49,6 +54,11 @@ export function useAppDragGesture({ pkg, label, iconUri, source, width, height, 
     const begin = (gx: number, gy: number) =>
       beginDrag({ pkg, label, iconUri, source: src, width, height, grabX: gx, grabY: gy });
 
+    const sheetRow = !!fromSheet;
+    const held = () => {
+      fromSheet?.();
+      onSheetItemHeld();
+    };
     let hold = Gesture.LongPress()
       .minDuration(HOLD_MS)
       .maxDistance(HOLD_SLOP)
@@ -56,9 +66,10 @@ export function useAppDragGesture({ pkg, label, iconUri, source, width, height, 
         armed.value = true;
         startX.value = e.absoluteX;
         startY.value = e.absoluteY;
-        grabX.value = e.x - inset;
-        grabY.value = e.y - inset;
-        runOnJS(onTileHeld)(pkg, label);
+        grabX.value = sheetRow ? width / 2 : e.x - inset;
+        grabY.value = sheetRow ? height / 2 : e.y - inset;
+        if (sheetRow) runOnJS(held)();
+        else runOnJS(onTileHeld)(pkg, label);
       });
     // The pager waits while a tile is held, so a drag never flips pages under it.
     if (pager) hold = hold.blocksExternalGesture(pager);
@@ -97,5 +108,5 @@ export function useAppDragGesture({ pkg, label, iconUri, source, width, height, 
     return Gesture.Simultaneous(hold, move);
     // `source` is folded into sourceKey so a new object each render doesn't rebuild the gesture.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pkg, label, iconUri, sourceKey, width, height, inset, pager, armed, dragging, startX, startY, grabX, grabY, hover]);
+  }, [pkg, label, iconUri, sourceKey, width, height, inset, fromSheet, pager, armed, dragging, startX, startY, grabX, grabY, hover]);
 }

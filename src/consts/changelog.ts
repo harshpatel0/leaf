@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.0.4',
+    date: '2026-10-06',
+    changes: [
+      { kind: 'new', text: 'Hold one of an app’s shortcuts in its menu and drag it out: drop it on the shelf, into a folder or into a drawer to keep it as a tile.' },
+      { kind: 'improved', text: 'Folders now open inline: tap one and its tiles slide in beside it, pushing the rest of the shelf along, with a soft vibration timed to the animation. They’re real tiles, so you can hold or drag them out.' },
+      { kind: 'new', text: 'Settings → Folders open as bubbles brings back the floating bubbles above the folder, if you prefer them.' },
+    ],
+  },
+  {
     version: '1.9.0.3',
     date: '2026-10-06',
     changes: [

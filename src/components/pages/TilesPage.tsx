@@ -508,6 +508,22 @@ export function TilesPage() {
     [cell, shelfTileHeight],
   );
 
+  // A member of the open folder: a real tile (tap, hold for its sheet, drag it out). It isn't a place to drop things.
+  const refs = useShortcutRefsStore((state) => state.refs);
+  const renderFolderMember = useCallback(
+    (key: string) => {
+      if (isShortcutKey(key)) {
+        const ref = refs[key];
+        return ref ? (
+          <ShortcutTile shortcut={ref} cell={cell} pad={CELL_PAD} tileHeight={shelfTileHeight} source={PINNED_SOURCE} targetId={`member:${key}`} />
+        ) : null;
+      }
+      const app = appsByPackage.get(key);
+      return app ? <TileCell app={app} cell={cell} source={PINNED_SOURCE} targetId={`member:${key}`} /> : null;
+    },
+    [refs, appsByPackage, cell, shelfTileHeight],
+  );
+
   // Leaf Assistant's pull-down stands aside while a tile is held or dragged, and while the tray is up (a pull down tucks it away).
   useEffect(() => {
     pullGate.blocked.value = holding || trayOpen ? 1 : 0;
@@ -599,7 +615,7 @@ export function TilesPage() {
               {/* Pinned apps sit at the bottom, just above the bar - unless tucked away. */}
               {trayMode ? <Animated.View style={trayRoomStyle} /> : (
                 <View style={styles.pinned}>
-                  <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} />
+                  <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} renderFolderMember={renderFolderMember} />
                 </View>
               )}
               </Animated.View>
@@ -638,7 +654,7 @@ export function TilesPage() {
                 pointerEvents={trayOpen ? 'box-none' : 'none'}
                 onLayout={(e: LayoutChangeEvent) => setTrayHeight(e.nativeEvent.layout.height)}
               >
-                <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} />
+                <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} renderFolderMember={renderFolderMember} />
               </Animated.View>
               {/* A faint hint that something waits below. */}
               <Animated.View pointerEvents="none" style={[styles.trayHandle, { bottom: trayBottom - 2, backgroundColor: colors.onPageFaint }, handleStyle]} />

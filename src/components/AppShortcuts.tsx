@@ -1,12 +1,14 @@
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pin, PinOff } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
-import { isShortcutPinned, shortcutKey, usePinnedStore } from '@/data/pinnedStore';
+import { isShortcutPinned, shortcutKey, usePinnedStore, useShortcutRefsStore, type ShortcutRef } from '@/data/pinnedStore';
 import { placeShortcut, removeShortcutTile } from '@/data/shortcutTiles';
 import { useTilesStore } from '@/data/tilesStore';
+import { useAppDragGesture } from '@/drag/useAppDragGesture';
 import { useAppShortcuts } from '@/hooks/useAppShortcuts';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -49,30 +51,74 @@ export function AppShortcuts({ packageName, onLaunched }: { packageName: string;
   return (
     <View style={styles.list}>
       <Text style={[styles.heading, { color: colors.textFaint, fontFamily: fonts.medium }]}>Shortcuts</Text>
-      {enabled.map((shortcut) => {
-        const icon = shortcut.icon ?? appIcon;
-        return (
-          <PressableSurface
-            key={shortcut.id}
-            material="inset"
-            radius={16}
-            style={styles.row}
-            onPress={() => {
-              haptics.select();
-              void launchShortcut(packageName, shortcut.id);
-              onLaunched();
-            }}
-          >
-            {icon ? <Image source={{ uri: icon }} style={styles.icon} contentFit="contain" transition={0} /> : <View style={styles.icon} />}
-            <Text style={[styles.label, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
-              {shortcut.longLabel || shortcut.shortLabel}
-            </Text>
-            {/* Pin it to the bottom shelf as its own tile (a Wallet card, a chat…). */}
-            <ShortcutPin packageName={packageName} shortcut={shortcut} />
-          </PressableSurface>
-        );
-      })}
+      {enabled.map((shortcut) => (
+        <ShortcutRow key={shortcut.id} packageName={packageName} shortcut={shortcut} appIcon={appIcon} onLaunched={onLaunched} />
+      ))}
     </View>
+  );
+}
+
+/** Tiles lifted out of the sheet are about this big. */
+const DRAG_TILE = 84;
+
+/** One shortcut: tap to run it; hold and drag it out of the sheet onto the shelf, a folder or a drawer. */
+function ShortcutRow({
+  packageName,
+  shortcut,
+  appIcon,
+  onLaunched,
+}: {
+  packageName: string;
+  shortcut: NativeShortcut;
+  appIcon: string | null;
+  onLaunched: () => void;
+}) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const icon = shortcut.icon ?? appIcon;
+  const label = shortcut.shortLabel || shortcut.longLabel;
+  const key = shortcutKey(packageName, shortcut.id);
+  const iconUri = shortcut.icon;
+  // Dropping it somewhere makes it a tile, which needs its name and icon remembered first.
+  const remember = useCallback(() => {
+    const ref: ShortcutRef = { packageName, shortcutId: shortcut.id, label, iconUri };
+    useShortcutRefsStore.getState().remember(ref);
+  }, [packageName, shortcut.id, label, iconUri]);
+  const gesture = useAppDragGesture({
+    pkg: key,
+    label,
+    iconUri: icon,
+    source: { kind: 'list' },
+    width: DRAG_TILE,
+    height: DRAG_TILE,
+    fromSheet: remember,
+  });
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <View collapsable={false}>
+        <PressableSurface
+          material="inset"
+          radius={16}
+          style={styles.row}
+          // A hold belongs to the drag: without this, letting go after a hold would also run the shortcut.
+          onLongPress={() => {}}
+          delayLongPress={350}
+          onPress={() => {
+            haptics.select();
+            void launchShortcut(packageName, shortcut.id);
+            onLaunched();
+          }}
+        >
+          {icon ? <Image source={{ uri: icon }} style={styles.icon} contentFit="contain" transition={0} /> : <View style={styles.icon} />}
+          <Text style={[styles.label, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
+            {shortcut.longLabel || shortcut.shortLabel}
+          </Text>
+          {/* Pin it to the bottom shelf as its own tile (a Wallet card, a chat…). */}
+          <ShortcutPin packageName={packageName} shortcut={shortcut} />
+        </PressableSurface>
+      </View>
+    </GestureDetector>
   );
 }
 

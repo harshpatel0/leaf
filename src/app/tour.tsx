@@ -69,7 +69,7 @@ const SLIDES: Slide[] = [
     points: [
       { how: 'Pin an app', what: 'It sits just above the bar, always in reach.' },
       { how: 'Pin a card', what: 'A Root widget becomes a slim strip at the top of Tiles.' },
-      { how: 'Folders', what: 'Group apps and shortcuts into one tile - tap to burst it open.' },
+      { how: 'Folders', what: 'Group apps and shortcuts into one tile - tap to open it out beside the folder.' },
       { how: 'Tuck away', what: 'Optionally hide pinned tiles below the screen; swipe up from the bottom to bring them back.' },
     ],
   },
