@@ -51,12 +51,12 @@ const firstParagraph = (text: string) => text.split(/\n\s*\n/)[0].trim();
 export function SongExtras({ session, fullscreen }: { session: NativeMediaSession; fullscreen: boolean }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const { info, loading, held, fetchNow } = useSongInfo(session, true);
+  const { info, loading, held, missing, fetchNow } = useSongInfo(session, true);
   const hasGeniusKey = useServiceKey('genius') !== null;
   const [overviewOpen, setOverviewOpen] = useState(false);
 
   const hasNothing = !info || (!info.lyrics && !info.overview);
-  if (held && hasNothing) return <FetchPrompt onFetch={fetchNow} hasGeniusKey={hasGeniusKey} />;
+  if (held && hasNothing) return <FetchPrompt onFetch={fetchNow} missing={missing} />;
   if (loading && !info) return <ActivityIndicator size="small" color={colors.textFaint} style={styles.loading} />;
   if (!info || (!info.lyrics && !info.overview)) {
     if (!info) return null;
@@ -74,7 +74,7 @@ export function SongExtras({ session, fullscreen }: { session: NativeMediaSessio
 
   return (
     <View style={styles.gap}>
-      {held ? <FetchPrompt onFetch={fetchNow} hasGeniusKey={hasGeniusKey} /> : null}
+      {held ? <FetchPrompt onFetch={fetchNow} missing={missing} /> : null}
       {info.lyrics ? <Lyrics session={session} lines={info.lyrics} fullscreen={fullscreen} /> : null}
       {info.overview ? (
         <>
@@ -106,19 +106,19 @@ export function SongExtras({ session, fullscreen }: { session: NativeMediaSessio
  * Nothing about the song has been looked up: that would send its title and artist to LRCLIB (and Genius, with a key). The button
  * does it for this song; the switch makes it automatic from then on.
  */
-function FetchPrompt({ onFetch, hasGeniusKey }: { onFetch: () => void; hasGeniusKey: boolean }) {
+function FetchPrompt({ onFetch, missing }: { onFetch: () => void; missing: { lyrics: boolean; genius: boolean } }) {
   const colors = useColors();
   const fonts = useFontFamily();
   return (
     <View style={styles.about}>
       <Pressable style={styles.overviewRow} onPress={onFetch} hitSlop={8}>
         <CloudDownload size={16} color={colors.accent} />
-        <Text style={[styles.link, { color: colors.accentText, fontFamily: fonts.semibold }]}>{hasGeniusKey ? 'Get lyrics and song summary' : 'Get lyrics'}</Text>
+        <Text style={[styles.link, { color: colors.accentText, fontFamily: fonts.semibold }]}>{missing.lyrics && missing.genius ? 'Get lyrics and song summary' : missing.genius ? 'Get song summary' : 'Get lyrics'}</Text>
       </Pressable>
       <View style={styles.overviewRow}>
         <ShieldCheck size={13} color={colors.textFaint} />
         <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular, flexShrink: 1 }]}>
-          {`Not fetched automatically - this sends the song and artist to LRCLIB${hasGeniusKey ? ' and Genius' : ''}. `}
+          {`Not fetched automatically - this sends the song and artist to ${missing.lyrics && missing.genius ? 'LRCLIB and Genius' : missing.genius ? 'Genius' : 'LRCLIB'}.`}
         </Text>
       </View>
       <Pressable onPress={() => useUiStore.getState().setAutoFetchSongInfo(true)} hitSlop={8}>

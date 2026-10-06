@@ -204,6 +204,13 @@ function loadSaved(): Saved {
   return saved;
 }
 
+/** A kept "nothing found" is believed for a week, then asked again. */
+const NEGATIVE_MS = 7 * 86_400_000;
+function usable<T extends { at: number }>(entry: T | undefined, hasContent: (entry: T) => boolean): T | undefined {
+  if (!entry) return undefined;
+  return hasContent(entry) || Date.now() - entry.at < NEGATIVE_MS ? entry : undefined;
+}
+
 function keepNewest<T extends { at: number }>(entries: Record<string, T>): Record<string, T> {
   const all = Object.entries(entries);
   if (all.length <= SAVED_MAX) return entries;
@@ -228,7 +235,7 @@ const songKey = (artist: string, title: string) => `${norm(artist)}|${norm(clean
 const cache = new Map<string, SongInfo>();
 
 /** What's known about the playing track; null until looked up (and while it can't be, e.g. a podcast). */
-export function useSongInfo(session: NativeMediaSession, enabled: boolean): { info: SongInfo | null; loading: boolean; held: boolean; fetchNow: () => void } {
+export function useSongInfo(session: NativeMediaSession, enabled: boolean): { info: SongInfo | null; loading: boolean; held: boolean; missing: { lyrics: boolean; genius: boolean }; fetchNow: () => void } {
   const { artist } = cleanArtist(session.artist);
   const title = session.title;
   const geniusKey = useServiceKey('genius');
@@ -237,7 +244,7 @@ export function useSongInfo(session: NativeMediaSession, enabled: boolean): { in
   const auto = useUiStore((s) => s.autoFetchSongInfo);
   // The song the person pressed "Get lyrics" for: nothing is sent for a song before that, unless auto-fetch is on.
   const [asked, setAsked] = useState<string | null>(null);
-  const [state, setState] = useState<{ key: string; info: SongInfo | null; loading: boolean; held?: boolean }>({ key, info: cache.get(key) ?? null, loading: false });
+  const [state, setState] = useState<{ key: string; info: SongInfo | null; loading: boolean; missing?: { lyrics: boolean; genius: boolean } }>({ key, info: cache.get(key) ?? null, loading: false });
 
   useEffect(() => {
     if (!enabled || !song) return;
@@ -249,38 +256,40 @@ export function useSongInfo(session: NativeMediaSession, enabled: boolean): { in
     let cancelled = false;
     const id = songKey(artist ?? '', title);
     const kept = loadSaved();
+    const keptLyrics = usable(kept.lyrics[id], (e) => e.lines.length > 0);
+    const keptGenius = usable(kept.genius[id], (e) => e.overview.length > 0);
     // Anything not already on the phone means asking a server about this song: only when allowed or asked.
-    const needsNetwork = !kept.lyrics[id] || (!!serviceKey('genius') && !kept.genius[id]);
-    if (needsNetwork && !auto && asked !== key) {
-      const keptLyrics = kept.lyrics[id];
-      const keptGenius = kept.genius[id];
+    const missing = { lyrics: !keptLyrics, genius: !!serviceKey('genius') && !keptGenius };
+    if ((missing.lyrics || missing.genius) && !auto && asked !== key) {
       const partial: SongInfo | null =
-        keptLyrics || keptGenius
-          ? { lyrics: keptLyrics ? (keptLyrics.lines as LyricLine[]) : null, overview: keptGenius?.overview ?? null, geniusUrl: keptGenius?.url ?? null, problems: [] }
+        keptLyrics?.lines.length || keptGenius?.overview
+          ? { lyrics: keptLyrics?.lines.length ? (keptLyrics.lines as LyricLine[]) : null, overview: keptGenius?.overview || null, geniusUrl: keptGenius?.url ?? null, problems: [] }
           : null;
-      setState({ key, info: partial, loading: false, held: true });
+      setState({ key, info: partial, loading: false, missing });
       return;
     }
     setState({ key, info: null, loading: true });
     void (async () => {
-      const keptLyrics = kept.lyrics[id];
-      const keptGenius = kept.genius[id];
       const [found, genius] = await Promise.all([
         // What was found before isn't asked for again.
         keptLyrics
-          ? Promise.resolve({ lines: keptLyrics.lines as LyricLine[] | null, problems: [] as string[] })
+          ? Promise.resolve({ lines: keptLyrics.lines.length ? (keptLyrics.lines as LyricLine[]) : null, problems: [] as string[] })
           : findLyrics(title, artist ?? '', session.album ?? null, session.durationMs ?? null),
         keptGenius
-          ? Promise.resolve({ overview: keptGenius.overview as string | null, url: keptGenius.url, problem: null as string | null })
+          ? Promise.resolve({ overview: (keptGenius.overview || null) as string | null, url: keptGenius.url, problem: null as string | null })
           : (serviceKey('genius')
               ? fetchOverview(title, artist ?? '', serviceKey('genius') as string).then((o) => ({ ...o, problem: null as string | null }))
               : Promise.resolve({ overview: null, url: null, problem: null as string | null })
             ).catch((e) => ({ overview: null, url: null, problem: `Genius: ${e instanceof Error ? e.message : 'failed'}` })),
       ]);
-      if ((found.lines && !keptLyrics) || (genius.overview && !keptGenius)) {
+      // A clean "nothing found" is kept too (for a week), so a song with no lyrics doesn't ask every time the card opens.
+      const askedGenius = !!serviceKey('genius');
+      const learnLyrics = !keptLyrics && (found.lines || found.problems.length === 0);
+      const learnGenius = !keptGenius && askedGenius && (genius.overview || !genius.problem);
+      if (learnLyrics || learnGenius) {
         save((current) => {
-          if (found.lines && !keptLyrics) current.lyrics[id] = { at: Date.now(), lines: found.lines };
-          if (genius.overview && !keptGenius) current.genius[id] = { at: Date.now(), overview: genius.overview, url: genius.url };
+          if (learnLyrics) current.lyrics[id] = { at: Date.now(), lines: found.lines ?? [] };
+          if (learnGenius) current.genius[id] = { at: Date.now(), overview: genius.overview ?? '', url: genius.url };
         });
       }
       const problems = [...found.problems, ...(genius.problem ? [genius.problem] : [])];
@@ -299,7 +308,8 @@ export function useSongInfo(session: NativeMediaSession, enabled: boolean): { in
   return {
     info: current ? state.info : (cache.get(key) ?? null),
     loading: current ? state.loading : false,
-    held: current && !!state.held && enabled && song,
+    held: current && !!state.missing && enabled && song,
+    missing: (current && state.missing) || { lyrics: false, genius: false },
     fetchNow: () => setAsked(key),
   };
 }

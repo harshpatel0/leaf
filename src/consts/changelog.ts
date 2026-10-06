@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.1',
+    date: '2026-10-06',
+    changes: [
+      { kind: 'improved', text: 'TransTrack’s stop alert is now one button at the bottom of the open card (“I’m on the train / bus · tell me at …”). It takes the train or bus leaving first, instead of a button on every departure.' },
+      { kind: 'fixed', text: 'The Media card’s “Get lyrics” prompt now says exactly what is missing (lyrics, the song summary, or both) and who the song is sent to, instead of looking like saved lyrics were being fetched again.' },
+      { kind: 'fixed', text: 'A song with no lyrics or no Genius article is remembered for a week, so the card stops asking about it every time it opens.' },
+    ],
+  },
+  {
     version: '1.10.0',
     date: '2026-10-06',
     changes: [

@@ -75,7 +75,7 @@ import { alertDates, type ServiceAlert } from '@/root/widgets/commute/alerts';
 import { delayMinutes, isLateNight, lineEnds, lineStations, stationLabel, TRAIN_LINES } from '@/root/widgets/commute/trains';
 import { busStatus, busWhereText, whereText } from '@/root/widgets/commute/describe';
 import { TRAVEL_MODES } from '@/root/widgets/commute/travel';
-import { Surface } from '@/ui/Surface';
+import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
 
@@ -294,7 +294,6 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           rows={upcomingFor(stop, state, now, open ? EXPANDED_ROWS : COLLAPSED_ROWS)}
           now={now}
           live={{ cardId: card.id, on: isTracking(data, stop.id, now) }}
-          boarding={open && !ride ? { cardId: card.id, target: alertTargetOf(data, stop) } : null}
           realtime={realtime}
           onRefresh={() => manualRefresh(shown, realtime)}
           mapped={!eachMap && watch && mapStops.length > 1 && stop.id === watch.id ? true : false}
@@ -302,10 +301,46 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           map={eachMap && mapStops.some((m) => m.id === stop.id) ? <StopMap stop={stop} state={state} now={now} height={fullscreen ? 240 : 170} ticking={active} /> : undefined}
         />
       ))}
+      {open && !ride ? <BoardButton cardId={card.id} data={data} stops={shown} state={state} now={now} /> : null}
       {!open && stops.length > COLLAPSED_STOPS ? (
         <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.medium }]}>+{stops.length - COLLAPSED_STOPS} more</Text>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * The stop alert's one button, at the bottom of the card: you're taken to be on the train or bus that's leaving first (the one at
+ * the platform or stand now), whichever of the card's stops it's from. Needs a get-off place set for that stop's group.
+ */
+function BoardButton({ cardId, data, stops, state, now }: { cardId: string; data: CommuteData; stops: CommuteStop[]; state: Parameters<typeof upcomingFor>[1]; now: number }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  let pick: { stop: CommuteStop; row: Upcoming; target: AlertTarget } | null = null;
+  for (const stop of stops) {
+    const target = alertTargetOf(data, stop);
+    if (!target) continue;
+    const row = upcomingFor(stop, state, now, EXPANDED_ROWS).find((r) => (r.train ? !r.train.cancelled && !r.train.notListed : stop.kind === 'bus'));
+    if (row && (!pick || row.time < pick.row.time)) pick = { stop, row, target };
+  }
+  if (!pick) return null;
+  const { stop, row, target } = pick;
+  return (
+    <PressableSurface
+      material="inset"
+      radius={16}
+      style={styles.boardButton}
+      onPress={() => {
+        const result = startRide(cardId, stop, row);
+        if (result === true) haptics.confirm();
+        else Alert.alert('Can’t set that alert', result);
+      }}
+    >
+      <BellRing size={15} color={colors.accentText} />
+      <Text style={[styles.detail, { color: colors.accentText, fontFamily: fonts.bold }]} numberOfLines={1}>
+        {`I’m on the ${row.kind === 'train' ? 'train' : 'bus'} · tell me at ${targetLabel(target)}`}
+      </Text>
+    </PressableSurface>
   );
 }
 
@@ -590,7 +625,6 @@ function StopBlock({
   rows,
   now,
   live,
-  boarding = null,
   realtime = false,
   onRefresh,
   mapped = false,
@@ -601,8 +635,6 @@ function StopBlock({
   rows: Upcoming[];
   now: number;
   live: { cardId: string; on: boolean } | null;
-  /** The stop alert: where this card's group gets off, for the "I'm on this train" button on each departure. */
-  boarding?: { cardId: string; target: AlertTarget | null } | null;
   /** Realtime buses are on for this card. */
   realtime?: boolean;
   /** Refresh the card's live times (once a minute); returns whether it went ahead. */
@@ -706,7 +738,7 @@ function StopBlock({
           </Text>
         )
       ) : (
-        rows.map((row) => <DepartureRow key={row.key} row={row} stop={stop} now={now} stale={stale} boarding={boarding} />)
+        rows.map((row) => <DepartureRow key={row.key} row={row} stop={stop} now={now} stale={stale} />)
       )}
     </View>
   );
@@ -721,7 +753,7 @@ function noTrainsText(disruption: string | null, nextTrain: number | null, now: 
   return 'No trains listed right now - the line may be disrupted';
 }
 
-function DepartureRow({ row, stop, now, stale = false, boarding = null }: { row: Upcoming; stop: CommuteStop; now: number; stale?: boolean; boarding?: { cardId: string; target: AlertTarget | null } | null }) {
+function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: CommuteStop; now: number; stale?: boolean }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const train = row.train;
@@ -788,20 +820,6 @@ function DepartureRow({ row, stop, now, stale = false, boarding = null }: { row:
           <Text style={[styles.detail, { color: colors.accentText, fontFamily: fonts.medium }]} numberOfLines={2}>
             {where}
           </Text>
-        ) : null}
-        {boarding?.target && ((stop.kind === 'train' && train && !train.cancelled && !train.notListed) || (stop.kind === 'bus' && !train)) ? (
-          <Pressable
-            hitSlop={6}
-            style={styles.onTrain}
-            onPress={() => {
-              const result = startRide(boarding.cardId, stop, row);
-              if (result === true) haptics.confirm();
-              else Alert.alert('Can\u2019t set that alert', result);
-            }}
-          >
-            <BellRing size={13} color={colors.accentText} />
-            <Text style={[styles.detail, { color: colors.accentText, fontFamily: fonts.bold }]}>{`I\u2019m on this ${stop.kind === 'train' ? 'train' : 'bus'} \u00b7 tell me at ${targetLabel(boarding.target)}`}</Text>
-          </Pressable>
         ) : null}
       </Pressable>
     </View>
@@ -1920,11 +1938,13 @@ const styles = StyleSheet.create({
   gap: {
     gap: 10,
   },
-  onTrain: {
+  boardButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
   ride: {
     flexDirection: 'row',
