@@ -255,6 +255,11 @@ class AppsModule : Module() {
       LiveUpdates.post(context, tag, spec)
     }
 
+    // The stop alert's two quiet beeps: only on headphones; false when the sound would have come out of the speaker.
+    Function("playStopBeeps") {
+      StopBeeps.play(context)
+    }
+
     Function("cancelLiveUpdate") { tag: String ->
       LiveUpdates.cancel(context, tag)
     }

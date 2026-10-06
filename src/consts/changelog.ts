@@ -21,6 +21,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.0.7',
+    date: '2026-10-06',
+    changes: [
+      { kind: 'new', text: 'TransTrack stop alert: pick where to get off for each group, tap “I’m on this train” on a departure, and Leaf counts down to your stop as a live notification. It works from the timetable, with one live check shortly before the station two stops short.' },
+      { kind: 'new', text: 'Optional two quiet beeps shortly before your stop, on headphones only (TransTrack settings → Stop alert). Off unless you turn it on; there is no alarm.' },
+      { kind: 'improved', text: 'Leaf Assistant’s calendar answer shows today’s events, or the next event when today is clear, and “what do I need to do?” can use it too.' },
+      { kind: 'improved', text: 'Archived cards no longer poll the web by themselves; only Leaf Assistant can use what they kept.' },
+      { kind: 'fixed', text: 'TransTrack’s collapsed and expanded cards could show different minutes for the same train, and the open card redrew every second. Both now agree and run lighter.' },
+      { kind: 'fixed', text: 'Bullets, numbers and checkboxes lined up with their lines in Notes exported to PDF.' },
+      { kind: 'fixed', text: 'The Screen Time total now lines up with the card title.' },
+    ],
+  },
+  {
     version: '1.9.0.6',
     date: '2026-10-06',
     changes: [

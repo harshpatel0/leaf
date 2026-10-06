@@ -1,5 +1,5 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { BusFront, ChevronDown, ChevronUp, CalendarClock, Eye, GripVertical, Minus, Pencil, Plus, Radio, Search, Signal, TrainFront, TriangleAlert, X } from 'lucide-react-native';
+import { BellRing, BusFront, ChevronDown, ChevronUp, CalendarClock, Eye, GripVertical, Minus, Pencil, Plus, Radio, Search, Signal, TrainFront, TriangleAlert, X } from 'lucide-react-native';
 import * as Linking from 'expo-linking';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
@@ -15,7 +15,7 @@ import { SETTLE_DELAY } from '@/root/settleDelay';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { useNow, useNowSeconds } from '@/hooks/useNow';
+import { useNow, useNowEvery, useNowSeconds } from '@/hooks/useNow';
 import { getRouteTimetable, searchStops, type RouteTimetable, type StopTimetable, type TransitStop } from '@/native/transit';
 import { Chip, ChipRow, ConnectionsRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import { clockLabel, DAY_NAMES, DEFAULT_WINDOW, daysOf, emptySchedule, scheduleSummary, type CommuteSchedule, type DayWindow } from '@/root/widgets/commute/schedule';
@@ -29,6 +29,7 @@ import { NEAR_RADII_M, POLL_MODES, usePollingStore, type PollMode } from '@/root
 import { closestStopId } from '@/root/widgets/commute/nearest';
 import { distanceToStop, isNearStop, useKeepFixFresh } from '@/root/widgets/commute/proximity';
 import { RailMap } from '@/root/widgets/commute/RailMap';
+import { activeRide, alertStationOf, endRide, rideBasis, startRide, type Ride } from '@/root/widgets/commute/ride';
 import { MAP_TICK_MS } from '@/root/widgets/commute/useGlide';
 import {
   activeGroupOf,
@@ -77,6 +78,8 @@ import { Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
 
+/** How often the card's text (countdowns, statuses) is worked out again while in view; the maps tick each second on their own. */
+const TEXT_TICK_MS = 5_000;
 const COLLAPSED_STOPS = 2;
 const COLLAPSED_ROWS = 2;
 const EXPANDED_ROWS = 4;
@@ -208,10 +211,10 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const appActive = useAppActive();
   const active = appActive && (onRoot || fullscreen);
   const open = expanded || fullscreen;
-  // Ticking each second only while it's open (the train map crawls along); collapsed, the
-  // minute clock is all its times need, so it isn't re-rendered every second.
+  // One clock for all the card's text, collapsed or open, so the same departure always reads the same: every few seconds
+  // while it's in view (not every second - only the maps animate, and they keep their own per-second clock).
   const minute = useNow();
-  const now = useNowSeconds(active && open) || minute;
+  const now = Math.max(useNowEvery(active, TEXT_TICK_MS), minute);
   // Just the live departures: the timetable's busy flag and travel times don't concern this body.
   const trains = useCommuteStore((s) => s.trains);
   const buses = useCommuteStore((s) => s.buses);
@@ -257,9 +260,12 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
     );
   }
 
+  const ride = activeRide(data, now);
+
   return (
     <View style={styles.gap}>
       {header}
+      {ride ? <RideBanner cardId={card.id} ride={ride} now={now} /> : null}
       {groups.length > 1 ? <GroupTabs card={card} /> : null}
       {watch && !eachMap ? (
         <View>
@@ -270,6 +276,7 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
             state={state}
             now={now}
             height={fullscreen ? 300 : 190}
+            ticking={active}
           />
           <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.medium }]}>
             {watch.kind === 'train'
@@ -286,11 +293,12 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           rows={upcomingFor(stop, state, now, open ? EXPANDED_ROWS : COLLAPSED_ROWS)}
           now={now}
           live={{ cardId: card.id, on: isTracking(data, stop.id, now) }}
+          boarding={open && stop.kind === 'train' && !ride ? { cardId: card.id, to: alertStationOf(data, stop) } : null}
           realtime={realtime}
           onRefresh={() => manualRefresh(shown, realtime)}
           mapped={!eachMap && watch && mapStops.length > 1 && stop.id === watch.id ? true : false}
           onShowMap={!eachMap && watch && mapStops.length > 1 && mapStops.some((m) => m.id === stop.id) ? () => watchStop(stop.id) : undefined}
-          map={eachMap && mapStops.some((m) => m.id === stop.id) ? <StopMap stop={stop} state={state} now={now} height={fullscreen ? 240 : 170} /> : undefined}
+          map={eachMap && mapStops.some((m) => m.id === stop.id) ? <StopMap stop={stop} state={state} now={now} height={fullscreen ? 240 : 170} ticking={active} /> : undefined}
         />
       ))}
       {!open && stops.length > COLLAPSED_STOPS ? (
@@ -399,10 +407,12 @@ function GroupTabs({ card }: { card: RootCard }) {
 }
 
 /** One stop's map: trains on their line, or the buses due on their way in. */
-const StopMap = memo(function StopMap({ stop, state, now, height, still = false }: { stop: CommuteStop; state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive' | 'railStops'>; now: number; height: number; /** Off screen (a neighbour in the carousel): placed at each tick, not animated, and no per-second redraw. */ still?: boolean }) {
+const StopMap = memo(function StopMap({ stop, state, now, height, still = false, ticking = true }: { stop: CommuteStop; state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive' | 'railStops'>; now: number; height: number; /** Off screen (a neighbour in the carousel): placed at each tick, not animated, and no per-second redraw. */ still?: boolean; /** The card is in view: the map keeps its own per-second clock (the card's text doesn't). */ ticking?: boolean }) {
   // Where things are is worked out on the 5 s tick, so the per-second clock doesn't redo it; the minute labels
   // read the live clock instead, so the map and the card's text always say the same.
-  const at = Math.floor(now / MAP_TICK_MS) * MAP_TICK_MS;
+  const seconds = useNowSeconds(ticking && !still);
+  const live = Math.max(seconds, now);
+  const at = Math.floor(live / MAP_TICK_MS) * MAP_TICK_MS;
   const data = useMemo(() => {
     if (stop.kind === 'train') {
       return { kind: 'train' as const, departures: trainBoard(stop, state, at).departures.filter((d) => !d.notListed), left: trainsLeft(stop, state, at) };
@@ -412,7 +422,7 @@ const StopMap = memo(function StopMap({ stop, state, now, height, still = false 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stop, state.trains, state.buses, state.alerts, state.busLive, state.railStops, at]);
   if (!data) return null;
-  const clock = still ? at : now;
+  const clock = still ? at : live;
   if (data.kind === 'train' && stop.kind === 'train') {
     return <RailMap line={stop.line} station={stop.station} towards={stop.towards} departures={data.departures} left={data.left} now={at} clock={clock} height={height} zoom={stop.zoom} still={still} />;
   }
@@ -431,6 +441,7 @@ function MapCarousel({
   state,
   now,
   height,
+  ticking,
 }: {
   stops: CommuteStop[];
   current: string;
@@ -438,6 +449,7 @@ function MapCarousel({
   state: Pick<CommuteState, 'trains' | 'buses' | 'alerts' | 'busLive' | 'railStops'>;
   now: number;
   height: number;
+  ticking: boolean;
 }) {
   const colors = useColors();
   const scroller = useRef<ScrollView>(null);
@@ -484,7 +496,7 @@ function MapCarousel({
   };
 
   if (stops.length === 1) {
-    return <StopMap stop={stops[0]} state={state} now={now} height={height} />;
+    return <StopMap stop={stops[0]} state={state} now={now} height={height} ticking={ticking} />;
   }
 
   return (
@@ -504,7 +516,7 @@ function MapCarousel({
         {stops.map((stop, i) => (
           <View key={stop.id} style={{ width: width || '100%', height }}>
             {i === index || (neighbours && Math.abs(i - index) <= 1) ? (
-              <StopMap stop={stop} state={state} now={now} height={height} still={i !== index} />
+              <StopMap stop={stop} state={state} now={now} height={height} still={i !== index} ticking={ticking} />
             ) : null}
           </View>
         ))}
@@ -544,11 +556,41 @@ function AlertList({ alerts, limit, now }: { alerts: ServiceAlert[]; limit: numb
   );
 }
 
+/** The stop alert while you're riding: where to get off, when, and how that was worked out. Tap the cross to end it. */
+function RideBanner({ cardId, ride, now }: { cardId: string; ride: Ride; now: number }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const minutes = Math.max(0, Math.ceil((ride.arriveAt - now) / 60_000));
+  return (
+    <Surface material="accent" radius={18} style={styles.ride}>
+      <BellRing size={18} color={colors.accentInk} />
+      <View style={styles.rideText}>
+        <Text style={[styles.rideTitle, { color: colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={2}>
+          {minutes <= 1 ? `Get off at ${stationLabel(ride.to)} now` : `Get off at ${stationLabel(ride.to)} in ${minutes} min`}
+        </Text>
+        <Text style={[styles.rideSub, { color: colors.accentInk, fontFamily: fonts.medium }]} numberOfLines={2}>
+          {`${ride.check?.state === 'done' ? '' : '~'}${formatClock(ride.arriveAt)} · ${rideBasis(ride)}`}
+        </Text>
+      </View>
+      <Pressable
+        hitSlop={8}
+        onPress={() => {
+          haptics.tick();
+          endRide(cardId);
+        }}
+      >
+        <X size={18} color={colors.accentInk} />
+      </Pressable>
+    </Surface>
+  );
+}
+
 function StopBlock({
   stop,
   rows,
   now,
   live,
+  boarding = null,
   realtime = false,
   onRefresh,
   mapped = false,
@@ -559,6 +601,8 @@ function StopBlock({
   rows: Upcoming[];
   now: number;
   live: { cardId: string; on: boolean } | null;
+  /** The stop alert: where this card's group gets off, for the "I'm on this train" button on each departure. */
+  boarding?: { cardId: string; to: string | null } | null;
   /** Realtime buses are on for this card. */
   realtime?: boolean;
   /** Refresh the card's live times (once a minute); returns whether it went ahead. */
@@ -662,7 +706,7 @@ function StopBlock({
           </Text>
         )
       ) : (
-        rows.map((row) => <DepartureRow key={row.key} row={row} stop={stop} now={now} stale={stale} />)
+        rows.map((row) => <DepartureRow key={row.key} row={row} stop={stop} now={now} stale={stale} boarding={boarding} />)
       )}
     </View>
   );
@@ -677,7 +721,7 @@ function noTrainsText(disruption: string | null, nextTrain: number | null, now: 
   return 'No trains listed right now - the line may be disrupted';
 }
 
-function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: CommuteStop; now: number; stale?: boolean }) {
+function DepartureRow({ row, stop, now, stale = false, boarding = null }: { row: Upcoming; stop: CommuteStop; now: number; stale?: boolean; boarding?: { cardId: string; to: string | null } | null }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const train = row.train;
@@ -745,6 +789,19 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
             {where}
           </Text>
         ) : null}
+        {boarding?.to && stop.kind === 'train' && train && !train.cancelled && !train.notListed ? (
+          <Pressable
+            hitSlop={6}
+            style={styles.onTrain}
+            onPress={() => {
+              if (startRide(boarding.cardId, stop, row)) haptics.confirm();
+              else Alert.alert('Can’t set that alert', `${stationLabel(boarding.to as string)} isn’t ahead of ${stationLabel(stop.station)} on the ${stop.line}.`);
+            }}
+          >
+            <BellRing size={13} color={colors.accentText} />
+            <Text style={[styles.detail, { color: colors.accentText, fontFamily: fonts.bold }]}>{`I’m on this train · tell me at ${stationLabel(boarding.to)}`}</Text>
+          </Pressable>
+        ) : null}
       </Pressable>
     </View>
   );
@@ -764,7 +821,7 @@ function BusLiveStatus() {
   );
 }
 
-type SectionId = 'stops' | 'display' | 'data' | 'leave' | 'schedule';
+type SectionId = 'stops' | 'display' | 'data' | 'leave' | 'schedule' | 'stopalert';
 
 /** A settings section: a header row with a one-line summary; tap to open (one at a time) - keeps the long list short. */
 function Section({ title, summary, open, onToggle, children }: { title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode }) {
@@ -795,6 +852,7 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
   const fonts = useFontFamily();
   const [adding, setAdding] = useState<'train' | 'bus' | null>(null);
   const [section, setSection] = useState<SectionId | null>('stops');
+  const stopBeeps = useUiStore((s) => s.stopBeeps);
   const toggle = (id: SectionId) => setSection((now) => (now === id ? null : id));
   const [editingGroup, setEditingGroup] = useState<string | null>(null);
   const groups = data.groups ?? [];
@@ -1122,6 +1180,42 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
                   ? `Last checked ${agoLong(clock - timetable.syncedAt)}${timetable.checkedAt && clock - timetable.checkedAt < 3600_000 ? (timetable.updated ? ' · a newer timetable was downloaded' : ' · already the latest') : ''}. It sharpens train and bus times, and stands in when Transperth’s live times can’t be had. Checked by itself weekly.`
                   : 'Not downloaded yet - it downloads by itself (about 28 MB) once you have a train station or bus stop here.')}
             </Text>
+          </Section>
+
+          <Section title="Stop alert" summary={stopAlertSummary(data)} open={section === 'stopalert'} onToggle={() => toggle('stopalert')}>
+            <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+              Pick where to get off. Then tap “I’m on this train” on a departure and Leaf tells you when to get off - worked out from the timetable, so nothing is polled, plus one live check shortly before the station two stops short. It shows as a live notification - there is no alarm.
+            </Text>
+            <SettingRow label="Two quiet beeps on headphones">
+              <SmallButton selected={stopBeeps} onPress={() => useUiStore.getState().setStopBeeps(!stopBeeps)}>
+                <Text style={[styles.buttonLabel, { color: stopBeeps ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{stopBeeps ? 'On' : 'Off'}</Text>
+              </SmallButton>
+            </SettingRow>
+            <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+              Shortly before your stop, two soft beeps - only when the sound is going to headphones, never the speaker. Off unless you turn it on.
+            </Text>
+            {(groups.length > 0 ? groups : [null]).map((group) => {
+              const own = group ? orderedStops(data).filter((s) => groupOf(data, s)?.id === group.id) : (data.stops ?? []);
+              const lines = [...new Set(own.filter((s): s is TrainStop => s.kind === 'train').map((s) => s.line))];
+              const chosen = (group ? group.alertStation : data.alertStation) ?? null;
+              const choose = (station: string | null) => {
+                if (group) update({ groups: groups.map((g) => (g.id === group.id ? { ...g, alertStation: station ?? undefined } : g)) });
+                else update({ alertStation: station ?? undefined });
+                // Its timetable is what says when a train gets there.
+                if (station) void ensureTimetable();
+              };
+              return (
+                <ChipRow key={group?.id ?? 'card'} label={group ? `${group.name} · get off at` : 'Get off at'}>
+                  <Chip label="Off" selected={!chosen} onPress={() => choose(null)} />
+                  {lines.length === 0 ? <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>Add a train station here first.</Text> : null}
+                  {lines.flatMap((line) =>
+                    lineStations(line).map((st) => (
+                      <Chip key={`${line}|${st}`} label={lines.length > 1 ? `${stationLabel(st)} · ${line.replace(/ Line$/, '')}` : stationLabel(st)} selected={chosen === st} onPress={() => choose(st)} />
+                    )),
+                  )}
+                </ChipRow>
+              );
+            })}
           </Section>
 
           <Section title="Leave alert" summary={data.leave?.enabled ? 'On' : 'Off'} open={section === 'leave'} onToggle={() => toggle('leave')}>
@@ -1652,7 +1746,7 @@ function CommutePinned({ card, update }: { card: RootCard; update: (patch: Recor
   const fonts = useFontFamily();
   const appActive = useAppActive();
   const minute = useNow();
-  const now = useNowSeconds(appActive) || minute;
+  const now = Math.max(useNowEvery(appActive, TEXT_TICK_MS), minute);
   const trains = useCommuteStore((s) => s.trains);
   const buses = useCommuteStore((s) => s.buses);
   const busLive = useCommuteStore((s) => s.busLive);
@@ -1754,6 +1848,13 @@ function LiveButton({ cardId, stopId, on }: { cardId: string; stopId: string; on
   );
 }
 
+/** The stop alert section's one line: where it gets off, per group. */
+function stopAlertSummary(data: CommuteData): string {
+  const groups = data.groups ?? [];
+  const set = groups.length > 0 ? groups.filter((g) => g.alertStation).map((g) => `${g.name}: ${stationLabel(g.alertStation as string)}`) : data.alertStation ? [stationLabel(data.alertStation)] : [];
+  return set.length > 0 ? set.join(' · ') : 'Off';
+}
+
 function summary(card: RootCard): string {
   const data = card.data as CommuteData;
   const stop = visibleStops(data)[0];
@@ -1782,6 +1883,30 @@ export const commuteWidget: WidgetDefinition = {
 const styles = StyleSheet.create({
   gap: {
     gap: 10,
+  },
+  onTrain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  ride: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  rideText: {
+    flex: 1,
+    gap: 1,
+  },
+  rideTitle: {
+    fontSize: 15,
+  },
+  rideSub: {
+    fontSize: 12,
+    opacity: 0.85,
   },
   empty: {
     fontSize: 14,

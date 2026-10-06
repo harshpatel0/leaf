@@ -29,6 +29,8 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   restartApp(): void;
   /** Posts (or updates) Leaf's live notification for a card, tagged by its id. */
   postLiveUpdate(tag: string, spec: LiveUpdateSpec): void;
+  /** Two quiet beeps if the sound would come out of headphones; false (silent) otherwise. */
+  playStopBeeps(): boolean;
   cancelLiveUpdate(tag: string): void;
   /** Cancels every live notification whose tag isn't in `keep`. */
   cancelLiveUpdatesExcept(keep: string[]): void;

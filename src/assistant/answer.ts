@@ -28,6 +28,7 @@ import { stopTitle, upcomingFor, useCommuteStore, visibleStops, type CommuteData
 import { labelOf } from '@/root/widgets/dictionary/languages';
 import { usePackStore } from '@/root/widgets/dictionary/packs';
 import { notePages } from '@/root/widgets/NotesWidget';
+import { calendarAnswer, refreshCalendarCache } from '@/root/widgets/calendar/upcoming';
 import { todoLists, withNewTask } from '@/root/widgets/TodoWidget';
 import { cityFor, describeOffset, offsetMinutes, partsIn, placesNamed } from '@/root/widgets/WorldTimeWidget';
 
@@ -539,6 +540,14 @@ function readCard(card: RootCard, intent: string): Reply {
       const items = (data.feed as { items?: { title: string }[] } | undefined)?.items ?? [];
       if (items.length === 0) break;
       return reply(intent, items[0].title, { lines: items.slice(1, 4).map((i) => i.title), ...base });
+    }
+    case 'calendar': {
+      const { hiddenCalendarIds, hideAllDay } = data as { hiddenCalendarIds?: string[]; hideAllDay?: boolean };
+      // Read from the phone's calendars (on-device); the reply is built again when they arrive.
+      void refreshCalendarCache(hiddenCalendarIds ?? [], !!hideAllDay);
+      const found = calendarAnswer(now);
+      if (!found) break;
+      return reply(intent, found.say, { lines: found.lines, ...base });
     }
     case 'gps': {
       const { fix } = useLocationStore.getState();

@@ -4,6 +4,7 @@
  * matters for driving (rain, fog, wind, ice) and when it changes.
  */
 
+import { tagged } from '@/data/requestLog';
 import type { LatLon } from '@/root/widgets/traffic/geo';
 
 export interface WeatherSpot {
@@ -35,7 +36,8 @@ export async function fetchRoadWeather(places: { label: string; at: LatLon }[], 
     'timezone=auto',
     'timeformat=unixtime',
   ].join('&');
-  const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
+  // The Traffic card's own, whatever happens to a Weather card.
+  const response = await tagged({ card: 'traffic', service: 'Open-Meteo', purpose: 'Road weather', invocation: 'polled' }, () => fetch(`https://api.open-meteo.com/v1/forecast?${params}`));
   if (!response.ok) throw new Error(`Weather: HTTP ${response.status}`);
   type One = {
     current: { temperature_2m: number; weather_code: number; is_day: number };

@@ -23,6 +23,7 @@ import {
   type CommuteStop,
   type LeaveAlert,
 } from '@/root/widgets/commute/store';
+import { activeRide, tickRide } from '@/root/widgets/commute/ride';
 import { stationLabel } from '@/root/widgets/commute/trains';
 import { flightProgress, isAirborne } from '@/root/widgets/flight/api';
 import { isWaiting, type FlightData } from '@/root/widgets/flight/checkin';
@@ -204,6 +205,27 @@ function trackSpec(card: RootCard, now: number): LiveUpdateSpec | null {
 }
 
 /**
+ * Stop alert: the ride you said you're on - when to get off, counted down by the system, from the timetable (moved by the one live
+ * check near the end). Shows ahead of everything else the card could say.
+ */
+function rideSpec(card: RootCard, now: number): LiveUpdateSpec | null {
+  const ride = activeRide(card.data as CommuteData, now);
+  if (!ride) return null;
+  const to = stationLabel(ride.to);
+  const minutes = Math.max(0, Math.ceil((ride.arriveAt - now) / 60_000));
+  const late = ride.check?.state === 'done' ? Math.round((ride.check.delaySec ?? 0) / 60) : null;
+  return {
+    kind: 'commute',
+    title: minutes <= 1 ? `Get off at ${to} now` : `Get off at ${to} in ${minutes} min`,
+    text: `Arrives ${ride.check?.state === 'done' ? '' : '~'}${formatClock(ride.arriveAt)} · ${ride.check?.state === 'done' ? 'checked live' : ride.basis === 'timetable' ? 'by the timetable' : 'roughly'}`,
+    subText: `${stationLabel(ride.from)} → ${to}${late ? ` · ${late > 0 ? `${late} min late` : `${-late} min early`}` : ''}`,
+    chip: `${minutes}m`,
+    ...(ride.arriveAt > now ? { chronoBase: ride.arriveAt, countDown: true } : {}),
+    timeoutAt: ride.arriveAt + 3 * 60_000,
+  };
+}
+
+/**
  * Leave alert: counts down to when to set off for the next departure you can
  * still make - its live time for trains (delays included), the timetable's
  * for buses (~) - less the travel time and your spare minutes.
@@ -249,7 +271,7 @@ function specFor(card: RootCard, now: number): LiveUpdateSpec | null {
     case 'sports':
       return sportsSpec(card, now);
     case 'commute':
-      return trackSpec(card, now) ?? commuteSpec(card, now);
+      return rideSpec(card, now) ?? trackSpec(card, now) ?? commuteSpec(card, now);
     default:
       return null;
   }
@@ -324,6 +346,11 @@ export function startOwnLiveUpdates(): () => void {
     if (!useUiStore.getState().ownLiveUpdates) return;
     for (const card of useRootStore.getState().cards) {
       if (card.deactivated || card.type !== 'commute' || (card.data as { liveNotify?: boolean }).liveNotify === false) continue;
+      // A ride (the stop alert) makes its one live check when it's time, and nothing else: its times come from the timetable.
+      if ((card.data as CommuteData).ride) {
+        await tickRide(card.id, now);
+        continue;
+      }
       // Tracking a stop: keep its times fresh.
       const tracked = trackedStop(card, now);
       if (tracked) {

@@ -2,6 +2,7 @@ import { CornerDownLeft, Mic, Sparkles, Square } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useCalendarCache } from '@/root/widgets/calendar/upcoming';
 import { ask, type Act, type Reply } from '@/assistant/answer';
 import { naasActive, useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { runAsAssistant } from '@/data/requestLog';
@@ -72,7 +73,10 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   const stopListening = useRef<(() => void) | null>(null);
   const spokenQuestion = useRef<string | null>(null);
   const [canSpeak] = useState(() => voiceAvailable());
-  const typed = useMemo(() => (asked ? ask(asked) : null), [asked]);
+  // The calendar is read from the phone a moment after it is asked about: answer again when it arrives.
+  const calendarVersion = useCalendarCache((state) => state.version);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const typed = useMemo(() => (asked ? ask(asked) : null), [asked, calendarVersion]);
   const base = submitted && submitted.q === asked ? submitted.reply : typed;
   // A question that can't be resolved gets a NaaS quote straight away - no Enter needed - when that's switched on.
   // (A "Look up…" offer doesn't stop it: the No arrives and the offer stays beside it.)

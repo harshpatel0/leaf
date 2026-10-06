@@ -137,12 +137,12 @@ export function noteHtml(markdown: string, palette: PdfPalette, font: PdfFontCss
   a { color: #111; text-decoration: none; border-bottom: 2px solid ${accent}; }
   ul, ol { margin: 4px 0 8px; padding-left: 0; list-style: none; counter-reset: item; }
   ul > li, ol > li { position: relative; padding-left: 22px; margin: 3px 0; }
-  ul > li::before { content: ''; position: absolute; left: 4px; top: 0.62em; width: 7px; height: 7px; border-radius: 50%; background: ${accent}; }
+  ul > li::before { content: ''; position: absolute; left: 4px; top: calc(0.81em - 3.5px); width: 7px; height: 7px; border-radius: 50%; background: ${accent}; }
   ol > li { counter-increment: item; }
-  ol > li::before { content: counter(item); position: absolute; left: 0; top: 0.1em; min-width: 16px; height: 17px; border-radius: 9px; background: ${accent}; color: ${accentInk}; font-size: 10px; font-weight: 800; line-height: 17px; text-align: center; }
+  ol > li::before { content: counter(item); position: absolute; left: 0; top: calc(0.81em - 8.5px); min-width: 16px; height: 17px; border-radius: 9px; background: ${accent}; color: ${accentInk}; font-size: 10px; font-weight: 800; line-height: 17px; text-align: center; }
   li.task { padding-left: 28px; }
   li.task::before { display: none; }
-  li.task .box { position: absolute; left: 0; top: 0.2em; width: 17px; height: 17px; border-radius: 6px; border: 1.8px solid #b9b9b3; font-size: 11px; font-weight: 900; line-height: 14px; text-align: center; color: ${accentInk}; }
+  li.task .box { position: absolute; left: 0; top: calc(0.81em - 8.5px); width: 17px; height: 17px; border-radius: 6px; border: 1.8px solid #b9b9b3; font-size: 11px; font-weight: 900; line-height: 14px; text-align: center; color: ${accentInk}; }
   li.task.done .box { background: ${accent}; border-color: ${accent}; }
   li.task.done span:last-child { color: #8c8c88; text-decoration: line-through; }
   blockquote { margin: 8px 0; padding: 8px 14px; background: #f6f6f2; border-left: 4px solid ${accent}; border-radius: 0 14px 14px 0; color: #4d4d48; font-style: italic; }

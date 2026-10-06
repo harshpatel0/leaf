@@ -199,9 +199,11 @@ const styles = StyleSheet.create({
   headerCol: {
     flex: 1,
   },
+  // Same size and font padding as the card title beside it, so the two share one centre line.
   total: {
-    fontSize: 30,
-    letterSpacing: -0.5,
+    fontSize: 26,
+    letterSpacing: -0.3,
+    includeFontPadding: false,
     fontVariant: ['tabular-nums'],
   },
   hint: {

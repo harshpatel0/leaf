@@ -65,6 +65,8 @@ interface UiState {
   searchHiddenApps: boolean;
   /** Running cards (timer, stopwatch, flight, live game) show as ongoing notifications. */
   ownLiveUpdates: boolean;
+  /** TransTrack's stop alert: two quiet beeps shortly before your stop, on headphones only. Off unless turned on. */
+  stopBeeps: boolean;
   /** Search finds shortcuts of hidden apps ("new incognito tab") without the apps themselves. */
   searchHiddenShortcuts: boolean;
   /** Coming home: Leaf's own close (the app shrinking into its tile) on top of Android's. Off: just a landing bounce. */
@@ -128,6 +130,7 @@ interface UiState {
   setPinnedStripOnRoot: (pinnedStripOnRoot: boolean) => void;
   setSearchHiddenApps: (searchHiddenApps: boolean) => void;
   setOwnLiveUpdates: (ownLiveUpdates: boolean) => void;
+  setStopBeeps: (stopBeeps: boolean) => void;
   setSearchHiddenShortcuts: (searchHiddenShortcuts: boolean) => void;
   setCloseAnimation: (closeAnimation: boolean) => void;
   setSlimPinned: (slimPinned: boolean) => void;
@@ -174,6 +177,7 @@ export const useUiStore = create<UiState>()(
       pinnedStripOnRoot: true,
       searchHiddenApps: false,
       ownLiveUpdates: true,
+      stopBeeps: false,
       searchHiddenShortcuts: false,
       // Off by default: with gesture navigation Android always plays its own close, and both at once fight.
       closeAnimation: false,
@@ -221,6 +225,7 @@ export const useUiStore = create<UiState>()(
       setPinnedStripOnRoot: (pinnedStripOnRoot) => set({ pinnedStripOnRoot }),
       setSearchHiddenApps: (searchHiddenApps) => set({ searchHiddenApps }),
       setOwnLiveUpdates: (ownLiveUpdates) => set({ ownLiveUpdates }),
+      setStopBeeps: (stopBeeps) => set({ stopBeeps }),
       setSearchHiddenShortcuts: (searchHiddenShortcuts) => set({ searchHiddenShortcuts }),
       setCloseAnimation: (closeAnimation) => set({ closeAnimation }),
       setSlimPinned: (slimPinned) => set({ slimPinned }),
@@ -277,6 +282,7 @@ export const useUiStore = create<UiState>()(
         pinnedStripOnRoot: state.pinnedStripOnRoot,
         searchHiddenApps: state.searchHiddenApps,
         ownLiveUpdates: state.ownLiveUpdates,
+        stopBeeps: state.stopBeeps,
         searchHiddenShortcuts: state.searchHiddenShortcuts,
         closeAnimation: state.closeAnimation,
         slimPinned: state.slimPinned,

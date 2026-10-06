@@ -333,6 +333,21 @@ const assistantAsked = (url: string): boolean => assistantScopes.size > 0 && ass
 let pending: RequestTag | null = null;
 
 /**
+ * A card's own polling (its schedule, not a person or the assistant) for a kind of card that is archived: none on Root,
+ * its saved data set aside. That data is for the assistant to read and for restoring the card - it never keeps a feed
+ * going. Anything the assistant asked for, and anything on demand (a place search), is let through.
+ */
+function archivedPoll(url: string, tag: RequestTag | null): boolean {
+  if (tag?.via === 'assistant' || assistantAsked(url)) return false;
+  const info = classify(endpointOf(url).url);
+  const card = tag?.card ?? info.card;
+  if ((tag?.invocation ?? info.invocation) !== 'polled' || card === '-') return false;
+  const root = useRootStore.getState();
+  if (root.cards.some((c) => c.type === card)) return false;
+  return ((root.archived as Record<string, unknown[] | undefined>)[card]?.length ?? 0) > 0;
+}
+
+/**
  * Runs `start` (which should make its request right away - before its first `await`) and tells the log what
  * that request is: `tagged({ invocation: 'manual' }, () => fetchTrainDepartures(...))`. A request made later in
  * the same async function isn't covered; it's labelled from its address instead.
@@ -356,10 +371,12 @@ export function installRequestLogging(): void {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const tag = pending;
     pending = null;
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
+    // An archived card (deleted, its data kept) never polls: only Leaf Assistant may use what it kept.
+    if (archivedPoll(url, tag)) throw new Error('That card is archived, so it isn’t asking the web for anything.');
     if (!loggingOn()) return original(input, init);
     const startedAt = Date.now();
     const context = snapshotContext();
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
     const method = init?.method ?? (typeof input === 'object' && 'method' in input ? (input as Request).method : 'GET');
     // Decided now, when it starts: the assistant's scope may be over by the time the answer comes back.
     const asked = tag?.via === 'assistant' || assistantAsked(url);

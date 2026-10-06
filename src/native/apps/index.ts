@@ -97,6 +97,11 @@ export function postLiveUpdate(tag: string, spec: LiveUpdateSpec): void {
   if (hasLiveUpdates()) AppsModule.postLiveUpdate(tag, spec);
 }
 
+/** The stop alert's two quiet beeps. True if they played: only on headphones, and only on a build that has them. */
+export function playStopBeeps(): boolean {
+  return typeof AppsModule.playStopBeeps === 'function' && AppsModule.playStopBeeps();
+}
+
 export function cancelLiveUpdate(tag: string): void {
   if (hasLiveUpdates()) AppsModule.cancelLiveUpdate(tag);
 }

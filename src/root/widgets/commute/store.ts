@@ -63,6 +63,8 @@ export type CommuteStop = TrainStop | BusStop;
 export interface CommuteGroup {
   id: string;
   name: string;
+  /** Where the stop alert tells you to get off for this group ("Perth Stn"); missing: no alert for it. */
+  alertStation?: string;
 }
 
 export interface LeaveAlert {
@@ -119,6 +121,10 @@ export interface CommuteData {
    * Ends by itself at `until`.
    */
   track?: { stopId: string; until: number } | null;
+  /** The get-off station when the card has no groups (with groups, each group has its own). */
+  alertStation?: string;
+  /** A ride you said you're on (the stop alert): see ride.ts. */
+  ride?: import('@/root/widgets/commute/ride').Ride | null;
 }
 
 /** A tracking live notification switches itself off after this. */
@@ -594,6 +600,10 @@ async function followedStopIds(): Promise<{ ids: string[]; unresolved: boolean; 
       if (stop.kind === 'bus') ids.add(stop.stopId);
       else stations.add(stop.station);
     }
+    // The stop alert's get-off stations: their way-in paths are what say when a train gets there.
+    const data = card.data as CommuteData;
+    if (data.alertStation) stations.add(data.alertStation);
+    for (const group of data.groups ?? []) if (group.alertStation) stations.add(group.alertStation);
   }
   let unresolved = false;
   for (const station of stations) {

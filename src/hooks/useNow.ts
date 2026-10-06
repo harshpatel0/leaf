@@ -58,3 +58,12 @@ export function useNowSeconds(active: boolean): number {
   // Callers only read the time while active.
   return useSecondStore((state) => (active ? state.now : 0));
 }
+
+/**
+ * The second clock, rounded down to `stepMs`: a caller re-renders once per step, not every second. For text that
+ * counts down ("4 min") and shouldn't cost a render a second. Falls back to 0 while inactive, like [useNowSeconds].
+ */
+export function useNowEvery(active: boolean, stepMs: number): number {
+  useEffect(() => (active ? retainSeconds() : undefined), [active]);
+  return useSecondStore((state) => (active ? Math.floor(state.now / stepMs) * stepMs : 0));
+}

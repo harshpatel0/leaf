@@ -18,7 +18,7 @@ export interface Topic {
 export const TOPICS: Record<WidgetType, Topic> = {
   weather: { words: ['weather', 'forecast', 'rain', 'raining', 'umbrella', 'temperature', 'sunny', 'humid', 'windy', 'storm', 'hot', 'cold'], aliases: ['forecast'] },
   gps: { words: ['gps', 'location', 'speed', 'speedo', 'altitude', 'compass', 'where am i', 'how fast'], aliases: ['map', 'navigation', 'location'] },
-  calendar: { words: ['calendar', 'event', 'meeting', 'appointment', 'schedule', 'agenda', 'date', 'what day'], aliases: ['agenda'] },
+  calendar: { words: ['calendar', 'event', 'meeting', 'appointment', 'schedule', 'agenda', 'date', 'what day', 'need to do', 'have on', 'on today', 'on tomorrow', 'coming up', 'whats next'], aliases: ['agenda'] },
   media: { words: ['song', 'music', 'playing', 'listening', 'spotify', 'podcast', 'artist', 'album'], aliases: ['music player', 'player'] },
   news: { words: ['news', 'headline', 'story', 'happening'], aliases: ['headlines'] },
   popcorn: { words: ['movie', 'film', 'series', 'anime', 'tv', 'streaming', 'netflix', 'watchlist', 'watching', 'watch', 'episode', 'cinema'], aliases: ['movies', 'films', 'tv shows', 'watchlist'] },

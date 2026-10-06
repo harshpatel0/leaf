@@ -21,6 +21,7 @@ import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
+import { calendarSummary, refreshCalendarCache } from '@/root/widgets/calendar/upcoming';
 import { haptics } from '@/utils/haptics';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -141,6 +142,11 @@ function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   useEffect(() => {
     if (granted) void load().catch(() => setEvents([]));
   }, [granted, load, now]);
+
+  // The assistant and the summary read the same events from a small cache: keep it fresh while the card is shown.
+  useEffect(() => {
+    if (granted) void refreshCalendarCache(hiddenKey ? hiddenKey.split(',') : [], hideAllDay);
+  }, [granted, hiddenKey, hideAllDay, now]);
 
   const dayEvents = useMemo(
     () => events.filter((e) => e.start < selected + DAY_MS && e.end > selected),
@@ -398,10 +404,8 @@ export const calendarWidget: WidgetDefinition = {
   Body: CalendarBody,
   Settings: CalendarSettings,
   Pinned: CalendarPinned,
-  summary: () => {
-    const d = new Date();
-    return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
-  },
+  // Today's events, or what's next when today is clear (the date until the calendar has been read).
+  summary: () => calendarSummary(),
 };
 
 const styles = StyleSheet.create({
