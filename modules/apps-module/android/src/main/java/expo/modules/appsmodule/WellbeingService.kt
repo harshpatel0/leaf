@@ -124,6 +124,8 @@ class WellbeingService : AccessibilityService() {
   private val handler = Handler(Looper.getMainLooper())
   private var current: String? = null
   private var gentlePass: String? = null
+  /** When the app with the gentle pass was left (0: it hasn't been). A short trip elsewhere and back keeps the pass. */
+  private var passLeftAt = 0L
   private var lastBlock = 0L
   private val recheck = Runnable { current?.let { evaluate(it) } }
 
@@ -131,6 +133,7 @@ class WellbeingService : AccessibilityService() {
     override fun onReceive(context: Context?, intent: Intent?) {
       handler.removeCallbacks(recheck)
       current = null
+      if (gentlePass != null && passLeftAt == 0L) passLeftAt = System.currentTimeMillis()
     }
   }
 
@@ -157,8 +160,18 @@ class WellbeingService : AccessibilityService() {
     if (pkg == current || isTransient(pkg)) return
     current = pkg
     handler.removeCallbacks(recheck)
-    // Leaving the app ends a gentle pass: coming back waits again.
-    if (gentlePass != null && gentlePass != pkg) gentlePass = null
+    // The pause is paid once: a pass lasts through windows opening over the app and quick trips away. It only ends
+    // after the app has been left for a while.
+    val pass = gentlePass
+    if (pass != null) {
+      val now = System.currentTimeMillis()
+      if (pkg == pass) {
+        if (passLeftAt != 0L && now - passLeftAt > PASS_AWAY_MS) gentlePass = null
+        passLeftAt = 0L
+      } else if (passLeftAt == 0L) {
+        passLeftAt = now
+      }
+    }
     evaluate(pkg)
   }
 
@@ -177,14 +190,15 @@ class WellbeingService : AccessibilityService() {
     val allowanceMs = limit.minutes * 60_000L
     val used = Wellbeing.usedTodayMs(this, pkg, now)
 
+    if (!limit.strict) {
+      // Gentle is only a pause before the app opens - never anything while you're in it, not even when the free
+      // time runs out mid-use. Past the free time, each time you open the app you wait first.
+      if (gentlePass != pkg && used >= allowanceMs) block(pkg, now)
+      return
+    }
     if (used < allowanceMs) {
       // Still under: look again the moment it runs out.
       handler.postDelayed(recheck, allowanceMs - used + 250)
-      return
-    }
-    if (!limit.strict) {
-      // Gentle never limits: past the free time it only makes you pause before the app opens.
-      if (gentlePass != pkg) block(pkg, now)
       return
     }
     val until = Wellbeing.grantUntil(this, pkg)
@@ -215,6 +229,9 @@ class WellbeingService : AccessibilityService() {
   }
 
   companion object {
+    /** Away from an app this long, and coming back to it pauses you again. */
+    private const val PASS_AWAY_MS = 15_000L
+
     @Volatile
     private var instance: WellbeingService? = null
 
@@ -229,6 +246,7 @@ class WellbeingService : AccessibilityService() {
         Wellbeing.startGrant(context, pkg, now, limit.windowMinutes * 60_000L)
       } else {
         instance?.gentlePass = pkg
+        instance?.passLeftAt = 0L
       }
       return true
     }

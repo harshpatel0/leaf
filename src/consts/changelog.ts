@@ -27,6 +27,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'improved', text: 'The Media card’s lyrics setting moved from Settings to the card itself (its cog): fetch without asking for every app, or only for apps on a list you can edit. “Always fetch when Spotify is playing” under the Get lyrics button adds an app to that list.' },
       { kind: 'improved', text: 'Digital Wellbeing shows each app’s time today and its share of your phone use, plus today’s total.' },
       { kind: 'improved', text: 'Digital Wellbeing: choose how much free time an app gets each day before Gentle starts pausing you or Strict stops it.' },
+      { kind: 'fixed', text: 'Gentle mode is only a pause before an app opens: it no longer closes the app while you’re using it, and the pause is paid once (leaving the app for over 15 seconds brings it back).' },
     ],
   },
   {
