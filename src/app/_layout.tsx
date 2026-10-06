@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Stack } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dimensions, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -65,7 +65,12 @@ installRequestLogging();
  */
 function StableInsets({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
-  const top = Math.max(insets.top, RNStatusBar.currentHeight ?? 0);
+  // The status bar's height is the biggest top inset ever seen (the system's own figure is unreliable edge-to-edge).
+  const [tallest, setTallest] = useState(0);
+  useEffect(() => {
+    setTallest((before) => Math.max(before, insets.top, RNStatusBar.currentHeight ?? 0));
+  }, [insets.top]);
+  const top = Math.max(insets.top, tallest);
   const value = useMemo(() => ({ ...insets, top }), [insets, top]);
   return <SafeAreaInsetsContext.Provider value={value}>{children}</SafeAreaInsetsContext.Provider>;
 }

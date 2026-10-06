@@ -59,6 +59,7 @@ import { useAppUsageMinutes, useTotalUsageMinutes } from '@/data/usageStore';
 import { useAppActions } from '@/hooks/useAppActions';
 import { useAppShortcuts } from '@/hooks/useAppShortcuts';
 import { useColors } from '@/hooks/useColors';
+import { useIconEpoch } from '@/hooks/useIconEpoch';
 import { useOnReturn } from '@/hooks/useOnReturn';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { usePageTextShadow } from '@/hooks/usePageTextShadow';
@@ -763,6 +764,9 @@ const DrawerSection = memo(function DrawerSection({
     });
   }, [members, wideSet]);
 
+  // Every return from another app rebuilds the open grid's views from scratch, so none can come back blank.
+  const returnEpoch = useIconEpoch();
+
   const usage = formatDurationMinutes(minutes);
   const source = useMemo(() => ({ kind: 'drawer', drawerId: drawer.id }) as const, [drawer.id]);
 
@@ -791,7 +795,7 @@ const DrawerSection = memo(function DrawerSection({
       </Pressable>
 
       <Collapse open={isOpen}>
-        <View style={styles.grid}>
+        <View key={returnEpoch} style={styles.grid}>
           {members.map((member, index) =>
             index < mounted ? (
               <RowFade key={member.key} row={rowOf[index]} animate={opening && rowOf[index] < FADE_ROWS}>
@@ -881,7 +885,8 @@ function Collapse({ open, children }: { open: boolean; children: React.ReactNode
   const style = useAnimatedStyle(() => ({ opacity: shown.value }));
 
   if (!present) return null;
-  return <Animated.View style={style}>{children}</Animated.View>;
+  // Open: plain, no animated opacity - nothing can leave the tiles faded out. Only the fold-away fades.
+  return <Animated.View style={open ? undefined : style}>{children}</Animated.View>;
 }
 
 /** One app (or shortcut) in an opening drawer: fades in from the top after its row's turn.  */
@@ -897,7 +902,7 @@ function RowFade({ row, animate, children }: { row: number; animate: boolean; ch
     progress.value = 1;
   });
   // Always the same wrapper (even once the opening is over), so the tiles inside are never remounted.
-  return <Animated.View style={style}>{children}</Animated.View>;
+  return <Animated.View style={animate ? style : undefined}>{children}</Animated.View>;
 }
 
 /** Tiles mounted at once when a drawer opens, then per frame after that. */

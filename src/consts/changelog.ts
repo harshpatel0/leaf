@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.0.6',
+    date: '2026-10-06',
+    changes: [
+      { kind: 'fixed', text: 'Open drawers could come back from another app with no tiles showing. Their tiles no longer depend on a fade, and are rebuilt fresh on every return. Another go at it.' },
+      { kind: 'fixed', text: 'The pinned cards at the top now keep their room under the status bar after coming back from an app.' },
+    ],
+  },
+  {
     version: '1.9.0.5',
     date: '2026-10-06',
     changes: [
