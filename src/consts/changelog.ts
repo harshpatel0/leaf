@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.1',
+    date: '2026-10-06',
+    changes: [
+      { kind: 'improved', text: 'Settings is split into pages (Home & Tiles, Look & feel, Root, Cards & data, Apps & access, Leaf Assistant, Backup & advanced, About Leaf) instead of one long list. Searching still looks through all of them.' },
+      { kind: 'new', text: 'Settings → Cards & data → Manage cards: every card on Root and its settings together on one page.' },
+    ],
+  },
+  {
     version: '1.10.0.2',
     date: '2026-10-06',
     changes: [

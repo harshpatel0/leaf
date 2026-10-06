@@ -11,6 +11,7 @@ import {
   Image as ImageIcon,
   KeyRound,
   Layers,
+  ChevronLeft,
   ChevronsUp,
   LayoutGrid,
   Minimize2,
@@ -45,6 +46,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   AppState,
+  BackHandler,
   ScrollView,
   StyleSheet,
   Text,
@@ -107,7 +109,8 @@ import { useAssistantSheet, useAssistantStore, type PullDownMode } from "@/assis
 import { embeddingState, setEmbeddingModel } from "@/native/assistant";
 import { isWidgetEnabled } from "@/root/registry";
 import { toast } from "@/ui/toast";
-import { PressableSurface } from "@/ui/Surface";
+import { CardSettingsPane } from "@/root/CardFrame";
+import { PressableSurface, Surface } from "@/ui/Surface";
 
 type SheetId =
   | "pullDown"
@@ -128,6 +131,25 @@ type SheetId =
   | "pauseIdle"
   | "sleepCards"
   | "connectionLog";
+
+/** "manage" is a sub-page of Cards & data, so it isn't in PAGES (the list on the front). */
+type PageId = "home" | "look" | "root" | "cards" | "apps" | "assistant" | "backup" | "about" | "manage";
+
+const PAGES: {
+  id: PageId;
+  title: string;
+  description: string;
+  Icon: typeof Home;
+}[] = [
+  { id: "home", title: "Home & Tiles", description: "Home app, double tap to lock, drawers and pinned tiles", Icon: Home },
+  { id: "look", title: "Look & feel", description: "Theme, accent, font, background, icons, haptics, performance", Icon: Palette },
+  { id: "root", title: "Root", description: "Pinned cards, live notifications, card layout", Icon: LayoutPanelLeft },
+  { id: "cards", title: "Cards & data", description: "Connections, which cards are on, saved data, idle cards", Icon: ListChecks },
+  { id: "apps", title: "Apps & access", description: "Hidden apps, Digital Wellbeing, permissions", Icon: EyeOff },
+  { id: "assistant", title: "Leaf Assistant", description: "Voice, search, pull down and lookups", Icon: Sparkles },
+  { id: "backup", title: "Backup & advanced", description: "Back up, restore and the connection log", Icon: Database },
+  { id: "about", title: "About Leaf", description: "What’s new, tour, restart", Icon: History },
+];
 
 const THEME_DESCRIPTION = {
   light: "Your wallpaper under a light tint",
@@ -385,6 +407,24 @@ export default function SettingsScreen() {
   // The bottom bar is a settings filter only while this screen is open.
   useEffect(() => () => setSettingsQuery(""), [setSettingsQuery]);
 
+  // null = the list of pages. Searching shows matching rows from every page.
+  const [page, setPage] = useState<PageId | null>(null);
+  const searching = settingsQuery.length > 0;
+  const on = (id: PageId) => (searching && id !== "manage") || page === id;
+  const pageTitle = page === "manage" ? "Manage cards" : (PAGES.find((p) => p.id === page)?.title ?? "Settings");
+  const goBack = useCallback(() => setPage((current) => (current === "manage" ? "cards" : null)), []);
+  useEffect(() => {
+    if (page === null) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      goBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [page, goBack]);
+  const everyCard = useRootStore((state) => state.cards);
+  const disabledWidgets = useRootStore((state) => state.disabledWidgets);
+  const rootCards = everyCard.filter((card) => !disabledWidgets.includes(card.type));
+
   const [usageAccessGranted, setUsageAccessGranted] = useState(false);
   const [notificationAccessGranted, setNotificationAccessGranted] =
     useState(false);
@@ -463,13 +503,25 @@ export default function SettingsScreen() {
       edges={["top", "bottom"]}
     >
       <View style={styles.topBar}>
+        {page !== null && !searching ? (
+          <PressableSurface
+            material="inset"
+            radius={18}
+            onPress={goBack}
+            hitSlop={12}
+            style={styles.close}
+          >
+            <ChevronLeft size={18} color={colors.text} />
+          </PressableSurface>
+        ) : null}
         <Text
+          numberOfLines={1}
           style={[
             styles.title,
             { fontFamily: fonts.heavy, color: colors.text },
           ]}
         >
-          Settings
+          {searching ? "Settings" : pageTitle}
         </Text>
         <PressableSurface
           material="inset"
@@ -487,6 +539,21 @@ export default function SettingsScreen() {
           contentContainerStyle={{ paddingBottom: BOTTOM_BAR_SPACE }}
           keyboardShouldPersistTaps="handled"
         >
+          {!searching && page === null
+            ? PAGES.map((p) => (
+                <Row
+                  key={p.id}
+                  variant="nav"
+                  icon={<p.Icon size={18} color={colors.textMuted} />}
+                  label={p.title}
+                  description={p.description}
+                  onPress={() => setPage(p.id)}
+                />
+              ))
+            : null}
+
+          {on("home") ? (
+            <>
           <Row variant="header" label="Launcher" />
           <Row
             variant="nav"
@@ -516,6 +583,11 @@ export default function SettingsScreen() {
             onValueChange={setDoubleTapLock}
           />
 
+            </>
+          ) : null}
+
+          {on("look") ? (
+            <>
           <Row variant="header" label="Look" />
           <Row
             variant="nav"
@@ -587,6 +659,11 @@ export default function SettingsScreen() {
             />
           ) : null}
 
+            </>
+          ) : null}
+
+          {on("home") ? (
+            <>
           <Row variant="header" label="Tiles" />
           <Row
             variant="toggle"
@@ -643,6 +720,11 @@ export default function SettingsScreen() {
             />
           ) : null}
 
+            </>
+          ) : null}
+
+          {on("look") ? (
+            <>
           <Row variant="header" label="Performance" />
           <Row
             variant="toggle"
@@ -654,6 +736,11 @@ export default function SettingsScreen() {
             onValueChange={setBlurEnabled}
           />
 
+            </>
+          ) : null}
+
+          {on("root") ? (
+            <>
           <Row variant="header" label="Root" />
           <Row
             variant="toggle"
@@ -735,6 +822,21 @@ export default function SettingsScreen() {
             value={liveHiddenCount === 0 ? "None" : String(liveHiddenCount)}
             onPress={() => setSheet("liveHidden")}
           />
+            </>
+          ) : null}
+
+          {on("cards") ? (
+            <>
+          <Row variant="header" label="Cards" />
+          <Row
+            variant="nav"
+            icon={<Layers size={18} color={colors.textMuted} />}
+            label="Manage cards"
+            description="Every card on Root and its settings, all on one page"
+            keywords="cards settings manage all widgets configure position name"
+            value={String(rootCards.length)}
+            onPress={() => setPage("manage")}
+          />
           <Row
             variant="nav"
             icon={<KeyRound size={18} color={colors.textMuted} />}
@@ -809,6 +911,11 @@ export default function SettingsScreen() {
             </>
           ) : null}
 
+            </>
+          ) : null}
+
+          {on("look") ? (
+            <>
           <Row variant="header" label="Feel" />
           <Row
             variant="nav"
@@ -847,6 +954,27 @@ export default function SettingsScreen() {
             onPress={() => setSheet("iconPacks")}
           />
 
+            </>
+          ) : null}
+
+          {on("manage") ? (
+            <View style={styles.manage}>
+              {rootCards.length === 0 ? (
+                <Text style={[styles.manageEmpty, { fontFamily: fonts.regular, color: colors.textFaint }]}>
+                  No cards on Root yet. Add one from Root’s chip row.
+                </Text>
+              ) : (
+                rootCards.map((card) => (
+                  <Surface key={card.id} material="card" radius={22} style={styles.manageCard}>
+                    <CardSettingsPane card={card} />
+                  </Surface>
+                ))
+              )}
+            </View>
+          ) : null}
+
+          {on("apps") ? (
+            <>
           <Row variant="header" label="Apps" />
           <Row
             variant="nav"
@@ -919,6 +1047,11 @@ export default function SettingsScreen() {
             onPress={openNotificationAccessSettings}
           />
 
+            </>
+          ) : null}
+
+          {on("backup") ? (
+            <>
           <Row variant="header" label="Backup" />
           <Row
             variant="nav"
@@ -957,6 +1090,11 @@ export default function SettingsScreen() {
             onPress={() => setSheet("connectionLog")}
           />
 
+            </>
+          ) : null}
+
+          {on("assistant") ? (
+            <>
           <Row variant="header" label="Leaf Assistant" />
           <Row
             variant="toggle"
@@ -1059,6 +1197,11 @@ export default function SettingsScreen() {
             </>
           ) : null}
 
+            </>
+          ) : null}
+
+          {on("about") ? (
+            <>
           <Row variant="header" label="Leaf" />
           <Row
             variant="nav"
@@ -1091,6 +1234,8 @@ export default function SettingsScreen() {
             keywords="restart reload refresh"
             onPress={confirmRestart}
           />
+            </>
+          ) : null}
         </ScrollView>
       </SettingsSearchContext.Provider>
 
@@ -1190,6 +1335,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 34,
+    flex: 1,
+    marginLeft: 4,
   },
   close: {
     width: 36,
@@ -1197,6 +1344,18 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
+  },
+  manage: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    gap: 14,
+  },
+  manageCard: {
+    padding: 16,
+  },
+  manageEmpty: {
+    fontSize: 14,
+    paddingHorizontal: 4,
   },
   swatch: {
     width: 18,

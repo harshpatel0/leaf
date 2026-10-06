@@ -589,8 +589,9 @@ function CardSettings({
   title: string;
   update: (patch: Record<string, unknown>) => void;
   expanded: boolean;
-  onToggleExpanded: () => void;
-  onDone: () => void;
+  /** Left out (with onDone), the header has no buttons: the pane stands on its own, as in Settings → Manage cards. */
+  onToggleExpanded?: () => void;
+  onDone?: () => void;
 }) {
   const def = WIDGETS[card.type];
   const colors = useColors();
@@ -605,12 +606,16 @@ function CardSettings({
         <Text style={[expanded ? styles.fullTitle : styles.title, styles.settingsTitle, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
           {title}
         </Text>
-        <PressableSurface material="inset" radius={17} onPress={onToggleExpanded} hitSlop={8} style={styles.done}>
-          {expanded ? <Minimize2 size={17} color={colors.text} /> : <Maximize2 size={17} color={colors.text} />}
-        </PressableSurface>
-        <PressableSurface material="accent" radius={17} onPress={onDone} hitSlop={8} style={styles.done}>
-          <Check size={18} color={colors.accentInk} strokeWidth={2.6} />
-        </PressableSurface>
+        {onToggleExpanded ? (
+          <PressableSurface material="inset" radius={17} onPress={onToggleExpanded} hitSlop={8} style={styles.done}>
+            {expanded ? <Minimize2 size={17} color={colors.text} /> : <Maximize2 size={17} color={colors.text} />}
+          </PressableSurface>
+        ) : null}
+        {onDone ? (
+          <PressableSurface material="accent" radius={17} onPress={onDone} hitSlop={8} style={styles.done}>
+            <Check size={18} color={colors.accentInk} strokeWidth={2.6} />
+          </PressableSurface>
+        ) : null}
       </View>
 
       <NameRow card={card} update={update} />
@@ -629,6 +634,19 @@ function CardSettings({
 
       {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} /> : null}
     </View>
+  );
+}
+
+/** A card's settings pane on its own (Settings → Manage cards), the same one its cog opens on Root. */
+export function CardSettingsPane({ card }: { card: RootCard }) {
+  const updateCardData = useRootStore((state) => state.updateCardData);
+  return (
+    <CardSettings
+      card={card}
+      title={cardTitle(card)}
+      update={(patch) => updateCardData(card.id, patch)}
+      expanded
+    />
   );
 }
 

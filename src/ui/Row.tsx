@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSettingsSearchQuery } from '@/context/SettingsSearchContext';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { SettingMediaView } from '@/ui/SettingMediaView';
 
 interface BaseRowProps {
   label: string;
@@ -10,6 +11,8 @@ interface BaseRowProps {
   icon?: React.ReactNode;
   /** Extra words the settings search matches on (not shown). */
   keywords?: string;
+  /** Key into SETTING_MEDIA: its photo or video shows under the row (nothing if there's no entry). */
+  mediaId?: string;
 }
 
 interface NavRowProps extends BaseRowProps {
@@ -80,15 +83,27 @@ export function Row(props: RowProps) {
     </View>
   );
 
+  const media = props.mediaId ? (
+    <SettingMediaView id={props.mediaId} on={props.variant === 'toggle' ? props.value : undefined} />
+  ) : null;
+
   if (props.variant === 'nav') {
     return (
-      <Pressable onPress={props.onPress} style={({ pressed }) => pressed && { backgroundColor: colors.tilePressed }}>
-        {content}
-      </Pressable>
+      <>
+        <Pressable onPress={props.onPress} style={({ pressed }) => pressed && { backgroundColor: colors.tilePressed }}>
+          {content}
+        </Pressable>
+        {media}
+      </>
     );
   }
 
-  return content;
+  return (
+    <>
+      {content}
+      {media}
+    </>
+  );
 }
 
 const styles = StyleSheet.create({

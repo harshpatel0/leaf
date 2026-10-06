@@ -1,6 +1,6 @@
 {
   "name": "canopy",
-  "version": "1.10.0.2",
+  "version": "1.10.1",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/cascadia-code": "^0.4.1",
@@ -37,6 +37,7 @@
     "expo-splash-screen": "~57.0.9",
     "expo-status-bar": "~57.0.1",
     "expo-system-ui": "~57.0.4",
+    "expo-video": "~57.0.5",
     "lucide-react-native": "^1.48.0",
     "phosphor-react-native": "^3.0.6",
     "react": "19.2.3",
