@@ -236,6 +236,39 @@ class AppsModule : Module() {
       LockScreenService.lock()
     }
 
+    // App Limiter (Digital Wellbeing): its accessibility service, the limits it holds, and the block screen's actions.
+    Function("isWellbeingAccessEnabled") {
+      val name = ComponentName(context, WellbeingService::class.java)
+      val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+      enabled.split(':').any { it.equals(name.flattenToString(), true) || it.equals(name.flattenToShortString(), true) }
+    }
+
+    Function("setWellbeingLimits") { json: String ->
+      Wellbeing.setLimits(context, json)
+    }
+
+    // A block that couldn't open Leaf's screen by itself: the package, once, if it's fresh.
+    Function("takePendingBlock") {
+      Wellbeing.takePending(context, System.currentTimeMillis())
+    }
+
+    // Where the block screen stands for one app: today's use and when strict mode next lets it open.
+    Function("wellbeingState") { packageName: String ->
+      val limit = Wellbeing.limitFor(context, packageName)
+      mapOf(
+        "usedMs" to Wellbeing.usedTodayMs(context, packageName, System.currentTimeMillis()).toDouble(),
+        "nextGrantAt" to Wellbeing.nextGrantAt(context, packageName).toDouble(),
+        "strict" to (limit?.strict ?: false),
+        "waitSeconds" to (limit?.waitSeconds ?: 15),
+        "windowMinutes" to (limit?.windowMinutes ?: 2),
+      )
+    }
+
+    // "Open for 2 minutes" / "Continue". False when strict mode isn't due yet.
+    Function("wellbeingGrant") { packageName: String ->
+      WellbeingService.grant(context, packageName)
+    }
+
     // A real restart: Leaf's process ends and a fresh one starts, freeing everything (a JS
     // reload keeps the process, and whatever it was holding). The activity start is queued
     // before the process goes, so Android brings Leaf straight back up in a new one.

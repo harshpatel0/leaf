@@ -41,6 +41,36 @@ export function openAccessibilitySettings(): void {
   if (typeof AppsModule.openAccessibilitySettings === 'function') AppsModule.openAccessibilitySettings();
 }
 
+export interface WellbeingState {
+  usedMs: number;
+  /** Epoch ms strict mode next lets the app open (0 = now). */
+  nextGrantAt: number;
+  strict: boolean;
+  waitSeconds: number;
+  windowMinutes: number;
+}
+
+/** Whether the App Limiter's accessibility service is on (older builds: false). */
+export function isWellbeingAccessEnabled(): boolean {
+  return typeof AppsModule.isWellbeingAccessEnabled === 'function' && AppsModule.isWellbeingAccessEnabled();
+}
+
+export function setWellbeingLimits(json: string): void {
+  if (typeof AppsModule.setWellbeingLimits === 'function') AppsModule.setWellbeingLimits(json);
+}
+
+export function takePendingBlock(): string | null {
+  return typeof AppsModule.takePendingBlock === 'function' ? AppsModule.takePendingBlock() : null;
+}
+
+export function wellbeingState(packageName: string): WellbeingState | null {
+  return typeof AppsModule.wellbeingState === 'function' ? AppsModule.wellbeingState(packageName) : null;
+}
+
+export function wellbeingGrant(packageName: string): boolean {
+  return typeof AppsModule.wellbeingGrant === 'function' && AppsModule.wellbeingGrant(packageName);
+}
+
 /** Locks the screen. False when it can't (no access yet, or a build from before this existed). */
 export function lockScreen(): boolean {
   return typeof AppsModule.lockScreen === 'function' && AppsModule.lockScreen();

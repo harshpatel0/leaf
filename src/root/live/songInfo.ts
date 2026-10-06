@@ -3,6 +3,7 @@ import { create } from 'zustand';
 
 import { serviceKey, useServiceKey } from '@/data/connectionsStore';
 import { mmkvStorage } from '@/data/storage';
+import { useUiStore } from '@/data/uiStore';
 import type { NativeMediaSession } from '@/native/notifications';
 import { cleanArtist } from '@/utils/mediaArtist';
 
@@ -227,13 +228,16 @@ const songKey = (artist: string, title: string) => `${norm(artist)}|${norm(clean
 const cache = new Map<string, SongInfo>();
 
 /** What's known about the playing track; null until looked up (and while it can't be, e.g. a podcast). */
-export function useSongInfo(session: NativeMediaSession, enabled: boolean): { info: SongInfo | null; loading: boolean } {
+export function useSongInfo(session: NativeMediaSession, enabled: boolean): { info: SongInfo | null; loading: boolean; held: boolean; fetchNow: () => void } {
   const { artist } = cleanArtist(session.artist);
   const title = session.title;
   const geniusKey = useServiceKey('genius');
   const key = `${artist ?? ''}|${title}|${geniusKey ? 1 : 0}`;
   const song = Boolean(artist) && Boolean(title) && (!session.durationMs || session.durationMs <= MAX_SONG_MS);
-  const [state, setState] = useState<{ key: string; info: SongInfo | null; loading: boolean }>({ key, info: cache.get(key) ?? null, loading: false });
+  const auto = useUiStore((s) => s.autoFetchSongInfo);
+  // The song the person pressed "Get lyrics" for: nothing is sent for a song before that, unless auto-fetch is on.
+  const [asked, setAsked] = useState<string | null>(null);
+  const [state, setState] = useState<{ key: string; info: SongInfo | null; loading: boolean; held?: boolean }>({ key, info: cache.get(key) ?? null, loading: false });
 
   useEffect(() => {
     if (!enabled || !song) return;
@@ -243,10 +247,22 @@ export function useSongInfo(session: NativeMediaSession, enabled: boolean): { in
       return;
     }
     let cancelled = false;
+    const id = songKey(artist ?? '', title);
+    const kept = loadSaved();
+    // Anything not already on the phone means asking a server about this song: only when allowed or asked.
+    const needsNetwork = !kept.lyrics[id] || (!!serviceKey('genius') && !kept.genius[id]);
+    if (needsNetwork && !auto && asked !== key) {
+      const keptLyrics = kept.lyrics[id];
+      const keptGenius = kept.genius[id];
+      const partial: SongInfo | null =
+        keptLyrics || keptGenius
+          ? { lyrics: keptLyrics ? (keptLyrics.lines as LyricLine[]) : null, overview: keptGenius?.overview ?? null, geniusUrl: keptGenius?.url ?? null, problems: [] }
+          : null;
+      setState({ key, info: partial, loading: false, held: true });
+      return;
+    }
     setState({ key, info: null, loading: true });
     void (async () => {
-      const id = songKey(artist ?? '', title);
-      const kept = loadSaved();
       const keptLyrics = kept.lyrics[id];
       const keptGenius = kept.genius[id];
       const [found, genius] = await Promise.all([
@@ -276,8 +292,14 @@ export function useSongInfo(session: NativeMediaSession, enabled: boolean): { in
     return () => {
       cancelled = true;
     };
-  }, [enabled, song, key, title, artist, session.album, session.durationMs]);
+  }, [enabled, song, key, title, artist, session.album, session.durationMs, auto, asked]);
 
   // A different track than the one in `state`: nothing yet.
-  return { info: state.key === key ? state.info : (cache.get(key) ?? null), loading: state.key === key ? state.loading : false };
+  const current = state.key === key;
+  return {
+    info: current ? state.info : (cache.get(key) ?? null),
+    loading: current ? state.loading : false,
+    held: current && !!state.held && enabled && song,
+    fetchNow: () => setAsked(key),
+  };
 }

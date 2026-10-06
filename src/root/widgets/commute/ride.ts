@@ -2,7 +2,7 @@ import { tagged } from '@/data/requestLog';
 import { useRootStore } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { lineStations, fetchTrainDepartures, stationLabel } from '@/root/widgets/commute/trains';
-import { groupOf, trainBackoffLeft, useCommuteStore, type CommuteData, type TrainStop, type Upcoming } from '@/root/widgets/commute/store';
+import { groupOf, trainBackoffLeft, useCommuteStore, type AlertTarget, type CommuteData, type CommuteStop, type Upcoming } from '@/root/widgets/commute/store';
 import { playStopBeeps } from '@/native/apps';
 
 /**
@@ -37,6 +37,8 @@ export interface Ride {
   check: { station: string; at: number; before: number; expectDepart: number; state: 'waiting' | 'done' | 'failed' | 'unmatched'; delaySec?: number } | null;
   /** The two beeps have sounded (or were skipped) for this ride. */
   beeped?: boolean;
+  /** A trip across lines: where to change trains, and when you get there. */
+  via?: { station: string; at: number };
 }
 
 /** The beeps sound this long before the train arrives. */
@@ -53,11 +55,18 @@ const KEEP_AFTER_MS = 3 * 60_000;
 const norm = (name: string) => name.toLowerCase().replace(/\b(stn|station|platform|pl)\b.*$/, '').trim();
 const sameStation = (a: string, b: string) => norm(a) === norm(b);
 
-/** The get-off station set for the group this stop is in (or the whole card, with no groups). */
-export function alertStationOf(data: CommuteData, stop: TrainStop): string | null {
+/** Where the get-off alert is set for the group this stop is in (or the whole card, with no groups). Older saves held just a station. */
+export function alertTargetOf(data: CommuteData, stop: CommuteStop): AlertTarget | null {
   const groups = data.groups ?? [];
-  return (groups.length > 0 ? groupOf(data, stop)?.alertStation : data.alertStation) || null;
+  const source = groups.length > 0 ? groupOf(data, stop) : data;
+  if (!source) return null;
+  if (source.alertTarget) return source.alertTarget;
+  if (source.alertStation) return { kind: 'train', line: stop.kind === 'train' ? stop.line : '', station: source.alertStation };
+  return null;
 }
+
+/** A target in words: "Claremont" or "Kent St". */
+export const targetLabel = (target: AlertTarget) => (target.kind === 'train' ? stationLabel(target.station) : target.name);
 
 /** The way in to `to` for a train headed `headsign` on `line`: stops before it with the seconds from leaving each to arriving at `to`. */
 function approachTo(to: string, line: string, headsign: string): { name: string; before: number }[] | null {
@@ -73,45 +82,141 @@ function approachTo(to: string, line: string, headsign: string): { name: string;
   return (exact.length ? exact : found).map((e) => e.points.map(([, , before, name]) => ({ name, before })))[0] ?? null;
 }
 
-/**
- * Works out a ride from boarding `row` (a departure at `stop`) to `to`. Null when `to` isn't on the line, or isn't ahead of
- * the station in the train's direction.
- */
-export function planRide(stop: TrainStop, row: Upcoming, to: string): Ride | null {
-  const order = lineStations(stop.line);
-  const here = order.findIndex((s) => sameStation(s, stop.station));
-  const there = order.findIndex((s) => sameStation(s, to));
-  if (here < 0 || there < 0 || here === there) return null;
-  const dir = there > here ? 1 : -1;
-  const stops = Math.abs(there - here);
-  const path = approachTo(to, stop.line, row.destination);
-  // The seconds from leaving a station on the way to arriving at `to`, by the timetable (else a rough guess by the number of stops).
-  const secondsFrom = (station: string, hops: number): { sec: number; timetable: boolean } => {
-    const hit = path?.find((p) => sameStation(p.name, station));
-    return hit ? { sec: hit.before, timetable: true } : { sec: hops * ROUGH_SEC_PER_STOP, timetable: false };
-  };
-  const trip = secondsFrom(stop.station, stops);
-  const arriveAt = row.time + trip.sec * 1000;
-  let check: Ride['check'] = null;
-  if (stops >= 3) {
-    // Two stations short of the get-off station, along the way.
-    const short = order[there - 2 * dir];
-    const leg = secondsFrom(short, 2);
-    const expectDepart = arriveAt - leg.sec * 1000;
-    check = { station: short, at: expectDepart - CHECK_LEAD_MS, before: leg.sec, expectDepart, state: 'waiting' };
+interface Place {
+  lat: number;
+  lon: number;
+}
+
+/** Where a station or bus stop is, from the timetable's extracts (null until they're loaded). */
+function placeOf(kind: 'train' | 'bus', id: string): Place | null {
+  const state = useCommuteStore.getState();
+  for (const key of kind === 'train' ? (state.railStops[id] ?? []) : [id]) {
+    const table = state.buses[key];
+    if (table?.lat && table.lon) return { lat: table.lat, lon: table.lon };
   }
+  return null;
+}
+
+function metres(a: Place, b: Place): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 12_742_000 * Math.asin(Math.sqrt(h));
+}
+
+/** Average speeds for a trip nothing in the timetable covers: the straight line, bent a bit, at a train's or bus's pace. */
+const ROUGH_TRAIN_MS = 11;
+const ROUGH_BUS_MS = 6;
+const DETOUR = 1.35;
+/** Changing trains: the walk and the wait, as a guess. */
+const TRANSFER_SEC = 5 * 60;
+
+function build(stop: CommuteStop, row: Upcoming, to: string, arriveAt: number, basis: Ride['basis'], extra: Partial<Ride> = {}): Ride {
   return {
     stopId: stop.id,
-    line: stop.line,
-    from: stop.station,
+    line: stop.kind === 'train' ? stop.line : (row.route ?? ''),
+    from: stop.kind === 'train' ? stop.station : stop.name,
     to,
     headsign: row.destination,
     departAt: row.time,
     startedAt: Date.now(),
     arriveAt,
-    basis: trip.timetable ? 'timetable' : 'rough',
-    check,
+    basis,
+    check: null,
+    ...extra,
   };
+}
+
+/** A guess from the distance alone, for trips the timetable can't follow (a train to a bus stop, or the other way). */
+function roughRide(stop: CommuteStop, row: Upcoming, target: AlertTarget): Ride | string {
+  const from = stop.kind === 'train' ? placeOf('train', stop.station) : placeOf('bus', stop.stopId);
+  const there = target.kind === 'train' ? placeOf('train', target.station) : placeOf('bus', target.stopId);
+  if (!from || !there) return 'Leaf can’t place those two stops yet. Open this card’s settings so the timetable downloads, then try again.';
+  const speed = stop.kind === 'train' && target.kind === 'train' ? ROUGH_TRAIN_MS : ROUGH_BUS_MS;
+  const sec = (metres(from, there) * DETOUR) / speed;
+  return build(stop, row, targetLabel(target), row.time + sec * 1000, 'rough');
+}
+
+/** The seconds from leaving a station on the way to arriving at the end of `path`, by the timetable (else a rough guess by the number of stops). */
+function secondsFrom(path: { name: string; before: number }[] | null, station: string, hops: number): { sec: number; timetable: boolean } {
+  const hit = path?.find((p) => sameStation(p.name, station));
+  return hit ? { sec: hit.before, timetable: true } : { sec: hops * ROUGH_SEC_PER_STOP, timetable: false };
+}
+
+/** A train from `stop` to a station: on the same line by the timetable, or changing at the best station both lines share. */
+function planTrain(stop: Extract<CommuteStop, { kind: 'train' }>, row: Upcoming, target: Extract<AlertTarget, { kind: 'train' }>): Ride | string {
+  const order = lineStations(stop.line);
+  const here = order.findIndex((s) => sameStation(s, stop.station));
+  if (here < 0) return `Leaf doesn’t know the ${stop.line} in order.`;
+  const there = order.findIndex((s) => sameStation(s, target.station));
+  if (there === here) return `You’re boarding at ${stationLabel(target.station)}.`;
+  const to = target.station;
+
+  if (there >= 0) {
+    const dir = there > here ? 1 : -1;
+    const stops = Math.abs(there - here);
+    const path = approachTo(to, stop.line, row.destination);
+    const trip = secondsFrom(path, stop.station, stops);
+    const arriveAt = row.time + trip.sec * 1000;
+    let check: Ride['check'] = null;
+    if (stops >= 3) {
+      // Two stations short of the get-off station, along the way.
+      const short = order[there - 2 * dir];
+      const leg = secondsFrom(path, short, 2);
+      const expectDepart = arriveAt - leg.sec * 1000;
+      check = { station: short, at: expectDepart - CHECK_LEAD_MS, before: leg.sec, expectDepart, state: 'waiting' };
+    }
+    return build(stop, row, to, arriveAt, trip.timetable ? 'timetable' : 'rough', { check });
+  }
+
+  // Another line: ride this one to the station both share that costs the fewest stops overall, change, ride on.
+  const other = lineStations(target.line);
+  const goal = other.findIndex((s) => sameStation(s, target.station));
+  if (goal < 0) return `${stationLabel(target.station)} isn’t on the ${target.line}.`;
+  const endAt = order.findIndex((s) => sameStation(s, row.destination));
+  const dir = endAt < 0 ? 0 : Math.sign(endAt - here);
+  let best: { station: string; legOne: number; legTwo: number } | null = null;
+  order.forEach((station, i) => {
+    const j = other.findIndex((s) => sameStation(s, station));
+    if (j < 0 || i === here || (dir !== 0 && Math.sign(i - here) !== dir)) return;
+    const legOne = Math.abs(i - here);
+    const legTwo = Math.abs(goal - j);
+    if (!best || legOne + legTwo < best.legOne + best.legTwo) best = { station, legOne, legTwo };
+  });
+  const change = best as { station: string; legOne: number; legTwo: number } | null;
+  if (!change) return `This train doesn’t reach a station where the ${stop.line.replace(/ Line$/, '')} and the ${target.line.replace(/ Line$/, '')} meet.`;
+  const first = secondsFrom(approachTo(change.station, stop.line, row.destination), stop.station, change.legOne);
+  const reachChange = row.time + first.sec * 1000;
+  const arriveAt = reachChange + (TRANSFER_SEC + change.legTwo * ROUGH_SEC_PER_STOP) * 1000;
+  return build(stop, row, to, arriveAt, 'rough', { via: { station: change.station, at: reachChange } });
+}
+
+/** A bus from `stop` to a bus stop further along its route, by the timetable's way-in path to that stop. */
+function planBus(stop: Extract<CommuteStop, { kind: 'bus' }>, row: Upcoming, target: Extract<AlertTarget, { kind: 'bus' }>): Ride | string {
+  if (target.stopId === stop.stopId) return `You’re boarding at ${target.name}.`;
+  const state = useCommuteStore.getState();
+  const mine = state.buses[stop.stopId];
+  const entries = (state.buses[target.stopId]?.approach ?? []).filter((e) => e.route === row.route);
+  const exact = entries.filter((e) => e.headsign.trim().toLowerCase() === row.destination.trim().toLowerCase());
+  for (const entry of exact.length ? exact : entries) {
+    const boardedAt = entry.points.find(
+      ([lat, lon, , name]) => name.trim().toLowerCase() === stop.name.trim().toLowerCase() || (!!mine && metres({ lat, lon }, { lat: mine.lat ?? 0, lon: mine.lon ?? 0 }) < 40),
+    );
+    if (boardedAt) return build(stop, row, target.name, row.time + boardedAt[2] * 1000, 'timetable');
+  }
+  // Not within the way-in path the timetable keeps (or no timetable for the stop yet): the distance will do for a guess.
+  return roughRide(stop, row, target);
+}
+
+/**
+ * Works out a ride from boarding `row` (a departure at `stop`) to `target`. A message instead when it can't be worked out,
+ * to show the person why.
+ */
+export function planRide(stop: CommuteStop, row: Upcoming, target: AlertTarget): Ride | string {
+  if (stop.kind === 'train' && target.kind === 'train') return planTrain(stop, row, target);
+  if (stop.kind === 'bus' && target.kind === 'bus') return planBus(stop, row, target);
+  return roughRide(stop, row, target);
 }
 
 const cardOf = (cardId: string) => useRootStore.getState().cards.find((c) => c.id === cardId);
@@ -142,14 +247,14 @@ function beepNow(cardId: string, startedAt: number) {
   if (useUiStore.getState().stopBeeps) playStopBeeps();
 }
 
-/** "I'm on this train": starts the ride and its live notification (and the quiet beeps, if they're on). Returns whether it could (the station is ahead on the line). */
-export function startRide(cardId: string, stop: TrainStop, row: Upcoming): boolean {
+/** "I'm on this train / bus": starts the ride and its live notification (and the quiet beeps, if they're on). True, or why it couldn't. */
+export function startRide(cardId: string, stop: CommuteStop, row: Upcoming): true | string {
   const card = cardOf(cardId);
-  if (!card) return false;
-  const to = alertStationOf(card.data as CommuteData, stop);
-  if (!to) return false;
-  const ride = planRide(stop, row, to);
-  if (!ride) return false;
+  if (!card) return 'That card is gone.';
+  const target = alertTargetOf(card.data as CommuteData, stop);
+  if (!target) return 'Pick where to get off in this card\u2019s settings first.';
+  const ride = planRide(stop, row, target);
+  if (typeof ride === 'string') return ride;
   // The live notification is the point of it: on for this card, and in Settings if it was off.
   useRootStore.getState().updateCardData(cardId, { ride, liveNotify: true });
   if (!useUiStore.getState().ownLiveUpdates) useUiStore.getState().setOwnLiveUpdates(true);
@@ -211,8 +316,19 @@ export async function tickRide(cardId: string, now = Date.now()): Promise<void> 
   }
 }
 
+/** What to do next, in words: change trains first on a trip across lines, else get off. */
+export function rideHeadline(ride: Ride, now: number): string {
+  const changing = !!ride.via && now < ride.via.at;
+  const place = stationLabel(changing ? (ride.via as { station: string }).station : ride.to);
+  const at = changing ? (ride.via as { at: number }).at : ride.arriveAt;
+  const minutes = Math.max(0, Math.ceil((at - now) / 60_000));
+  const verb = changing ? 'Change at' : 'Get off at';
+  return minutes <= 1 ? `${verb} ${place} now` : `${verb} ${place} in ${minutes} min`;
+}
+
 /** How the arrival was worked out, in words, for the card and the notification. */
 export function rideBasis(ride: Ride): string {
+  if (ride.via) return `${Math.round((ride.arriveAt - ride.via.at) / 60_000)} min after changing - a guess`;
   if (ride.check?.state === 'done') {
     const late = Math.round((ride.check.delaySec ?? 0) / 60);
     return `checked live at ${stationLabel(ride.check.station)}${late > 0 ? ` · ${late} min late` : late < 0 ? ` · ${-late} min early` : ' · on time'}`;

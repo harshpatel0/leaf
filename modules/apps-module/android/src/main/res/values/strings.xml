@@ -1,3 +1,4 @@
 <resources>
+    <string name="leaf_wellbeing_service_description">Lets Leaf notice which app you have just opened, so the usage limits you set under Digital Wellbeing can hold. It only sees the app\'s name, never what is on your screen.</string>
     <string name="leaf_lock_service_description">Lets Leaf lock the screen when you double tap a blank spot on the home screen. It doesn\'t read or watch anything on your screen.</string>
 </resources>

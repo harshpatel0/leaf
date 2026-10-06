@@ -74,7 +74,7 @@ function confirmClearRoot() {
 export function BottomBar() {
   const pathname = usePathname();
   const isSettings = pathname === '/settings';
-  const isOnboarding = pathname === '/onboarding' || pathname === '/tour';
+  const isOnboarding = pathname === '/onboarding' || pathname === '/tour' || pathname === '/wellbeing' || pathname === '/blocked';
   // The page it has come to rest on, not the one being swiped to: changing this rebuilds the menu
   // (its rows are icons) and the bar's gesture, which used to land in the middle of the slide.
   const currentPage = useUiStore((state) => state.settledPage);

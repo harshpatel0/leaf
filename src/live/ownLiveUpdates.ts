@@ -23,7 +23,7 @@ import {
   type CommuteStop,
   type LeaveAlert,
 } from '@/root/widgets/commute/store';
-import { activeRide, tickRide } from '@/root/widgets/commute/ride';
+import { activeRide, rideHeadline, tickRide } from '@/root/widgets/commute/ride';
 import { stationLabel } from '@/root/widgets/commute/trains';
 import { flightProgress, isAirborne } from '@/root/widgets/flight/api';
 import { isWaiting, type FlightData } from '@/root/widgets/flight/checkin';
@@ -216,7 +216,7 @@ function rideSpec(card: RootCard, now: number): LiveUpdateSpec | null {
   const late = ride.check?.state === 'done' ? Math.round((ride.check.delaySec ?? 0) / 60) : null;
   return {
     kind: 'commute',
-    title: minutes <= 1 ? `Get off at ${to} now` : `Get off at ${to} in ${minutes} min`,
+    title: rideHeadline(ride, now),
     text: `Arrives ${ride.check?.state === 'done' ? '' : '~'}${formatClock(ride.arriveAt)} · ${ride.check?.state === 'done' ? 'checked live' : ride.basis === 'timetable' ? 'by the timetable' : 'roughly'}`,
     subText: `${stationLabel(ride.from)} → ${to}${late ? ` · ${late > 0 ? `${late} min late` : `${-late} min early`}` : ''}`,
     chip: `${minutes}m`,

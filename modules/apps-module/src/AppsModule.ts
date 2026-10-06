@@ -25,6 +25,16 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   openAccessibilitySettings(): void;
   /** Locks the screen. False if the service isn't on. */
   lockScreen(): boolean;
+  /** Whether the App Limiter's accessibility service is switched on in Android's settings. */
+  isWellbeingAccessEnabled(): boolean;
+  /** Hands the limiter its limits (JSON: package -> { mode, minutes, waitSeconds }). */
+  setWellbeingLimits(json: string): void;
+  /** A block the limiter couldn't show by itself: the package, once, if fresh. */
+  takePendingBlock(): string | null;
+  /** Today's use of one app, when strict mode next lets it open (epoch ms, 0 = now), and its gentle wait. */
+  wellbeingState(packageName: string): { usedMs: number; nextGrantAt: number; strict: boolean; waitSeconds: number; windowMinutes: number };
+  /** "Open for 2 minutes" (strict) / "Continue" (gentle). False when strict isn't due yet. */
+  wellbeingGrant(packageName: string): boolean;
   /** Ends Leaf's process and starts a fresh one. */
   restartApp(): void;
   /** Posts (or updates) Leaf's live notification for a card, tagged by its id. */

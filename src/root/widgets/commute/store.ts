@@ -59,11 +59,18 @@ export const MAP_ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3, 4];
 
 export type CommuteStop = TrainStop | BusStop;
 
+/** Where the stop alert tells you to get off: any train station on any line, or a bus stop. */
+export type AlertTarget =
+  | { kind: 'train'; line: string; station: string }
+  | { kind: 'bus'; stopId: string; code: string; name: string };
+
 /** A named set of stops on one card - "To work", "From work". A stop belongs to the group named by its `group`. */
 export interface CommuteGroup {
   id: string;
   name: string;
-  /** Where the stop alert tells you to get off for this group ("Perth Stn"); missing: no alert for it. */
+  /** Where the stop alert tells you to get off for this group; missing: no alert for it. */
+  alertTarget?: AlertTarget;
+  /** Older saves: a station on one of the group's own lines (read as a target, see ride.ts). */
   alertStation?: string;
 }
 
@@ -121,7 +128,9 @@ export interface CommuteData {
    * Ends by itself at `until`.
    */
   track?: { stopId: string; until: number } | null;
-  /** The get-off station when the card has no groups (with groups, each group has its own). */
+  /** The get-off place when the card has no groups (with groups, each group has its own). */
+  alertTarget?: AlertTarget;
+  /** Older saves: a station on one of the card's own lines. */
   alertStation?: string;
   /** A ride you said you're on (the stop alert): see ride.ts. */
   ride?: import('@/root/widgets/commute/ride').Ride | null;
@@ -602,8 +611,10 @@ async function followedStopIds(): Promise<{ ids: string[]; unresolved: boolean; 
     }
     // The stop alert's get-off stations: their way-in paths are what say when a train gets there.
     const data = card.data as CommuteData;
-    if (data.alertStation) stations.add(data.alertStation);
-    for (const group of data.groups ?? []) if (group.alertStation) stations.add(group.alertStation);
+    for (const target of [data, ...(data.groups ?? [])].map((d) => d.alertTarget ?? (d.alertStation ? ({ kind: 'train', line: '', station: d.alertStation } as const) : null))) {
+      if (target?.kind === 'train') stations.add(target.station);
+      else if (target?.kind === 'bus') ids.add(target.stopId);
+    }
   }
   let unresolved = false;
   for (const station of stations) {

@@ -23,5 +23,18 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/leaf_lock_service" />
         </service>
+        <!-- App Limiter: sees which app just came to the front (window changes only), nothing on screen. -->
+        <service
+            android:name="expo.modules.appsmodule.WellbeingService"
+            android:label="Leaf Digital Wellbeing"
+            android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/leaf_wellbeing_service" />
+        </service>
     </application>
 </manifest>

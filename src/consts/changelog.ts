@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.0',
+    date: '2026-10-06',
+    changes: [
+      { kind: 'new', text: 'Digital Wellbeing (Settings → Digital Wellbeing): limit an app Gently or Strictly. Gentle never limits you; it just makes you pause behind a short countdown before the app opens. Strict stops the app once you have used its daily limit, then opens it for 2 to 10 minutes (you choose) at most once every 30 minutes. Needs Usage access and the Leaf Digital Wellbeing accessibility switch.' },
+      { kind: 'new', text: 'TransTrack stop alert can now get you off on any line and station, or at a bus stop, not only on the line you boarded. Changing lines shows “Change at …” first (the second leg is a guess), and buses get an “I’m on this bus” button.' },
+      { kind: 'improved', text: 'The Media card no longer looks up lyrics or Genius summaries by itself: it asks first, since that sends the song and artist to LRCLIB and Genius. Songs already kept on the phone show straight away. Turn on Settings → Root → “Fetch lyrics and summaries automatically” to go back to the old way.' },
+    ],
+  },
+  {
     version: '1.9.0.7',
     date: '2026-10-06',
     changes: [

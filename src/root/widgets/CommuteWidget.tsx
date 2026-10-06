@@ -29,7 +29,7 @@ import { NEAR_RADII_M, POLL_MODES, usePollingStore, type PollMode } from '@/root
 import { closestStopId } from '@/root/widgets/commute/nearest';
 import { distanceToStop, isNearStop, useKeepFixFresh } from '@/root/widgets/commute/proximity';
 import { RailMap } from '@/root/widgets/commute/RailMap';
-import { activeRide, alertStationOf, endRide, rideBasis, startRide, type Ride } from '@/root/widgets/commute/ride';
+import { activeRide, alertTargetOf, endRide, rideBasis, rideHeadline, startRide, targetLabel, type Ride } from '@/root/widgets/commute/ride';
 import { MAP_TICK_MS } from '@/root/widgets/commute/useGlide';
 import {
   activeGroupOf,
@@ -66,6 +66,7 @@ import {
   type CommuteState,
   type CommuteStop,
   type LeaveAlert,
+  type AlertTarget,
   type TrainStop,
   type Upcoming,
 } from '@/root/widgets/commute/store';
@@ -293,7 +294,7 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           rows={upcomingFor(stop, state, now, open ? EXPANDED_ROWS : COLLAPSED_ROWS)}
           now={now}
           live={{ cardId: card.id, on: isTracking(data, stop.id, now) }}
-          boarding={open && stop.kind === 'train' && !ride ? { cardId: card.id, to: alertStationOf(data, stop) } : null}
+          boarding={open && !ride ? { cardId: card.id, target: alertTargetOf(data, stop) } : null}
           realtime={realtime}
           onRefresh={() => manualRefresh(shown, realtime)}
           mapped={!eachMap && watch && mapStops.length > 1 && stop.id === watch.id ? true : false}
@@ -560,13 +561,12 @@ function AlertList({ alerts, limit, now }: { alerts: ServiceAlert[]; limit: numb
 function RideBanner({ cardId, ride, now }: { cardId: string; ride: Ride; now: number }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const minutes = Math.max(0, Math.ceil((ride.arriveAt - now) / 60_000));
   return (
     <Surface material="accent" radius={18} style={styles.ride}>
       <BellRing size={18} color={colors.accentInk} />
       <View style={styles.rideText}>
         <Text style={[styles.rideTitle, { color: colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={2}>
-          {minutes <= 1 ? `Get off at ${stationLabel(ride.to)} now` : `Get off at ${stationLabel(ride.to)} in ${minutes} min`}
+          {rideHeadline(ride, now)}
         </Text>
         <Text style={[styles.rideSub, { color: colors.accentInk, fontFamily: fonts.medium }]} numberOfLines={2}>
           {`${ride.check?.state === 'done' ? '' : '~'}${formatClock(ride.arriveAt)} · ${rideBasis(ride)}`}
@@ -602,7 +602,7 @@ function StopBlock({
   now: number;
   live: { cardId: string; on: boolean } | null;
   /** The stop alert: where this card's group gets off, for the "I'm on this train" button on each departure. */
-  boarding?: { cardId: string; to: string | null } | null;
+  boarding?: { cardId: string; target: AlertTarget | null } | null;
   /** Realtime buses are on for this card. */
   realtime?: boolean;
   /** Refresh the card's live times (once a minute); returns whether it went ahead. */
@@ -721,7 +721,7 @@ function noTrainsText(disruption: string | null, nextTrain: number | null, now: 
   return 'No trains listed right now - the line may be disrupted';
 }
 
-function DepartureRow({ row, stop, now, stale = false, boarding = null }: { row: Upcoming; stop: CommuteStop; now: number; stale?: boolean; boarding?: { cardId: string; to: string | null } | null }) {
+function DepartureRow({ row, stop, now, stale = false, boarding = null }: { row: Upcoming; stop: CommuteStop; now: number; stale?: boolean; boarding?: { cardId: string; target: AlertTarget | null } | null }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const train = row.train;
@@ -789,17 +789,18 @@ function DepartureRow({ row, stop, now, stale = false, boarding = null }: { row:
             {where}
           </Text>
         ) : null}
-        {boarding?.to && stop.kind === 'train' && train && !train.cancelled && !train.notListed ? (
+        {boarding?.target && ((stop.kind === 'train' && train && !train.cancelled && !train.notListed) || (stop.kind === 'bus' && !train)) ? (
           <Pressable
             hitSlop={6}
             style={styles.onTrain}
             onPress={() => {
-              if (startRide(boarding.cardId, stop, row)) haptics.confirm();
-              else Alert.alert('Can’t set that alert', `${stationLabel(boarding.to as string)} isn’t ahead of ${stationLabel(stop.station)} on the ${stop.line}.`);
+              const result = startRide(boarding.cardId, stop, row);
+              if (result === true) haptics.confirm();
+              else Alert.alert('Can\u2019t set that alert', result);
             }}
           >
             <BellRing size={13} color={colors.accentText} />
-            <Text style={[styles.detail, { color: colors.accentText, fontFamily: fonts.bold }]}>{`I’m on this train · tell me at ${stationLabel(boarding.to)}`}</Text>
+            <Text style={[styles.detail, { color: colors.accentText, fontFamily: fonts.bold }]}>{`I\u2019m on this ${stop.kind === 'train' ? 'train' : 'bus'} \u00b7 tell me at ${targetLabel(boarding.target)}`}</Text>
           </Pressable>
         ) : null}
       </Pressable>
@@ -1197,24 +1198,16 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
             {(groups.length > 0 ? groups : [null]).map((group) => {
               const own = group ? orderedStops(data).filter((s) => groupOf(data, s)?.id === group.id) : (data.stops ?? []);
               const lines = [...new Set(own.filter((s): s is TrainStop => s.kind === 'train').map((s) => s.line))];
-              const chosen = (group ? group.alertStation : data.alertStation) ?? null;
-              const choose = (station: string | null) => {
-                if (group) update({ groups: groups.map((g) => (g.id === group.id ? { ...g, alertStation: station ?? undefined } : g)) });
-                else update({ alertStation: station ?? undefined });
-                // Its timetable is what says when a train gets there.
-                if (station) void ensureTimetable();
+              const source = group ?? data;
+              const chosen: AlertTarget | null = source.alertTarget ?? (source.alertStation ? { kind: 'train', line: '', station: source.alertStation } : null);
+              const choose = (target: AlertTarget | null) => {
+                if (group) update({ groups: groups.map((g) => (g.id === group.id ? { ...g, alertTarget: target ?? undefined, alertStation: undefined } : g)) });
+                else update({ alertTarget: target ?? undefined, alertStation: undefined });
+                // Its timetable is what says when a train or bus gets there.
+                if (target?.kind === 'bus') void loadBusStops([target.stopId]);
+                if (target) void ensureTimetable();
               };
-              return (
-                <ChipRow key={group?.id ?? 'card'} label={group ? `${group.name} · get off at` : 'Get off at'}>
-                  <Chip label="Off" selected={!chosen} onPress={() => choose(null)} />
-                  {lines.length === 0 ? <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>Add a train station here first.</Text> : null}
-                  {lines.flatMap((line) =>
-                    lineStations(line).map((st) => (
-                      <Chip key={`${line}|${st}`} label={lines.length > 1 ? `${stationLabel(st)} · ${line.replace(/ Line$/, '')}` : stationLabel(st)} selected={chosen === st} onPress={() => choose(st)} />
-                    )),
-                  )}
-                </ChipRow>
-              );
+              return <AlertTargetPicker key={group?.id ?? 'card'} label={group ? `${group.name} \u00b7 get off at` : 'Get off at'} chosen={chosen} startLine={lines[0] ?? null} onChoose={choose} />;
             })}
           </Section>
 
@@ -1848,10 +1841,53 @@ function LiveButton({ cardId, stopId, on }: { cardId: string; stopId: string; on
   );
 }
 
+/** Where to get off: any line and station, or a bus stop. */
+function AlertTargetPicker({ label, chosen, startLine, onChoose }: { label: string; chosen: AlertTarget | null; startLine: string | null; onChoose: (target: AlertTarget | null) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [line, setLine] = useState<string | null>(chosen?.kind === 'train' && chosen.line ? chosen.line : startLine);
+  const [busOpen, setBusOpen] = useState(false);
+  return (
+    <>
+      <ChipRow label={label}>
+        <Chip label="Off" selected={!chosen} onPress={() => { setBusOpen(false); onChoose(null); }} />
+        {TRAIN_LINES.map((l) => (
+          <Chip key={l} label={l.replace(/ Line$/, '')} selected={!busOpen && line === l} onPress={() => { setBusOpen(false); setLine(l); }} />
+        ))}
+        <Chip label={chosen?.kind === 'bus' ? `Bus stop \u00b7 ${chosen.name}` : 'Bus stop\u2026'} selected={busOpen || chosen?.kind === 'bus'} onPress={() => setBusOpen((v) => !v)} />
+      </ChipRow>
+      {!busOpen && line ? (
+        <ChipRow label={`${line.replace(/ Line$/, '')} line station`}>
+          {lineStations(line).map((st) => (
+            <Chip
+              key={st}
+              label={stationLabel(st)}
+              selected={chosen?.kind === 'train' && chosen.station === st}
+              onPress={() => onChoose({ kind: 'train', line, station: st })}
+            />
+          ))}
+        </ChipRow>
+      ) : null}
+      {busOpen ? (
+        <BusPicker
+          onPick={(stop) => {
+            setBusOpen(false);
+            onChoose({ kind: 'bus', stopId: stop.stopId, code: stop.code, name: stop.name });
+          }}
+        />
+      ) : null}
+      <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+        {chosen ? `Alerting at ${targetLabel(chosen)}${chosen.kind === 'bus' ? ` (stop ${chosen.code})` : ''}.` : 'Pick a line then a station, or a bus stop.'}
+      </Text>
+    </>
+  );
+}
+
 /** The stop alert section's one line: where it gets off, per group. */
 function stopAlertSummary(data: CommuteData): string {
   const groups = data.groups ?? [];
-  const set = groups.length > 0 ? groups.filter((g) => g.alertStation).map((g) => `${g.name}: ${stationLabel(g.alertStation as string)}`) : data.alertStation ? [stationLabel(data.alertStation)] : [];
+  const labelOf = (d: { alertTarget?: AlertTarget; alertStation?: string }) => (d.alertTarget ? targetLabel(d.alertTarget) : d.alertStation ? stationLabel(d.alertStation) : null);
+  const set = groups.length > 0 ? groups.filter((g) => labelOf(g)).map((g) => `${g.name}: ${labelOf(g)}`) : labelOf(data) ? [labelOf(data) as string] : [];
   return set.length > 0 ? set.join(' · ') : 'Off';
 }
 

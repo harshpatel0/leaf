@@ -24,6 +24,7 @@ import {
   Upload,
   Search,
   Shapes,
+  ShieldCheck,
   Shrink,
   Compass,
   History,
@@ -248,6 +249,7 @@ export default function SettingsScreen() {
   const setBlurEnabled = useUiStore((state) => state.setBlurEnabled);
   const iconSource = useUiStore((state) => state.iconSource);
   const setIconSource = useUiStore((state) => state.setIconSource);
+  const autoFetchSongInfo = useUiStore((state) => state.autoFetchSongInfo);
   const isHomeApp = useUiStore((state) => state.isHomeApp);
   const setIsHomeApp = useUiStore((state) => state.setIsHomeApp);
   const fontFamily = useUiStore((state) => state.fontFamily);
@@ -657,6 +659,15 @@ export default function SettingsScreen() {
           <Row variant="header" label="Root" />
           <Row
             variant="toggle"
+            icon={<ShieldCheck size={18} color={colors.textMuted} />}
+            label="Fetch lyrics and summaries automatically"
+            description="Off: the Media card asks first, because looking up a song sends its name and artist to LRCLIB (and Genius). Songs already kept on the phone never need to ask"
+            keywords="media lyrics genius privacy song"
+            value={autoFetchSongInfo}
+            onValueChange={(on) => useUiStore.getState().setAutoFetchSongInfo(on)}
+          />
+          <Row
+            variant="toggle"
             icon={<Pin size={18} color={colors.textMuted} />}
             label="Keep pinned cards on screen"
             description="The pinned strip stays at the top of every page, like the search bar · off: it lives on Tiles"
@@ -878,6 +889,15 @@ export default function SettingsScreen() {
             onValueChange={(on) =>
               useUiStore.getState().setSearchHiddenShortcuts(on)
             }
+          />
+
+          <Row
+            variant="nav"
+            icon={<Timer size={18} color={colors.textMuted} />}
+            label="Digital Wellbeing"
+            description="Limit how much you use an app, gently or strictly"
+            keywords="app limiter limit screen time block focus"
+            onPress={() => router.push("/wellbeing")}
           />
 
           <Row variant="header" label="Access" />

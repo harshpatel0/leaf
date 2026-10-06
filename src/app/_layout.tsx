@@ -32,6 +32,7 @@ import { startLiveSync } from '@/data/liveStore';
 import { useAppSheetStore } from '@/data/appSheetStore';
 import { useUiStore } from '@/data/uiStore';
 import { startUsageSync } from '@/data/usageStore';
+import { startWellbeingSync } from '@/data/wellbeingStore';
 import { startDragResetSync } from '@/drag/dragActions';
 import { DragLayer } from '@/drag/DragLayer';
 import { CloseAnimation } from '@/launch/CloseAnimation';
@@ -107,7 +108,12 @@ export default function RootLayout() {
     startLaunchReturnSync(() => Dimensions.get('window'));
     startDragResetSync();
     showChangelogAfterUpdate();
-    return startUsageSync();
+    const stopUsage = startUsageSync();
+    const stopWellbeing = startWellbeingSync();
+    return () => {
+      stopUsage();
+      stopWellbeing();
+    };
   }, []);
 
   const onFirstLayout = useCallback(() => SplashScreen.hide(), []);
