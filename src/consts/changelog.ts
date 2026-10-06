@@ -26,6 +26,7 @@ export const CHANGELOG: Release[] = [
     changes: [
       { kind: 'improved', text: 'Settings is split into pages (Home & Tiles, Look & feel, Root, Cards & data, Apps & access, Leaf Assistant, Backup & advanced, About Leaf) instead of one long list. Searching still looks through all of them.' },
       { kind: 'new', text: 'Settings → Cards & data → Manage cards: every card on Root and its settings together on one page.' },
+      { kind: 'improved', text: 'Settings now sits on your own background, fully blurred, instead of a flat colour.' },
     ],
   },
   {

@@ -110,7 +110,7 @@ import { embeddingState, setEmbeddingModel } from "@/native/assistant";
 import { isWidgetEnabled } from "@/root/registry";
 import { toast } from "@/ui/toast";
 import { CardSettingsPane } from "@/root/CardFrame";
-import { PressableSurface, Surface } from "@/ui/Surface";
+import { BlurOverlay, PressableSurface, Surface } from "@/ui/Surface";
 
 type SheetId =
   | "pullDown"
@@ -499,9 +499,11 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView
-      style={[styles.container, { backgroundColor: colors.backgroundSolid }]}
+      style={styles.container}
       edges={["top", "bottom"]}
     >
+      {/* Your own background, fully blurred, instead of a flat colour. */}
+      <BlurOverlay />
       <View style={styles.topBar}>
         {page !== null && !searching ? (
           <PressableSurface
