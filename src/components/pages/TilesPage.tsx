@@ -22,6 +22,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -87,10 +88,8 @@ const PINNED_SOURCE: DragSource = { kind: 'pinned' };
 
 /** A drawer holds apps, and shortcut tiles moved into it. */
 type DrawerMember = { kind: 'app'; key: string; app: InstalledApp } | { kind: 'shortcut'; key: string; ref: ShortcutRef };
-/** A gentle swipe: this far up brings the tucked-away pinned tiles fully up. */
-const TRAY_REVEAL = 140;
-/** Past this share of the way (or a flick), letting go finishes opening / closing. */
-const TRAY_COMMIT = 0.35;
+/** Pulled this far (px) - the tray follows the finger one for one - letting go finishes opening / closing. */
+const TRAY_COMMIT_PX = 130;
 const TRAY_FLICK = 500;
 /** The tray's frost rises with it and stays while it's up. */
 const VEIL_APPEAR_MS = 300;
@@ -141,6 +140,8 @@ export function TilesPage() {
     veilLiveRef.current = veilLive;
   }, [veilLive]);
   const trayOpenRef = useRef(false);
+  /** How far the tray travels between tucked away and up (px): what a finger drag is measured against. */
+  const trayTravel = useRef(600);
   const trayModeRef = useRef(trayMode);
   const [trayHeight, setTrayHeight] = useState(0);
 
@@ -151,16 +152,22 @@ export function TilesPage() {
   const veilFade = useSharedValue(0);
 
   const setTray = useCallback(
-    (open: boolean, quiet = false) => {
+    (open: boolean, quiet = false, flickVelocity?: number) => {
       const wasOpen = trayOpenRef.current;
-      tray.value = withTiming(open ? 1 : 0, { duration: open ? VEIL_APPEAR_MS : 240 }, (finished) => {
+      const settled = (finished?: boolean) => {
+        'worklet';
         if (!finished) return;
         // Up: the frost stays behind the tiles. Fully tucked away: its blur can rest.
         if (!open) {
           // Fully tucked away: the veil's blur can rest.
           runOnJS(setVeilLive)(false);
         }
-      });
+      };
+      tray.value =
+        flickVelocity === undefined
+          ? withTiming(open ? 1 : 0, { duration: open ? VEIL_APPEAR_MS : 240 }, settled)
+          : // A flick carries on at the speed of the finger (px/s -> tray progress/s), no overshoot.
+            withSpring(open ? 1 : 0, { velocity: -flickVelocity / trayTravel.current, damping: 30, stiffness: 320, mass: 1, overshootClamping: true }, settled);
       // Opening from tucked away: the frost comes up with it (already there mid-drag).
       if (open && !wasOpen) {
         veilFade.value = 1;
@@ -182,7 +189,15 @@ export function TilesPage() {
     const restore = () => {
       if (!trayModeRef.current) return;
       const wasUp = trayOpenRef.current || tray.value > 0.5;
-      if (!wasUp) return;
+      if (!wasUp) {
+        // It was meant to be tucked away, but a slide cut off by leaving the app can park it part-way up: finish tucking it.
+        if (tray.value >= 0.02) {
+          cancelAnimation(tray);
+          tray.value = 0;
+          setVeilLive(false);
+        }
+        return;
+      }
       cancelAnimation(tray);
       tray.value = 1;
       veilFade.value = 1;
@@ -391,7 +406,8 @@ export function TilesPage() {
           veilFade.value = 1;
           setVeilLive(true);
         }
-        const moved = -e.translationY / TRAY_REVEAL;
+        // One for one: the tray's top edge sits under the finger, as the assistant's veil does.
+        const moved = -e.translationY / trayTravel.current;
         tray.value = Math.min(1, Math.max(0, (trayOpenRef.current ? 1 : 0) + moved));
       })
       .onEnd((e) => {
@@ -401,8 +417,8 @@ export function TilesPage() {
           const opening = !trayOpenRef.current;
           const share = opening ? tray.value : 1 - tray.value;
           const flick = opening ? e.velocityY < -TRAY_FLICK : e.velocityY > TRAY_FLICK;
-          const done = share > TRAY_COMMIT || flick;
-          setTray(opening ? done : !done);
+          const done = share * trayTravel.current > TRAY_COMMIT_PX || flick;
+          setTray(opening ? done : !done, false, flick ? e.velocityY : undefined);
           return;
         }
         if (peekSnapshot.current) {
@@ -431,6 +447,7 @@ export function TilesPage() {
   }, [clearHold, endPeek, reconcileTray, setTray, startPeek, tray, veilFade]);
 
   const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
+  if (trayHeight > 0) trayTravel.current = trayHeight + trayBottom;
   // Drawers move up by the tray's height, into the space the widgets left.
   const trayRoomStyle = useAnimatedStyle(() => ({ height: tray.value * (trayHeight + 8) }));
   // Sticky strip: as the tray tucks the pinned cards away, the room they leave at the top

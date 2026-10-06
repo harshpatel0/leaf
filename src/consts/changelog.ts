@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.0.3',
+    date: '2026-10-06',
+    changes: [
+      { kind: 'improved', text: 'The pinned shelf now follows your finger one for one as you pull it up, with its frost and lit top edge riding along. Let go past a short pull, or flick, to finish; a flick carries on at the speed you flicked.' },
+      { kind: 'improved', text: 'Settings → Connections tests a key once. When the service accepts it, it stays “Connected” and isn’t asked again.' },
+      { kind: 'fixed', text: 'Coming back from another app, the pinned shelf could be left part-way up and answer a pull-down as if it were open. It now tucks fully away. Another go at it.' },
+    ],
+  },
+  {
     version: '1.9.0.2',
     date: '2026-10-06',
     changes: [

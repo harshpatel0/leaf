@@ -40,18 +40,21 @@ function ServiceBlock({ service }: { service: Service }) {
   const [text, setText] = useState(saved);
   const [shown, setShown] = useState(false);
   // null: not tested yet (or can't be); 'checking' while the service is asked.
-  const [check, setCheck] = useState<KeyCheck | 'checking' | null>(null);
+  const verified = useConnectionsStore((state) => state.verified[service.id]);
+  const markVerified = useConnectionsStore((state) => state.markVerified);
+  const [check, setCheck] = useState<KeyCheck | 'checking' | null>(verified && verified === saved ? { state: 'ok' } : null);
   const test = (key: string) => {
     if (!key || !canValidate(service.id)) return setCheck(null);
     setCheck('checking');
-    void validateKey(service.id, key).then((result) => setCheck(result));
+    void validateKey(service.id, key).then((result) => {
+      setCheck(result);
+      if (result?.state === 'ok') markVerified(service.id, key);
+    });
   };
-  // A saved key is tested once when the sheet opens, so a wrong or expired one doesn't sit there saying "Connected".
+  // A key is tested once - when it's entered, or the first time the sheet sees one saved before testing was kept.
+  // Once the service accepts it, it's never asked again.
   useEffect(() => {
-    if (saved && canValidate(service.id)) {
-      setCheck('checking');
-      void validateKey(service.id, saved).then((result) => setCheck(result));
-    }
+    if (saved && saved !== verified) test(saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const save = () => {

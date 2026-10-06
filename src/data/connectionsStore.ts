@@ -100,6 +100,9 @@ interface ConnectionsState {
   /** Keys once kept on each card have been moved here. */
   adopted: boolean;
   setKey: (id: ServiceId, key: string) => void;
+  /** The key each service last accepted: a key that matches is good for good and is never tested again. */
+  verified: Partial<Record<ServiceId, string>>;
+  markVerified: (id: ServiceId, key: string) => void;
 }
 
 export const useConnectionsStore = create<ConnectionsState>()(
@@ -107,6 +110,8 @@ export const useConnectionsStore = create<ConnectionsState>()(
     (set) => ({
       keys: {},
       adopted: false,
+      verified: {},
+      markVerified: (id, key) => set((state) => ({ verified: { ...state.verified, [id]: key.trim() } })),
       setKey: (id, key) => set((state) => ({ keys: { ...state.keys, [id]: key.trim() || undefined } })),
     }),
     {
