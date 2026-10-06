@@ -21,7 +21,7 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
-    version: '1.10.1',
+    version: '1.10.0.1',
     date: '2026-10-06',
     changes: [
       { kind: 'improved', text: 'TransTrack’s stop alert is now one button at the bottom of the open card (“I’m on the train / bus · tell me at …”). It takes the train or bus leaving first, instead of a button on every departure.' },
