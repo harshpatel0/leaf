@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.1.3',
+    date: '2026-10-07',
+    changes: [
+      { kind: 'fixed', text: 'Asking the Assistant for a word in a Dictionary language (“how do you say thank you in Swahili”) now goes to the Dictionary card instead of being taken for “thanks”.' },
+    ],
+  },
+  {
     version: '1.10.1.2',
     date: '2026-10-07',
     changes: [

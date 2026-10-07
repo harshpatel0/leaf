@@ -46,6 +46,8 @@ object Understander {
     "task_done", "task_undone", "task_remove", "task_add", "task_clear",
     "reminder_add", "timer_set", "timer_op", "stopwatch_op", "note_add", "theme_set", "setting_set", "cards_fold", "card_pin", "go_page",
     "list_add", "card_power", "media_control", "popcorn_op",
+    // Specific enough that the model overrides the word-matching ("how do you say thank you in Swahili" is not "thanks").
+    "topic_dictionary", "calculate", "topic_excuse", "date_now",
   )
   /** Another intent is worth showing beside the best one when it's at least this likely. */
   private const val ALT_MIN = 0.2

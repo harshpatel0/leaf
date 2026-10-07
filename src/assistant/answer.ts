@@ -1048,6 +1048,9 @@ function answerFromModel(text: string): Reply | null {
   // "Play thriller by michael jackson": whichever music app Android picks (or the user chooses) plays the best match.
   const song = songQuery(text);
   if (song) return songReply(song);
+  // A word in a downloaded language is the Dictionary card's, however the rest of the sentence reads ("say thank you in Swahili" is not thanks).
+  const inLanguage = dictionaryAsk(text);
+  if (inLanguage && (inLanguage.language || inLanguage.wotd)) return dictionaryReply(inLanguage.word, inLanguage.language);
   const until = untilTarget(text);
   const counted = until ? untilReply(until) : null;
   if (counted) return counted;
