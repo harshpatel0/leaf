@@ -4,6 +4,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 
 import { useCalendarCache } from '@/root/widgets/calendar/upcoming';
 import { ask, type Act, type Reply } from '@/assistant/answer';
+import { pickSuggestions } from '@/assistant/suggestions';
 import { naasActive, useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { runAsAssistant } from '@/data/requestLog';
 import { cancelListening, listen, speak, spokenText, stopSpeaking, voiceAvailable } from '@/native/assistant/voice';
@@ -16,7 +17,6 @@ import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
-const EXAMPLES = ['When’s my next train?', 'Is there traffic?', 'What time is it in Kenya?', 'Set a timer for 5 minutes', 'Add milk to my shopping list', 'What can you do?'];
 
 /** The note that goes wherever the assistant is introduced. */
 export const ASSISTANT_NOTE =
@@ -73,6 +73,8 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   const stopListening = useRef<(() => void) | null>(null);
   const spokenQuestion = useRef<string | null>(null);
   const [canSpeak] = useState(() => voiceAvailable());
+  // A fresh handful of things to try each time the sheet opens, only for cards that are on.
+  const [examples] = useState(() => pickSuggestions(8, Math.random()));
   // The calendar is read from the phone a moment after it is asked about: answer again when it arrives.
   const calendarVersion = useCalendarCache((state) => state.version);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -312,7 +314,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
         ) : (
           <View style={styles.examples}>
             <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>Ask about your cards, or tell them what to do. Try:</Text>
-            {EXAMPLES.map((example) => (
+            {examples.map((example) => (
               <Pressable key={example} onPress={() => submit(example)} style={({ pressed }) => [styles.example, pressed && styles.pressed]}>
                 <Text style={[styles.exampleText, { color: colors.text, fontFamily: fonts.medium }]}>{example}</Text>
               </Pressable>

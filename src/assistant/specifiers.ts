@@ -207,3 +207,44 @@ export function dictionaryAsk(question: string): { word: string | null; language
   }
   return null;
 }
+
+/**
+ * A sum said in words ("15 percent of 80", "what's 12 times 9", "20 percent off 150", "split 90 between 4") as the calculator's
+ * own syntax (`80×15%`). Null when there are no numbers to work with or it needs more than the calculator does (roots, powers).
+ */
+export function mathFrom(question: string): string | null {
+  let q = clean(question)
+    .toLowerCase()
+    .replace(/,/g, '')
+    .replace(/\$/g, '')
+    .replace(/\b(?:dollars?|bucks|aud|please|for me|equals?|come to|comes to)\b/g, ' ')
+    .replace(/^(?:hey |ok |okay )?leaf[,:]?\s+/, '')
+    .replace(/^(?:(?:can|could) you\s+)?(?:please\s+)?(?:what(?:'s| is| s| would)?|whats|how much (?:is|does)|calculate|work out|figure out|do the (?:maths|math|sum) on|do the sum|solve|compute|evaluate|tell me|give me|quick maths|quick sum|quick calculation)\s+/, '')
+    .replace(/\b(?:the\s+)?(?:answer|result)\s+(?:to|of)\b/, ' ')
+    .replace(/\bwhat\s+/, ' ')
+    .replace(/[?!.]+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (/\b(?:square root|root of|power|cubed|to the)\b/.test(q) || /\bsqrt\b/.test(q)) return null;
+  const num = String.raw`(\d+(?:\.\d+)?)`;
+  let m: RegExpExecArray | null;
+  // "split 90 between 4" - each person's share.
+  if ((m = new RegExp(String.raw`^split (?:the )?(?:bill |it )?${num}? ?(?:between|among|by)?\s*${num}\s*(?:ways|people)?$`).exec(q))) return m[1] && m[2] ? `${m[1]}÷${m[2]}` : null;
+  if ((m = new RegExp(String.raw`^(?:a )?${num} ?(?:percent|%) tip on ${num}$`).exec(q))) return `${m[2]}×${m[1]}%`;
+  if ((m = new RegExp(String.raw`^(?:a )?${num} ?(?:percent|%) tip$`).exec(q))) return null;
+  if ((m = new RegExp(String.raw`^${num} ?(?:percent|%) off ${num}$`).exec(q))) return `${m[2]}−${m[1]}%`;
+  if ((m = new RegExp(String.raw`^(?:${num} ?(?:percent|%) )?gst on ${num}$`).exec(q))) return `${m[2]}×${m[1] ?? '10'}%`;
+  if ((m = new RegExp(String.raw`^add (?:${num} ?(?:percent|%) )?gst to ${num}$`).exec(q))) return `${m[2]}+${m[1] ?? '10'}%`;
+  if ((m = new RegExp(String.raw`^${num} ?(?:percent|%) of ${num}$`).exec(q))) return `${m[2]}×${m[1]}%`;
+  if ((m = new RegExp(String.raw`^half (?:of )?${num}$`).exec(q))) return `${m[1]}÷2`;
+  if ((m = new RegExp(String.raw`^(?:double|twice) ${num}$`).exec(q))) return `${m[1]}×2`;
+  if ((m = new RegExp(String.raw`^${num} squared$`).exec(q))) return `${m[1]}×${m[1]}`;
+  q = q
+    .replace(/\b(?:multiplied by|times|lots of)\b/g, '×')
+    .replace(/\b(?:divided by|over)\b/g, '÷')
+    .replace(/\bplus\b/g, '+')
+    .replace(/\b(?:minus|take away|less)\b/g, '−')
+    .replace(/\bx\b/g, '×')
+    .replace(/\s+/g, '');
+  return /^[\d.+\-−×÷%*/()]+$/.test(q) && /\d\s*[+\-−×÷*/%]\s*[\d(]|\d%/.test(q) ? q.replace(/\*/g, '×').replace(/\//g, '÷') : null;
+}

@@ -11,8 +11,9 @@ import { useUiStore } from '@/data/uiStore';
 import { fitToCommand, planAction, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
 import { buildEntities, cardIdOf, partOf, typeOfWidgetId } from '@/assistant/catalog';
 import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from '@/assistant/store';
-import { busRouteIn, definitionOf, dictionaryAsk, explicitSearch, flightCodeIn, songQuery, subjectOf, videoQuery } from '@/assistant/specifiers';
+import { busRouteIn, definitionOf, dictionaryAsk, explicitSearch, flightCodeIn, mathFrom, songQuery, subjectOf, videoQuery } from '@/assistant/specifiers';
 import { playMedia } from '@/assistant/playMedia';
+import { helpLines } from '@/assistant/suggestions';
 import { busWhereLookup, dictionaryLookup, isNeeds, lookupFor, namesStation, webLookup, youtubeLookup, youtubeSearchUrl, type Looked, type Lookup, type Needs } from '@/assistant/lookups';
 import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
@@ -903,28 +904,7 @@ function duckDuckGoReply(text: string): Reply {
 }
 
 function help(): Reply {
-  const lines = [
-    '“When’s my next train?”',
-    '“Is there traffic?”',
-    '“What’s on my shopping list?”',
-    '“What time is it in Kenya?”',
-    '“Set a timer for 5 minutes”',
-    '“Add milk to my shopping list”',
-    '“Who was Ada Lovelace?”',
-    '“Search the web for black holes”',
-    '“News from BBC”',
-    '“Look up the movie Inception”',
-    '“Remind me to call mum at 5pm”',
-    '“Tick off milk”',
-    '“Next episode of Severance”',
-    '“Add Dune to my watchlist”',
-    '“Pause the timer”',
-    '“Pause the music”',
-    '“How many days until Christmas?”',
-    '“Turn off the commute card”',
-    '“Switch to the light theme”',
-    '“Open my notes”',
-  ];
+  const lines = helpLines();
   return reply('help', 'I work with your cards. Try:', { lines, source: 'Nothing leaves your phone' });
 }
 
@@ -952,6 +932,7 @@ let currentAlternatives: { intent: string; probability: number }[] = [];
 const TOPIC_CLASS: Record<string, WidgetType> = {
   topic_news: 'news', topic_stocks: 'stocks', topic_sports: 'sports', topic_calendar: 'calendar', topic_popcorn: 'popcorn', topic_countdown: 'countdown',
   topic_screentime: 'screentime', topic_notes: 'notes', topic_flight: 'flight', topic_gps: 'gps', topic_converter: 'converter', topic_reminders: 'todo',
+  topic_dictionary: 'dictionary', topic_excuse: 'no',
   weather: 'weather', traffic: 'traffic', media: 'media', next_departure: 'commute', read_list: 'todo', time_now: 'worldtime',
 };
 
@@ -1226,7 +1207,7 @@ function taskToAdd(text: string): { item: string; listHint: string } | null {
 
 const MODEL_ACTIONS = new Set([
   'reminder_add', 'timer_set', 'timer_op', 'stopwatch_op', 'note_add', 'theme_set', 'setting_set', 'cards_fold', 'card_pin', 'go_page',
-  'list_add', 'card_power', 'media_control', 'popcorn_op', 'youtube_search', 'web_search', 'define',
+  'list_add', 'card_power', 'media_control', 'popcorn_op', 'youtube_search', 'web_search', 'define', 'calculate', 'date_now',
 ]);
 
 /** A short hint for something to do that the model recognised but whose details (a time, a name) the words didn't give. */
@@ -1245,6 +1226,16 @@ function wantsOn(text: string): boolean | null {
  */
 function fromModel(intent: string, text: string, matches: AssistantMatch[]): Reply | null {
   const topic = TOPIC_CLASS[intent];
+  if (intent === 'topic_dictionary') {
+    // "How do you say thank you in Swahili", "word of the day": a downloaded pack, offline. Without a word it opens the card.
+    const asked = dictionaryAsk(text);
+    return dictionaryReply(asked?.word ?? null, asked?.language ?? null);
+  }
+  if (intent === 'topic_excuse') {
+    // The No card's own command: a fresh way to say no.
+    const command = cardCommand('give me a no');
+    return command ? commandReply(command, true) : aboutType('topic', 'no', text, matches, null);
+  }
   if (topic && intent.startsWith('topic_')) {
     // Reminders live on To do's Reminders page.
     if (intent === 'topic_reminders') {
@@ -1331,6 +1322,13 @@ function fromModel(intent: string, text: string, matches: AssistantMatch[]): Rep
     case 'web_search':
     case 'define':
       return duckDuckGoReply(text);
+    case 'date_now':
+      return dateReply();
+    case 'calculate': {
+      const sum = mathFrom(text);
+      const command = sum ? cardCommand(`= ${sum}`) : null;
+      return command ? commandReply(command, false) : hint(intent, 'What should I work out?', 'what is 15 percent of 80');
+    }
     default:
       return null;
   }

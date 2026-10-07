@@ -271,6 +271,20 @@ from data_more import EXTRA  # noqa: E402
 for _cls, _more in EXTRA.items():
     T[_cls].extend(_more)
 
+# Later batches: many more phrasings per class, the slots they use, and the classes for newer cards.
+from data_v3 import EXTRA3, SLOTS3  # noqa: E402
+from data_v4 import EXTRA4  # noqa: E402
+from data_v5 import EXTRA5, NEW5  # noqa: E402
+
+SLOTS.update(SLOTS3)
+for _batch in (EXTRA3, EXTRA4, EXTRA5):
+    for _cls, _more in _batch.items():
+        T[_cls].extend(_more)
+for _cls, _list in NEW5.items():
+    T.setdefault(_cls, []).extend(_list)
+for _cls in T:
+    T[_cls] = list(dict.fromkeys(T[_cls]))
+
 # The order the classes are written to the file (and the order the JS-side code is told about them).
 CLASSES = [
     'next_departure', 'open_card', 'ask_card', 'read_list', 'weather', 'traffic', 'time_now', 'media', 'help', 'greet', 'thanks',
@@ -279,6 +293,7 @@ CLASSES = [
     'topic_flight', 'topic_gps', 'topic_converter', 'topic_reminders',
     'reminder_add', 'timer_set', 'timer_op', 'stopwatch_op', 'note_add', 'theme_set', 'setting_set', 'cards_fold', 'card_pin', 'go_page',
     'list_add', 'card_power', 'media_control', 'popcorn_op', 'youtube_search', 'web_search', 'define',
+    'topic_dictionary', 'calculate', 'topic_excuse', 'date_now',
     'unknown',
 ]
 assert set(CLASSES) == set(T), set(CLASSES) ^ set(T)

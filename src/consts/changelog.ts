@@ -21,6 +21,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.1.1',
+    date: '2026-10-07',
+    changes: [
+      { kind: 'improved', text: 'Leaf Assistant understands far more ways of saying things: its language model was retrained on thousands more phrasings, distilled from a larger sentence model, and now uses the full 15 MB.' },
+      { kind: 'new', text: 'Ask the Assistant for a word in a Dictionary language (“how do you say thank you in Swahili”, “word of the day”).' },
+      { kind: 'new', text: 'Ask the Assistant to do sums in words (“15 percent of 80”, “20 percent off 150”, “split 90 between 4”).' },
+      { kind: 'new', text: 'Ask the Assistant for an excuse or a polite no (it opens the No card), and what day or date it is.' },
+      { kind: 'improved', text: 'The Assistant’s suggestions are a fresh handful each time it opens, drawn from a much bigger list and only for the cards you have on. “What can you do?” lists far more.' },
+    ],
+  },
+  {
     version: '1.10.1',
     date: '2026-10-06',
     changes: [
