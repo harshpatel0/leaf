@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.1.4',
+    date: '2026-10-07',
+    changes: [
+      { kind: 'new', text: 'The Sports card now covers the AFL: pick it in the card’s settings, or type “scores afl” in the Leaf command line.' },
+    ],
+  },
+  {
     version: '1.10.1.3',
     date: '2026-10-07',
     changes: [

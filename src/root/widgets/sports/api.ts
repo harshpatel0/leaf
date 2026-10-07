@@ -23,6 +23,7 @@ export const LEAGUES: League[] = [
   { key: 'nfl', path: 'football/nfl', name: 'NFL' },
   { key: 'mlb', path: 'baseball/mlb', name: 'MLB' },
   { key: 'nhl', path: 'hockey/nhl', name: 'NHL' },
+  { key: 'afl', path: 'australian-football/afl', name: 'AFL' },
 ];
 
 export interface Side {
