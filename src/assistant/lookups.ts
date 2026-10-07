@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 
+import { newId } from '@/utils/newId';
 import { currentFix } from '@/location/locationStore';
 import { definitionOf, destinationIn, explicitSearch, flightCodeIn, longestMentioned, stockQuery } from '@/assistant/specifiers';
 import { searchUrl as youtubeSearchUrl, searchYouTube, videoUrl } from '@/root/widgets/youtube/api';
@@ -260,7 +261,7 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
             return {
               say: `${named.label} ${inMinutes(next[0].time, now)}`,
               lines: [where(next[0]), ...next.slice(1).map((d) => `Then ${inMinutes(d.time, now).replace('in ', '')} - ${d.destination}`)],
-              keep: { stops: [{ kind: 'train', id: Math.random().toString(36).slice(2, 10), line: next[0].line, station: named.station }] },
+              keep: { stops: [{ kind: 'train', id: newId(), line: next[0].line, station: named.station }] },
             };
           },
         };

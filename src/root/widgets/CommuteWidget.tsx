@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, Text
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { newId } from '@/utils/newId';
 import { PageId } from '@/consts/pages';
 import { useServiceKey } from '@/data/connectionsStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
@@ -17,7 +18,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow, useNowEvery, useNowSeconds } from '@/hooks/useNow';
 import { getRouteTimetable, searchStops, type RouteTimetable, type StopTimetable, type TransitStop } from '@/native/transit';
-import { Chip, ChipRow, ConnectionsRow, SettingRow, SmallButton } from '@/root/settingsParts';
+import { Chip, ChipRow, ConnectionsRow, SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
 import { clockLabel, DAY_NAMES, DEFAULT_WINDOW, daysOf, emptySchedule, scheduleSummary, type CommuteSchedule, type DayWindow } from '@/root/widgets/commute/schedule';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
@@ -88,7 +89,6 @@ const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 /** Transperth's terms for its data: say where it's available from. Shown in the card's settings. */
 const SPATIAL_DATA_CREDIT = 'Transperth Spatial Data is available free of charge from www.transperth.wa.gov.au';
 
-const newId = () => Math.random().toString(36).slice(2, 10);
 
 /** Live data older than this is shown as approximate: the board may have moved on (a failed or rate-limited refresh looks like this). */
 const STALE_MS = 90_000;
@@ -1036,7 +1036,7 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
               </SettingRow>
               {editing ? (
                 <>
-                  <Field label="Name" value={group.name} placeholder="To work, From work…" onSave={(name) => setGroups(groups.map((g) => (g.id === group.id ? { ...g, name: name || g.name } : g)))} />
+                  <TextSetting label="Name" value={group.name} placeholder="To work, From work…" onSave={(name) => setGroups(groups.map((g) => (g.id === group.id ? { ...g, name: name || g.name } : g)))} />
                   <SettingRow label="Delete this group">
                     <SmallButton onPress={() => removeGroup(group.id)}>
                       <X size={16} color={colors.text} />
@@ -1668,7 +1668,7 @@ function LeaveSettings({ card, data, update }: { card: RootCard; data: CommuteDa
               <Chip key={s.id} label={stopTitle(s)} selected={alert.stopId === s.id} onPress={() => set({ stopId: s.id })} />
             ))}
           </ChipRow>
-          <Field label="From" value={alert.from} placeholder="Home address" onSave={(from) => set({ from })} />
+          <TextSetting label="From" value={alert.from} placeholder="Home address" onSave={(from) => set({ from })} />
           <ChipRow label="By">
             {TRAVEL_MODES.map((m) => (
               <Chip key={m.key} label={m.label} selected={alert.mode === m.key} onPress={() => set({ mode: m.key })} />
@@ -1695,8 +1695,8 @@ function LeaveSettings({ card, data, update }: { card: RootCard; data: CommuteDa
               );
             })}
           </ChipRow>
-          <Field label="From time" value={alert.start} placeholder="07:00" onSave={(start) => set({ start })} small />
-          <Field label="Until" value={alert.end} placeholder="09:00" onSave={(end) => set({ end })} small />
+          <TextSetting label="From time" value={alert.start} placeholder="07:00" onSave={(start) => set({ start })} width={90} />
+          <TextSetting label="Until" value={alert.end} placeholder="09:00" onSave={(end) => set({ end })} width={90} />
           <ConnectionsRow services={['openrouteservice']} />
           <Text style={[styles.hint, { color: travel?.error ? colors.danger : colors.textFaint, fontFamily: fonts.regular }]}>
             {travel?.error
@@ -1716,35 +1716,6 @@ function LeaveSettings({ card, data, update }: { card: RootCard; data: CommuteDa
 // ------------------------------------------------------------------ small parts
 
 /** A text setting saved on blur / done. */
-function Field({ label, value, placeholder, onSave, secret = false, small = false }: { label: string; value: string; placeholder: string; onSave: (value: string) => void; secret?: boolean; small?: boolean }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
-  const [text, setText] = useState(value);
-  const save = () => {
-    const next = text.trim();
-    if (next !== value) onSave(next);
-  };
-  return (
-    <SettingRow label={label}>
-      <Surface material="inset" radius={17} style={[styles.field, small && styles.fieldSmall]}>
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          onBlur={save}
-          onSubmitEditing={save}
-          returnKeyType="done"
-          placeholder={placeholder}
-          placeholderTextColor={colors.textFaint}
-          secureTextEntry={secret}
-          autoCapitalize="none"
-          autoCorrect={false}
-          style={[styles.fieldInput, { color: colors.text, fontFamily: fonts.medium }]}
-        />
-      </Surface>
-    </SettingRow>
-  );
-}
-
 // ------------------------------------------------------------------ pinned / summary
 
 /**
@@ -2153,19 +2124,6 @@ const styles = StyleSheet.create({
   resultName: {
     flex: 1,
     fontSize: 14,
-  },
-  field: {
-    width: 180,
-    height: 34,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-  },
-  fieldSmall: {
-    width: 90,
-  },
-  fieldInput: {
-    fontSize: 14,
-    paddingVertical: 0,
   },
   section: {
     borderTopWidth: StyleSheet.hairlineWidth,

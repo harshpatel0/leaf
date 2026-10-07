@@ -2,6 +2,7 @@ import { MapPin, Navigation, Search, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { newId } from '@/utils/newId';
 import { useServiceKey } from '@/data/connectionsStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -18,7 +19,6 @@ import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
-const newId = () => Math.random().toString(36).slice(2, 10);
 
 /**
  * Tapping Go on the GPS card: where to (a search as you type), then the ways there with live traffic to pick from.

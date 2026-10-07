@@ -14,6 +14,7 @@ import {
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { newId } from '@/utils/newId';
 import { PageId } from '@/consts/pages';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
@@ -62,7 +63,6 @@ import { Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
 
-const newId = () => Math.random().toString(36).slice(2, 10);
 const mins = (seconds: number) => Math.max(1, Math.round(seconds / 60));
 const km = (meters: number) => (meters >= 10_000 ? `${Math.round(meters / 1000)} km` : `${(meters / 1000).toFixed(1)} km`);
 
