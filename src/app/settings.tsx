@@ -47,12 +47,12 @@ import {
   Alert,
   AppState,
   BackHandler,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { RNLauncherKitHelper } from "react-native-launcher-kit";
+import Animated, { FadeInLeft, FadeInRight } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AccentSheet } from "@/components/settings/AccentSheet";
@@ -409,10 +409,19 @@ export default function SettingsScreen() {
 
   // null = the list of pages. Searching shows matching rows from every page.
   const [page, setPage] = useState<PageId | null>(null);
+  // Which way the last page change went, so the new page slides in from that side.
+  const [back, setBack] = useState(false);
+  const goTo = (id: PageId) => {
+    setBack(false);
+    setPage(id);
+  };
   const searching = settingsQuery.length > 0;
   const on = (id: PageId) => (searching && id !== "manage") || page === id;
   const pageTitle = page === "manage" ? "Manage cards" : (PAGES.find((p) => p.id === page)?.title ?? "Settings");
-  const goBack = useCallback(() => setPage((current) => (current === "manage" ? "cards" : null)), []);
+  const goBack = useCallback(() => {
+    setBack(true);
+    setPage((current) => (current === "manage" ? "cards" : null));
+  }, []);
   useEffect(() => {
     if (page === null) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -537,7 +546,9 @@ export default function SettingsScreen() {
       </View>
 
       <SettingsSearchContext.Provider value={settingsQuery}>
-        <ScrollView
+        <Animated.ScrollView
+          key={searching ? "search" : (page ?? "list")}
+          entering={(back ? FadeInLeft : FadeInRight).duration(220)}
           contentContainerStyle={{ paddingBottom: BOTTOM_BAR_SPACE }}
           keyboardShouldPersistTaps="handled"
         >
@@ -549,7 +560,7 @@ export default function SettingsScreen() {
                   icon={<p.Icon size={18} color={colors.textMuted} />}
                   label={p.title}
                   description={p.description}
-                  onPress={() => setPage(p.id)}
+                  onPress={() => goTo(p.id)}
                 />
               ))
             : null}
@@ -837,7 +848,7 @@ export default function SettingsScreen() {
             description="Every card on Root and its settings, all on one page"
             keywords="cards settings manage all widgets configure position name"
             value={String(rootCards.length)}
-            onPress={() => setPage("manage")}
+            onPress={() => goTo("manage")}
           />
           <Row
             variant="nav"
@@ -1238,7 +1249,7 @@ export default function SettingsScreen() {
           />
             </>
           ) : null}
-        </ScrollView>
+        </Animated.ScrollView>
       </SettingsSearchContext.Provider>
 
       <OptionSheet

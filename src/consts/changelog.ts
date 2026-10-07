@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.1.2',
+    date: '2026-10-07',
+    changes: [
+      { kind: 'improved', text: 'Settings pages now slide in when you open one and slide back when you go back, and each page opens at the top.' },
+      { kind: 'removed', text: 'Dropped three unused code libraries and some leftover code, so Leaf is a little lighter.' },
+    ],
+  },
+  {
     version: '1.10.1.1',
     date: '2026-10-07',
     changes: [
