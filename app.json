@@ -3,7 +3,7 @@
     "name": "Leaf",
     "slug": "leaf",
     "scheme": "leaf",
-    "version": "1.10.1.4",
+    "version": "1.10.1.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",

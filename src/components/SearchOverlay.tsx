@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
-import { CornerDownLeft, Plus, Search, Sparkles } from 'lucide-react-native';
+import { CornerDownLeft, Download, Plus, Search, Sparkles } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { PageId } from '@/consts/pages';
@@ -127,8 +127,6 @@ function AppResults({ query, onDone }: { query: string; onDone: () => void }) {
   const apps = searchHiddenApps ? allApps : visibleApps;
   const shortcutApps = searchHiddenApps || searchHiddenShortcuts ? allApps : visibleApps;
   const shortcuts = useShortcutsStore((state) => state.all);
-  const fonts = useFontFamily();
-  const colors = useColors();
 
   // Shortcuts are fetched when search opens (and cached for a couple of minutes).
   useEffect(() => {
@@ -159,7 +157,7 @@ function AppResults({ query, onDone }: { query: string; onDone: () => void }) {
   }, [apps, shortcutApps, shortcuts, query]);
 
   if (query.trim() && results.length === 0) {
-    return <Text style={[styles.empty, { color: colors.textFaint, fontFamily: fonts.regular }]}>Nothing matches “{query.trim()}”</Text>;
+    return <NoMatch query={query.trim()} onDone={onDone} />;
   }
 
   return (
@@ -179,6 +177,46 @@ function AppResults({ query, onDone }: { query: string; onDone: () => void }) {
         )
       }
     />
+  );
+}
+
+/** Nothing installed matches: ask Leaf, or look for the app on the Play Store. */
+function NoMatch({ query, onDone }: { query: string; onDone: () => void }) {
+  const assistantOn = useAssistantStore((state) => state.enabled);
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const row = (Icon: typeof Search, title: string, sub: string, onPress: () => void) => (
+    <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={onPress}>
+      <Surface material="inset" radius={18} style={styles.widgetIcon}>
+        <Icon size={18} color={colors.accent} />
+      </Surface>
+      <View style={styles.rowText}>
+        <Text style={[styles.rowLabel, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text style={[styles.rowSub, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
+          {sub}
+        </Text>
+      </View>
+    </Pressable>
+  );
+  return (
+    <View>
+      <Text style={[styles.empty, { color: colors.textFaint, fontFamily: fonts.regular }]}>Nothing matches “{query}”</Text>
+      {assistantOn
+        ? row(Sparkles, 'Ask Leaf', `Ask Leaf Assistant about “${query}”`, () => {
+            haptics.select();
+            onDone();
+            useAssistantSheet.getState().show(query);
+          })
+        : null}
+      {row(Download, 'Find it on the Play Store', `Search for “${query}” to download`, () => {
+        haptics.select();
+        onDone();
+        const q = encodeURIComponent(query);
+        void Linking.openURL(`market://search?q=${q}&c=apps`).catch(() => Linking.openURL(`https://play.google.com/store/search?q=${q}&c=apps`));
+      })}
+    </View>
   );
 }
 

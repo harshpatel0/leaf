@@ -21,6 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.1.5',
+    date: '2026-10-08',
+    changes: [
+      { kind: 'new', text: 'When app search finds nothing, you can now ask Leaf or search the Play Store for the app to download it.' },
+      { kind: 'improved', text: 'Times on cards and live updates follow your phone’s 12 or 24-hour setting.' },
+      { kind: 'improved', text: 'Assistant sports answers use full team names, and the “Press go” note goes away once the answer is showing.' },
+      { kind: 'fixed', text: 'A long place name on the Weather card no longer crowds the temperature.' },
+    ],
+  },
+  {
     version: '1.10.1.4',
     date: '2026-10-07',
     changes: [

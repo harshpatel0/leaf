@@ -1,9 +1,6 @@
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** "20:50" */
+/** "8:50 pm" or "20:50", following the phone's own clock setting. */
 export function formatClock(epochMs: number): string {
-  const d = new Date(epochMs);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return new Date(epochMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
 }
 
 /** "just now" / "25min ago" / "3h ago" / "2 days ago" - Ratio's compact relative time. */

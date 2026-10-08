@@ -219,7 +219,7 @@ function lookupReply(intent: string, type: WidgetType, lookup: Lookup): Reply {
   return reply(intent, `Looking up ${lookup.name}`, {
     lines: ['Fetched just for this answer - no card is added.'],
     type,
-    source: 'Press go - this goes online',
+    source: 'Press go · this goes online',
     act: { label: `Look up ${lookup.name}`, doneSay: '', auto: true, closes: false, shows: true, run: () => runLookup(type, lookup) },
   });
 }
@@ -1181,7 +1181,7 @@ function youtubeReply(query: string): Reply {
   const gate = isWidgetEnabled('youtube') ? null : available('youtube', 'youtube');
   if (gate && 'reply' in gate) return gate.reply;
   const lookup = youtubeLookup(query);
-  if (lookup) return { ...lookupReply('youtube', 'youtube', lookup), source: 'Press go - this searches YouTube with your YouTube card’s key' };
+  if (lookup) return { ...lookupReply('youtube', 'youtube', lookup), source: 'Press go · this searches YouTube with your YouTube card’s key' };
   const url = youtubeSearchUrl(query);
   return reply('youtube', `Search YouTube for “${query}”`, {
     type: 'youtube',

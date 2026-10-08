@@ -364,7 +364,7 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
         run: async () => {
           const picked = pickGames(await fetchScoreboard(league), 3);
           if (picked.length === 0) return null;
-          const line = (g: (typeof picked)[number]) => `${g.away.short} ${g.state === 'pre' ? 'v' : `${g.away.score ?? '–'}–${g.home.score ?? '–'}`} ${g.home.short} · ${g.detail}`;
+          const line = (g: (typeof picked)[number]) => `${g.away.name} ${g.state === 'pre' ? 'v' : `${g.away.score ?? '–'}–${g.home.score ?? '–'}`} ${g.home.name} · ${g.detail}`;
           return { say: line(picked[0]), lines: named ? picked.slice(1).map(line) : note(picked.slice(1).map(line)), keep: { ...(named ? {} : saved), league: league.key } };
         },
       };

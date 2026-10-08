@@ -234,7 +234,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
                     {line}
                   </Text>
                 ))}
-            {reply.source ? <Text style={[styles.source, { color: colors.textFaint, fontFamily: fonts.medium }]}>{reply.source}</Text> : null}
+            {reply.source && !(finished && reply.source.startsWith('Press go')) ? <Text style={[styles.source, { color: colors.textFaint, fontFamily: fonts.medium }]}>{reply.source}</Text> : null}
             <View style={styles.buttons}>
               {finished?.then ? (
                 <PressableSurface material="accent" radius={16} style={styles.jump} onPress={() => performAct(finished.then as Act, asked)}>
