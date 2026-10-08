@@ -74,6 +74,8 @@ export interface RootCard {
    * `auto`: switched off by the idle timer (the wake-up schedule only brings those back).
    */
   deactivated?: { at: number; auto: boolean; pinned: boolean };
+  /** Name of the section it sits in on Root (cards of one name show together under a header). Unset: loose. */
+  group?: string;
 }
 
 interface RootState {
@@ -81,6 +83,10 @@ interface RootState {
   cards: RootCard[];
   /** Widget types switched off (Leaf → Cards, or Settings): not offered, and their cards stay off Root - with their data - until switched back on. */
   disabledWidgets: WidgetType[];
+  /** Names of the groups folded shut on Root (their cards stay out of sight until the header is tapped). */
+  foldedGroups: string[];
+  setGroup: (id: string, group: string | undefined) => void;
+  toggleGroup: (name: string) => void;
   /**
    * Data of cards that were deleted from Root (notes, lists, what you've watched...), by widget, newest first: set aside,
    * not part of any card, so nothing runs, polls or notifies from it. Adding that widget again brings it back - with one
@@ -119,9 +125,18 @@ export const useRootStore = create<RootState>()(
     (set) => ({
       cards: [],
       disabledWidgets: [],
+      foldedGroups: [],
       archived: {},
       restoreOffer: null,
       focusCardId: null,
+
+      setGroup: (id, group) =>
+        set((state) => ({ cards: state.cards.map((card) => (card.id === id ? { ...card, group: group?.trim() || undefined } : card)) })),
+
+      toggleGroup: (name) =>
+        set((state) => ({
+          foldedGroups: state.foldedGroups.includes(name) ? state.foldedGroups.filter((g) => g !== name) : [...state.foldedGroups, name],
+        })),
 
       addCard: (type, data = {}) => {
         const id = makeId();
@@ -213,7 +228,7 @@ export const useRootStore = create<RootState>()(
     {
       name: 'canopy.root',
       storage: createJSONStorage(() => mmkvStorage),
-      partialize: (state) => ({ cards: state.cards, disabledWidgets: state.disabledWidgets, archived: state.archived }),
+      partialize: (state) => ({ cards: state.cards, disabledWidgets: state.disabledWidgets, foldedGroups: state.foldedGroups, archived: state.archived }),
     },
   ),
 );

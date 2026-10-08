@@ -1,6 +1,7 @@
 import { usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Keyboard, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { ChevronDown, ChevronRight } from 'lucide-react-native';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,7 +11,7 @@ import { RootJumpMenu } from '@/components/RootJumpMenu';
 import { pullGate } from '@/assistant/PullDownInvoke';
 import { useAssistantSheet } from '@/assistant/store';
 import { PageId } from '@/consts/pages';
-import { useRootSheetStore, useRootStore, type WidgetType } from '@/data/rootStore';
+import { useRootSheetStore, useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -25,6 +26,7 @@ import { ChipScroll } from '@/ui/ChipScroll';
 import { useStickyStripSpace } from '@/data/pinnedStripStore';
 import { LockTapArea } from '@/ui/LockTapArea';
 import { PressableSurface } from '@/ui/Surface';
+import { haptics } from '@/utils/haptics';
 
 /** Space the bottom bar takes above the nav inset (its 54 height + 10 gap). */
 const BAR_TOP = 64;
@@ -53,6 +55,22 @@ export function RootPage() {
     return allCards.filter((card) => !pinned.has(card.id));
   }, [allCards, pinnedItems, showPinnedInRoot]);
   const focusCardId = useRootStore((state) => state.focusCardId);
+  const foldedGroups = useRootStore((state) => state.foldedGroups);
+  // Loose cards keep their place; each group gathers at its first card, under a header. Folded groups show the header only.
+  const rows = useMemo(() => {
+    const out: ({ header: string; count: number } | RootCard)[] = [];
+    const seen = new Set<string>();
+    for (const card of cards) {
+      if (!card.group) out.push(card);
+      else if (!seen.has(card.group)) {
+        seen.add(card.group);
+        const members = cards.filter((c) => c.group === card.group);
+        out.push({ header: card.group, count: members.length });
+        if (!foldedGroups.includes(card.group)) out.push(...members);
+      }
+    }
+    return out;
+  }, [cards, foldedGroups]);
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
@@ -76,6 +94,9 @@ export function RootPage() {
   // Bring a just-added (or chip-selected / pinned-strip-tapped) card into view.
   useEffect(() => {
     if (!focusCardId) return;
+    // A card in a folded group: open the group so there is something to scroll to.
+    const group = useRootStore.getState().cards.find((c) => c.id === focusCardId)?.group;
+    if (group && useRootStore.getState().foldedGroups.includes(group)) useRootStore.getState().toggleGroup(group);
     const timer = setTimeout(() => {
       const y = cardY.current.get(focusCardId);
       if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - insets.top - 12), animated: true });
@@ -135,13 +156,17 @@ export function RootPage() {
             </Text>
           </View>
         ) : (
-          cards.map((card) => (
-            // No layout transition here: it could leave a card drawn where it used to be
-            // (on top of the Live card) when something above changed size.
-            <View key={card.id} onLayout={(e: LayoutChangeEvent) => cardY.current.set(card.id, e.nativeEvent.layout.y)}>
-              <CardFrame card={card} />
-            </View>
-          ))
+          rows.map((row) =>
+            'header' in row ? (
+              <GroupHeader key={`group:${row.header}`} name={row.header} count={row.count} folded={foldedGroups.includes(row.header)} />
+            ) : (
+              // No layout transition here: it could leave a card drawn where it used to be
+              // (on top of the Live card) when something above changed size.
+              <View key={row.id} onLayout={(e: LayoutChangeEvent) => cardY.current.set(row.id, e.nativeEvent.layout.y)}>
+                <CardFrame card={row} />
+              </View>
+            ),
+          )
         )}
         {/* Live notifications / media: appear on their own, nearest the thumb. */}
         <LiveCard />
@@ -171,9 +196,46 @@ export function RootPage() {
   );
 }
 
+/** A group's header: tap to fold its cards away or bring them back. */
+function GroupHeader({ name, count, folded }: { name: string; count: number; folded: boolean }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const shadow = usePageTextShadow();
+  const Chevron = folded ? ChevronRight : ChevronDown;
+  return (
+    <Pressable
+      onPress={() => {
+        haptics.tick();
+        useRootStore.getState().toggleGroup(name);
+      }}
+      style={styles.groupHeader}
+    >
+      <Chevron size={16} color={colors.onPageMuted} />
+      <Text style={[styles.groupName, shadow, { color: colors.onPageMuted, fontFamily: fonts.bold }]} numberOfLines={1}>
+        {name.toUpperCase()}
+      </Text>
+      <Text style={[styles.groupCount, shadow, { color: colors.onPageMuted, fontFamily: fonts.medium }]}>{count}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  groupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+  },
+  groupName: {
+    fontSize: 11,
+    letterSpacing: 0.8,
+  },
+  groupCount: {
+    fontSize: 11,
   },
   content: {
     flexGrow: 1,

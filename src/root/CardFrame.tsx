@@ -20,7 +20,7 @@ import { CARD_HOLD_CLAIM_MS, CardGestureContext, CardHoldGuardContext } from '@/
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
 import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
-import { SettingRow, SmallButton } from '@/root/settingsParts';
+import { Chip, ChipRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import { Portal } from '@/ui/Portal';
 import { retireCard } from '@/root/retireCard';
 import { OnCardContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
@@ -619,6 +619,7 @@ function CardSettings({
       </View>
 
       <NameRow card={card} update={update} />
+      <GroupRow card={card} />
 
       <SettingRow label="Position">
         <SmallButton disabled={index <= 0} onPress={() => moveCard(card.id, -1)}>
@@ -679,6 +680,52 @@ function NameRow({ card, update }: { card: RootCard; update: (patch: Record<stri
         />
       </Surface>
     </SettingRow>
+  );
+}
+
+/** The Root section this card sits under: type a new name, or pick one already in use. Empty: loose. */
+function GroupRow({ card }: { card: RootCard }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const setGroup = useRootStore((state) => state.setGroup);
+  const cards = useRootStore((state) => state.cards);
+  const [text, setText] = useState(card.group ?? '');
+  const others = [...new Set(cards.flatMap((c) => (c.group ? [c.group] : [])))];
+  const save = () => {
+    if (text.trim() !== (card.group ?? '')) setGroup(card.id, text);
+  };
+  return (
+    <>
+      <SettingRow label="Group">
+        <Surface material="inset" radius={17} style={styles.nameBox}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            onBlur={save}
+            onSubmitEditing={save}
+            returnKeyType="done"
+            placeholder="None"
+            placeholderTextColor={colors.textFaint}
+            style={[styles.nameInput, { color: colors.text, fontFamily: fonts.medium }]}
+          />
+        </Surface>
+      </SettingRow>
+      {others.length > 0 ? (
+        <ChipRow label="Groups">
+          {others.map((name) => (
+            <Chip
+              key={name}
+              label={name}
+              selected={card.group === name}
+              onPress={() => {
+                setText(name);
+                setGroup(card.id, name);
+              }}
+            />
+          ))}
+        </ChipRow>
+      ) : null}
+    </>
   );
 }
 
