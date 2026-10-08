@@ -1,4 +1,4 @@
-import { ChevronRight, Power } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, Power } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -44,6 +44,9 @@ const GRIP_LIFT = 110;
 const HEADING_SIZE = 26;
 const HEADING_SIZE_COMPACT = 20;
 
+/** What the menu lists: cards, and a header ahead of each group's cards. */
+export type RootRow = RootCard | { header: string; count: number };
+
 /**
  * Root's cards, one tap away from the left edge of Root, low down by the thumb: a faint bar on the edge. Tap it and
  * the screen frosts over and the cards slide out of the edge one by one, nearest the bottom first, each the width
@@ -51,7 +54,9 @@ const HEADING_SIZE_COMPACT = 20;
  * the card's pinned strip (live info at a glance, under the card's own title) or just its widget's name, as
  * Settings says. Only a faint grip is drawn while it's closed - nothing in the menu runs until it's opened.
  */
-export function RootJumpMenu({ cards }: { cards: RootCard[] }) {
+export function RootJumpMenu({ rows }: { rows: RootRow[] }) {
+  const cards = rows.filter((row): row is RootCard => !('header' in row));
+  const foldedGroups = useRootStore((state) => state.foldedGroups);
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
@@ -153,9 +158,23 @@ export function RootJumpMenu({ cards }: { cards: RootCard[] }) {
             scrollEnabled={open}
             onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}
           >
-            {cards.map((card, index) => {
+            {rows.map((card, index) => {
               // The rows nearest the bottom - by the grip - leave first.
-              const order = cards.length - 1 - index;
+              const order = rows.length - 1 - index;
+              if ('header' in card) {
+                const folded = foldedGroups.includes(card.header);
+                const Chevron = folded ? ChevronRight : ChevronDown;
+                return (
+                  <SlideRow key={`group:${card.header}`} order={order} open={open} distance={panelWidth + PAGE_GUTTER + 30} onPress={() => useRootStore.getState().toggleGroup(card.header)}>
+                    <View style={styles.groupRow}>
+                      <Chevron size={14} color={colors.onPageMuted} />
+                      <Text style={[styles.groupLabel, { color: colors.onPageMuted, fontFamily: fonts.bold }]} numberOfLines={1}>
+                        {card.header.toUpperCase()} · {card.count}
+                      </Text>
+                    </View>
+                  </SlideRow>
+                );
+              }
               const def = WIDGETS[card.type];
               const asStrip = pinnedLook && !card.deactivated;
               return (
@@ -269,6 +288,17 @@ const styles = StyleSheet.create({
   },
   fly: {
     borderRadius: 18,
+  },
+  groupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 6,
+    paddingTop: 6,
+  },
+  groupLabel: {
+    fontSize: 11,
+    letterSpacing: 0.8,
   },
   stripBlock: {
     gap: 4,

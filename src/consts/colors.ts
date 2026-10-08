@@ -70,8 +70,8 @@ const DARK_BASE: BasePalette = {
   borderStrong: 'rgba(255, 255, 255, 0.16)',
 
   text: '#F5F5F5',
-  textMuted: 'rgba(255, 255, 255, 0.6)',
-  textFaint: 'rgba(255, 255, 255, 0.35)',
+  textMuted: 'rgba(255, 255, 255, 0.74)',
+  textFaint: 'rgba(255, 255, 255, 0.55)',
 
   onPage: '#FFFFFF',
   onPageMuted: 'rgba(255, 255, 255, 0.78)',

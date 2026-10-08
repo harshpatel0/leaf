@@ -7,11 +7,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PAGE_GUTTER } from '@/consts/layout';
 import { usePinnedStore } from '@/data/pinnedStore';
-import { RootJumpMenu } from '@/components/RootJumpMenu';
+import { RootJumpMenu, type RootRow } from '@/components/RootJumpMenu';
 import { pullGate } from '@/assistant/PullDownInvoke';
 import { useAssistantSheet } from '@/assistant/store';
 import { PageId } from '@/consts/pages';
-import { useRootSheetStore, useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
+import { useRootSheetStore, useRootStore, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -56,21 +56,25 @@ export function RootPage() {
   }, [allCards, pinnedItems, showPinnedInRoot]);
   const focusCardId = useRootStore((state) => state.focusCardId);
   const foldedGroups = useRootStore((state) => state.foldedGroups);
-  // Loose cards keep their place; each group gathers at its first card, under a header. Folded groups show the header only.
-  const rows = useMemo(() => {
-    const out: ({ header: string; count: number } | RootCard)[] = [];
+  // Loose cards keep their place; each group gathers at its first card, under a header (the jump menu lists all of it).
+  const grouped = useMemo(() => {
+    const out: RootRow[] = [];
     const seen = new Set<string>();
     for (const card of cards) {
       if (!card.group) out.push(card);
       else if (!seen.has(card.group)) {
         seen.add(card.group);
         const members = cards.filter((c) => c.group === card.group);
-        out.push({ header: card.group, count: members.length });
-        if (!foldedGroups.includes(card.group)) out.push(...members);
+        out.push({ header: card.group, count: members.length }, ...members);
       }
     }
     return out;
-  }, [cards, foldedGroups]);
+  }, [cards]);
+  // On Root, a folded group shows its header only.
+  const rows = useMemo(
+    () => grouped.filter((row) => 'header' in row || !row.group || !foldedGroups.includes(row.group)),
+    [grouped, foldedGroups],
+  );
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
@@ -189,7 +193,7 @@ export function RootPage() {
         })}
       </ChipScroll>
 
-      <RootJumpMenu cards={cards} />
+      <RootJumpMenu rows={grouped} />
       <AddWidgetSheet />
       <AndroidWidgetPicker />
     </View>

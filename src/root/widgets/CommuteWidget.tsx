@@ -1,8 +1,9 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { BellRing, BusFront, ChevronDown, ChevronUp, CalendarClock, Eye, GripVertical, Minus, Pencil, Plus, Radio, Search, Signal, TrainFront, TriangleAlert, X } from 'lucide-react-native';
+import { BellRing, BusFront, ChevronDown, ChevronUp, CalendarClock, Eye, GripVertical, Minus, Pencil, Plus, Radio, Route, Search, Signal, TrainFront, TriangleAlert, X } from 'lucide-react-native';
 import * as Linking from 'expo-linking';
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import Svg, { Line } from 'react-native-svg';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -30,7 +31,7 @@ import { NEAR_RADII_M, POLL_MODES, usePollingStore, type PollMode } from '@/root
 import { closestStopId } from '@/root/widgets/commute/nearest';
 import { distanceToStop, isNearStop, useKeepFixFresh } from '@/root/widgets/commute/proximity';
 import { RailMap } from '@/root/widgets/commute/RailMap';
-import { activeRide, alertTargetOf, endRide, rideBasis, rideHeadline, startRide, targetLabel, type Ride } from '@/root/widgets/commute/ride';
+import { activeRide, alertTargetOf, endRide, journeyLegs, placeOfStop, rideBasis, rideHeadline, startJourney, startRide, targetLabel, type Ride } from '@/root/widgets/commute/ride';
 import { MAP_TICK_MS } from '@/root/widgets/commute/useGlide';
 import {
   activeGroupOf,
@@ -301,10 +302,63 @@ function CommuteBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           map={eachMap && mapStops.some((m) => m.id === stop.id) ? <StopMap stop={stop} state={state} now={now} height={fullscreen ? 240 : 170} ticking={active} /> : undefined}
         />
       ))}
+      {open && !ride ? <JourneyButton cardId={card.id} data={data} stop={shown[0]} /> : null}
       {open && !ride ? <BoardButton cardId={card.id} data={data} stops={shown} state={state} now={now} /> : null}
       {!open && stops.length > COLLAPSED_STOPS ? (
         <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.medium }]}>+{stops.length - COLLAPSED_STOPS} more</Text>
       ) : null}
+    </View>
+  );
+}
+
+/** For a journey of more than one leg (stops in order: start, interchanges, end): starts it from the first stop; each change follows by itself. */
+function JourneyButton({ cardId, data, stop }: { cardId: string; data: CommuteData; stop: CommuteStop | undefined }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const legs = stop ? journeyLegs(data, stop) : [];
+  if (!stop || legs.length < 2) return null;
+  const places = [targetLabel(placeOfStop(legs[0].board)), ...legs.map((leg) => targetLabel(leg.to))];
+  return (
+    <PressableSurface
+      material="inset"
+      radius={16}
+      style={styles.boardButton}
+      onPress={() => {
+        const result = startJourney(cardId, data, stop);
+        if (result === true) haptics.confirm();
+        else Alert.alert('Can’t start the journey', result);
+      }}
+    >
+      <Route size={15} color={colors.accentText} />
+      <Text style={[styles.detail, { color: colors.accentText, fontFamily: fonts.bold }]} numberOfLines={1}>
+        {`I’ve started · ${places.join(' → ')}`}
+      </Text>
+    </PressableSurface>
+  );
+}
+
+/** The leg you're on drawn solid, the legs still to come dashed. */
+function JourneyStrip({ places, color }: { places: string[]; color: string }) {
+  const fonts = useFontFamily();
+  return (
+    <View style={styles.strip}>
+      {places.map((place, i) => (
+        <Fragment key={`${i}:${place}`}>
+          {i > 0 ? (
+            <View style={styles.stripLine}>
+              <Svg height={4} width="100%">
+                <Line x1="0" y1="2" x2="100%" y2="2" stroke={color} strokeWidth={2} strokeLinecap="round" strokeDasharray={i === 1 ? undefined : '4 4'} />
+              </Svg>
+            </View>
+          ) : null}
+          <View style={styles.stripNode}>
+            <View style={[styles.stripDot, { borderColor: color, backgroundColor: i <= 1 ? color : 'transparent' }]} />
+            <Text style={[styles.stripLabel, { color, fontFamily: fonts.medium }]} numberOfLines={1}>
+              {place}
+            </Text>
+          </View>
+        </Fragment>
+      ))}
     </View>
   );
 }
@@ -606,6 +660,7 @@ function RideBanner({ cardId, ride, now }: { cardId: string; ride: Ride; now: nu
         <Text style={[styles.rideSub, { color: colors.accentInk, fontFamily: fonts.medium }]} numberOfLines={2}>
           {`${ride.check?.state === 'done' ? '' : '~'}${formatClock(ride.arriveAt)} · ${rideBasis(ride)}`}
         </Text>
+        {ride.next?.length ? <JourneyStrip places={[stationLabel(ride.from), stationLabel(ride.to), ...ride.next]} color={colors.accentInk} /> : null}
       </View>
       <Pressable
         hitSlop={8}
@@ -1203,7 +1258,7 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
 
           <Section title="Stop alert" summary={stopAlertSummary(data)} open={section === 'stopalert'} onToggle={() => toggle('stopalert')}>
             <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-              Pick where to get off. Then tap “I’m on this train” on a departure and Leaf tells you when to get off - worked out from the timetable, so nothing is polled, plus one live check shortly before the station two stops short. It shows as a live notification - there is no alarm.
+              A group is a journey: its stops, in order, are the start, the interchanges and the end. “I’ve started” on the card follows the whole thing - get off at each next stop, change, and on - or tap “I’m on this train” on a departure to alert for just that leg. Below, pick where to get off after the last stop (optional). Times come from the timetable, so nothing is polled, plus one live check shortly before the station two stops short. It shows as a live notification - there is no alarm.
             </Text>
             <SettingRow label="Two quiet beeps on headphones">
               <SmallButton selected={stopBeeps} onPress={() => useUiStore.getState().setStopBeeps(!stopBeeps)}>
@@ -1225,7 +1280,7 @@ function CommuteSettings({ card, update }: WidgetSettingsProps) {
                 if (target?.kind === 'bus') void loadBusStops([target.stopId]);
                 if (target) void ensureTimetable();
               };
-              return <AlertTargetPicker key={group?.id ?? 'card'} label={group ? `${group.name} \u00b7 get off at` : 'Get off at'} chosen={chosen} startLine={lines[0] ?? null} onChoose={choose} />;
+              return <AlertTargetPicker key={group?.id ?? 'card'} label={group ? `${group.name} \u00b7 then get off at` : 'Then get off at'} chosen={chosen} startLine={lines[0] ?? null} onChoose={choose} />;
             })}
           </Section>
 
@@ -1923,6 +1978,30 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
+  },
+  strip: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginTop: 8,
+  },
+  stripLine: {
+    flex: 1,
+    minWidth: 12,
+    marginTop: 2,
+  },
+  stripNode: {
+    alignItems: 'center',
+    maxWidth: 72,
+    gap: 3,
+  },
+  stripDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
+  },
+  stripLabel: {
+    fontSize: 10,
   },
   rideText: {
     flex: 1,

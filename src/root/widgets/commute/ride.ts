@@ -2,7 +2,7 @@ import { tagged } from '@/data/requestLog';
 import { useRootStore } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { lineStations, fetchTrainDepartures, stationLabel } from '@/root/widgets/commute/trains';
-import { groupOf, trainBackoffLeft, useCommuteStore, type AlertTarget, type CommuteData, type CommuteStop, type Upcoming } from '@/root/widgets/commute/store';
+import { groupOf, orderedStops, trainBackoffLeft, upcomingFor, useCommuteStore, type AlertTarget, type CommuteData, type CommuteGroup, type CommuteStop, type Upcoming } from '@/root/widgets/commute/store';
 import { playStopBeeps } from '@/native/apps';
 
 /**
@@ -39,6 +39,10 @@ export interface Ride {
   beeped?: boolean;
   /** A trip across lines: where to change trains, and when you get there. */
   via?: { station: string; at: number };
+  /** Started as a whole journey: when this leg ends, the next one starts by itself (the first departure after a change). */
+  chain?: boolean;
+  /** The places still to come after `to`, in words - drawn as dashed legs. Only on a chained ride. */
+  next?: string[];
 }
 
 /** The beeps sound this long before the train arrives. */
@@ -55,14 +59,37 @@ const KEEP_AFTER_MS = 3 * 60_000;
 const norm = (name: string) => name.toLowerCase().replace(/\b(stn|station|platform|pl)\b.*$/, '').trim();
 const sameStation = (a: string, b: string) => norm(a) === norm(b);
 
-/** Where the get-off alert is set for the group this stop is in (or the whole card, with no groups). Older saves held just a station. */
-export function alertTargetOf(data: CommuteData, stop: CommuteStop): AlertTarget | null {
+/** A stop as a place to get off (a leg of a journey ends at the next stop). */
+export const placeOfStop = (stop: CommuteStop): AlertTarget =>
+  stop.kind === 'train' ? { kind: 'train', line: stop.line, station: stop.station } : { kind: 'bus', stopId: stop.stopId, code: stop.code, name: stop.name };
+
+export interface Leg {
+  board: CommuteStop;
+  to: AlertTarget;
+}
+
+/**
+ * A group's journey (the whole card's, with no groups): its stops in order are the start, the interchanges and the end. Each leg
+ * boards one stop and gets off at the next; the get-off place set in settings is where the last stop's ride ends, if one is set.
+ * Older saves held just a station there.
+ */
+export function journeyLegs(data: CommuteData, stop: CommuteStop): Leg[] {
   const groups = data.groups ?? [];
   const source = groups.length > 0 ? groupOf(data, stop) : data;
-  if (!source) return null;
-  if (source.alertTarget) return source.alertTarget;
-  if (source.alertStation) return { kind: 'train', line: stop.kind === 'train' ? stop.line : '', station: source.alertStation };
-  return null;
+  if (!source) return [];
+  const stops = groups.length > 0 ? orderedStops(data).filter((s) => groupOf(data, s)?.id === (source as CommuteGroup).id) : (data.stops ?? []);
+  const last = stops[stops.length - 1];
+  const end: AlertTarget | null =
+    source.alertTarget ?? (source.alertStation && last ? { kind: 'train', line: last.kind === 'train' ? last.line : '', station: source.alertStation } : null);
+  return stops.flatMap((board, i) => {
+    const to = i < stops.length - 1 ? placeOfStop(stops[i + 1]) : end;
+    return to ? [{ board, to }] : [];
+  });
+}
+
+/** Where a ride boarded at this stop gets off: the next stop of its journey, or the place set beyond the last one. */
+export function alertTargetOf(data: CommuteData, stop: CommuteStop): AlertTarget | null {
+  return journeyLegs(data, stop).find((leg) => leg.board.id === stop.id)?.to ?? null;
 }
 
 /** A target in words: "Claremont" or "Kent St". */
@@ -248,18 +275,58 @@ function beepNow(cardId: string, startedAt: number) {
 }
 
 /** "I'm on this train / bus": starts the ride and its live notification (and the quiet beeps, if they're on). True, or why it couldn't. */
-export function startRide(cardId: string, stop: CommuteStop, row: Upcoming): true | string {
+export function startRide(cardId: string, stop: CommuteStop, row: Upcoming, chain = false): true | string {
   const card = cardOf(cardId);
   if (!card) return 'That card is gone.';
-  const target = alertTargetOf(card.data as CommuteData, stop);
+  const legs = journeyLegs(card.data as CommuteData, stop);
+  const at = legs.findIndex((leg) => leg.board.id === stop.id);
+  const target = legs[at]?.to;
   if (!target) return 'Pick where to get off in this card\u2019s settings first.';
-  const ride = planRide(stop, row, target);
-  if (typeof ride === 'string') return ride;
+  const planned = planRide(stop, row, target);
+  if (typeof planned === 'string') return planned;
+  const ride = chain ? withChain(planned, legs, at) : planned;
   // The live notification is the point of it: on for this card, and in Settings if it was off.
   useRootStore.getState().updateCardData(cardId, { ride, liveNotify: true });
   if (!useUiStore.getState().ownLiveUpdates) useUiStore.getState().setOwnLiveUpdates(true);
   armBeeps(cardId, ride);
   return true;
+}
+
+/** A ride that carries on into the legs after leg `at`. */
+function withChain(ride: Ride, legs: Leg[], at: number): Ride {
+  const next = legs.slice(at + 1).map((leg) => targetLabel(leg.to));
+  return { ...ride, chain: true, next: next.length ? next : undefined };
+}
+
+/** The first departure from `stop` at or after `after` that can be boarded. */
+function departureAfter(stop: CommuteStop, after: number): Upcoming | null {
+  const rows = upcomingFor(stop, useCommuteStore.getState(), after, 8);
+  return rows.find((r) => r.time >= after && (r.train ? !r.train.cancelled && !r.train.notListed : stop.kind === 'bus')) ?? null;
+}
+
+/** "I've started my journey": boards the first departure from the journey's first stop; each change then follows by itself. */
+export function startJourney(cardId: string, data: CommuteData, any: CommuteStop): true | string {
+  const first = journeyLegs(data, any)[0];
+  if (!first) return 'Pick where the journey ends in this card’s settings first.';
+  const row = departureAfter(first.board, Date.now());
+  if (!row) return `Nothing to board at ${targetLabel(placeOfStop(first.board))} right now.`;
+  return startRide(cardId, first.board, row, true);
+}
+
+/** The leg just finished and the journey goes on: the next leg boards the first departure after a change, and takes over the ride. */
+function advance(cardId: string, ride: Ride) {
+  const data = cardOf(cardId)?.data as CommuteData | undefined;
+  const stop = data?.stops?.find((s) => s.id === ride.stopId);
+  const legs = data && stop ? journeyLegs(data, stop) : [];
+  const at = legs.findIndex((leg) => leg.board.id === ride.stopId);
+  const leg = legs[at + 1];
+  const row = leg ? departureAfter(leg.board, ride.arriveAt + TRANSFER_SEC * 1000) : null;
+  const planned = leg && row ? planRide(leg.board, row, leg.to) : null;
+  // Nothing to carry on with: the ride just ends as any other does.
+  if (!planned || typeof planned === 'string') return save(cardId, { ...ride, chain: false, next: undefined });
+  const next = withChain(planned, legs, at + 1);
+  save(cardId, next);
+  armBeeps(cardId, next);
 }
 
 /** Ends the ride: no more notification, no beeps. */
@@ -286,6 +353,7 @@ let checking = false;
 export async function tickRide(cardId: string, now = Date.now()): Promise<void> {
   const ride = rideOf(cardId);
   if (!ride) return;
+  if (ride.chain && now >= ride.arriveAt) return advance(cardId, ride);
   if (now >= ride.arriveAt + KEEP_AFTER_MS) return endRide(cardId);
   // The beeps' timer doesn't survive Leaf restarting: the beat sees to it (a little late at worst).
   if (!ride.beeped && !beepTimer && useUiStore.getState().stopBeeps) armBeeps(cardId, ride);

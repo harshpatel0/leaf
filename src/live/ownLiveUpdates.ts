@@ -218,7 +218,7 @@ function rideSpec(card: RootCard, now: number): LiveUpdateSpec | null {
     kind: 'commute',
     title: rideHeadline(ride, now),
     text: `Arrives ${ride.check?.state === 'done' ? '' : '~'}${formatClock(ride.arriveAt)} · ${ride.check?.state === 'done' ? 'checked live' : ride.basis === 'timetable' ? 'by the timetable' : 'roughly'}`,
-    subText: `${stationLabel(ride.from)} → ${to}${late ? ` · ${late > 0 ? `${late} min late` : `${-late} min early`}` : ''}`,
+    subText: `${stationLabel(ride.from)} → ${to}${ride.next?.length ? ` → ${ride.next.join(' → ')}` : ''}${late ? ` · ${late > 0 ? `${late} min late` : `${-late} min early`}` : ''}`,
     chip: `${minutes}m`,
     ...(ride.arriveAt > now ? { chronoBase: ride.arriveAt, countDown: true } : {}),
     timeoutAt: ride.arriveAt + 3 * 60_000,
