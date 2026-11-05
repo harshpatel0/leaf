@@ -638,7 +638,7 @@ function DetailView({
   /** "I'm on this one": marks it (putting the show on Watching if it wasn't). */
   const markOn = (episode: number, now: number) => {
     if (!details) return;
-    haptics.tick();
+    haptics.step();
     const base = saved?.list === 'watching' ? saved : onList(details, saved, 'watching', now);
     const local = localSeasons[seasonShown];
     onSave({
@@ -651,13 +651,13 @@ function DetailView({
   /** Jump straight to a season and episode you type (a long show can't be tapped through one episode at a time). */
   const jumpTo = (progress: { season: number; episode: number }) => {
     if (!watching) return;
-    haptics.confirm();
+    haptics.success();
     onSave({ ...watching, progress, touchedAt: Date.now() });
     setPicked(progress.season);
   };
   const step = (delta: 1 | -1, now: number) => {
     if (!watching) return;
-    haptics.tick();
+    haptics.step();
     const progress = stepEpisode(watching, delta);
     onSave({ ...watching, progress, touchedAt: now });
     setPicked(progress.season);
@@ -729,7 +729,7 @@ function DetailView({
                 key={list.key}
                 selected={on}
                 onPress={() => {
-                  haptics.tick();
+                  haptics.step();
                   onSave(onList(details, saved, list.key, Date.now()));
                 }}
               >
@@ -835,7 +835,7 @@ function DetailView({
                 key={n}
                 hitSlop={4}
                 onPress={() => {
-                  haptics.tick();
+                  haptics.step();
                   onSave({ ...saved, stars: saved.stars === n ? undefined : n });
                 }}
               >

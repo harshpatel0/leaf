@@ -196,7 +196,7 @@ function SportsSettings({ card, update, expanded }: WidgetSettingsProps) {
               radius={16}
               style={styles.chip}
               onPress={() => {
-                haptics.tick();
+                haptics.step();
                 update({ league: l.key, team: null, games: undefined, checkedAt: undefined });
               }}
             >
@@ -222,7 +222,7 @@ function SportsSettings({ card, update, expanded }: WidgetSettingsProps) {
               <Pressable
                 key={team.id}
                 onPress={() => {
-                  haptics.tick();
+                  haptics.step();
                   update({ team, games: undefined, checkedAt: undefined });
                 }}
                 style={[styles.teamChoice, selected && { backgroundColor: colors.accent }]}

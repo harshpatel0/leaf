@@ -70,7 +70,7 @@ export function PageTabs({
   const colors = useColors();
   const [menu, setMenu] = useState<number | null>(null);
   const confirmRemove = (index: number) => {
-    haptics.confirm();
+    haptics.success();
     const only = labels.length < 2;
     Alert.alert(only ? `Clear this ${noun}?` : `Delete this ${noun}?`, `“${labels[index]}” will be gone for good.`, [
       { text: 'Cancel', style: 'cancel' },
@@ -89,13 +89,13 @@ export function PageTabs({
             selected={selected}
             onPress={() => {
               if (selected) return;
-              haptics.tick();
+              haptics.step();
               onSelect(index);
             }}
             onHold={
               onRename || onSpinOff || actions
                 ? () => {
-                    haptics.confirm();
+                    haptics.grow();
                     setMenu(index);
                   }
                 : undefined
@@ -108,7 +108,7 @@ export function PageTabs({
         radius={15}
         style={styles.add}
         onPress={() => {
-          haptics.select();
+          haptics.step();
           onAdd();
         }}
       >
@@ -225,7 +225,7 @@ export function PageMenu({
       key={text}
       disabled={disabled}
       onPress={() => {
-        haptics.select();
+        haptics.step();
         onPress();
       }}
       style={({ pressed }) => [styles.menuRow, disabled && styles.menuRowOff, pressed && !disabled && { backgroundColor: colors.tilePressed }]}

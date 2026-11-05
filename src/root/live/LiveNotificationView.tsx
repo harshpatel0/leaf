@@ -55,7 +55,7 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
       ) : null}
       <Pressable
         onPress={() => {
-          haptics.select();
+          haptics.step();
           void openNotification(item.key);
         }}
         // Hold: offer to keep this app off the Live card.
@@ -63,7 +63,7 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
           compact
             ? undefined
             : () => {
-                haptics.confirm();
+                haptics.grow();
                 setConfirmHide(true);
               }
         }
@@ -111,7 +111,7 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
             radius={17}
             style={styles.action}
             onPress={() => {
-              haptics.select();
+              haptics.step();
               useUiStore.getState().hideFromLive(item.packageName);
             }}
           >
@@ -132,7 +132,7 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
               radius={17}
               style={styles.action}
               onPress={() => {
-                haptics.select();
+                haptics.step();
                 void invokeNotificationAction(item.key, action.index);
               }}
             >

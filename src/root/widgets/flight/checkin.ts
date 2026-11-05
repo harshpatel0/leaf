@@ -50,7 +50,7 @@ function formatLeft(ms: number): string {
 export function markDeparted(card: RootCard, aircraft: Aircraft, route: Route | null) {
   const data = card.data as FlightData;
   useRootStore.getState().updateCardData(card.id, { departedAt: Date.now(), aircraft, route, checkedAt: Date.now() });
-  haptics.confirm();
+  haptics.success();
   const progress = route ? flightProgress(aircraft, route) : null;
   const where = route ? ` to ${route.destination.city || route.destination.iata}` : '';
   const left = progress?.remainingMs != null ? ` - ${formatLeft(progress.remainingMs)} to go` : '';

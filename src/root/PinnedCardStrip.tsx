@@ -63,7 +63,7 @@ function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
         useUiStore.getState().setCurrentPage(PageId.Root);
       }}
       onLongPress={() => {
-        haptics.confirm();
+        haptics.grow();
         usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id });
       }}
       style={[styles.row, slim && styles.rowSlim]}
@@ -131,7 +131,7 @@ function PinnedMediaStrip({ session }: { session: NativeMediaSession }) {
         <Pressable
           hitSlop={10}
           onPress={() => {
-            haptics.select();
+            haptics.step();
             void mediaCommand(session.key, 'toggle');
           }}
         >

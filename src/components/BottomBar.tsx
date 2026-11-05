@@ -65,7 +65,7 @@ function confirmClearRoot() {
       style: 'destructive',
       onPress: () => {
         for (const card of useRootStore.getState().cards) retireCard(card);
-        haptics.confirm();
+        haptics.success();
       },
     },
   ]);
@@ -159,8 +159,8 @@ export function BottomBar() {
     requestAnimationFrame(() => setSearchVisible(true));
   }, []);
   // Subtle: a faint tick passing over items, a light click when the menu opens.
-  const tick = useCallback(() => haptics.tick(), []);
-  const thud = useCallback(() => haptics.confirm(), []);
+  const tick = useCallback(() => haptics.hover(), []);
+  const thud = useCallback(() => haptics.grow(), []);
 
   // Distance from the root's bottom edge to the bottom of the menu's first item.
   const menuBottom = insets.bottom + BAR_BOTTOM_GAP + BAR_HEIGHT + MENU_GAP;

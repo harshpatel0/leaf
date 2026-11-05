@@ -76,7 +76,7 @@ export function MediaPlayer({
   const fonts = useFontFamily();
   const playing = session.state === 'playing' || session.state === 'buffering';
   const send = (command: 'toggle' | 'next' | 'previous' | 'open') => {
-    haptics.select();
+    haptics.step();
     void mediaCommand(session.key, command);
   };
   const Arrow = expanded ? ArrowDown : ArrowRight;
@@ -86,7 +86,7 @@ export function MediaPlayer({
   const extras = useMediaExtras(session);
   const press = (action: MediaAction) => {
     if (!extras) return;
-    haptics.select();
+    haptics.step();
     // The app flips the button itself (Like → Unlike, Shuffle on/off); it's read again soon after to show it.
     if (action.source === 'session' && action.action) void mediaCustomAction(session.key, action.action).then(refreshMediaSoon);
     else if (extras.key) void invokeNotificationAction(extras.key, action.index).then(refreshMediaSoon);
@@ -246,7 +246,7 @@ function SeekBar({ session }: { session: NativeMediaSession }) {
     .onBegin((e) => holdAt(e.x))
     .onUpdate((e) => holdAt(e.x))
     .onEnd((e) => {
-      haptics.tick();
+      haptics.step();
       const ms = toMs(e.x);
       seekedTo.current = { ms, at: wallClock(), stamp: session.capturedAt };
       void mediaCommand(session.key, 'seek', ms);

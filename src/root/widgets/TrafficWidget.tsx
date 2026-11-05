@@ -390,7 +390,7 @@ function WaysList({ data, drives, picked, onPick }: { data: TrafficData; drives:
           <Pressable
             key={way.id}
             onPress={() => {
-              haptics.tick();
+              haptics.step();
               onPick(way.id);
             }}
             style={({ pressed }) => [styles.wayRow, pressed && { backgroundColor: colors.tilePressed }]}
@@ -555,7 +555,7 @@ function TrafficSettings({ card, update }: WidgetSettingsProps) {
   const keys = useTrafficKeys();
 
   const onPick = (spot: Spot) => {
-    haptics.tick();
+    haptics.step();
     if (picking === 'from') update({ from: spot, ...CLEARED });
     else if (picking === 'to') update({ to: spot, ...CLEARED });
     else if (picking) setWays(ways.map((w) => (w.id === picking.way ? { ...w, via: [...w.via, spot] } : w)));

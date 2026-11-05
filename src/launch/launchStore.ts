@@ -100,7 +100,7 @@ export function startLaunchReturnSync(getScreen: () => { width: number; height: 
         useLaunchStore.setState({ closing: { pkg, iconUri, target: found.rect, intoLeaf: found.intoLeaf } });
       } else {
         bounce(found.intoLeaf ? 'leaf' : `app:${pkg}`);
-        haptics.tick();
+        haptics.align();
       }
     });
   });

@@ -104,7 +104,7 @@ function DictionaryPinned({ card, update }: { card: RootCard; update: (patch: Re
         style={styles.pinnedMain}
         onPress={() => {
           if (!word) return;
-          haptics.select();
+          haptics.step();
           update({ nudge: (data.nudge ?? 0) + 1 });
         }}
       >
@@ -218,7 +218,7 @@ function DictionaryBody({ card, expanded, fullscreen, header, update, toggleExpa
       {word ? (
         <View style={styles.wotd}>
           <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.bold }]}>{`WORD OF THE DAY · ${labelOf(lang).toUpperCase()}`}</Text>
-          <HitRow hit={word} roman={roman} reveal={revealed || open} onReveal={() => { haptics.select(); setRevealed(true); }} />
+          <HitRow hit={word} roman={roman} reveal={revealed || open} onReveal={() => { haptics.step(); setRevealed(true); }} />
           {open ? (
             <View style={styles.actions}>
               <SmallButton onPress={() => update({ nudge: nudge + 1 })}>

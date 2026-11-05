@@ -94,7 +94,7 @@ export function MapCarousel({
     const at = Math.min(stops.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / width)));
     if (at === settled.current) return;
     settled.current = at;
-    haptics.select();
+    haptics.step();
     onChange(stops[at].id);
   };
 

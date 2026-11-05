@@ -385,7 +385,7 @@ function FlightInput({
   const valid = !!parseQuery(text);
   const submit = () => {
     if (!valid) return;
-    haptics.select();
+    haptics.step();
     onSubmit(text.trim().toUpperCase(), mode);
   };
   return (
@@ -412,7 +412,7 @@ function FlightInput({
             radius={16}
             style={styles.modeChip}
             onPress={() => {
-              haptics.tick();
+              haptics.step();
               setMode(m);
             }}
           >

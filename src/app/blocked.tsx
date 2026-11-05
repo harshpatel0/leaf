@@ -70,7 +70,7 @@ export default function BlockedScreen() {
 
   const open = () => {
     if (!wellbeingGrant(packageName)) return;
-    haptics.confirm();
+    haptics.success();
     launchApp(packageName, app?.activityName ?? null);
   };
 

@@ -95,7 +95,7 @@ export function StopBlock({
   const handAge = useCommuteStore((s) => (stop.kind === 'train' && s.trains[trainKey(stop)]?.manual ? now - s.trains[trainKey(stop)].okAt : null));
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
   const refreshNow = () => {
-    if (onRefresh()) haptics.confirm();
+    if (onRefresh()) haptics.step();
   };
   const title = splitStand(stopTitle(stop));
   const place = splitLandmark(title.main);
@@ -227,7 +227,7 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
         style={styles.rowText}
         disabled={!where}
         onPress={() => {
-          haptics.select();
+          haptics.step();
           setShowWhere((v) => !v);
         }}
       >
@@ -287,8 +287,8 @@ export function LiveButton({ cardId, stopId, on }: { cardId: string; stopId: str
       selected={on}
       onPress={() => {
         const started = toggleTracking(cardId, stopId);
-        if (started) haptics.confirm();
-        else haptics.tick();
+        if (started) haptics.success();
+        else haptics.step();
       }}
     >
       <Radio size={16} color={on ? colors.accentInk : colors.text} />

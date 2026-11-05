@@ -48,7 +48,7 @@ export function ExploreSettingsSheet() {
     useExploreSettings.getState().setOpen(false);
   };
   const then = (go: () => void) => () => {
-    haptics.select();
+    haptics.step();
     close();
     // After the sheet has started closing.
     setTimeout(go, 250);
@@ -73,7 +73,7 @@ export function ExploreSettingsSheet() {
             <Switch
               value={assistantOn}
               onValueChange={(on) => {
-                haptics.select();
+                haptics.step();
                 useAssistantStore.getState().setEnabled(on);
               }}
               trackColor={{ true: colors.accent }}

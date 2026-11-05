@@ -94,7 +94,7 @@ export function NavFooter() {
         <Pressable
           hitSlop={8}
           onPress={() => {
-            haptics.select();
+            haptics.step();
             useNavStore.getState().stop();
           }}
           style={[styles.end, { backgroundColor: colors.border }]}

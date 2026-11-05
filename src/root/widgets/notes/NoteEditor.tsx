@@ -173,7 +173,7 @@ export function NoteEditor({
   };
 
   const apply = (edit: Edit) => {
-    haptics.tick();
+    haptics.step();
     commit(edit.text);
     setSel(edit.sel);
     setForced(edit.sel);
@@ -183,16 +183,16 @@ export function NoteEditor({
   const link = () => apply(makeLink(latest.current, sel));
 
   const doExport = async () => {
-    haptics.select();
+    haptics.step();
     const result = await exportNote(titleOf(latest.current, 'Note'), latest.current);
     toast(result.ok ? `Saved to ${result.where}` : `Couldn’t export: ${result.reason}`, true);
   };
   const doShare = () => {
-    haptics.select();
+    haptics.step();
     void shareNote(titleOf(latest.current, 'Note'), latest.current);
   };
   const doPdf = async () => {
-    haptics.select();
+    haptics.step();
     const result = await sharePdf(latest.current, { accent: colors.accent, accentInk: colors.accentInk }, 'app', useUiStore.getState().fontFamily);
     if (!result.ok) toast(`Couldn’t make the PDF: ${result.reason}`, true);
   };

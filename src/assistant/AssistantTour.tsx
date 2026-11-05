@@ -37,7 +37,7 @@ export function AssistantTour() {
   const fonts = useFontFamily();
   const [page, setPage] = useState(0);
   const go = (to: number) => {
-    haptics.select();
+    haptics.step();
     setPage(Math.min(PAGES.length - 1, Math.max(0, to)));
   };
 

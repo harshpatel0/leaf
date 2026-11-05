@@ -116,7 +116,7 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
               radius={16}
               style={styles.chip}
               onPress={() => {
-                haptics.tick();
+                haptics.step();
                 update({ category: id });
               }}
             >
@@ -145,7 +145,7 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
           radius={18}
           style={styles.swap}
           onPress={() => {
-            haptics.select();
+            haptics.step();
             setUnits([to, from]);
           }}
         >

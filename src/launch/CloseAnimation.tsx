@@ -37,7 +37,7 @@ function Collapse() {
     const done = () => {
       useLaunchStore.setState({ closing: null });
       bounce(intoLeaf ? 'leaf' : `app:${closing.pkg}`);
-      haptics.tick();
+      haptics.align();
     };
     progress.value = withTiming(1, { duration: DURATION_MS, easing: Easing.bezier(0.2, 0, 0, 1) }, (finished) => {
       if (finished) runOnJS(done)();

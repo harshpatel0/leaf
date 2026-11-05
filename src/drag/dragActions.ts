@@ -10,7 +10,7 @@ import { findDrawerOf, useTilesStore } from '@/data/tilesStore';
 import { useUiStore } from '@/data/uiStore';
 import { measureDropTargets, useDragStore, type DragItem } from '@/drag/dragStore';
 import { bounce } from '@/launch/bounce';
-import { haptics } from '@/utils/haptics';
+import { haptics, intentHaptic } from '@/utils/haptics';
 
 /** Hovering a closed drawer's name this long opens it, so you can drop at a spot inside. */
 const OPEN_DRAWER_HOVER_MS = 550;
@@ -19,13 +19,15 @@ const MEASURE_EVERY_MS = 250;
 
 let measureTimer: ReturnType<typeof setInterval> | null = null;
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+/** Over a drop target on purpose (still there 50 ms later), not just passing across it. */
+const dropIntent = intentHaptic(() => haptics.hover());
 
 /**
  * Held long enough: its sheet opens - the app's, the shortcut's, or the folder
  * editor. Moving on from here starts a drag instead. `pkg` is the member key.
  */
 export function onTileHeld(pkg: string, label: string) {
-  haptics.select();
+  haptics.grow();
   useDragStore.setState({ holding: true });
   if (isFolderKey(pkg)) {
     openFolderEditor(pkg.slice('folder:'.length));
@@ -41,7 +43,7 @@ export function onTileHeld(pkg: string, label: string) {
 
 /** Held on something inside an open sheet (a shortcut row): no sheet to open, but page swipes stand aside and a drag can start. */
 export function onSheetItemHeld() {
-  haptics.select();
+  haptics.grow();
   useDragStore.setState({ holding: true });
 }
 
@@ -55,7 +57,7 @@ export function beginDrag(item: DragItem) {
   useAppSheetStore.getState().close();
   useShelfStore.setState({ editing: null });
   useDragStore.setState({ drag: item, hover: null });
-  haptics.tick();
+  haptics.grow();
   if (useUiStore.getState().currentPage !== PageId.Tiles) useUiStore.getState().setCurrentPage(PageId.Tiles);
   void measureDropTargets();
   if (measureTimer) clearInterval(measureTimer);
@@ -63,23 +65,27 @@ export function beginDrag(item: DragItem) {
 }
 
 export function setDragHover(id: string | null) {
+  const changed = useDragStore.getState().hover !== id;
   useDragStore.setState({ hover: id });
+  dropIntent.leave();
   if (hoverTimer) clearTimeout(hoverTimer);
   hoverTimer = null;
-  if (id) haptics.tick();
+  if (id && changed) dropIntent.enter();
   if (id?.startsWith('drawer:')) {
     const drawerId = id.slice('drawer:'.length);
     hoverTimer = setTimeout(() => {
       const tiles = useTilesStore.getState();
       if (!tiles.openDrawerIds.includes(drawerId)) {
         tiles.toggleDrawer(drawerId);
-        haptics.select();
+        haptics.grow();
       }
     }, OPEN_DRAWER_HOVER_MS);
   }
 }
 
 function stop() {
+  dropIntent.leave();
+  haptics.stop();
   if (measureTimer) clearInterval(measureTimer);
   if (hoverTimer) clearTimeout(hoverTimer);
   measureTimer = null;
@@ -181,7 +187,7 @@ export function finishDrag(target: string | null) {
   } else {
     return;
   }
-  haptics.confirm();
+  haptics.align();
   // Landed in a drawer or the pinned row: it settles with a little dip.
   if (!target.startsWith('zone:') || target === 'zone:pin') bounce(`app:${pkg}`);
 }

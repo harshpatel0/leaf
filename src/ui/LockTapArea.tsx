@@ -22,7 +22,7 @@ export function LockTapArea({ style }: { style?: StyleProp<ViewStyle> }) {
         .onEnd((_event, success) => {
           if (!success) return;
           // No accessibility access yet (or an older phone): nothing to lock with.
-          if (lockScreen()) haptics.tick();
+          if (lockScreen()) haptics.step();
         }),
     [],
   );

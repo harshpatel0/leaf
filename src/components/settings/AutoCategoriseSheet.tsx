@@ -33,7 +33,7 @@ export function AutoCategoriseSheet({ visible, onClose }: { visible: boolean; on
 
   const apply = () => {
     const placed = applyCategories(plan);
-    haptics.confirm();
+    haptics.success();
     setDone(placed);
   };
 

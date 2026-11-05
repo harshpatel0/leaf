@@ -209,7 +209,7 @@ function GroupHeader({ name, count, folded }: { name: string; count: number; fol
   return (
     <Pressable
       onPress={() => {
-        haptics.tick();
+        haptics.step();
         useRootStore.getState().toggleGroup(name);
       }}
       style={styles.groupHeader}

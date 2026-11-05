@@ -73,7 +73,7 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
   }, [query, dest]);
 
   const choose = (s: Suggestion) => {
-    haptics.select();
+    haptics.step();
     const fix = useLocationStore.getState().fix;
     if (!fix) {
       setError('Waiting for your location - try again in a moment');
@@ -95,7 +95,7 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
 
   const go = (route: NavRoute) => {
     if (!dest) return;
-    haptics.confirm();
+    haptics.success();
     useNavStore.getState().start({ dest, route, cameras: [] });
     onStarted();
     onClose();

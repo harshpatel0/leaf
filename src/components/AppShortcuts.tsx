@@ -105,7 +105,7 @@ function ShortcutRow({
           onLongPress={() => {}}
           delayLongPress={350}
           onPress={() => {
-            haptics.select();
+            haptics.step();
             void launchShortcut(packageName, shortcut.id);
             onLaunched();
           }}
@@ -135,7 +135,7 @@ function ShortcutPin({ packageName, shortcut }: { packageName: string; shortcut:
     <Pressable
       hitSlop={10}
       onPress={() => {
-        haptics.confirm();
+        haptics.step();
         const ref = { packageName, shortcutId: shortcut.id, label: shortcut.shortLabel || shortcut.longLabel, iconUri: shortcut.icon };
         if (pinned) removeShortcutTile(ref);
         else placeShortcut(ref, { kind: 'shelf' });

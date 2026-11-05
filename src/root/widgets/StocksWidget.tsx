@@ -115,7 +115,7 @@ function StocksBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
                 open={expanded || fullscreen}
                 selected={showing}
                 onPress={() => {
-                  haptics.select();
+                  haptics.step();
                   setPicked(picked === symbol ? null : symbol);
                 }}
               />
@@ -352,7 +352,7 @@ function StocksSettings({ card, update, expanded }: WidgetSettingsProps) {
             key={m.symbol}
             disabled={added}
             onPress={() => {
-              haptics.tick();
+              haptics.step();
               update({ symbols: [...symbols, m.symbol] });
               setQuery('');
               setMatches([]);

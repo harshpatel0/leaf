@@ -121,7 +121,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   /** Do what an act offers (start the timer, add the task, turn the card on), then say it's done. */
   const performAct = useCallback(
     (act: Act, question: string) => {
-      haptics.confirm();
+      haptics.success();
       if (act.shows) setWorking(question);
       void Promise.resolve(act.run())
         .then((found) => {
@@ -157,7 +157,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   const submit = (text: string, byVoice = false) => {
     const question = text.trim();
     if (!question) return;
-    haptics.tick();
+    haptics.step();
     spokenQuestion.current = byVoice ? question : null;
     setQuery(question);
     setAsked(question);
@@ -177,7 +177,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
 
   /** The mic: listen, and when the sentence is done, ask it. Tapping again stops. */
   const toggleVoice = async () => {
-    haptics.select();
+    haptics.step();
     stopSpeaking();
     if (listening) {
       stopListening.current?.();
@@ -263,7 +263,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
                   radius={16}
                   style={styles.jump}
                   onPress={() => {
-                    haptics.confirm();
+                    haptics.success();
                     reply.jump?.();
                     onClose();
                   }}
@@ -297,7 +297,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
                         radius={16}
                         style={styles.jump}
                         onPress={() => {
-                          haptics.confirm();
+                          haptics.success();
                           other.jump?.();
                           onClose();
                         }}

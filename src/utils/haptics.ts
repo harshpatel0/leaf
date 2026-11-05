@@ -18,8 +18,8 @@ export function getHapticsCapabilities(): HapticsCapabilities {
   return capabilities;
 }
 
-function play(kind: HapticKind, weight = 1): void {
-  const strength = useUiStore.getState().hapticStrength * weight;
+function play(kind: HapticKind, intensity = 1): void {
+  const strength = useUiStore.getState().hapticStrength * Math.min(1, Math.max(0, intensity));
   if (strength <= 0) return;
   try {
     HapticsModule.play(kind, strength);
@@ -29,28 +29,66 @@ function play(kind: HapticKind, weight = 1): void {
 }
 
 /**
- * Canopy's haptics - small bumps for micro-interactions, never buzzes. Every
- * call is scaled by the global strength in Settings (0 turns them off).
+ * Leaf's haptics, in Microsoft's vocabulary (https://microsoft.design/articles/haptics-design-and-implementation/).
+ * Small bumps, never buzzes. Every call is scaled by the global strength in Settings (0 turns them off), and takes an
+ * optional intensity (0-1) to go lighter still. Rules, from the same guidelines:
+ * - Only for something the person did (or a result they're waiting on); not noise.
+ * - One waveform per kind of moment, the same everywhere; never mix two for one interaction.
+ * - Fire with the visual change, not after it (under 50 ms).
+ * - Nothing here is essential: the screen has to read fine with haptics off.
  */
 export const haptics = {
-  /** Faintest: scrubbing, passing over items, letters on the rail. */
-  tick: () => play('tick'),
-  /** Fainter than a tick - for a short run of them (cards flying out), on rich-haptic phones only. */
-  faint: () => play('tick', 0.4),
-  /** Something became selected / opened: Leaf menu item, card actions revealed. */
-  select: () => play('select'),
-  /** A committed action: long-press menus, peek-all, confirmations. */
-  confirm: () => play('confirm', 0.8),
-  /** A tick at an explicit strength - previews the slider before it's saved. */
+  /** A light pulse: over something that an action is coming from (a drop target, passing over a menu item). */
+  hover: (intensity?: number) => play('hover', intensity),
+  /** A soft pulse at a limit (the first or last page, the end of a list). */
+  collide: (intensity?: number) => play('collide', intensity),
+  /** A sharp pulse when something snaps into place (a resize, an icon landing, a pull reaching its threshold). */
+  align: (intensity?: number) => play('align', intensity),
+  /** A firm pulse for a discrete change: a choice, a toggle, a step along a slider. */
+  step: (intensity?: number) => play('step', intensity),
+  /** A rising pulse for motion or a transition: a menu coming out, a card expanding, a drag lifting. */
+  grow: (intensity?: number) => play('grow', intensity),
+  /** Ascending: what was asked for is done. */
+  success: (intensity?: number) => play('success', intensity),
+  /** Descending: it didn't work. */
+  error: (intensity?: number) => play('error', intensity),
+  /** A step at an explicit strength, not scaled by Settings - previews the strength slider before it's saved. */
   preview: (strength: number) => {
     if (strength <= 0) return;
     try {
-      HapticsModule.play('tick', strength);
+      HapticsModule.play('step', strength);
+    } catch {
+      // Haptics are never essential.
+    }
+  },
+  /** Cancels feedback still playing, for when an interaction ends. */
+  stop: () => {
+    try {
+      HapticsModule.stop();
     } catch {
       // Haptics are never essential.
     }
   },
 };
+
+/**
+ * Fires `fire` only if the finger is still on the target `ms` later: a deliberate arrival, not a pass-through
+ * (Microsoft's timer debounce; 50 ms is below what feels like lag). `enter` starts the wait, `leave` cancels it.
+ */
+export function intentHaptic(fire: () => void, ms = 50) {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const leave = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
+  return {
+    enter: () => {
+      leave();
+      timer = setTimeout(fire, ms);
+    },
+    leave,
+  };
+}
 
 /** Warms the capability check off the first interaction. */
 export function startHapticsSync(): void {

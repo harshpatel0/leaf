@@ -46,7 +46,7 @@ function CalculatorBody({ card, expanded, fullscreen, header, update }: WidgetBo
   const preview = evaluate(expr);
 
   const press = (key: string) => {
-    haptics.tick();
+    haptics.step();
     let next = expr;
     if (key === 'C') next = '';
     else if (key === '⌫') next = expr.slice(0, -1);

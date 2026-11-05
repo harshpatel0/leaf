@@ -31,7 +31,7 @@ export function SuperchargeSheet() {
     useSuperchargeSheet.getState().setOpen(false);
   };
   const then = (go: () => void) => () => {
-    haptics.select();
+    haptics.step();
     close();
     // After the sheet has started closing.
     setTimeout(go, 250);

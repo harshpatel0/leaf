@@ -79,7 +79,7 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
         text: 'Clear',
         style: 'destructive',
         onPress: () => {
-          haptics.confirm();
+          haptics.success();
           run();
         },
       },

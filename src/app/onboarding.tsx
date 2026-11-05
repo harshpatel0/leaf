@@ -126,7 +126,7 @@ export default function Onboarding() {
           categories,
         );
       }
-      haptics.tick();
+      haptics.step();
       setDir(by);
       setIndex(next);
     },
@@ -144,7 +144,7 @@ export default function Onboarding() {
   }, [index, go]);
 
   const finish = () => {
-    haptics.confirm();
+    haptics.success();
     useUiStore.getState().setOnboarded(true);
     // The update prompt is for people coming from an older Leaf; this setup has just covered it.
     useUiStore.getState().setSettingsTourSeen(true);
@@ -351,7 +351,7 @@ function Hey() {
       </Text>
       <Pressable
         onPress={() => {
-          haptics.tick();
+          haptics.step();
           confirmRestore();
         }}
         hitSlop={10}
@@ -388,7 +388,7 @@ function FontList() {
             radius={18}
             style={styles.fontRow}
             onPress={() => {
-              haptics.select();
+              haptics.step();
               setFont(id);
             }}
           >
@@ -442,7 +442,7 @@ function DrawerChoices({
   const mine = value === "mine";
 
   const toggle = (id: DrawerCategory) => {
-    haptics.tick();
+    haptics.step();
     const next = new Set(mine ? [] : value);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -493,7 +493,7 @@ function DrawerChoices({
         radius={18}
         style={styles.choice}
         onPress={() => {
-          haptics.select();
+          haptics.step();
           onChange(mine ? new Set(CATEGORY_PRESETS.map((p) => p.id)) : "mine");
         }}
       >
@@ -556,7 +556,7 @@ function TuckToggle() {
       radius={18}
       style={styles.choice}
       onPress={() => {
-        haptics.select();
+        haptics.step();
         setOn(!on);
       }}
     >
@@ -599,7 +599,7 @@ function AssistantChoice() {
     useAssistantStore.getState().setSuperchargeSeen(true);
   }, []);
   const pick = (value: boolean) => {
-    haptics.select();
+    haptics.step();
     useAssistantStore.getState().setEnabled(value);
   };
   return (
@@ -725,7 +725,7 @@ function HomeAppToggle() {
       radius={18}
       style={styles.choice}
       onPress={() => {
-        haptics.select();
+        haptics.step();
         useUiStore.getState().setHomePromptPending(!on);
       }}
     >
@@ -741,7 +741,7 @@ function HomeAppToggle() {
       <Switch
         value={on}
         onValueChange={(next) => {
-          haptics.select();
+          haptics.step();
           useUiStore.getState().setHomePromptPending(next);
         }}
         trackColor={{ true: colors.accent }}
@@ -775,7 +775,7 @@ function PermissionRow({
       style={styles.choice}
       disabled={granted}
       onPress={() => {
-        haptics.select();
+        haptics.step();
         onPress();
       }}
     >

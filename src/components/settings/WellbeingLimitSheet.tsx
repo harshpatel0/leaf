@@ -36,7 +36,7 @@ export function WellbeingLimitSheet({ packageName, onClose }: { packageName: str
 
   const update = (patch: Partial<typeof limit>) => {
     if (!packageName) return;
-    haptics.tick();
+    haptics.step();
     useWellbeingStore.getState().setLimit(packageName, { ...limit, ...patch });
   };
 

@@ -56,13 +56,13 @@ function useTimer(card: RootCard, update: (patch: Record<string, unknown>) => vo
   useEffect(() => {
     if (!running || left > 0 || finishedRef.current) return;
     finishedRef.current = true;
-    haptics.confirm();
+    haptics.success();
     update({ endsAt: null, remainingMs: null, alarmId: null, finishedAt: Date.now() });
   }, [running, left, update]);
 
   const start = async () => {
     finishedRef.current = false;
-    haptics.select();
+    haptics.step();
     const endsAt = Date.now() + (paused ? (data.remainingMs as number) : duration);
     update({ endsAt, remainingMs: null });
     const alarmId = await scheduleTimerAlarm(endsAt, 'Timer');
@@ -70,13 +70,13 @@ function useTimer(card: RootCard, update: (patch: Record<string, unknown>) => vo
   };
 
   const pause = () => {
-    haptics.select();
+    haptics.step();
     void cancelTimerAlarm(data.alarmId);
     update({ endsAt: null, remainingMs: Math.max(0, (data.endsAt as number) - Date.now()), alarmId: null });
   };
 
   const reset = () => {
-    haptics.select();
+    haptics.step();
     void cancelTimerAlarm(data.alarmId);
     update({ endsAt: null, remainingMs: null, alarmId: null });
   };
@@ -95,7 +95,7 @@ function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
   const { data, duration, running, paused, left, start, pause, reset } = useTimer(card, update);
 
   const setDuration = (ms: number) => {
-    haptics.tick();
+    haptics.step();
     update({ durationMs: Math.max(1000, Math.min(MAX_MS, ms)) });
   };
   const idle = !running && !paused;

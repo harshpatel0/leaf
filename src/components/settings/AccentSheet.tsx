@@ -45,7 +45,7 @@ export function AccentGrid({ onPicked }: { onPicked?: () => void }) {
               key={preset.value}
               accessibilityLabel={preset.name}
               onPress={() => {
-                haptics.select();
+                haptics.step();
                 setAccent(preset.value);
                 onPicked?.();
               }}
@@ -65,7 +65,7 @@ export function AccentGrid({ onPicked }: { onPicked?: () => void }) {
         <Pressable
           accessibilityLabel="Custom colour"
           onPress={() => {
-            haptics.select();
+            haptics.step();
             setCustomOpen((open) => !open);
           }}
           style={styles.cell}

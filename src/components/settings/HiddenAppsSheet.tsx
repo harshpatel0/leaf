@@ -34,7 +34,7 @@ export function HiddenAppsSheet({ visible, onClose }: { visible: boolean; onClos
   }, [apps, query, hiddenSet]);
 
   const toggle = useCallback((pkg: string) => {
-    haptics.tick();
+    haptics.step();
     const store = useHiddenAppsStore.getState();
     if (store.hiddenAppPackages.includes(pkg)) store.unhideApp(pkg);
     else store.hideApp(pkg);

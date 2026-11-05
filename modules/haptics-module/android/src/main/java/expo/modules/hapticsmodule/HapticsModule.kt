@@ -11,10 +11,11 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
- * Subtle, scalable haptics. On devices with rich haptics (Android 11+ haptic
- * primitives) it plays crisp low ticks / ticks / clicks at a real intensity
- * scale; otherwise a very short one-shot at a scaled amplitude; and on the
- * most basic motors a tiny fixed pulse, skipped at low strengths.
+ * Subtle, scalable haptics in Microsoft's vocabulary (hover, collide, align,
+ * step, grow, success, error). On devices with rich haptics (Android 11+ haptic
+ * primitives) each is a short composition at a real intensity scale; otherwise a
+ * short waveform at a scaled amplitude; and on the most basic motors a tiny
+ * fixed pulse (two for success / error), skipped at low strengths.
  */
 class HapticsModule : Module() {
   private val context: Context
@@ -57,32 +58,68 @@ class HapticsModule : Module() {
         richHaptics -> primitive(kind, strength)
         vibrator.hasAmplitudeControl() -> oneShot(kind, strength)
         // No strength control: only fire when the user wants noticeable feedback.
-        strength >= 0.35f -> VibrationEffect.createOneShot(if (kind == "confirm") 14L else 8L, VibrationEffect.DEFAULT_AMPLITUDE)
+        strength >= 0.35f -> plainPulse(kind)
         else -> null
       } ?: return@Function
       vibrate(effect)
     }
+
+    // Microsoft: stop feedback when the interaction ends (a drag lets go mid-pulse).
+    Function("stop") { vibrator.cancel() }
   }
+
+  private fun has(id: Int) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(id)
 
   private fun primitive(kind: String, strength: Float): VibrationEffect? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-    val id = when (kind) {
-      "tick" -> VibrationEffect.Composition.PRIMITIVE_LOW_TICK
-      "select" -> VibrationEffect.Composition.PRIMITIVE_TICK
-      else -> VibrationEffect.Composition.PRIMITIVE_CLICK
+    val low = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+    val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+    val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+    val c = VibrationEffect.startComposition()
+    when (kind) {
+      // A light pulse: you're over something, and an action is coming.
+      "hover" -> c.addPrimitive(low, strength)
+      // A soft thud at a limit.
+      "collide" ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && has(VibrationEffect.Composition.PRIMITIVE_THUD)) c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, strength * 0.7f)
+        else c.addPrimitive(low, strength)
+      // Sharp: it snapped into place.
+      "align" -> c.addPrimitive(tick, strength)
+      // Firm: a discrete change (a choice, a toggle, a detent).
+      "step" -> c.addPrimitive(click, strength * 0.8f)
+      // A rising pulse: motion, a transition, the system doing something.
+      "grow" ->
+        if (has(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)) c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, strength * 0.6f)
+        else c.addPrimitive(low, strength * 0.5f).addPrimitive(tick, strength * 0.8f, 25)
+      // Ascending: it worked.
+      "success" -> c.addPrimitive(low, strength * 0.6f).addPrimitive(click, strength, 55)
+      // Descending: it didn't.
+      "error" -> c.addPrimitive(click, strength).addPrimitive(low, strength * 0.6f, 55)
+      else -> c.addPrimitive(click, strength * 0.8f)
     }
-    return VibrationEffect.startComposition().addPrimitive(id, strength).compose()
+    return c.compose()
   }
+
+  private fun amp(peak: Int, strength: Float) = (peak * strength).toInt().coerceIn(1, 255)
 
   private fun oneShot(kind: String, strength: Float): VibrationEffect {
     // Short and light: these are bumps, not buzzes.
-    val (ms, peak) = when (kind) {
-      "tick" -> 6L to 90
-      "select" -> 9L to 140
-      else -> 14L to 200
+    return when (kind) {
+      "hover" -> VibrationEffect.createOneShot(6L, amp(90, strength))
+      "collide" -> VibrationEffect.createOneShot(12L, amp(110, strength))
+      "align" -> VibrationEffect.createOneShot(7L, amp(150, strength))
+      "grow" -> VibrationEffect.createWaveform(longArrayOf(0, 6, 4, 10), intArrayOf(0, amp(80, strength), 0, amp(170, strength)), -1)
+      "success" -> VibrationEffect.createWaveform(longArrayOf(0, 8, 45, 12), intArrayOf(0, amp(90, strength), 0, amp(200, strength)), -1)
+      "error" -> VibrationEffect.createWaveform(longArrayOf(0, 12, 45, 8), intArrayOf(0, amp(200, strength), 0, amp(90, strength)), -1)
+      else -> VibrationEffect.createOneShot(10L, amp(150, strength))
     }
-    val amplitude = (peak * strength).toInt().coerceIn(1, 255)
-    return VibrationEffect.createOneShot(ms, amplitude)
+  }
+
+  /** No strength control: a fixed pulse, two for the outcomes. */
+  private fun plainPulse(kind: String): VibrationEffect = when (kind) {
+    "success" -> VibrationEffect.createWaveform(longArrayOf(0, 8, 50, 12), -1)
+    "error" -> VibrationEffect.createWaveform(longArrayOf(0, 14, 50, 14), -1)
+    else -> VibrationEffect.createOneShot(8L, VibrationEffect.DEFAULT_AMPLITUDE)
   }
 
   private fun vibrate(effect: VibrationEffect) {

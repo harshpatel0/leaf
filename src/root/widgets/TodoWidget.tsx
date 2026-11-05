@@ -182,7 +182,7 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
     const listId = list.id;
     const item: TodoItem = { id: makeId('todo'), text, done: false };
     if (timing && when !== null) {
-      haptics.confirm();
+      haptics.success();
       item.at = when;
       item.alarmId = await scheduleReminderAlarm(when, text);
     }
@@ -194,7 +194,7 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
   const toggle = (item: TodoItem) => {
     const done = !item.done;
     if (item.at === undefined) return setItems(items.map((i) => (i.id === item.id ? { ...i, done } : i)));
-    haptics.select();
+    haptics.step();
     void cancelTimerAlarm(item.alarmId);
     // (A time already past schedules nothing.)
     const alarm = done ? Promise.resolve(null) : scheduleReminderAlarm(item.at, item.text);
@@ -365,7 +365,7 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
             />
             <Pressable
               onPress={() => {
-                haptics.select();
+                haptics.step();
                 setTiming(!timing);
                 if (timing) setWhen(null);
               }}
@@ -429,7 +429,7 @@ function ItemText({ item, expanded, onSave }: { item: TodoItem; expanded: boolea
   return (
     <Pressable
       onPress={() => {
-        haptics.select();
+        haptics.step();
         setText(item.text);
         setEditing(true);
       }}

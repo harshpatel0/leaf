@@ -58,7 +58,7 @@ function useMembers(keys: string[]): Member[] {
 
 /** Goes straight there; if the app has dropped the shortcut, offers to unpin it. */
 function openShortcut(ref: ShortcutRef, appLabel: string | undefined) {
-  haptics.select();
+  haptics.step();
   void launchShortcut(ref.packageName, ref.shortcutId)
     .then((ok) => {
       if (ok === false) throw new Error('gone');
@@ -73,7 +73,7 @@ function openShortcut(ref: ShortcutRef, appLabel: string | undefined) {
 
 /** The same long-press sheet as an app's: look, drawer, folder, unpin, info. */
 function openShortcutSheet(ref: ShortcutRef) {
-  haptics.confirm();
+  haptics.grow();
   useAppSheetStore.getState().open({
     packageName: ref.packageName,
     label: ref.label,
@@ -172,7 +172,7 @@ export function FolderTile({ folder, cell, pad, tileHeight, source }: { folder: 
       toggleFolder(folder.id, folder.packageNames.length);
       return;
     }
-    haptics.select();
+    haptics.step();
     boxRef.current?.measureInWindow((x, y, w, h) => {
       useShelfStore.setState({ burst: { folderId: folder.id, x, y, w, h } });
     });
@@ -234,15 +234,15 @@ export function toggleFolder(folderId: string, count: number): void {
   const opening = useShelfStore.getState().openFolderId !== folderId;
   useShelfStore.setState({ openFolderId: opening ? folderId : null });
   if (!opening) {
-    haptics.tick();
+    haptics.step();
     return;
   }
   if (!getHapticsCapabilities().hasRichHaptics) {
-    clickTimers.push(setTimeout(() => haptics.tick(), FIRST_CLICK_MS));
+    clickTimers.push(setTimeout(() => haptics.grow(), FIRST_CLICK_MS));
     return;
   }
   for (let i = 0; i < Math.min(MAX_CLICKS, count); i++) {
-    clickTimers.push(setTimeout(() => haptics.faint(), FIRST_CLICK_MS + i * MEMBER_STAGGER_MS));
+    clickTimers.push(setTimeout(() => haptics.hover(0.4), FIRST_CLICK_MS + i * MEMBER_STAGGER_MS));
   }
 }
 
@@ -429,7 +429,7 @@ function BurstMember({
   const open = () => {
     if (member.kind === 'shortcut') openShortcut(member.ref, appInfo?.label);
     else {
-      haptics.select();
+      haptics.step();
       launchApp(viewRef.current, icon);
     }
     onDone();
@@ -437,7 +437,7 @@ function BurstMember({
 
   // Hold: take it out of the folder (back onto the shelf), unpin it, or its full sheet.
   const options = () => {
-    haptics.confirm();
+    haptics.grow();
     const pinned = usePinnedStore.getState();
     Alert.alert(
       label,

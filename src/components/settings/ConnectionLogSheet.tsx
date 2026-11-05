@@ -77,7 +77,7 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
   };
 
   const share = () => {
-    haptics.select();
+    haptics.step();
     void Share.share({ title: 'Leaf connection log', message: logAsText([...filtered].reverse()) });
   };
   const clear = () =>
@@ -87,7 +87,7 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
         text: 'Clear',
         style: 'destructive',
         onPress: () => {
-          haptics.confirm();
+          haptics.success();
           useRequestLog.getState().clear();
           pickService(null);
         },
@@ -115,7 +115,7 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
             <Switch
               value={enabled}
               onValueChange={(on) => {
-                haptics.tick();
+                haptics.step();
                 useUiStore.getState().setConnectionLog(on);
               }}
               trackColor={{ false: colors.border, true: colors.accent }}

@@ -123,7 +123,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   const onOpened = useCallback((open: boolean) => {
     setIsOpen(open);
     // A slight ping as the actions come out.
-    if (open) haptics.tick();
+    if (open) haptics.grow();
     else setConfirmDelete(false);
   }, []);
 
@@ -208,7 +208,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       setConfirmDelete(true);
       return;
     }
-    haptics.confirm();
+    haptics.success();
     setRemoving(true);
     setIsOpen(false);
     leaving.value = 1;
@@ -303,7 +303,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   }));
 
   const toggleExpanded = () => {
-    haptics.tick();
+    haptics.grow();
     setVeilRun((n) => n + 1);
     // Opening (the card is closed now) the content drops in from above; closing it lifts.
     settleDirection.value = expanded ? -0.45 : 1;
@@ -337,7 +337,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     deactivateCard(card);
   };
   const turnOn = () => {
-    haptics.select();
+    haptics.step();
     activateCard(card);
   };
 

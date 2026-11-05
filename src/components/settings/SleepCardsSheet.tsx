@@ -53,7 +53,7 @@ export function SleepCardsSheet({ visible, onClose }: { visible: boolean; onClos
               <Switch
                 value={on}
                 onValueChange={(next) => {
-                  haptics.tick();
+                  haptics.step();
                   useUiStore.getState().setSleeps(type, next);
                 }}
                 trackColor={{ false: colors.border, true: colors.accent }}

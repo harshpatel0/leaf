@@ -67,8 +67,9 @@ const useVeilOn = create<{ on: boolean; set: (on: boolean) => void }>()((set) =>
 const setVeilOn = (on: boolean) => useVeilOn.getState().set(on);
 
 const openAssistant = () => useAssistantSheet.getState().show();
-const tick = () => haptics.select();
-const thud = () => haptics.confirm();
+// Reaching the threshold snaps (align); letting go and opening is the transition (grow).
+const tick = () => haptics.align();
+const thud = () => haptics.grow();
 
 /**
  * The pull itself. `anywhere` listens on whatever it's attached to (the whole pager) and only takes a downward drag that began on

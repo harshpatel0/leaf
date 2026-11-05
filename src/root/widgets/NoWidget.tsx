@@ -65,8 +65,9 @@ function NoBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps)
     try {
       const reason = await fetchNo();
       updateRef.current({ reason });
-      haptics.tick();
+      haptics.step();
     } catch (e) {
+      haptics.error();
       setError(e instanceof Error && e.name !== 'AbortError' ? e.message : 'Couldn’t reach No-as-a-Service');
     } finally {
       setLoading(false);
@@ -116,7 +117,7 @@ function NoBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps)
           onPress={() => {
             if (!reason) return;
             void Clipboard.setStringAsync(reason);
-            haptics.tick();
+            haptics.step();
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           }}
@@ -134,7 +135,7 @@ function NoBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps)
           selected={isSaved}
           onPress={() => {
             if (!reason) return;
-            haptics.tick();
+            haptics.step();
             update({ saved: isSaved ? saved.filter((s) => s !== reason) : [reason, ...saved] });
           }}
         >
@@ -152,7 +153,7 @@ function NoBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps)
                 style={styles.savedText}
                 onPress={() => {
                   void Clipboard.setStringAsync(s);
-                  haptics.tick();
+                  haptics.step();
                 }}
               >
                 <Text style={[styles.note, { color: colors.text, fontFamily: fonts.regular }]}>{s}</Text>
@@ -186,7 +187,7 @@ function NoPinned({ card, update }: { card: RootCard; update: (patch: Record<str
           fetchNo()
             .then((reason) => {
               update({ reason });
-              haptics.tick();
+              haptics.step();
             })
             // Keeps the last no; the card itself shows why.
             .catch(() => {})

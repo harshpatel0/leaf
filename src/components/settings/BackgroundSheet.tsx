@@ -70,7 +70,7 @@ export function BackgroundPicker() {
               radius={18}
               style={styles.option}
               onPress={() => {
-                haptics.select();
+                haptics.step();
                 if (value === 'none') setSource('none');
                 else if (value === 'system') void switchToSystemWallpaper();
                 else void pickPhoto();
@@ -89,7 +89,7 @@ export function BackgroundPicker() {
             radius={18}
             style={styles.option}
             onPress={() => {
-              haptics.select();
+              haptics.step();
               setUnsplashOpen(true);
             }}
           >
@@ -161,7 +161,7 @@ function SetAsWallpaper() {
   if (!photoUri) return null;
 
   const apply = async (which: WallpaperScreen) => {
-    haptics.select();
+    haptics.step();
     setBusy(which);
     let ok = false;
     try {
@@ -171,8 +171,10 @@ function SetAsWallpaper() {
     }
     setBusy(null);
     if (ok) {
-      haptics.confirm();
+      haptics.success();
       setDone(which);
+    } else {
+      haptics.error();
     }
   };
 
@@ -238,7 +240,7 @@ function PresetCard({ preset, width }: { preset: PresetBackground; width: number
       radius={24}
       style={[styles.card, { width, borderColor: selected ? colors.accent : 'transparent' }]}
       onPress={() => {
-        haptics.select();
+        haptics.step();
         void useBackgroundStore.getState().choosePreset(preset);
       }}
     >

@@ -106,7 +106,7 @@ export function NavRunner() {
     const left = remaining(route, snap.offset);
     if (snap.offset > route.cum[route.cum.length - 1] - 120 && arrived(left.metres, fix.speed)) {
       say('You have arrived');
-      haptics.confirm();
+      haptics.success();
       useNavStore.getState().stop();
       return;
     }
@@ -117,7 +117,7 @@ export function NavRunner() {
       announced.current = said.made;
       if (said.say) {
         say(said.say);
-        haptics.tick();
+        haptics.grow();
       }
     }
 

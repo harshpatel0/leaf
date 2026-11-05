@@ -43,7 +43,7 @@ export function DrawerPositionGrid() {
                   key={h}
                   accessibilityLabel={DRAWER_POSITION_LABEL(v, h)}
                   onPress={() => {
-                    haptics.select();
+                    haptics.step();
                     setPosition(v, h);
                   }}
                   style={[styles.phone, { borderColor: selected ? colors.accent : colors.borderStrong }]}

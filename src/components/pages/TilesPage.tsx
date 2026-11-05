@@ -175,7 +175,7 @@ export function TilesPage() {
         veilFade.value = 1;
         setVeilLive(true);
       }
-      if (!quiet && open !== trayOpenRef.current) haptics.tick();
+      if (!quiet && open !== trayOpenRef.current) haptics.grow();
       trayOpenRef.current = open;
       setTrayOpen(open);
     },
@@ -348,7 +348,7 @@ export function TilesPage() {
     if (peekSnapshot.current) return;
     peekSnapshot.current = useTilesStore.getState().openDrawerIds;
     useTilesStore.getState().peekAllDrawers();
-    haptics.select();
+    haptics.grow();
   }, []);
 
   const swipe = useMemo(() => {
@@ -737,11 +737,11 @@ const DrawerSection = memo(function DrawerSection({
     if (!opening || members.length === 0) return;
     clicks.current.push(setTimeout(() => setOpening(false), OPENING_MS));
     if (!getHapticsCapabilities().hasRichHaptics) {
-      haptics.tick();
+      haptics.grow();
       return;
     }
     const rows = Math.min(FADE_ROWS, Math.ceil(members.length / COLUMNS));
-    for (let r = 0; r < rows; r += 1) clicks.current.push(setTimeout(() => haptics.faint(), r * ROW_STAGGER_MS));
+    for (let r = 0; r < rows; r += 1) clicks.current.push(setTimeout(() => haptics.hover(0.4), r * ROW_STAGGER_MS));
   }, [opening, members.length]);
   useEffect(
     () => () => {

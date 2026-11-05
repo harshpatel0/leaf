@@ -80,7 +80,7 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
   };
 
   const show = (next: WikiPage) => {
-    haptics.select();
+    haptics.step();
     update({ page: next, summary: undefined, results: undefined });
   };
 
@@ -102,7 +102,7 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
   const random = () =>
     work(async () => {
       const found = await fetchRandom(lang);
-      haptics.select();
+      haptics.step();
       update({ page: { title: found.title, description: found.description, thumb: found.thumb }, summary: { ...found, key: found.title }, results: undefined });
     });
 
@@ -323,7 +323,7 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
                 <Pressable
                   style={styles.more}
                   onPress={() => {
-                    haptics.select();
+                    haptics.step();
                     openFullscreen?.();
                   }}
                 >
@@ -358,7 +358,7 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
             <Pressable
               style={styles.more}
               onPress={() => {
-                haptics.select();
+                haptics.step();
                 update({ page: undefined, summary: undefined });
               }}
             >
@@ -383,7 +383,7 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
                 style={styles.gap}
                 onPress={() => {
                   const featured = today.featured as WikiSummary;
-                  haptics.select();
+                  haptics.step();
                   update({
                     page: { title: featured.title, description: featured.description, thumb: featured.thumb },
                     summary: { ...featured, key: featured.title },

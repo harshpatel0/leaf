@@ -94,7 +94,7 @@ function CountdownBody({ card, expanded, fullscreen, header, update }: WidgetBod
 
   const add = () => {
     if (!canAdd || !picked) return;
-    haptics.confirm();
+    haptics.success();
     const event: CountdownEvent = { id: `cd_${Date.now()}`, name: name.trim(), date: toKey(picked) };
     update({ events: [...(data.events ?? []), event] });
     setName('');
@@ -102,7 +102,7 @@ function CountdownBody({ card, expanded, fullscreen, header, update }: WidgetBod
   };
 
   const remove = (id: string) => {
-    haptics.tick();
+    haptics.step();
     update({ events: (data.events ?? []).filter((event) => event.id !== id) });
   };
 

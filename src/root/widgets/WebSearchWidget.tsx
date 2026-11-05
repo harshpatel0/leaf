@@ -115,7 +115,7 @@ function WebSearchBody({ card, expanded, fullscreen, header, update }: WidgetBod
               key={hit.url}
               style={styles.hit}
               onPress={() => {
-                haptics.select();
+                haptics.step();
                 void Linking.openURL(hit.url);
               }}
             >

@@ -124,7 +124,7 @@ function DuckDuckGoBody({ card, expanded, fullscreen, header, update }: WidgetBo
                   key={topic.url}
                   style={styles.topic}
                   onPress={() => {
-                    haptics.select();
+                    haptics.step();
                     // "Peru - a country in South America…": ask about the part before the dash.
                     ask(topic.text.split(/\s[-–]\s/)[0].slice(0, 80));
                   }}

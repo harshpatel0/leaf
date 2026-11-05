@@ -77,7 +77,7 @@ export function CommutePinned({ card, update }: { card: RootCard; update: (patch
         style={styles.pinnedMain}
         onPress={() => {
           if (stops.length < 2) return openCard();
-          haptics.select();
+          haptics.step();
           update({ pin: stops[(position + 1) % stops.length].id, pinFor: nearestId });
         }}
         onLongPress={openCard}

@@ -85,10 +85,10 @@ export function RootJumpMenu({ rows }: { rows: RootRow[] }) {
       if (isOpen.current !== next) {
         isOpen.current = next;
         if (!getHapticsCapabilities().hasRichHaptics) {
-          haptics.tick();
+          haptics.grow();
         } else if (next) {
           // A very faint click for each of the first few cards, one clearly after the other.
-          for (let i = 0; i < Math.min(MAX_CLICKS, count); i++) clicks.current.push(setTimeout(() => haptics.faint(), FIRST_CLICK_MS + i * CLICK_GAP_MS));
+          for (let i = 0; i < Math.min(MAX_CLICKS, count); i++) clicks.current.push(setTimeout(() => haptics.hover(0.4), FIRST_CLICK_MS + i * CLICK_GAP_MS));
         }
       }
       setOpen(next);
@@ -129,7 +129,7 @@ export function RootJumpMenu({ rows }: { rows: RootRow[] }) {
   if (cards.length === 0) return null;
 
   const jump = (card: RootCard) => {
-    haptics.select();
+    haptics.step();
     settle(false, cards.length);
     useRootStore.getState().setFocusCard(card.id);
   };

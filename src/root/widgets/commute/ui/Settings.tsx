@@ -69,7 +69,7 @@ export function CommuteSettings({ card, update }: WidgetSettingsProps) {
     setTimeout(() => void ensureTimetable(), 0);
   };
   const add = (stop: CommuteStop) => {
-    haptics.tick();
+    haptics.step();
     // Into the group being shown, so adding while looking at "From work" puts it there.
     setStops([...stops, groups.length > 0 ? { ...stop, group: activeGroupOf(data)?.id } : stop]);
     setAdding(null);
@@ -97,7 +97,7 @@ export function CommuteSettings({ card, update }: WidgetSettingsProps) {
     const at = mates.findIndex((s) => s.id === id);
     const other = mates[at + by];
     if (other) {
-      haptics.tick();
+      haptics.step();
       const next = [...stops];
       const a = next.findIndex((s) => s.id === id);
       const b = next.findIndex((s) => s.id === other.id);
@@ -107,7 +107,7 @@ export function CommuteSettings({ card, update }: WidgetSettingsProps) {
     }
     const target = groups[groups.findIndex((g) => g.id === own) + by];
     if (!groups.length || !target) return;
-    haptics.tick();
+    haptics.step();
     const into = stops.filter((s) => groupOf(data, s)?.id === target.id);
     setStops(placeStop(id, target.id, by < 0 ? into.length : 0));
   };
@@ -139,14 +139,14 @@ export function CommuteSettings({ card, update }: WidgetSettingsProps) {
     }).length;
     const wasAt = stops.filter((s) => (groups.length ? groupOf(data, s)?.id === own : true)).findIndex((s) => s.id === id);
     if (target === own && index === wasAt) return;
-    haptics.tick();
+    haptics.step();
     setStops(placeStop(id, target, index));
   };
   const setGroups = (next: CommuteGroup[], patch: Record<string, unknown> = {}) => update({ groups: next.length ? next : undefined, ...patch });
   const newGroup = (): CommuteGroup => ({ id: newId(), name: `Group ${groups.length + 1}` });
   /** The first time: two groups, with everything so far in the first. */
   const startGroups = () => {
-    haptics.tick();
+    haptics.step();
     const first = { id: newId(), name: 'Group 1' };
     const second = { id: newId(), name: 'Group 2' };
     update({ groups: [first, second], activeGroup: first.id, stops: stops.map((s) => ({ ...s, group: first.id })) });
@@ -154,13 +154,13 @@ export function CommuteSettings({ card, update }: WidgetSettingsProps) {
   const moveGroup = (id: string, by: -1 | 1) => {
     const at = groups.findIndex((g) => g.id === id);
     if (at + by < 0 || at + by >= groups.length) return;
-    haptics.tick();
+    haptics.step();
     const next = [...groups];
     [next[at], next[at + by]] = [next[at + by], next[at]];
     setGroups(next);
   };
   const removeGroup = (id: string) => {
-    haptics.tick();
+    haptics.step();
     const next = groups.filter((g) => g.id !== id);
     // Its stops go to the first group left (or stay in a plain list once no groups remain).
     setGroups(next, { activeGroup: next[0]?.id ?? null });

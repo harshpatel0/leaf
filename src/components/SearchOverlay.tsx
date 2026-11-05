@@ -65,7 +65,7 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
   const command = useMemo(() => (mode === 'widgets' ? parseCommand(query) : null), [mode, query]);
   const runCommand = useCallback(() => {
     if (!command) return;
-    haptics.confirm();
+    haptics.success();
     void command.run();
     onClose();
   }, [command, onClose]);
@@ -103,7 +103,7 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
           <Pressable
             hitSlop={12}
             onPress={() => {
-              haptics.select();
+              haptics.step();
               onClose();
               useAssistantSheet.getState().show(query);
             }}
@@ -205,13 +205,13 @@ function NoMatch({ query, onDone }: { query: string; onDone: () => void }) {
       <Text style={[styles.empty, { color: colors.textFaint, fontFamily: fonts.regular }]}>Nothing matches “{query}”</Text>
       {assistantOn
         ? row(Sparkles, 'Ask Leaf', `Ask Leaf Assistant about “${query}”`, () => {
-            haptics.select();
+            haptics.step();
             onDone();
             useAssistantSheet.getState().show(query);
           })
         : null}
       {row(Download, 'Find it on the Play Store', `Search for “${query}” to download`, () => {
-        haptics.select();
+        haptics.step();
         onDone();
         const q = encodeURIComponent(query);
         void Linking.openURL(`market://search?q=${q}&c=apps`).catch(() => Linking.openURL(`https://play.google.com/store/search?q=${q}&c=apps`));
@@ -244,7 +244,7 @@ function ShortcutRow({
       }}
       // Hold: the same sheet as holding its tile.
       onLongPress={() => {
-        haptics.select();
+        haptics.step();
         onDone();
         useAppSheetStore.getState().open({
           packageName: shortcut.packageName,
@@ -282,7 +282,7 @@ function AppRow({ app, onDone }: { app: InstalledApp; onDone: () => void }) {
       }}
       // Hold: the same sheet as holding its tile.
       onLongPress={() => {
-        haptics.select();
+        haptics.step();
         onDone();
         useAppSheetStore.getState().open({ packageName: app.packageName, label: app.label });
       }}

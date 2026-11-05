@@ -23,7 +23,7 @@ export function CardsSheet() {
   const fonts = useFontFamily();
 
   const setAll = (enabled: boolean) => {
-    haptics.select();
+    haptics.step();
     const { setWidgetEnabled } = useRootStore.getState();
     for (const type of WIDGET_ORDER) setWidgetEnabled(type, enabled);
   };
@@ -81,7 +81,7 @@ export function CardsSheet() {
               <Switch
                 value={on}
                 onValueChange={(next) => {
-                  haptics.tick();
+                  haptics.step();
                   useRootStore.getState().setWidgetEnabled(type, next);
                 }}
                 trackColor={{ false: colors.borderStrong, true: colors.accent }}

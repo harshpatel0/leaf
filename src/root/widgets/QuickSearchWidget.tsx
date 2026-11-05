@@ -132,7 +132,7 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
                 key={item.key}
                 style={styles.result}
                 onPress={() => {
-                  haptics.select();
+                  haptics.step();
                   void Linking.openURL(item.url);
                 }}
               >

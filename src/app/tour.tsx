@@ -192,7 +192,7 @@ export default function Tour() {
   const last = index === SLIDES.length - 1;
 
   const done = useCallback(() => {
-    haptics.confirm();
+    haptics.success();
     router.back();
   }, []);
 
@@ -200,7 +200,7 @@ export default function Tour() {
     (by: 1 | -1) => {
       const next = index + by;
       if (next < 0 || next >= SLIDES.length) return;
-      haptics.tick();
+      haptics.step();
       setDir(by);
       setIndex(next);
     },

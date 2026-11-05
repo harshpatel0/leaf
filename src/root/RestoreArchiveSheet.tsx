@@ -29,7 +29,7 @@ export function RestoreArchiveSheet() {
 
   const restore = (set: ArchiveSet) => {
     if (!offer) return;
-    haptics.confirm();
+    haptics.success();
     useRootStore.getState().restoreArchive(offer.cardId, set.id);
     dismiss();
   };
@@ -41,7 +41,7 @@ export function RestoreArchiveSheet() {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          haptics.confirm();
+          haptics.success();
           useRootStore.getState().forgetArchiveSet(offer.type, set.id);
           // One left is no longer a choice: it comes back as before.
           const left = useRootStore.getState().archived[offer.type] ?? [];

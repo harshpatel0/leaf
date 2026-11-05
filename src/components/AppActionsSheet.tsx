@@ -324,7 +324,7 @@ function CustomiseView({ packageName, onBack }: { packageName: string; onBack: (
       <IconBrowser
         onBack={() => setBrowsing(false)}
         onPick={(uri) => {
-          haptics.select();
+          haptics.step();
           useAppOverridesStore.getState().setIconFromFile(packageName, uri);
           setBrowsing(false);
         }}
@@ -377,7 +377,7 @@ function CustomiseView({ packageName, onBack }: { packageName: string; onBack: (
                 key={pack.packageName}
                 style={styles.packOption}
                 onPress={() => {
-                  haptics.select();
+                  haptics.step();
                   useAppOverridesStore.getState().setIconFromFile(packageName, uri);
                 }}
               >

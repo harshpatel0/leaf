@@ -24,7 +24,7 @@ export function SuperchargeOptions() {
   const [bytes] = useState(() => embeddingState()?.shippedBytes ?? 0);
 
   const switchEmbedding = (on: boolean) => {
-    haptics.select();
+    haptics.step();
     if (!on) {
       setEmbeddingModel(false);
       useAssistantStore.getState().setEmbedding(false);
@@ -66,7 +66,7 @@ export function SuperchargeOptions() {
         <Switch
           value={searching}
           onValueChange={(on) => {
-            haptics.select();
+            haptics.step();
             useAssistantStore.getState().setAnswerAnything(on);
           }}
           trackColor={{ true: colors.accent }}

@@ -164,7 +164,7 @@ function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           radius={20}
           style={styles.grant}
           onPress={() => {
-            haptics.select();
+            haptics.step();
             void requestCalendarPermissions().then((p) => setGranted(p.granted));
           }}
         >
@@ -205,7 +205,7 @@ function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
               <Pressable
                 key={day}
                 onPress={() => {
-                  haptics.tick();
+                  haptics.step();
                   setSelected(day);
                 }}
                 style={styles.dayCell}
@@ -280,7 +280,7 @@ function CalendarSettings({ card, update }: WidgetSettingsProps) {
   }, []);
 
   const toggle = (id: string) => {
-    haptics.tick();
+    haptics.step();
     update({ hiddenCalendarIds: hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id] });
   };
 

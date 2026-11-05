@@ -103,7 +103,7 @@ function NewsBody({ card, expanded, fullscreen, header, update, openFullscreen }
   const sourceTitle = sources.find((s) => s.url === feedUrl)?.title ?? data.feed?.title ?? 'News';
 
   const open = (item: FeedItem) => {
-    haptics.select();
+    haptics.step();
     update({ reading: { ...item, source: sourceTitle } });
     if (!fullscreen) openFullscreen?.();
   };
@@ -138,7 +138,7 @@ function NewsBody({ card, expanded, fullscreen, header, update, openFullscreen }
                 style={styles.sourceChip}
                 onPress={() => {
                   if (selected) return;
-                  haptics.tick();
+                  haptics.step();
                   setPage(0);
                   setError(null);
                   update({ feedUrl: source.url });
@@ -226,7 +226,7 @@ function AddFeedField({ onAdd }: { onAdd: (input: string) => Promise<void> }) {
   };
   const submit = () => add(text.trim());
   const fromClipboard = async () => {
-    haptics.select();
+    haptics.step();
     const copied = await Clipboard.getStringAsync().catch(() => '');
     const link = linkIn(copied);
     if (!link) {

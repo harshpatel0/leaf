@@ -32,7 +32,7 @@ function progressText(language: string, p: Install): { fraction: number | null; 
 
 /** Asks for a language's size, then confirms the download (it can be hundreds of MB). */
 async function startDownload(name: string, update = false) {
-  haptics.select();
+  haptics.step();
   let size = '';
   try {
     const info = await sizeOf(name);

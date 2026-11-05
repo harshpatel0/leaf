@@ -54,13 +54,13 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
   const laps = data.laps ?? [];
 
   const toggle = () => {
-    haptics.select();
+    haptics.step();
     if (running) update({ startedAt: null, accumulatedMs: banked + (Date.now() - (data.startedAt as number)) });
     else update({ startedAt: Date.now() });
   };
 
   const lapOrReset = () => {
-    haptics.tick();
+    haptics.step();
     if (running) update({ laps: [...laps, banked + (Date.now() - (data.startedAt as number))] });
     else update({ startedAt: null, accumulatedMs: 0, laps: [], lapNames: [] });
   };

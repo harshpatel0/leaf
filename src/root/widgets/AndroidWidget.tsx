@@ -55,12 +55,12 @@ function AndroidWidgetBody({ card, expanded, fullscreen, header, update }: Widge
     .minDistance(2)
     .onStart(() => {
       setStartHeight(data.heightDp);
-      haptics.select();
+      haptics.step();
     })
     .onUpdate((e) => setLiveHeight(clampHeight(data, startHeight + e.translationY)))
     .onEnd((e) => {
       update({ heightDp: clampHeight(data, startHeight + e.translationY) });
-      haptics.tick();
+      haptics.align();
     })
     .onFinalize(() => setLiveHeight(null));
   // Dragging the handle resizes - it never opens the card's actions.

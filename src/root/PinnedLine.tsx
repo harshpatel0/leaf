@@ -57,7 +57,7 @@ export function PinnedPlayPause({ playing, onPress }: { playing: boolean; onPres
     <Pressable
       hitSlop={10}
       onPress={() => {
-        haptics.select();
+        haptics.step();
         onPress();
       }}
     >

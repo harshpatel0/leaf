@@ -154,8 +154,11 @@ function JourneyButton({ cardId, data, stop }: { cardId: string; data: CommuteDa
       style={styles.boardButton}
       onPress={() => {
         const result = startJourney(cardId, data, stop);
-        if (result === true) haptics.confirm();
-        else Alert.alert('Can’t start the journey', result);
+        if (result === true) haptics.success();
+        else {
+          haptics.error();
+          Alert.alert('Can’t start the journey', result);
+        }
       }}
     >
       <Route size={15} color={colors.accentText} />
@@ -215,8 +218,11 @@ function BoardButton({ cardId, data, stops, state, now }: { cardId: string; data
       style={styles.boardButton}
       onPress={() => {
         const result = startRide(cardId, stop, row);
-        if (result === true) haptics.confirm();
-        else Alert.alert('Can’t set that alert', result);
+        if (result === true) haptics.success();
+        else {
+          haptics.error();
+          Alert.alert('Can’t set that alert', result);
+        }
       }}
     >
       <BellRing size={15} color={colors.accentText} />
@@ -284,7 +290,7 @@ function GroupTabs({ card }: { card: RootCard }) {
             <Holdable
               key={g.id}
               onHold={() => {
-                haptics.confirm();
+                haptics.grow();
                 setMenu(index);
               }}
             >
@@ -292,11 +298,11 @@ function GroupTabs({ card }: { card: RootCard }) {
                 onPress={() => {
                   // Tapping the group you're already on pulls out its menu.
                   if (on) {
-                    haptics.confirm();
+                    haptics.grow();
                     setMenu(index);
                     return;
                   }
-                  haptics.select();
+                  haptics.step();
                   patch({ activeGroup: g.id });
                 }}
                 style={[styles.tab, { backgroundColor: on ? colors.accent : colors.border + '66' }]}
@@ -344,7 +350,7 @@ function RideBanner({ cardId, ride, now }: { cardId: string; ride: Ride; now: nu
       <Pressable
         hitSlop={8}
         onPress={() => {
-          haptics.tick();
+          haptics.step();
           endRide(cardId);
         }}
       >

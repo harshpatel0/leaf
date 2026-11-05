@@ -17,10 +17,13 @@ import { PagerGestureContext } from '@/context/PagerGestureContext';
 import { PagerNavContext } from '@/context/PagerNavContext';
 import { useUiStore } from '@/data/uiStore';
 import { BlurActiveContext } from '@/ui/Surface';
+import { haptics } from '@/utils/haptics';
 
 // Slightly under-damped: pages land with a tiny overshoot and settle.
 const SPRING_CONFIG = { damping: 24, stiffness: 260, mass: 0.9 };
 const SWIPE_VELOCITY_THRESHOLD = 500;
+/** How far past an end page a drag has to push before it bumps. */
+const EDGE_BUMP_PX = 24;
 
 interface PagerProps {
   pages: Record<PageId, React.ReactNode>;
@@ -42,6 +45,8 @@ export function Pager({ pages }: PagerProps) {
   const translateX = useSharedValue(-currentPage * width);
   const startX = useSharedValue(0);
   const lastNear = useSharedValue<number>(currentPage);
+  // Set once a drag has pushed against the first or last page, so the bump comes once per drag.
+  const edgeHit = useSharedValue(false);
   const setNearPage = useUiStore((state) => state.setNearPage);
   /**
    * The page the row last came to rest on (or is being dragged from). Blur runs
@@ -102,6 +107,7 @@ export function Pager({ pages }: PagerProps) {
         .failOffsetY([-10, 10])
         .onStart(() => {
           startX.value = translateX.value;
+          edgeHit.value = false;
           lastNear.value = Math.round(-translateX.value / width);
           // Grabbed mid-slide: it rests (for blur) wherever it's grabbed.
           runOnJS(setRestPage)(Math.round(-translateX.value / width));
@@ -110,7 +116,14 @@ export function Pager({ pages }: PagerProps) {
           // One page per swipe: the drag can't travel past the neighbouring page.
           const minX = Math.max(-(PAGE_ORDER.length - 1) * width, startX.value - width);
           const maxX = Math.min(0, startX.value + width);
-          translateX.value = Math.min(maxX, Math.max(minX, startX.value + event.translationX));
+          const wanted = startX.value + event.translationX;
+          translateX.value = Math.min(maxX, Math.max(minX, wanted));
+          // Pulled past the first or last page: a soft bump (Microsoft's Collide), once.
+          const pastEdge = wanted > 0 || wanted < -(PAGE_ORDER.length - 1) * width;
+          if (pastEdge && !edgeHit.value && Math.abs(event.translationX) > EDGE_BUMP_PX) {
+            edgeHit.value = true;
+            runOnJS(haptics.collide)();
+          }
           // Search follows the page past halfway, not the landing.
           const near = Math.round(-translateX.value / width);
           if (near !== lastNear.value) {
@@ -135,7 +148,7 @@ export function Pager({ pages }: PagerProps) {
           });
           runOnJS(commitSwipe)(targetPage as PageId);
         }),
-    [commitSwipe, settle, setNearPage, lastNear, startX, translateX, width],
+    [commitSwipe, settle, setNearPage, lastNear, edgeHit, startX, translateX, width],
   );
 
   // Lets anything outside the gesture (e.g. Leaf's "add to tiles" jumping to Drawer)

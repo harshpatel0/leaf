@@ -50,7 +50,7 @@ export function AndroidWidgetPicker() {
   }, [providers, query]);
 
   const add = async (p: AndroidWidgetProvider) => {
-    haptics.select();
+    haptics.step();
     setAdding(p.provider);
     const widgetId = await addAndroidWidget(p.provider).catch(() => null);
     setAdding(null);

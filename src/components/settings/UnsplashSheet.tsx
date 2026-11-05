@@ -154,7 +154,7 @@ function Browser({ apiKey, onPick }: { apiKey: string; onPick: (photo: UnsplashP
             <Pressable
               key={photo.id}
               onPress={() => {
-                haptics.select();
+                haptics.step();
                 onPick(photo);
               }}
               style={[styles.tile, { width: tile, backgroundColor: photo.color ?? colors.surface }]}
@@ -217,15 +217,18 @@ function PhotoDetail({ photo, onBack }: { photo: UnsplashPhoto; onBack: () => vo
   const [failed, setFailed] = useState(false);
 
   const applyInLeaf = async () => {
-    haptics.select();
+    haptics.step();
     setFailed(false);
     const ok = await useBackgroundStore.getState().chooseUnsplash(photo);
-    if (ok) haptics.confirm();
-    else setFailed(true);
+    if (ok) haptics.success();
+    else {
+      haptics.error();
+      setFailed(true);
+    }
   };
 
   const setAs = async (which: WallpaperScreen) => {
-    haptics.select();
+    haptics.step();
     setBusy(which);
     setFailed(false);
     let ok = false;
@@ -236,9 +239,10 @@ function PhotoDetail({ photo, onBack }: { photo: UnsplashPhoto; onBack: () => vo
     }
     setBusy(null);
     if (ok) {
-      haptics.confirm();
+      haptics.success();
       setDone((prev) => [...prev, which]);
     } else {
+      haptics.error();
       setFailed(true);
     }
   };

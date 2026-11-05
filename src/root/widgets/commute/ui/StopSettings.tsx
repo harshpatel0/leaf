@@ -59,7 +59,7 @@ export function StopSetting({
         .activateAfterLongPress(200)
         .onStart(() => {
           dragging.value = withTiming(1, { duration: 120 });
-          runOnJS(haptics.tick)();
+          runOnJS(haptics.grow)();
         })
         .onUpdate((event) => {
           lift.value = event.translationY;

@@ -113,9 +113,13 @@ export function HapticsSheet({
         <View style={styles.tests}>
           {(
             [
-              ["Tick", haptics.tick],
-              ["Select", haptics.select],
-              ["Confirm", haptics.confirm],
+              ["Hover", haptics.hover],
+              ["Collide", haptics.collide],
+              ["Align", haptics.align],
+              ["Step", haptics.step],
+              ["Grow", haptics.grow],
+              ["Success", haptics.success],
+              ["Error", haptics.error],
             ] as const
           ).map(([label, play]) => (
             <PressableSurface
@@ -167,11 +171,13 @@ const styles = StyleSheet.create({
   },
   tests: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
     paddingTop: 8,
   },
   test: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: "22%",
     height: 40,
     alignItems: "center",
     justifyContent: "center",
