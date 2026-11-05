@@ -53,14 +53,14 @@ import { useFontFamily } from "@/hooks/useFontFamily";
 import { useVisibleApps } from "@/hooks/useVisibleApps";
 import { hasNotificationAccess } from "@/native/notifications";
 import { hasUsageAccess } from "@/native/usageStats";
+import { SLIDES, TourSlide } from "@/components/TourSlide";
 import { PressableSurface, Surface, SurfaceFill } from "@/ui/Surface";
 import { applyCategories, planCategories } from "@/utils/categorize";
 import { haptics } from "@/utils/haptics";
 
 const APP_NAME = "Leaf";
 
-type StepId =
-  | "hey"
+type SetupId =
   | "background"
   | "accent"
   | "font"
@@ -69,8 +69,14 @@ type StepId =
   | "assistant"
   | "permissions"
   | "thanks";
-const STEPS: StepId[] = [
-  "hey",
+type StepId = "hey" | `tour:${string}` | SetupId;
+
+/**
+ * How Leaf works, from the same slides as Settings -> Take the tour. The look and the assistant are left out: the
+ * setup steps after these do those for real.
+ */
+const LEARN = SLIDES.filter((slide) => slide.id !== "look" && slide.id !== "assistant");
+const SETUP: SetupId[] = [
   "background",
   "accent",
   "font",
@@ -80,6 +86,9 @@ const STEPS: StepId[] = [
   "permissions",
   "thanks",
 ];
+const STEPS: StepId[] = ["hey", ...LEARN.map((slide): StepId => `tour:${slide.id}`), ...SETUP];
+
+const phaseOf = (id: StepId) => (id === "hey" ? "hey" : id.startsWith("tour:") ? "learn" : "setup");
 
 /** Each step slides in from the side it's coming from. */
 const enterFrom = (dir: 1 | -1) =>
@@ -93,10 +102,10 @@ const enterFrom = (dir: 1 | -1) =>
   }).duration(280);
 
 /**
- * First-run setup: hello, then the look (background, accent, font), the
+ * First run: hello, a tour of how Leaf works (skippable), then the setup. The setup is the look (background, accent, font), the
  * drawers (preset categories or "I'll make my own"), where they sit and
  * whether pinned tiles tuck away, the permissions and home-app switch - and
- * home. Every choice applies live (the background shows through behind), and
+ * home. Every setup choice applies live (the background shows through behind), and
  * all of it lives in Settings afterwards.
  */
 export default function Onboarding() {
@@ -108,6 +117,7 @@ export default function Onboarding() {
     () => new Set(CATEGORY_PRESETS.map((p) => p.id)),
   );
   const step = STEPS[index];
+  const tourSlide = LEARN.find((slide) => `tour:${slide.id}` === step);
   const apps = useVisibleApps();
 
   const go = useCallback(
@@ -132,6 +142,13 @@ export default function Onboarding() {
     },
     [index, step, categories, apps],
   );
+
+  // Straight to the setup, past the tour.
+  const skipTour = useCallback(() => {
+    haptics.step();
+    setDir(1);
+    setIndex(STEPS.indexOf("background"));
+  }, []);
 
   // Back steps back, until the first step.
   useEffect(() => {
@@ -159,7 +176,14 @@ export default function Onboarding() {
       {/* Frosted over whatever background you pick, so each choice shows through. */}
       <SurfaceFill material="card" />
       <SafeAreaView style={styles.fill} edges={["top", "bottom"]}>
-        <Progress index={index} />
+        <View style={styles.top}>
+          <Progress index={index} />
+          {phaseOf(step) === "learn" ? (
+            <Pressable onPress={skipTour} hitSlop={12} style={styles.skip}>
+              <Text style={[styles.skipLabel, { color: colors.textMuted, fontFamily: fonts.medium }]}>Skip tour</Text>
+            </Pressable>
+          ) : null}
+        </View>
 
         <Animated.View
           key={step}
@@ -171,7 +195,8 @@ export default function Onboarding() {
             contentContainerStyle={styles.page}
             showsVerticalScrollIndicator={false}
           >
-            {step === "hey" ? <Hey /> : null}
+            {step === "hey" ? <Hey onSkip={skipTour} /> : null}
+            {tourSlide ? <TourSlide slide={tourSlide} /> : null}
             {step === "background" ? (
               <Step title="Pick a background" sub="">
                 <View style={styles.bleed}>
@@ -255,8 +280,10 @@ export default function Onboarding() {
               ]}
             >
               {step === "hey"
-                ? "Let’s go"
-                : last
+                ? "Show me around"
+                : step === STEPS[LEARN.length]
+                  ? "Set it up"
+                  : last
                   ? "Take me home"
                   : step === "permissions"
                     ? "Done"
@@ -271,14 +298,22 @@ export default function Onboarding() {
 
 /** A dash per step; the current one stretches out in the accent. */
 function Progress({ index }: { index: number }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const phase = phaseOf(STEPS[index]);
+  const ids = STEPS.map((id, i) => ({ id, i })).filter(({ id }) => phaseOf(id) === phase);
   return (
-    <View style={styles.progress}>
-      {STEPS.map((id, i) => (
-        <ProgressDash
-          key={id}
-          state={i < index ? "done" : i === index ? "now" : "todo"}
-        />
-      ))}
+    <View style={styles.progressWrap}>
+      <View style={styles.progress}>
+        {ids.map(({ id, i }) => (
+          <ProgressDash key={id} state={i < index ? "done" : i === index ? "now" : "todo"} />
+        ))}
+      </View>
+      {phase === "hey" ? null : (
+        <Text style={[styles.phase, { color: colors.textFaint, fontFamily: fonts.medium }]}>
+          {phase === "learn" ? "How Leaf works" : "Set it up"}
+        </Text>
+      )}
     </View>
   );
 }
@@ -324,7 +359,7 @@ function Step({
   );
 }
 
-function Hey() {
+function Hey({ onSkip }: { onSkip: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   return (
@@ -346,8 +381,8 @@ function Hey() {
           { color: colors.textMuted, fontFamily: fonts.regular },
         ]}
       >
-        Welcome to {APP_NAME}. Let’s make it yours - it only takes a minute, and
-        everything can be changed later.
+        Welcome to {APP_NAME}. A quick look at how it works, then set it up your
+        way - a few minutes, and everything can be changed later.
       </Text>
       <Pressable
         onPress={() => {
@@ -367,6 +402,12 @@ function Hey() {
           <Text style={{ color: colors.accent, fontFamily: fonts.semibold }}>
             Restore it
           </Text>
+        </Text>
+      </Pressable>
+      <Pressable onPress={onSkip} hitSlop={10} style={styles.restore}>
+        <Text style={[styles.restoreLabel, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+          Know your way around?{" "}
+          <Text style={{ color: colors.accent, fontFamily: fonts.semibold }}>Skip to setup</Text>
         </Text>
       </Pressable>
     </View>
@@ -856,6 +897,15 @@ const styles = StyleSheet.create({
   fill: {
     flex: 1,
   },
+  top: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  skip: { position: "absolute", right: 20, top: 12 },
+  skipLabel: { fontSize: 15 },
+  progressWrap: { alignItems: "center" },
+  phase: { fontSize: 12, marginTop: -6, paddingBottom: 6 },
   progress: {
     flexDirection: "row",
     justifyContent: "center",

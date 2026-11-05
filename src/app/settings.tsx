@@ -1236,7 +1236,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Sparkles size={18} color={colors.textMuted} />}
             label="Show the overview again"
-            description="Walk through the setup - background, colour, drawers - once more"
+            description="How Leaf works, then the setup - background, colour, drawers - once more"
             keywords="overview onboarding setup tour intro welcome walkthrough"
             onPress={() => router.push("/onboarding")}
           />
