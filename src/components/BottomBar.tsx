@@ -42,6 +42,10 @@ const MENU_GAP = 22;
 
 type IconComponent = React.ComponentType<{ size: number; color: string }>;
 
+/** The menu's opening haptic: at most this many pops, this far apart. */
+const MENU_POPS = 4;
+const MENU_POP_GAP_MS = 40;
+
 interface LeafMenuItem {
   key: string;
   label: string;
@@ -158,9 +162,9 @@ export function BottomBar() {
     setSearchVisible(false);
     requestAnimationFrame(() => setSearchVisible(true));
   }, []);
-  // Subtle: a faint tick passing over items, a light click when the menu opens.
+  // A faint tick passing over items; a quick run of pops, one per item, as the menu grows open (it takes ~140 ms).
   const tick = useCallback(() => haptics.hover(), []);
-  const thud = useCallback(() => haptics.grow(), []);
+  const thud = useCallback(() => haptics.expand(Math.min(MENU_POPS, items.length), MENU_POP_GAP_MS), [items.length]);
 
   // Distance from the root's bottom edge to the bottom of the menu's first item.
   const menuBottom = insets.bottom + BAR_BOTTOM_GAP + BAR_HEIGHT + MENU_GAP;
