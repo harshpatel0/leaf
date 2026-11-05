@@ -13,6 +13,7 @@ import { CardsSheet } from '@/root/CardsSheet';
 import { AssistantSheet } from '@/assistant/AssistantSheet';
 import { PullDownInvoke } from '@/assistant/PullDownInvoke';
 import { ChangelogSheet, showChangelogAfterUpdate } from '@/components/ChangelogSheet';
+import { CommuteAlertSheet } from '@/root/widgets/commute/AlertSheet';
 import { ExploreSettingsSheet } from '@/components/ExploreSettingsSheet';
 import { SuperchargeSheet } from '@/assistant/SuperchargeSheet';
 import { pruneRemovedCards } from '@/root/pruneRemovedCards';
@@ -164,6 +165,7 @@ export default function RootLayout() {
               <RestoreArchiveSheet />
               {/* What's new: from Settings, and once after an update. */}
               <ChangelogSheet />
+              <CommuteAlertSheet />
               {/* The one-time "explore settings" prompt after an update to 1.5. */}
               <ExploreSettingsSheet />
               {/* The one-time "supercharge Leaf Assistant" prompt after an update to 1.6, for people already using it. */}

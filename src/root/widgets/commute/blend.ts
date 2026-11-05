@@ -75,12 +75,41 @@ export function delayBucket(parts: string, at: number): string {
   return `${parts}|${weekday}${perth.getUTCHours()}`;
 }
 
-/** Remembers a lateness seen (seconds): a running average per bucket, the newest sightings weighing most. */
-export function recordDelay(bucket: string, sec: number, now: number): void {
+const learnedListeners = new Set<(learned: { bucket: string; avg: number }) => void>();
+
+/** Calls back when a bucket has just been seen enough times to be used ("learned"). Returns the unsubscribe. */
+export function onLearned(listener: (learned: { bucket: string; avg: number }) => void): () => void {
+  learnedListeners.add(listener);
+  return () => void learnedListeners.delete(listener);
+}
+
+/** "ride|train|Yanchep Line|wd8" -> route "Yanchep Line", time "Weekday 8:00" (a stop board's "line|station|wd8" -> "line · station"). */
+export function describeBucket(bucket: string) {
+  const parts = bucket.split('|');
+  const when = parts.pop() ?? '';
+  const route = parts[0] === 'ride' ? (parts[1] === 'bus' ? `Bus ${parts[2]}` : parts[2]) : parts[0] === 'bus' ? `Bus ${parts[2]} · stop ${parts[1]}` : parts.join(' · ');
+  return { route, time: `${when.startsWith('we') ? 'Weekend' : 'Weekday'} ${when.slice(2)}:00` };
+}
+
+/** Trips already counted (by `trip` key), so a train seen on every poll still counts as one sighting. */
+const counted = new Map<string, number>();
+const COUNTED_KEEP_MS = 6 * 60 * 60_000;
+
+/**
+ * Remembers a lateness seen (seconds): a running average per bucket, the newest sightings weighing most.
+ * With a `trip` key, each trip is counted once (ponytail: the list lives in memory, so a restart may recount one).
+ */
+export function recordDelay(bucket: string, sec: number, now: number, trip?: string): void {
+  if (trip) {
+    if (counted.has(trip)) return;
+    for (const [key, at] of counted) if (now - at > COUNTED_KEEP_MS) counted.delete(key);
+    counted.set(trip, now);
+  }
   const all = loadHistory();
   const clamped = Math.max(-5 * 60, Math.min(15 * 60, sec));
   const was = all[bucket];
   all[bucket] = was ? { avg: was.avg * 0.85 + clamped * 0.15, n: Math.min(50, was.n + 1), at: now } : { avg: clamped, n: 1, at: now };
+  if (was && was.n === HISTORY_MIN - 1) for (const listener of learnedListeners) listener({ bucket, avg: all[bucket].avg });
   const keys = Object.keys(all);
   if (keys.length > HISTORY_MAX) {
     for (const key of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - HISTORY_MAX)) delete all[key];
@@ -106,11 +135,20 @@ export function typicalDelay(bucket: string, now: number): number | null {
  * how far ahead this is), else how late it usually runs here, halved. Milliseconds; 0 when nothing's known.
  */
 export function carryMs(now: number, scheduled: number, recent: Recent | null, typical: number | null, share = UNTRACKED_SHARE): number {
+  return carry(now, scheduled, recent, typical, share).ms;
+}
+
+/** carryMs, and whether the shift came from the learned usual lateness (not from a delay seen live just now). */
+export function carry(now: number, scheduled: number, recent: Recent | null, typical: number | null, share = UNTRACKED_SHARE): { ms: number; learned: boolean } {
   const ahead = Math.max(0, 1 - Math.max(0, scheduled - now) / AHEAD_FADE_MS);
   let ms = 0;
+  let learned = false;
   if (recent) ms = recent.sec * 1000 * share * Math.max(0, 1 - (now - recent.at) / CARRY_FADE_MS) * ahead;
-  if (ms === 0 && typical != null) ms = typical * 1000 * 0.5 * ahead;
-  return Math.abs(ms) < 30_000 ? 0 : Math.max(-MAX_SHIFT_MS, Math.min(MAX_SHIFT_MS, ms));
+  if (ms === 0 && typical != null) {
+    ms = typical * 1000 * 0.5 * ahead;
+    learned = true;
+  }
+  return Math.abs(ms) < 30_000 ? { ms: 0, learned: false } : { ms: Math.max(-MAX_SHIFT_MS, Math.min(MAX_SHIFT_MS, ms)), learned };
 }
 
 // ------------------------------------------------------------------ matching live to timetable
@@ -146,12 +184,12 @@ export function matchTimetable(live: TrainDeparture[], planned: TrainDeparture[]
 }
 
 /** The lateness (seconds) of each tracked live train that matches the timetable, soonest first. */
-export function observedDelays(live: TrainDeparture[], planned: TrainDeparture[]): { sec: number; time: number }[] {
+export function observedDelays(live: TrainDeparture[], planned: TrainDeparture[]): { sec: number; time: number; planned: number; destination: string }[] {
   const matches = matchTimetable(live, planned);
-  const found: { sec: number; time: number }[] = [];
+  const found: { sec: number; time: number; planned: number; destination: string }[] = [];
   live.forEach((d, i) => {
     const p = matches.get(i);
-    if (p && d.live && !d.cancelled) found.push({ sec: Math.round((refinedTime(d, p) - p.time) / 1000), time: d.time });
+    if (p && d.live && !d.cancelled) found.push({ sec: Math.round((refinedTime(d, p) - p.time) / 1000), time: d.time, planned: p.time, destination: d.destination });
   });
   return found.sort((a, b) => a.time - b.time);
 }
@@ -196,8 +234,8 @@ export function blendBoard(live: TrainDeparture[], planned: TrainDeparture[], ct
     if (d.cancelled) return { ...d, scheduled: p.time };
     if (d.live) return { ...d, time: refinedTime(d, p), scheduled: p.time };
     // Not tracked yet: its timetable second, shifted by the lateness around it.
-    const shift = carryMs(now, p.time, recent, typical);
-    return { ...d, time: p.time + shift, scheduled: p.time, estimated: shift !== 0 };
+    const { ms: shift, learned } = carry(now, p.time, recent, typical);
+    return { ...d, time: p.time + shift, scheduled: p.time, estimated: shift !== 0, learned };
   });
 
   const lastLive = live.length ? Math.max(...live.map((d) => d.time)) : now;
@@ -206,8 +244,8 @@ export function blendBoard(live: TrainDeparture[], planned: TrainDeparture[], ct
     if (matched.has(p) || p.time < now - 30_000) continue;
     if (p.time > lastLive + 30_000) {
       // Beyond what the board lists: the timetable carries on.
-      const shift = carryMs(now, p.time, recent, typical);
-      extra.push(plannedAs(p, p.time + shift, { planned: true, estimated: shift !== 0 }));
+      const { ms: shift, learned } = carry(now, p.time, recent, typical);
+      extra.push(plannedAs(p, p.time + shift, { planned: true, estimated: shift !== 0, learned }));
     } else if (healthy && live.length >= 3 && p.time <= now + GHOST_WINDOW_MS) {
       // Inside the board's span, soon, and not on it: untracked or cancelled.
       extra.push(plannedAs(p, p.time, { notListed: true }));
@@ -222,7 +260,21 @@ export function blendBoard(live: TrainDeparture[], planned: TrainDeparture[], ct
 export function plannedBoard(planned: TrainDeparture[], ctx: Pick<BlendContext, 'now' | 'recent' | 'typical'>): TrainDeparture[] {
   return planned.map((p) => {
     // Full share: with nothing live to correct it, what we last saw is the best guess there is.
-    const shift = carryMs(ctx.now, p.time, ctx.recent, ctx.typical, 1);
-    return plannedAs(p, p.time + shift, { estimated: shift !== 0 });
+    const { ms: shift, learned } = carry(ctx.now, p.time, ctx.recent, ctx.typical, 1);
+    return plannedAs(p, p.time + shift, { estimated: shift !== 0, learned });
   });
+}
+
+/** Everything learned, for the debug screen: [bucket, usual seconds late, sightings, last seen]. */
+export function delayHistory(): [string, number, number, number][] {
+  return Object.entries(loadHistory()).map(([k, v]) => [k, v.avg, v.n, v.at]);
+}
+
+export function clearDelayHistory(): void {
+  history = {};
+  try {
+    mmkvStorage.setItem(HISTORY_KEY, '{}');
+  } catch {
+    // Cleared for this session only.
+  }
 }

@@ -4,7 +4,7 @@ import Svg, { Circle, G, Line, Polygon, Polyline, Text as SvgText } from 'react-
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { fitView, key, layOut, projector, trainDirection, trainPoint, trainPointAfter, viewMetres, viewPx, type MapView, type XY } from '@/root/widgets/commute/railGeometry';
+import { atLineEnd, fitView, key, layOut, projector, trainDirection, trainPoint, trainPointAfter, TURNAROUND_S, viewMetres, viewPx, type MapView, type XY } from '@/root/widgets/commute/railGeometry';
 import { RAIL_LINES } from '@/root/widgets/commute/railLines';
 import { useGlide } from '@/root/widgets/commute/useGlide';
 import { lineStations, servesJourney, stationLabel, type TrainDeparture } from '@/root/widgets/commute/trains';
@@ -84,12 +84,19 @@ function RailMapDrawn({ line, station, towards, departures, left = [], now, cloc
     .flatMap((d) => {
       const dir = trainDirection(line, here, d.destination);
       if (!dir) return [];
-      const away = (d.time - now) / 1000;
-      const at = trainPoint(layout, here, dir, away);
+      let travel = dir;
+      let away = (d.time - now) / 1000;
+      // At the end of the line, a train leaving was arriving from the city a turnaround earlier: draw it coming in, not "not started".
+      const arriving = atLineEnd(line, here, dir);
+      if (arriving) {
+        travel = (dir * -1) as 1 | -1;
+        away = Math.max(0, away - TURNAROUND_S);
+      }
+      const at = trainPoint(layout, here, travel, away);
       if (!at) return [];
       // Heading: from where it was a moment ago to where it is (or on to where it's about to be).
-      const before = trainPoint(layout, here, dir, away + HEADING_S);
-      const after = trainPoint(layout, here, dir, Math.max(0, away - HEADING_S));
+      const before = trainPoint(layout, here, travel, away + HEADING_S);
+      const after = trainPoint(layout, here, travel, Math.max(0, away - HEADING_S));
       const [ax, ay] = before && (before[0] !== at[0] || before[1] !== at[1]) ? [at[0] - before[0], at[1] - before[1]] : after ? [after[0] - at[0], after[1] - at[1]] : [0, 0];
       const length = Math.hypot(ax, ay);
       return [
@@ -98,7 +105,8 @@ function RailMapDrawn({ line, station, towards, departures, left = [], now, cloc
           at,
           heading: length > 0 ? ([ax / length, ay / length] as XY) : null,
           yours: !towards || servesJourney(line, station, d.destination, towards),
-          minutes: Math.max(0, Math.ceil((d.time - clock) / 60_000)),
+          // Until it gets here (at the end of the line, until it arrives, not until it leaves again).
+          minutes: Math.max(0, Math.ceil((d.time - clock) / 60_000 - (arriving ? TURNAROUND_S / 60 : 0))),
         },
       ];
     });

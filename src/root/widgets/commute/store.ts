@@ -5,7 +5,7 @@ import { mmkvStorage } from '@/data/storage';
 import { useUiStore } from '@/data/uiStore';
 import { clearTimetable, findRailStops, getStopTimetable, getTimetableStatus, syncTimetable, type StopTimetable } from '@/native/transit';
 import { alertsFor, fetchServiceAlerts, type ServiceAlert } from '@/root/widgets/commute/alerts';
-import { nextBusDepartures, type BusDeparture } from '@/root/widgets/commute/buses';
+import { nextBusDepartures, plainStopName, type BusDeparture } from '@/root/widgets/commute/buses';
 import {
   BUS_LIVE_AUTH_BACKOFF_MS,
   BUS_LIVE_MAX_WAIT_MS,
@@ -16,7 +16,7 @@ import {
 } from '@/root/widgets/commute/busLive';
 import { POLL_MODES, trainPollMs, usePollingStore } from '@/root/widgets/commute/pollingStore';
 import { isNearStop } from '@/root/widgets/commute/proximity';
-import { blendBoard, carryMs, delayBucket, observedDelays, plannedBoard, recordDelay, typicalDelay, type Recent } from '@/root/widgets/commute/blend';
+import { blendBoard, carry, delayBucket, describeBucket, observedDelays, onLearned, plannedBoard, recordDelay, typicalDelay, type Recent } from '@/root/widgets/commute/blend';
 import { fetchTrainDepartures, isLateNight, servesJourney, stationLabel, TransperthError, type TrainDeparture } from '@/root/widgets/commute/trains';
 import { recordRequest, tagged } from '@/data/requestLog';
 import { toast } from '@/ui/toast';
@@ -201,7 +201,7 @@ export function visibleStops(data: CommuteData): CommuteStop[] {
   return (data.stops ?? []).filter((s) => groupOf(data, s)?.id === group.id);
 }
 
-export const stopTitle = (stop: CommuteStop) => (stop.kind === 'train' ? stationLabel(stop.station) : stop.name);
+export const stopTitle = (stop: CommuteStop) => (stop.kind === 'train' ? stationLabel(stop.station) : plainStopName(stop.name));
 
 /** A journey's title: its name, else its first stop ("Claremont → Perth"), else "TransTrack". */
 export function journeyTitle(data: CommuteData): string {
@@ -228,6 +228,8 @@ export interface Upcoming {
   live?: boolean;
   /** A bus's timetable time, to say how far the shown time is from it (late or early). */
   scheduled?: number;
+  /** The shown time was shifted by how late this route usually runs (learned), not by a delay seen just now. */
+  learned?: boolean;
   /** A train time from the downloaded timetable, because Transperth's live board couldn't be had. */
   timetable?: boolean;
   /** Where a tracked bus was [lat, lon] when Transperth's feed last said, for the map... */
@@ -393,7 +395,11 @@ export async function refreshTrains(stop: TrainStop, maxAgeMs = trainPollMs() - 
     const seen = observedDelays(departures, timetableTrains(stop, useCommuteStore.getState(), now));
     if (seen.length > 0) {
       lastDelay = { sec: seen[0].sec, at: now };
-      for (const { sec } of seen) recordDelay(delayBucket(`${stop.line}|${stop.station}`, now), sec, now);
+      // Learned once per train, once it is close (the lateness a few minutes out is the one that sticks), and only for trains going the stop's way.
+      for (const s of seen) {
+        if (s.time - now > LEARN_WITHIN_MS || (stop.towards && !servesJourney(stop.line, stop.station, s.destination, stop.towards))) continue;
+        recordDelay(trainBucket(stop, now), s.sec, now, `${stop.line}|${stop.station}|${s.planned}`);
+      }
     }
     setTrains(key, { at: now, okAt: now, departures, error: null, lastDelay, manual: maxAgeMs === 0 });
   } catch (e) {
@@ -479,6 +485,12 @@ export function manualRefresh(stops: CommuteStop[], realtime: boolean): boolean 
   return true;
 }
 
+/** A train is only learned from once it is this close: the lateness seen far out changes before it arrives. */
+const LEARN_WITHIN_MS = 10 * 60_000;
+
+/** The delay history bucket for a train stop: line, station and, when the stop follows one way, that direction. */
+const trainBucket = (stop: TrainStop, now: number) => delayBucket(`${stop.line}|${stop.station}${stop.towards ? `|${stop.towards}` : ''}`, now);
+
 /** Per route: how late the soonest tracked bus is against the timetable (learned too, for "usually runs late"). */
 function busDelays(stop: BusStop, trips: BusLiveDeparture[], table: StopTimetable, now: number): Record<string, Recent> {
   const planned = nextBusDepartures(table, now - 30 * 60_000, 80, null);
@@ -490,15 +502,18 @@ function busDelays(stop: BusStop, trips: BusLiveDeparture[], table: StopTimetabl
     if (!best || Math.abs(best.time - trip.time) > 20 * 60_000) continue;
     const sec = Math.round((trip.time - best.time) / 1000);
     found[trip.route] = { sec, at: now };
-    recordDelay(delayBucket(`bus|${stop.stopId}|${trip.route}`, now), sec, now);
+    if (trip.time - now <= LEARN_WITHIN_MS) recordDelay(delayBucket(`bus|${stop.stopId}|${trip.route}`, now), sec, now, `bus|${stop.stopId}|${trip.route}|${best.time}`);
   }
   return found;
 }
 
 /** A bus time not tracked, shifted by the lateness of the route's last tracked bus (or how late it usually runs). */
-function carried(stop: BusStop, route: string, time: number, now: number, recent: Recent | undefined): number {
-  return time + carryMs(now, time, recent ?? null, typicalDelay(delayBucket(`bus|${stop.stopId}|${route}`, now), now));
+function carriedBy(stop: BusStop, route: string, time: number, now: number, recent: Recent | undefined): { time: number; learned: boolean } {
+  const { ms, learned } = carry(now, time, recent ?? null, typicalDelay(delayBucket(`bus|${stop.stopId}|${route}`, now), now));
+  return { time: time + ms, learned };
 }
+
+const carried = (stop: BusStop, route: string, time: number, now: number, recent: Recent | undefined) => carriedBy(stop, route, time, now, recent).time;
 
 /** Realtime times for a bus stop, unless fetched in the last ~18 s or the feed is backing off. Falls back to the timetable by itself. */
 export async function refreshBusLive(stop: BusStop, maxAgeMs = BUS_LIVE_POLL_MS - 2000): Promise<void> {
@@ -587,7 +602,7 @@ export async function refreshAlerts(): Promise<void> {
   }
 }
 
-/** The alerts that concern any of these stops, each once, earliest start first (so ones under way lead). */
+/** The alerts that concern any of these stops, each once, the most recently posted first. */
 export function alertsForStops(stops: CommuteStop[], state: Pick<CommuteState, 'alerts' | 'buses'>, now: number): ServiceAlert[] {
   if (!state.alerts) return [];
   const found = new Map<string, ServiceAlert>();
@@ -596,7 +611,7 @@ export function alertsForStops(stops: CommuteStop[], state: Pick<CommuteState, '
     const hits = stop.kind === 'train' ? alertsFor(state.alerts.items, { line: stop.line }, now) : alertsFor(state.alerts.items, { routes }, now);
     for (const alert of hits) found.set(alert.url, alert);
   }
-  return [...found.values()].sort((a, b) => (a.from ?? 0) - (b.from ?? 0));
+  return [...found.values()].sort((a, b) => b.posted - a.posted || (a.from ?? 0) - (b.from ?? 0));
 }
 
 /** Every stop the cards follow that the timetable holds: bus stops, and the platforms of train stations (for the first train of the day). */
@@ -782,10 +797,10 @@ export function upcomingFor(
     return [
       ...real.map((t): Upcoming => {
         // Not tracked: the timetable's time, shifted by what the route's tracked buses are doing.
-        const time = t.live ? t.time : carried(stop, t.route, t.time, now, tracked.delays?.[t.route]);
-        return { key: `b${t.route}-${t.time}`, kind: 'bus', time, destination: t.headsign, route: t.route, train: null, live: t.live, scheduled: t.scheduled, position: t.position, positionAt: tracked.at };
+        const { time, learned } = t.live ? { time: t.time, learned: false } : carriedBy(stop, t.route, t.time, now, tracked.delays?.[t.route]);
+        return { key: `b${t.route}-${t.time}`, kind: 'bus', time, learned, destination: t.headsign, route: t.route, train: null, live: t.live, scheduled: t.scheduled, position: t.position, positionAt: tracked.at };
       }),
-      ...rest.map((d): Upcoming => ({ key: `b${d.route}-${d.time}`, kind: 'bus', time: carried(stop, d.route, d.time, now, tracked.delays?.[d.route]), destination: d.headsign, route: d.route, train: null, scheduled: d.time })),
+      ...rest.map((d): Upcoming => ({ key: `b${d.route}-${d.time}`, kind: 'bus', ...carriedBy(stop, d.route, d.time, now, tracked.delays?.[d.route]), destination: d.headsign, route: d.route, train: null, scheduled: d.time })),
     ].sort((a, b) => a.time - b.time);
   }
   if (!table) return [];
@@ -918,3 +933,10 @@ export function leaveWindowOpen(alert: LeaveAlert, now: number): boolean {
   const minutes = date.getHours() * 60 + date.getMinutes();
   return start <= end ? minutes >= start && minutes < end : minutes >= start || minutes < end;
 }
+
+// A short note when a route's usual lateness has just been learned (3 trips seen), if it's enough to move a time on screen.
+onLearned(({ bucket, avg }) => {
+  if (Math.abs(avg) < 60) return;
+  const { route, time } = describeBucket(bucket);
+  toast(`Learned: ${route} usually runs ~${Math.round(Math.abs(avg) / 60)} min ${avg > 0 ? 'late' : 'early'} · ${time}`, true);
+});

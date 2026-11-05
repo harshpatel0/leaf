@@ -82,3 +82,12 @@ export function splitStand(name: string): { main: string; stand: string | null }
 export function breakAtLandmark(name: string): string {
   return name.replace(/\s+(Before|After|Stand)\s+/, '\n$1 ');
 }
+
+/** "Walter Rd After Embleton Av" → "Walter Rd" and "After Embleton Av": where along the road the stop is, to draw smaller under the name. */
+export function splitLandmark(name: string): { main: string; landmark: string | null } {
+  const found = /^(.*?)\s+((?:Before|After)\s+.+)$/i.exec(name.trim());
+  return found && found[1] ? { main: found[1], landmark: found[2] } : { main: name, landmark: null };
+}
+
+/** "Cannington Stn Stand 6" → "Cannington Stand 6", "Curtin Central Bus Stn" → "Curtin Central": a bus stop at a station doesn't need to say it's the station. */
+export const plainStopName = (name: string) => name.replace(/\s+(?:Bus\s+)?(?:Stn|Station)(?=\s|$)/i, '');

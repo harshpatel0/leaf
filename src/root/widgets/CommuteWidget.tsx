@@ -1,6 +1,5 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { BellRing, BusFront, ChevronDown, ChevronUp, CalendarClock, Eye, GripVertical, Minus, Pencil, Plus, Radio, Route, Search, Signal, TrainFront, TriangleAlert, X } from 'lucide-react-native';
-import * as Linking from 'expo-linking';
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
@@ -23,7 +22,8 @@ import { Chip, ChipRow, ConnectionsRow, SettingRow, SmallButton, TextSetting } f
 import { clockLabel, DAY_NAMES, DEFAULT_WINDOW, daysOf, emptySchedule, scheduleSummary, type CommuteSchedule, type DayWindow } from '@/root/widgets/commute/schedule';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
-import { breakAtLandmark, splitStand } from '@/root/widgets/commute/buses';
+import { openCommuteAlert } from '@/root/widgets/commute/AlertSheet';
+import { splitLandmark, splitStand } from '@/root/widgets/commute/buses';
 import { BusMap } from '@/root/widgets/commute/BusMap';
 import { routeDirections } from '@/root/widgets/commute/routeFinder';
 import { BUS_LIVE_SOURCE_ENABLED } from '@/root/widgets/commute/busLive';
@@ -629,7 +629,7 @@ function AlertList({ alerts, limit, now }: { alerts: ServiceAlert[]; limit: numb
   return (
     <View style={styles.alerts}>
       {alerts.slice(0, limit).map((alert) => (
-        <Pressable key={alert.url} style={styles.alertRow} onPress={() => void Linking.openURL(alert.url)}>
+        <Pressable key={alert.url} style={styles.alertRow} onPress={() => openCommuteAlert(alert, now)}>
           <TriangleAlert size={14} color={colors.danger} />
           <View style={styles.alertText}>
             <Text style={[styles.alertTitle, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={2}>
@@ -728,6 +728,7 @@ function StopBlock({
     if (onRefresh()) haptics.confirm();
   };
   const title = splitStand(stopTitle(stop));
+  const place = splitLandmark(title.main);
   const subtitle =
     stop.kind === 'train'
       ? `${stop.line}${stop.towards ? ` → ${stationLabel(stop.towards)}` : ''}`
@@ -739,8 +740,13 @@ function StopBlock({
         <Icon size={15} color={colors.accent} />
         <View style={styles.stopTitle}>
           <Text style={[styles.stopName, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={2}>
-            {breakAtLandmark(title.main)}
+            {place.main}
           </Text>
+          {place.landmark ? (
+            <Text style={[styles.stopStand, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={2}>
+              {place.landmark}
+            </Text>
+          ) : null}
           {title.stand ? (
             <Text style={[styles.stopStand, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
               {title.stand}
@@ -825,6 +831,10 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
   const approx = row.kind === 'bus' ? !row.live : !!train && (stale || !train.live) && !train.cancelled;
   // Where the time comes from: tracked (live icon) or the timetable (calendar icon).
   const tracked = row.kind === 'bus' ? !!row.live : !!train && train.live && !stale;
+  // The time was nudged by how late this usually runs (learned on this phone), not by a delay seen just now.
+  const scheduledAt = train?.scheduled ?? row.scheduled;
+  const usualBy = (train?.learned || row.learned) && scheduledAt ? Math.round((row.time - scheduledAt) / 60_000) : 0;
+  const usual = usualBy > 0 ? `Typically delayed by ~${usualBy} min` : null;
   const details = train
     ? [
         `${approx ? '~' : ''}${formatClock(row.time)}`,
@@ -832,10 +842,11 @@ function DepartureRow({ row, stop, now, stale = false }: { row: Upcoming; stop: 
         train.cars ? `${train.cars} cars` : null,
         train.notListed ? 'Not on Transperth’s board - may be cancelled' : null,
         train.unscheduled ? 'Not in the timetable' : null,
+        usual,
       ]
         .filter(Boolean)
         .join(' · ')
-    : `${approx ? '~' : ''}${formatClock(row.time)}`;
+    : [`${approx ? '~' : ''}${formatClock(row.time)}`, usual].filter(Boolean).join(' · ');
 
   return (
     <View style={[styles.row, (train?.cancelled || train?.notListed) && styles.cancelled]}>

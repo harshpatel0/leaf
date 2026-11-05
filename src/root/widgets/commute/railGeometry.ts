@@ -194,3 +194,15 @@ export function trainWhere(line: string, here: number, dir: 1 | -1, secondsAway:
     i = prev;
   }
 }
+
+/**
+ * How long a train sits at the end of its line before leaving again. The timetable lists departures only, so this is an assumption:
+ * a train that leaves the end of the line at T got there at about T minus this.
+ */
+export const TURNAROUND_S = 300;
+
+/** Whether `here` is the end of the line for a train leaving it heading `dir`: there's no station behind it, so it arrived from the other way. */
+export function atLineEnd(line: string, here: number, dir: 1 | -1): boolean {
+  const behind = here - dir;
+  return behind < 0 || behind >= (LINE_STATIONS[line]?.length ?? 0);
+}
