@@ -13,6 +13,7 @@ import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 import { EdgePulse } from '@/ui/micro';
 import { cancelTimerAlarm, scheduleTimerAlarm } from '@/utils/timerAlarm';
+import { pad } from '@/utils/formatTime';
 
 interface TimerData {
   /** The length it starts from. */
@@ -29,7 +30,6 @@ interface TimerData {
 
 const DEFAULT_MS = 5 * 60_000;
 const PRESET_MINUTES = [1, 3, 5, 10, 15, 30, 60];
-const pad = (n: number) => String(n).padStart(2, '0');
 
 function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));

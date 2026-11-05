@@ -11,8 +11,8 @@ import { invokeNotificationAction, openNotification, type NativeLiveNotification
 import { ProgressFill } from '@/ui/ProgressFill';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { pad } from '@/utils/formatTime';
 
-const pad = (n: number) => String(n).padStart(2, '0');
 
 /** A notification chronometer (call length, stopwatch, countdown), ticking each second. */
 function useChronometer(item: NativeLiveNotification): string | null {

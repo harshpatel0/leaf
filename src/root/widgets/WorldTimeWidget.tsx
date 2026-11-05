@@ -9,6 +9,7 @@ import { useNow } from '@/hooks/useNow';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { Surface } from '@/ui/Surface';
+import { pad } from '@/utils/formatTime';
 
 interface WorldTimeData {
   /** IANA zones, in the order shown. */
@@ -142,7 +143,6 @@ export function offsetMinutes(zone: string, at: number): number {
   return dayDelta * 1440 + (there.hour * 60 + there.minute) - (local.getHours() * 60 + local.getMinutes());
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
 
 export function describeOffset(minutes: number): string {
   if (minutes === 0) return 'Same time';

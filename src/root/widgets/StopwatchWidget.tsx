@@ -13,6 +13,7 @@ import { PinnedLine, PinnedPlayPause } from '@/root/PinnedLine';
 import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { pad } from '@/utils/formatTime';
 
 interface StopwatchData {
   /** Running since (wall clock); null when stopped. */
@@ -25,7 +26,6 @@ interface StopwatchData {
   lapNames?: string[];
 }
 
-const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
 function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms));

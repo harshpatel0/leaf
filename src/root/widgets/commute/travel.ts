@@ -8,6 +8,7 @@
  * Nominatim when there's no key; each is looked up once and remembered.
  */
 import { searchStops } from '@/native/transit';
+import { withTimeout } from '@/utils/withTimeout';
 
 export type TravelMode = 'WALK' | 'DRIVE' | 'BICYCLE';
 
@@ -104,15 +105,11 @@ async function geocode(orsKey: string | null, text: string): Promise<LatLon> {
 }
 
 async function getJson<T>(url: string): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const response = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'Canopy-Launcher' }, signal: controller.signal });
+  return withTimeout(TIMEOUT_MS, async (signal) => {
+    const response = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'Canopy-Launcher' }, signal: signal });
     if (!response.ok) throw new Error(`Map service: HTTP ${response.status}`);
     return (await response.json()) as T;
-  } finally {
-    clearTimeout(timer);
-  }
+  });
 }
 
 /** Metres between two places (haversine). */

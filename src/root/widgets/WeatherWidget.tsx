@@ -15,6 +15,7 @@ import { MoonIcon } from '@/root/widgets/weather/MoonIcon';
 import { moonPhase } from '@/root/widgets/weather/moon';
 import { TempChart } from '@/root/widgets/weather/TempChart';
 import { Surface } from '@/ui/Surface';
+import { pad } from '@/utils/formatTime';
 
 interface WeatherData {
   place?: Place;
@@ -29,7 +30,6 @@ const STALE_MS = 30 * 60 * 1000;
 const MOVED_M = 2000;
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const pad = (n: number) => String(n).padStart(2, '0');
 /** Open-Meteo reports Celsius; convert for display only. */
 const toUnit = (celsius: number, unit: 'c' | 'f' = 'c') => (unit === 'f' ? (celsius * 9) / 5 + 32 : celsius);
 const makeDeg = (unit: 'c' | 'f' = 'c') => (celsius: number) => `${Math.round(toUnit(celsius, unit))}°`;

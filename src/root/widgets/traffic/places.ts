@@ -10,6 +10,7 @@
 
 import type { Spot } from '@/root/widgets/traffic/api';
 import { distanceM, type LatLon } from '@/root/widgets/traffic/geo';
+import { withTimeout } from '@/utils/withTimeout';
 
 /** A search result; Google's only get coordinates once picked. */
 export interface Suggestion {
@@ -24,16 +25,12 @@ const TIMEOUT_MS = 10_000;
 const USER_AGENT = 'Leaf launcher (Android home screen; traffic card)';
 
 async function getJson<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const response = await fetch(url, { ...init, signal: controller.signal });
+  return withTimeout(TIMEOUT_MS, async (signal) => {
+    const response = await fetch(url, { ...init, signal: signal });
     const body = (await response.json().catch(() => ({}))) as T & { error?: { message?: string } };
     if (!response.ok) throw new Error(body.error?.message ?? `HTTP ${response.status}`);
     return body;
-  } finally {
-    clearTimeout(timer);
-  }
+  });
 }
 
 // ------------------------------------------------------------------ Google-style names

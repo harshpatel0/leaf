@@ -12,6 +12,7 @@ import { useNoCache } from '@/root/widgets/noCache';
 import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { withTimeout } from '@/utils/withTimeout';
 
 /**
  * No as a Service - a random, graceful way to say no.
@@ -30,19 +31,15 @@ interface NoData {
 
 /** A fresh no (also used by the command line). */
 export async function fetchNo(): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const response = await fetch(NAAS_URL, { signal: controller.signal, headers: { Accept: 'application/json' } });
+  return withTimeout(TIMEOUT_MS, async (signal) => {
+    const response = await fetch(NAAS_URL, { signal: signal, headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error(response.status === 429 ? 'Too many nos - give it a minute' : `HTTP ${response.status}`);
     const body = (await response.json()) as { reason?: string };
     if (!body.reason) throw new Error('No no came back');
     const reason = body.reason.trim();
     useNoCache.getState().add(reason);
     return reason;
-  } finally {
-    clearTimeout(timer);
-  }
+  });
 }
 
 /**

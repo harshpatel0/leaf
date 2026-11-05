@@ -18,6 +18,7 @@ import { SongExtras } from '@/root/live/SongExtras';
 import { Marquee } from '@/ui/Marquee';
 import { cleanArtist } from '@/utils/mediaArtist';
 import { haptics } from '@/utils/haptics';
+import { pad } from '@/utils/formatTime';
 
 /** What the app already says about where it's playing - "Listening on LIVING-ROOM-PC", "Casting to Kitchen" - is used as it is. */
 const SAYS_WHERE = /^(?:listening|playing|casting|cast|streaming|connected|now playing|on|to)\b/i;
@@ -39,7 +40,6 @@ export function usePlaybackPosition(session: NativeMediaSession): number {
   return session.durationMs ? Math.min(session.durationMs, position) : position;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
 function formatMs(ms: number): string {
   const total = Math.floor(ms / 1000);
   const h = Math.floor(total / 3600);

@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { clamp01 } from '@/utils/formatTime';
 
-const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
 /** Eases toward `fraction` instead of jumping: for any progress bar whose value changes in steps. */
 export function useSmoothFraction(fraction: number, duration = 600) {

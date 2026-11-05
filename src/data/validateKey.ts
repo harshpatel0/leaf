@@ -1,5 +1,6 @@
 import type { ServiceId } from '@/data/connectionsStore';
 import { tagged } from '@/data/requestLog';
+import { withTimeout } from '@/utils/withTimeout';
 
 /** What testing a key found: it works, the service turned it down (with why), or the service couldn't be reached. */
 export type KeyCheck = { state: 'ok' } | { state: 'bad'; message: string } | { state: 'unreachable'; message: string };
@@ -7,13 +8,9 @@ export type KeyCheck = { state: 'ok' } | { state: 'bad'; message: string } | { s
 const TIMEOUT_MS = 8000;
 
 async function status(url: string, headers?: Record<string, string>): Promise<number> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    return (await fetch(url, { signal: controller.signal, headers })).status;
-  } finally {
-    clearTimeout(timer);
-  }
+  return withTimeout(TIMEOUT_MS, async (signal) => {
+    return (await fetch(url, { signal: signal, headers })).status;
+  });
 }
 
 /** Services whose keys can be tested with one cheap request, and how: a status that means "rejected" / "accepted". */

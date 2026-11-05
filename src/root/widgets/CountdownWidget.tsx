@@ -11,6 +11,7 @@ import { PinnedLine } from '@/root/PinnedLine';
 import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { pad } from '@/utils/formatTime';
 
 interface CountdownEvent {
   id: string;
@@ -26,7 +27,6 @@ interface CountdownData {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_MS = 86_400_000;
-const pad = (n: number) => String(n).padStart(2, '0');
 
 /** A Date to its "YYYY-MM-DD" (the local day). */
 const toKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

@@ -1,3 +1,4 @@
+import { withTimeout } from '@/utils/withTimeout';
 /**
  * The Movie Database (TMDB), with your own key - movies, TV and anime (TMDB
  * files anime as animated TV / movies; it's spotted as Japanese animation).
@@ -92,19 +93,15 @@ export const imageUrl = (path: string | null, size: string) => (path ? `${IMAGES
 async function tmdb<T>(apiKey: string, path: string, params: Record<string, string> = {}): Promise<T> {
   const bearer = apiKey.length > 40 && apiKey.includes('.');
   const query = new URLSearchParams({ ...params, ...(bearer ? {} : { api_key: apiKey }) });
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
+  return withTimeout(TIMEOUT_MS, async (signal) => {
     const response = await fetch(`${API}${path}?${query.toString()}`, {
       headers: { Accept: 'application/json', ...(bearer ? { Authorization: `Bearer ${apiKey}` } : {}) },
-      signal: controller.signal,
+      signal,
     });
     const body = (await response.json().catch(() => ({}))) as T & { status_message?: string };
     if (!response.ok) throw new Error(response.status === 401 ? 'TMDB didn’t accept the key' : (body.status_message ?? `TMDB: HTTP ${response.status}`));
     return body;
-  } finally {
-    clearTimeout(timer);
-  }
+  });
 }
 
 interface RawHit {

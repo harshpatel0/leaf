@@ -28,7 +28,7 @@ import { stationLabel } from '@/root/widgets/commute/trains';
 import { flightProgress, isAirborne } from '@/root/widgets/flight/api';
 import { isWaiting, type FlightData } from '@/root/widgets/flight/checkin';
 import { fetchScoreboard, fetchTeamGames, LEAGUES, pickGames, type Game, type Team } from '@/root/widgets/sports/api';
-import { formatClock } from '@/utils/formatTime';
+import { formatClock, pad } from '@/utils/formatTime';
 import { ensureNotificationPermission } from '@/utils/timerAlarm';
 
 /**
@@ -48,7 +48,6 @@ const COMMUTE_POLL_MS = 30_000;
 /** While a game is live, scores are fetched this often even with Root off screen. */
 const SPORTS_POLL_MS = 60_000;
 
-const pad = (n: number) => String(n).padStart(2, '0');
 
 function formatClockMs(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));

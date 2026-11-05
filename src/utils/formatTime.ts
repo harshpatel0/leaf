@@ -31,3 +31,9 @@ export function formatWeekdayDate(epochMs: number): string {
 export function formatShortWeekday(epochMs: number): string {
   return WEEKDAYS[new Date(epochMs).getDay()].slice(0, 3);
 }
+
+/** 5 -> "05" */
+export const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+
+/** Clamp to 0..1. */
+export const clamp01 = (n: number) => Math.min(1, Math.max(0, n));

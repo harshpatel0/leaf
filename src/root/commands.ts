@@ -29,6 +29,7 @@ import { CITIES, cityFor, DEFAULT_ZONES, partsIn } from '@/root/widgets/WorldTim
 import { evaluate, formatNumber } from '@/utils/calc';
 import { mediaLine } from '@/utils/mediaArtist';
 import { scheduleTimerAlarm } from '@/utils/timerAlarm';
+import { pad } from '@/utils/formatTime';
 
 /**
  * Root's command line: type into Root's search and it acts - 
@@ -138,7 +139,6 @@ function findZone(name: string): string | null {
   return (exact ?? CITIES.find((c) => c.city.toLowerCase().startsWith(n)))?.zone ?? null;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
 
 // --- the commands ------------------------------------------------------------
 

@@ -6,6 +6,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Surface } from '@/ui/Surface';
+import { clamp01 } from '@/utils/formatTime';
 
 const PAD_HEIGHT = 170;
 const HUE_HEIGHT = 30;
@@ -44,7 +45,6 @@ function hexToHsv(hex: string): Hsv | null {
 const COMMIT_DEBOUNCE_MS = 80;
 
 const HUE_STOPS = [0, 60, 120, 180, 240, 300, 360];
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /**
  * A colour picker: a saturation / brightness pad, a hue bar and a hex field.
