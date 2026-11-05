@@ -69,13 +69,13 @@ class HapticsModule : Module() {
       val strength = scale.coerceIn(0.0, 1.0).toFloat()
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !richHaptics || strength <= 0f || count <= 0) return@Function
       val c = VibrationEffect.startComposition()
-      // Faint, and each pop a touch softer, so the run settles instead of drumming.
-      var pop = strength * 0.5f
+      // Light, and each pop a touch softer, so the run settles instead of drumming. Starts near a step's level (see the levels note on primitive()).
+      var pop = strength * 0.8f
       for (i in 0 until count.coerceAtMost(6)) {
         // A delay counts from the end of the previous pop (a few ms), so take that off the gap.
         val wait = if (i == 0) delayMs else (gapMs - POP_MS).coerceAtLeast(0)
         c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, pop.coerceIn(0f, 1f), wait)
-        pop *= 0.85f
+        pop *= 0.88f
       }
       vibrate(c.compose())
     }
@@ -91,6 +91,7 @@ class HapticsModule : Module() {
 
   private fun has(id: Int) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(id)
 
+  // Levels: every kind peaks about as strong as a step (a click at 0.8, a tick or low tick at their top end), so no one waveform shouts over the rest.
   private fun primitive(kind: String, strength: Float): VibrationEffect? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
     val low = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
@@ -110,12 +111,12 @@ class HapticsModule : Module() {
       "step" -> c.addPrimitive(click, strength * 0.8f)
       // A rising pulse: motion, a transition, the system doing something.
       "grow" ->
-        if (has(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)) c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, strength * 0.6f)
-        else c.addPrimitive(low, strength * 0.5f).addPrimitive(tick, strength * 0.8f, 25)
+        if (has(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)) c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, strength * 0.4f)
+        else c.addPrimitive(low, strength * 0.4f).addPrimitive(tick, strength * 0.55f, 25)
       // Ascending: it worked.
-      "success" -> c.addPrimitive(low, strength * 0.6f).addPrimitive(click, strength, 55)
+      "success" -> c.addPrimitive(low, strength * 0.6f).addPrimitive(click, strength * 0.8f, 55)
       // Descending: it didn't.
-      "error" -> c.addPrimitive(click, strength).addPrimitive(low, strength * 0.6f, 55)
+      "error" -> c.addPrimitive(click, strength * 0.8f).addPrimitive(low, strength * 0.6f, 55)
       else -> c.addPrimitive(click, strength * 0.8f)
     }
     return c.compose()
@@ -129,9 +130,9 @@ class HapticsModule : Module() {
       "hover" -> VibrationEffect.createOneShot(6L, amp(90, strength))
       "collide" -> VibrationEffect.createOneShot(12L, amp(110, strength))
       "align" -> VibrationEffect.createOneShot(7L, amp(150, strength))
-      "grow" -> VibrationEffect.createWaveform(longArrayOf(0, 6, 4, 10), intArrayOf(0, amp(80, strength), 0, amp(170, strength)), -1)
-      "success" -> VibrationEffect.createWaveform(longArrayOf(0, 8, 45, 12), intArrayOf(0, amp(90, strength), 0, amp(200, strength)), -1)
-      "error" -> VibrationEffect.createWaveform(longArrayOf(0, 12, 45, 8), intArrayOf(0, amp(200, strength), 0, amp(90, strength)), -1)
+      "grow" -> VibrationEffect.createWaveform(longArrayOf(0, 6, 4, 10), intArrayOf(0, amp(60, strength), 0, amp(120, strength)), -1)
+      "success" -> VibrationEffect.createWaveform(longArrayOf(0, 8, 45, 12), intArrayOf(0, amp(100, strength), 0, amp(150, strength)), -1)
+      "error" -> VibrationEffect.createWaveform(longArrayOf(0, 12, 45, 8), intArrayOf(0, amp(150, strength), 0, amp(100, strength)), -1)
       else -> VibrationEffect.createOneShot(10L, amp(150, strength))
     }
   }
