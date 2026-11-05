@@ -25,7 +25,7 @@ import { AppTile } from '@/ui/AppTile';
 import { Sheet } from '@/ui/Sheet';
 import { Portal } from '@/ui/Portal';
 import { PressableSurface, Surface } from '@/ui/Surface';
-import { getHapticsCapabilities, haptics } from '@/utils/haptics';
+import { haptics } from '@/utils/haptics';
 
 /** Sizing shared with the grid's app tiles. */
 interface CellSize {
@@ -225,25 +225,16 @@ export const MEMBER_STAGGER_MS = 60;
 const FIRST_CLICK_MS = 90;
 const MAX_CLICKS = 3;
 
-let clickTimers: ReturnType<typeof setTimeout>[] = [];
-
-/** Opens the folder inline (or folds it back). Rich-haptic phones feel a faint click per tile as it lands; others one soft tick. */
+/** Opens the folder inline (or folds it back). Rich-haptic phones feel a faint pop per tile as it lands; others one soft pulse. */
 export function toggleFolder(folderId: string, count: number): void {
-  clickTimers.forEach(clearTimeout);
-  clickTimers = [];
   const opening = useShelfStore.getState().openFolderId !== folderId;
   useShelfStore.setState({ openFolderId: opening ? folderId : null });
   if (!opening) {
+    haptics.stop();
     haptics.step();
     return;
   }
-  if (!getHapticsCapabilities().hasRichHaptics) {
-    clickTimers.push(setTimeout(() => haptics.grow(), FIRST_CLICK_MS));
-    return;
-  }
-  for (let i = 0; i < Math.min(MAX_CLICKS, count); i++) {
-    clickTimers.push(setTimeout(() => haptics.hover(0.4), FIRST_CLICK_MS + i * MEMBER_STAGGER_MS));
-  }
+  haptics.expand(Math.min(MAX_CLICKS, count), MEMBER_STAGGER_MS, FIRST_CLICK_MS);
 }
 
 /** Mounted once (on Tiles): keeps the open folder honest, and hosts the folder editor. */

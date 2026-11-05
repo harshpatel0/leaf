@@ -64,8 +64,29 @@ class HapticsModule : Module() {
       vibrate(effect)
     }
 
+    // Expand: a run of faint pops as elements come into view, one composition so the spacing is exact (rich haptics only; JS falls back).
+    Function("expand") { count: Int, gapMs: Int, delayMs: Int, scale: Double ->
+      val strength = scale.coerceIn(0.0, 1.0).toFloat()
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !richHaptics || strength <= 0f || count <= 0) return@Function
+      val c = VibrationEffect.startComposition()
+      // Faint, and each pop a touch softer, so the run settles instead of drumming.
+      var pop = strength * 0.5f
+      for (i in 0 until count.coerceAtMost(6)) {
+        // A delay counts from the end of the previous pop (a few ms), so take that off the gap.
+        val wait = if (i == 0) delayMs else (gapMs - POP_MS).coerceAtLeast(0)
+        c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, pop.coerceIn(0f, 1f), wait)
+        pop *= 0.85f
+      }
+      vibrate(c.compose())
+    }
+
     // Microsoft: stop feedback when the interaction ends (a drag lets go mid-pulse).
     Function("stop") { vibrator.cancel() }
+  }
+
+  private companion object {
+    /** About how long one low tick lasts. */
+    const val POP_MS = 12
   }
 
   private fun has(id: Int) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(id)

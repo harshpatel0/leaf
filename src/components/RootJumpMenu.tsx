@@ -21,7 +21,7 @@ import { PinnedRootCard } from '@/root/PinnedCardStrip';
 import { cardTitle, WIDGETS } from '@/root/registry';
 import { PAGE_GUTTER } from '@/consts/layout';
 import { BlurOverlay, Surface } from '@/ui/Surface';
-import { getHapticsCapabilities, haptics } from '@/utils/haptics';
+import { haptics } from '@/utils/haptics';
 
 /** The tap area around the faint grip on the left edge. */
 const HANDLE_WIDTH = 24;
@@ -72,24 +72,18 @@ export function RootJumpMenu({ rows }: { rows: RootRow[] }) {
   const press = useSharedValue(0);
   const scroller = useRef<ScrollView>(null);
   const isOpen = useRef(false);
-  const clicks = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const settle = useCallback(
     (next: boolean, count: number) => {
       if (unmount.current) clearTimeout(unmount.current);
-      clicks.current.forEach(clearTimeout);
-      clicks.current = [];
       if (next) setListed(true);
       else unmount.current = setTimeout(() => setListed(false), BACK_MS + count * BACK_STAGGER_MS + 80);
       scrim.value = withTiming(next ? 1 : 0, { duration: 220, easing: EASE });
       if (isOpen.current !== next) {
         isOpen.current = next;
-        if (!getHapticsCapabilities().hasRichHaptics) {
-          haptics.grow();
-        } else if (next) {
-          // A very faint click for each of the first few cards, one clearly after the other.
-          for (let i = 0; i < Math.min(MAX_CLICKS, count); i++) clicks.current.push(setTimeout(() => haptics.hover(0.4), FIRST_CLICK_MS + i * CLICK_GAP_MS));
-        }
+        // The first few cards pop in one after the other; closing cuts the run short.
+        if (next) haptics.expand(Math.min(MAX_CLICKS, count), CLICK_GAP_MS, FIRST_CLICK_MS);
+        else haptics.stop();
       }
       setOpen(next);
     },
@@ -99,7 +93,6 @@ export function RootJumpMenu({ rows }: { rows: RootRow[] }) {
   useEffect(
     () => () => {
       if (unmount.current) clearTimeout(unmount.current);
-      clicks.current.forEach(clearTimeout);
     },
     [],
   );

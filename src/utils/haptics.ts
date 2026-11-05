@@ -18,6 +18,9 @@ export function getHapticsCapabilities(): HapticsCapabilities {
   return capabilities;
 }
 
+/** The pending soft grow that stands in for expand() on phones without rich haptics. */
+let expandTimer: ReturnType<typeof setTimeout> | null = null;
+
 function play(kind: HapticKind, intensity = 1): void {
   const strength = useUiStore.getState().hapticStrength * Math.min(1, Math.max(0, intensity));
   if (strength <= 0) return;
@@ -61,8 +64,28 @@ export const haptics = {
       // Haptics are never essential.
     }
   },
+  /**
+   * A run of faint pops as elements come into view (a menu's cards, a drawer's rows, a folder's tiles): `count` of them,
+   * `gapMs` apart, the first after `delayMs`. Phones without rich haptics get one soft grow instead.
+   */
+  expand: (count: number, gapMs = 60, delayMs = 0) => {
+    const strength = useUiStore.getState().hapticStrength;
+    if (strength <= 0 || count <= 0) return;
+    if (expandTimer) clearTimeout(expandTimer);
+    if (!getHapticsCapabilities().hasRichHaptics) {
+      expandTimer = setTimeout(() => play('grow'), delayMs);
+      return;
+    }
+    try {
+      HapticsModule.expand(count, gapMs, delayMs, strength);
+    } catch {
+      // Haptics are never essential.
+    }
+  },
   /** Cancels feedback still playing, for when an interaction ends. */
   stop: () => {
+    if (expandTimer) clearTimeout(expandTimer);
+    expandTimer = null;
     try {
       HapticsModule.stop();
     } catch {

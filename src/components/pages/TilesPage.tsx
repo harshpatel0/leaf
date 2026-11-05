@@ -71,7 +71,7 @@ import { LockTapArea } from '@/ui/LockTapArea';
 import { formatDurationMinutes } from '@/utils/formatDuration';
 import { GrowInX } from '@/ui/micro';
 import { trayProgress, useStickyStripSpace } from '@/data/pinnedStripStore';
-import { getHapticsCapabilities, haptics } from '@/utils/haptics';
+import { haptics } from '@/utils/haptics';
 import { pullGate } from '@/assistant/PullDownInvoke';
 import { pullsFromAnywhere } from '@/assistant/store';
 
@@ -348,7 +348,12 @@ export function TilesPage() {
     if (peekSnapshot.current) return;
     peekSnapshot.current = useTilesStore.getState().openDrawerIds;
     useTilesStore.getState().peekAllDrawers();
-    haptics.grow();
+    // Every drawer fades its own rows in at once: one run of pops for the lot, not one per drawer (a new buzz cuts the last off).
+    peekingAll = true;
+    setTimeout(() => {
+      peekingAll = false;
+    }, OPENING_MS);
+    haptics.expand(Math.min(FADE_ROWS, useTilesStore.getState().drawers.length), ROW_STAGGER_MS);
   }, []);
 
   const swipe = useMemo(() => {
@@ -736,12 +741,8 @@ const DrawerSection = memo(function DrawerSection({
     clicks.current = [];
     if (!opening || members.length === 0) return;
     clicks.current.push(setTimeout(() => setOpening(false), OPENING_MS));
-    if (!getHapticsCapabilities().hasRichHaptics) {
-      haptics.grow();
-      return;
-    }
-    const rows = Math.min(FADE_ROWS, Math.ceil(members.length / COLUMNS));
-    for (let r = 0; r < rows; r += 1) clicks.current.push(setTimeout(() => haptics.hover(0.4), r * ROW_STAGGER_MS));
+    // A pop per row as each fades in (a peek of all the drawers plays its own).
+    if (!peekingAll) haptics.expand(Math.min(FADE_ROWS, Math.ceil(members.length / COLUMNS)), ROW_STAGGER_MS);
   }, [opening, members.length]);
   useEffect(
     () => () => {
@@ -842,6 +843,8 @@ const DrawerSection = memo(function DrawerSection({
 
 /** Opening a drawer: its apps fade in from the top, a row at a time. Rows past this many just appear. */
 const FADE_ROWS = 4;
+/** True while swipe-down-and-hold opens every drawer, so each one doesn't play its own haptic run over the whole gesture's. */
+let peekingAll = false;
 const ROW_STAGGER_MS = 50;
 const ROW_FADE_MS = 170;
 const ROW_DROP = 12;

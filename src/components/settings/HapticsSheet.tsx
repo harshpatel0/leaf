@@ -120,6 +120,7 @@ export function HapticsSheet({
               ["Grow", haptics.grow],
               ["Success", haptics.success],
               ["Error", haptics.error],
+              ["Expand", () => haptics.expand(3, 90)],
             ] as const
           ).map(([label, play]) => (
             <PressableSurface
