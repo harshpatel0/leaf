@@ -1,8 +1,9 @@
+import { FlashList } from '@shopify/flash-list';
 import { File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { ArrowLeft, Check, ExternalLink, Layers, Lock, Search, Smartphone, X } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { UNSPLASH_URL } from '@/consts/backgrounds';
@@ -65,8 +66,6 @@ export function UnsplashSheet({ visible, onClose }: { visible: boolean; onClose:
 function Browser({ apiKey, onPick }: { apiKey: string; onPick: (photo: UnsplashPhoto) => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const { width } = useWindowDimensions();
-  const tile = (width - SIDE * 2 - GAP * (COLUMNS - 1)) / COLUMNS;
 
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
@@ -138,59 +137,73 @@ function Browser({ apiKey, onPick }: { apiKey: string; onPick: (photo: UnsplashP
         ) : null}
       </Surface>
 
-      <ScrollView
+      {/* Virtualised: only the photos on screen are mounted and decoded, however many pages have been loaded. */}
+      <FlashList
         style={styles.flex}
+        data={photos}
+        keyExtractor={(photo) => photo.id}
+        numColumns={COLUMNS}
+        renderItem={({ item }) => <PhotoTile photo={item} onPick={onPick} />}
         contentContainerStyle={styles.results}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-      >
-        <Text style={[styles.section, { color: colors.textMuted, fontFamily: fonts.semibold }]}>
-          {query ? `“${query}”` : 'Wallpapers'}
-        </Text>
+        ListHeaderComponent={
+          <Text style={[styles.section, { color: colors.textMuted, fontFamily: fonts.semibold }]}>
+            {query ? `“${query}”` : 'Wallpapers'}
+          </Text>
+        }
+        ListFooterComponent={
+          <View style={styles.footer}>
+            {error ? (
+              <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>{error}</Text>
+            ) : loading ? (
+              <ActivityIndicator color={colors.textMuted} style={styles.spinner} />
+            ) : photos.length === 0 ? (
+              <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>Nothing on Unsplash for that</Text>
+            ) : more ? (
+              <PressableSurface material="inset" radius={16} style={styles.more} onPress={() => void load(query, page + 1)}>
+                <Text style={[styles.moreText, { color: colors.text, fontFamily: fonts.medium }]}>Load more</Text>
+              </PressableSurface>
+            ) : null}
 
-        <View style={styles.grid}>
-          {photos.map((photo) => (
-            <Pressable
-              key={photo.id}
-              onPress={() => {
-                haptics.step();
-                onPick(photo);
-              }}
-              style={[styles.tile, { width: tile, backgroundColor: photo.color ?? colors.surface }]}
-            >
-              <Image
-                source={{ uri: unsplashThumbUrl(photo) }}
-                placeholder={photo.blur_hash ? { blurhash: photo.blur_hash } : undefined}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                cachePolicy="memory-disk"
-                transition={150}
-              />
-              <Text style={[styles.tileName, { fontFamily: fonts.medium }]} numberOfLines={1}>
-                {photo.user.name}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {error ? (
-          <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>{error}</Text>
-        ) : loading ? (
-          <ActivityIndicator color={colors.textMuted} style={styles.spinner} />
-        ) : photos.length === 0 ? (
-          <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>Nothing on Unsplash for that</Text>
-        ) : more ? (
-          <PressableSurface material="inset" radius={16} style={styles.more} onPress={() => void load(query, page + 1)}>
-            <Text style={[styles.moreText, { color: colors.text, fontFamily: fonts.medium }]}>Load more</Text>
-          </PressableSurface>
-        ) : null}
-
-        <PoweredBy />
-      </ScrollView>
+            <PoweredBy />
+          </View>
+        }
+      />
     </View>
   );
 }
+
+/** One thumbnail. Memoised and recycled by the list, so scrolling and loading more don't redo the ones already drawn. */
+const PhotoTile = memo(function PhotoTile({ photo, onPick }: { photo: UnsplashPhoto; onPick: (photo: UnsplashPhoto) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <View style={styles.cell}>
+      <Pressable
+        onPress={() => {
+          haptics.step();
+          onPick(photo);
+        }}
+        style={[styles.tile, { backgroundColor: photo.color ?? colors.surface }]}
+      >
+        <Image
+          source={{ uri: unsplashThumbUrl(photo) }}
+          recyclingKey={photo.id}
+          placeholder={photo.blur_hash ? { blurhash: photo.blur_hash } : undefined}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={150}
+        />
+        <Text style={[styles.tileName, { fontFamily: fonts.medium }]} numberOfLines={1}>
+          {photo.user.name}
+        </Text>
+      </Pressable>
+    </View>
+  );
+});
 
 /** "Photos from [logo] Unsplash", linked to Unsplash. */
 function PoweredBy() {
@@ -396,20 +409,25 @@ const styles = StyleSheet.create({
     fontSize: 15,
     paddingVertical: 0,
   },
+  // The cells carry half the gap each side, so the grid sits SIDE in from the edge.
   results: {
-    paddingHorizontal: SIDE,
+    paddingHorizontal: SIDE - GAP / 2,
     paddingBottom: 8,
+  },
+  cell: {
+    paddingHorizontal: GAP / 2,
+    paddingBottom: GAP,
+  },
+  footer: {
+    paddingHorizontal: GAP / 2,
     gap: 12,
   },
   section: {
+    paddingHorizontal: GAP / 2,
+    paddingBottom: 12,
     fontSize: 13,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: GAP,
   },
   tile: {
     aspectRatio: 9 / 16,
