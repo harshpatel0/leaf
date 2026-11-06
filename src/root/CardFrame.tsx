@@ -462,7 +462,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false }: { card:
 
   return (
     <Animated.View
-      style={[styles.wrap, fill && styles.fill, wrapStyle]}
+      style={[styles.wrap, fill && styles.grow, wrapStyle]}
       pointerEvents={removing ? 'none' : 'auto'}
       onLayout={(e: LayoutChangeEvent) => {
         if (wrapHeight.value === -1) wrapMeasured.value = e.nativeEvent.layout.height;
@@ -481,12 +481,12 @@ export const CardFrame = memo(function CardFrame({ card, fill = false }: { card:
       </Animated.View>
 
       <GestureDetector gesture={cardGesture}>
-        <Animated.View style={[cardStyle, fill && styles.fill]}>
+        <Animated.View style={[cardStyle, fill && styles.grow]}>
           <CardShell
             framed={frame !== 'none'}
             material={frame === 'inset' ? 'inset' : 'card'}
             radius={compact ? 18 : 22}
-            style={[styles.card, compact && styles.cardCompact, padOverride, fill && styles.fill]}
+            style={[styles.card, compact && styles.cardCompact, padOverride, fill && styles.grow]}
             // Past the height where all four actions fit in one column, the exact height doesn't
             // matter - capped, so a card animating open doesn't re-render every frame.
             onLayout={(e: LayoutChangeEvent) => {
@@ -1076,6 +1076,11 @@ const styles = StyleSheet.create({
   card: {
     paddingHorizontal: 20,
     paddingVertical: 18,
+  },
+  // Cards sharing a row: they grow to the row's height (the tallest card's) but size to their own content first. flex: 1 would
+  // start them from zero and collapse them in a row that has no height of its own.
+  grow: {
+    flexGrow: 1,
   },
   cardBare: {
     paddingHorizontal: 0,
