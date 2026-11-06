@@ -108,6 +108,8 @@ interface RootState {
   /** Delete a card. `keep` is its data to set aside for when the widget is added again (null / empty: nothing). */
   removeCard: (id: string, keep?: Record<string, unknown> | null) => void;
   moveCard: (id: string, delta: -1 | 1) => void;
+  /** Two cards trade places (side-by-side widgets swapping sides). */
+  swapCards: (a: string, b: string) => void;
   setCollapsed: (id: string, collapsed: boolean) => void;
   /** Close (or open) every card at once - the Leaf menu's Close all. */
   setAllCollapsed: (collapsed: boolean) => void;
@@ -200,6 +202,16 @@ export const useRootStore = create<RootState>()(
           if (from < 0 || to < 0 || to >= state.cards.length) return state;
           const cards = [...state.cards];
           [cards[from], cards[to]] = [cards[to], cards[from]];
+          return { cards };
+        }),
+
+      swapCards: (a, b) =>
+        set((state) => {
+          const i = state.cards.findIndex((card) => card.id === a);
+          const j = state.cards.findIndex((card) => card.id === b);
+          if (i < 0 || j < 0) return state;
+          const cards = [...state.cards];
+          [cards[i], cards[j]] = [cards[j], cards[i]];
           return { cards };
         }),
 

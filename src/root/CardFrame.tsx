@@ -1,6 +1,6 @@
-import { Archive, ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Power, Settings, X } from 'lucide-react-native';
+import { Archive, ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Power, Settings, Trash2, X } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
@@ -378,7 +378,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       onPress: remove,
       icon: (
         <Shake run={shakeRun}>
-          <Archive size={21} color={confirmDelete ? colors.danger : colors.onPage} />
+          {card.type === 'android' ? <Trash2 size={21} color={confirmDelete ? colors.danger : colors.onPage} /> : <Archive size={21} color={confirmDelete ? colors.danger : colors.onPage} />}
         </Shake>
       ),
     },
@@ -409,7 +409,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       onPress: remove,
       icon: (
         <Shake run={shakeRun}>
-          <Archive size={18} color={confirmDelete ? colors.danger : colors.text} />
+          {card.type === 'android' ? <Trash2 size={18} color={confirmDelete ? colors.danger : colors.text} /> : <Archive size={18} color={confirmDelete ? colors.danger : colors.text} />}
         </Shake>
       ),
     },
@@ -424,6 +424,21 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       </Animated.View>
     </Pressable>
   );
+
+  // An Android widget's own look (its settings): what frames it, and padding taken off. The body gives its title the padding back.
+  const widgetLook = card.data as { frame?: string; flushLeft?: boolean; flushRight?: boolean; flushBottom?: boolean };
+  const frame = card.type === 'android' ? (widgetLook.frame ?? 'card') : 'card';
+  const widgetShowing = card.type === 'android' && !showSettings && !card.deactivated;
+  const padOverride =
+    widgetShowing && frame === 'none'
+      ? styles.cardBare
+      : widgetShowing && expanded
+        ? {
+            ...(widgetLook.flushLeft ? { paddingLeft: 0 } : null),
+            ...(widgetLook.flushRight ? { paddingRight: 0 } : null),
+            ...(widgetLook.flushBottom ? { paddingBottom: 0 } : null),
+          }
+        : undefined;
 
   return (
     <Animated.View
@@ -447,10 +462,11 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
 
       <GestureDetector gesture={cardGesture}>
         <Animated.View style={cardStyle}>
-          <Surface
-            material="card"
+          <CardShell
+            framed={frame !== 'none'}
+            material={frame === 'inset' ? 'inset' : 'card'}
             radius={compact ? 18 : 22}
-            style={[styles.card, compact && styles.cardCompact]}
+            style={[styles.card, compact && styles.cardCompact, padOverride]}
             // Past the height where all four actions fit in one column, the exact height doesn't
             // matter - capped, so a card animating open doesn't re-render every frame.
             onLayout={(e: LayoutChangeEvent) => setCardHeight(Math.min(actionCount * ACTION_ROW, Math.round(e.nativeEvent.layout.height)))}
@@ -496,10 +512,12 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
                 <SurfaceFill material="card" />
               </Animated.View>
             ) : null}
-          </Surface>
-          <Text style={[styles.stamp, { color: confirmDelete ? colors.danger : colors.onPageFaint, fontFamily: fonts.regular }]}>
-            {confirmDelete ? 'Tap the archive again to remove it - its data is kept' : formatStamp(card.updatedAt, now)}
-          </Text>
+          </CardShell>
+          {frame === 'none' && !confirmDelete ? null : (
+            <Text style={[styles.stamp, { color: confirmDelete ? colors.danger : colors.onPageFaint, fontFamily: fonts.regular }]}>
+              {confirmDelete ? card.type === 'android' ? 'Tap the bin again to remove it' : 'Tap the archive again to remove it - its data is kept' : formatStamp(card.updatedAt, now)}
+            </Text>
+          )}
         </Animated.View>
       </GestureDetector>
 
@@ -529,6 +547,36 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     </Animated.View>
   );
 });
+
+/** The card's body: a Surface (card or inset), or - for a widget with no frame - a bare clip with nothing painted behind it. */
+function CardShell({
+  framed,
+  material,
+  radius,
+  style,
+  onLayout,
+  children,
+}: {
+  framed: boolean;
+  material: 'card' | 'inset';
+  radius: number;
+  style: StyleProp<ViewStyle>;
+  onLayout: (e: LayoutChangeEvent) => void;
+  children: React.ReactNode;
+}) {
+  if (framed) {
+    return (
+      <Surface material={material} radius={radius} style={style} onLayout={onLayout}>
+        {children}
+      </Surface>
+    );
+  }
+  return (
+    <View style={[{ borderRadius: radius, overflow: 'hidden' }, style]} onLayout={onLayout}>
+      {children}
+    </View>
+  );
+}
 
 /** What a switched-off card shows: its title, that it's off, and a way back on. */
 function SwitchedOff({ header, onTurnOn }: { header: React.ReactNode; onTurnOn: () => void }) {
@@ -961,6 +1009,10 @@ const styles = StyleSheet.create({
   card: {
     paddingHorizontal: 20,
     paddingVertical: 18,
+  },
+  cardBare: {
+    paddingHorizontal: 0,
+    paddingVertical: 0,
   },
   cardCompact: {
     paddingHorizontal: 16,

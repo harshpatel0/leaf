@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.4',
+    date: '2026-11-06',
+    changes: [
+      { kind: 'new', text: 'Android widgets can be half width: two sit side by side in one row. Tap the empty half to pull the widget above in, or swap their sides in settings.' },
+      { kind: 'new', text: 'Each Android widget can have its own frame (card, inset or none, so it floats on the background) and padding removed from its left, right or bottom.' },
+    ],
+  },
+  {
     version: '1.10.3',
     date: '2026-11-06',
     changes: [

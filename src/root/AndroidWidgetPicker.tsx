@@ -63,6 +63,7 @@ export function AndroidWidgetPicker() {
       heightDp: Math.max(p.minHeightDp, 110),
       minHeightDp: Math.max(40, p.resizesVertically ? p.minResizeHeightDp : p.minHeightDp),
       maxHeightDp: p.resizesVertically ? p.maxResizeHeightDp : Math.max(p.minHeightDp, 110),
+      minWidthDp: p.minWidthDp,
       hasConfigure: p.hasConfigure,
     };
     useRootStore.getState().addCard('android', data as unknown as Record<string, unknown>);

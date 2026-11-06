@@ -1,7 +1,7 @@
 import { usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,6 +19,7 @@ import { usePageTextShadow } from '@/hooks/usePageTextShadow';
 import { AddWidgetSheet } from '@/root/AddWidgetSheet';
 import { AndroidWidgetPicker } from '@/root/AndroidWidgetPicker';
 import { CardFrame } from '@/root/CardFrame';
+import { halfWidgetDp, layoutRows, PAIR_GAP, publishPairs } from '@/root/halfPairs';
 import { LiveCard } from '@/root/live/LiveCard';
 import { useEnabledWidgets, WIDGETS } from '@/root/registry';
 import '@/root/PinnedCardStrip';
@@ -75,6 +76,10 @@ export function RootPage() {
     () => grouped.filter((row) => 'header' in row || !row.group || !foldedGroups.includes(row.group)),
     [grouped, foldedGroups],
   );
+  // Two half-width Android widgets in a row share it; a lone one has an empty half that can pull the card above in.
+  const { width: screenWidth } = useWindowDimensions();
+  const items = useMemo(() => layoutRows(rows, halfWidgetDp(screenWidth)), [rows, screenWidth]);
+  useEffect(() => publishPairs(items), [items]);
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
@@ -160,17 +165,55 @@ export function RootPage() {
             </Text>
           </View>
         ) : (
-          rows.map((row) =>
-            'header' in row ? (
-              <GroupHeader key={`group:${row.header}`} name={row.header} count={row.count} folded={foldedGroups.includes(row.header)} />
-            ) : (
-              // No layout transition here: it could leave a card drawn where it used to be
-              // (on top of the Live card) when something above changed size.
-              <View key={row.id} onLayout={(e: LayoutChangeEvent) => cardY.current.set(row.id, e.nativeEvent.layout.y)}>
-                <CardFrame card={row} />
-              </View>
-            ),
-          )
+          items.map((item) => {
+            const placed = (card: { id: string }) => (e: LayoutChangeEvent) => cardY.current.set(card.id, e.nativeEvent.layout.y);
+            switch (item.kind) {
+              case 'header':
+                return <GroupHeader key={`group:${item.header}`} name={item.header} count={item.count} folded={foldedGroups.includes(item.header)} />;
+              case 'card':
+                // No layout transition here: it could leave a card drawn where it used to be
+                // (on top of the Live card) when something above changed size.
+                return (
+                  <View key={item.card.id} onLayout={placed(item.card)}>
+                    <CardFrame card={item.card} />
+                  </View>
+                );
+              case 'pair':
+                return (
+                  <View key={`${item.a.id}+${item.b.id}`} style={styles.pair}>
+                    <View style={styles.half} onLayout={placed(item.a)}>
+                      <CardFrame card={item.a} />
+                    </View>
+                    <View style={styles.half} onLayout={placed(item.b)}>
+                      <CardFrame card={item.b} />
+                    </View>
+                  </View>
+                );
+              case 'half':
+                return (
+                  <View key={item.card.id} style={styles.pair}>
+                    <View style={styles.half} onLayout={placed(item.card)}>
+                      <CardFrame card={item.card} />
+                    </View>
+                    {item.pull ? (
+                      <Pressable
+                        style={[styles.half, styles.slot, { borderColor: colors.onPageFaint }]}
+                        onPress={() => {
+                          haptics.step();
+                          useRootStore.getState().updateCardData(item.pull!.id, { half: true });
+                        }}
+                      >
+                        <Text style={[styles.slotText, shadow, { color: colors.onPageMuted, fontFamily: fonts.medium }]}>
+                          Tap to put {WIDGETS[item.pull.type].title(item.pull)} beside this
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      <View style={styles.half} />
+                    )}
+                  </View>
+                );
+            }
+          })
         )}
         {/* Live notifications / media: appear on their own, nearest the thumb. */}
         <LiveCard />
@@ -226,6 +269,28 @@ function GroupHeader({ name, count, folded }: { name: string; count: number; fol
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  pair: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: PAIR_GAP,
+  },
+  half: {
+    flex: 1,
+  },
+  slot: {
+    alignSelf: 'stretch',
+    marginBottom: 26,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+  },
+  slotText: {
+    fontSize: 12,
+    textAlign: 'center',
   },
   groupHeader: {
     flexDirection: 'row',

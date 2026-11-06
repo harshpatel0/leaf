@@ -1,17 +1,20 @@
 import { LayoutGrid, Minus, Plus } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
-import type { RootCard } from '@/data/rootStore';
+import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors, useIsLightTheme, useYouSeed } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { AppWidgetView, deleteAndroidWidget, reconfigureAndroidWidget } from '@/native/widgets';
 import { useCardGesture } from '@/root/CardGestureContext';
+import { canHalf, halfWidgetDp, usePairStore } from '@/root/halfPairs';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { haptics } from '@/utils/haptics';
+
+export type WidgetFrame = 'card' | 'inset' | 'none';
 
 export interface AndroidWidgetData {
   widgetId: number;
@@ -25,12 +28,25 @@ export interface AndroidWidgetData {
   /** The smallest the widget allows (its min resize height). */
   minHeightDp: number;
   maxHeightDp: number | null;
+  /** The narrowest it can be - decides whether it can go half width. */
+  minWidthDp?: number;
   hasConfigure: boolean;
+  /** Half a Root row wide; two in a row share it. */
+  half?: boolean;
+  /** What it sits in: a card, an inset, or nothing (floats on the background). Default card. */
+  frame?: WidgetFrame;
+  /** Padding taken off, so the widget reaches the card's edge. */
+  flushLeft?: boolean;
+  flushRight?: boolean;
+  flushBottom?: boolean;
 }
 
 const HANDLE_HEIGHT = 22;
 const STEP_DP = 8;
 const DEFAULT_MAX_DP = 640;
+/** The card's side padding (Compact Root cards uses the smaller one) and how far a widget normally overhangs it. */
+const CARD_PAD_X = { normal: 20, compact: 16 };
+const SIDE_OVERHANG = 8;
 
 function clampHeight(data: AndroidWidgetData, h: number): number {
   const max = data.maxHeightDp ?? DEFAULT_MAX_DP;
@@ -58,16 +74,27 @@ function ThemedWidget({ widgetId, autoReload }: { widgetId: number; autoReload?:
 /**
  * A real Android home-screen widget in a card, drawn by Android at the card's
  * width and the chosen height. Drag the handle under it to resize; the widget
- * re-lays itself out for the new size.
+ * re-lays itself out for the new size. In the widget's settings: half width,
+ * what frames it (or nothing), and padding taken off its sides and bottom.
  */
 function AndroidWidgetBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
   const data = card.data as unknown as AndroidWidgetData;
   const colors = useColors();
   const fonts = useFontFamily();
   const cardGesture = useCardGesture();
+  const compact = useUiStore((state) => state.compactCards);
   const [liveHeight, setLiveHeight] = useState<number | null>(null);
   const [startHeight, setStartHeight] = useState(0);
   const height = liveHeight ?? data.heightDp;
+  // No frame: the widget is the whole card - no title, no padding, never folded away.
+  const bare = !fullscreen && data.frame === 'none';
+  const padX = compact ? CARD_PAD_X.compact : CARD_PAD_X.normal;
+  // Padding taken off (the frame does that - see CardFrame): the widget reaches the edge, the title keeps its own.
+  const edge = (flush: boolean | undefined) => (bare ? 0 : fullscreen ? -SIDE_OVERHANG : flush ? 0 : -SIDE_OVERHANG);
+  const titleInset = (flush: boolean | undefined) => (!fullscreen && flush ? padX : 0);
+  const flushBottom = !fullscreen && !bare && data.flushBottom === true;
+  // The handle sits over the widget's bottom edge when there's no room under it.
+  const overlayHandle = !fullscreen && (bare || flushBottom);
 
   let resize = Gesture.Pan()
     .runOnJS(true)
@@ -85,7 +112,7 @@ function AndroidWidgetBody({ card, expanded, fullscreen, header, update }: Widge
   // Dragging the handle resizes - it never opens the card's actions.
   if (cardGesture) resize = resize.blocksExternalGesture(cardGesture);
 
-  if (!expanded && !fullscreen) {
+  if (!expanded && !fullscreen && !bare) {
     return (
       <View style={styles.gap}>
         {header}
@@ -94,19 +121,33 @@ function AndroidWidgetBody({ card, expanded, fullscreen, header, update }: Widge
     );
   }
 
+  const handle = (
+    <GestureDetector gesture={resize}>
+      <View style={overlayHandle ? styles.handleOver : styles.handleZone} collapsable={false}>
+        <View style={[styles.handle, { backgroundColor: liveHeight !== null ? colors.accent : colors.textFaint }]} />
+      </View>
+    </GestureDetector>
+  );
+
   return (
     <View style={styles.gap}>
-      {header}
-      <View style={[styles.widget, { height }]}>
+      {bare ? null : <View style={{ paddingLeft: titleInset(data.flushLeft), paddingRight: titleInset(data.flushRight) }}>{header}</View>}
+      <View
+        style={[
+          styles.widget,
+          {
+            height,
+            marginLeft: edge(data.flushLeft),
+            marginRight: edge(data.flushRight),
+          },
+          flushBottom && styles.widgetFlushBottom,
+          bare && styles.widgetBare,
+        ]}
+      >
         <ThemedWidget widgetId={data.widgetId} />
+        {overlayHandle ? handle : null}
       </View>
-      {fullscreen ? null : (
-        <GestureDetector gesture={resize}>
-          <View style={styles.handleZone} collapsable={false}>
-            <View style={[styles.handle, { backgroundColor: liveHeight !== null ? colors.accent : colors.textFaint }]} />
-          </View>
-        </GestureDetector>
-      )}
+      {fullscreen || overlayHandle ? null : handle}
     </View>
   );
 }
@@ -115,6 +156,22 @@ function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
   const data = card.data as unknown as AndroidWidgetData;
   const colors = useColors();
   const fonts = useFontFamily();
+  const { width: screenWidth } = useWindowDimensions();
+  const partnerId = usePairStore((state) => state.partner[card.id]);
+  const half = data.half === true;
+  const fits = canHalf(card, halfWidgetDp(screenWidth));
+  const frame = data.frame ?? 'card';
+  const label = (selected: boolean, text: string) => (
+    <Text style={[styles.buttonLabel, { color: selected ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{text}</Text>
+  );
+  const flush = (key: 'flushLeft' | 'flushRight' | 'flushBottom', text: string) => {
+    const on = data[key] === true;
+    return (
+      <SmallButton selected={on} onPress={() => update({ [key]: !on })}>
+        {label(on, text)}
+      </SmallButton>
+    );
+  };
   return (
     <>
       <SettingRow label={`Height · ${Math.round(data.heightDp)} dp`}>
@@ -125,6 +182,33 @@ function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
           <Plus size={16} color={colors.text} />
         </SmallButton>
       </SettingRow>
+      <SettingRow label={fits || half ? 'Width' : 'Width · too wide for half'}>
+        <SmallButton selected={!half} onPress={() => update({ half: false })}>
+          {label(!half, 'Full')}
+        </SmallButton>
+        <SmallButton selected={half} disabled={!fits && !half} onPress={() => update({ half: true })}>
+          {label(half, 'Half')}
+        </SmallButton>
+      </SettingRow>
+      {partnerId ? (
+        <SettingRow label="Side by side">
+          <SmallButton onPress={() => useRootStore.getState().swapCards(card.id, partnerId)}>{label(false, 'Swap sides')}</SmallButton>
+        </SettingRow>
+      ) : null}
+      <SettingRow label="Frame">
+        {(['card', 'inset', 'none'] as const).map((option) => (
+          <SmallButton key={option} selected={frame === option} onPress={() => update({ frame: option })}>
+            {label(frame === option, option === 'card' ? 'Card' : option === 'inset' ? 'Inset' : 'None')}
+          </SmallButton>
+        ))}
+      </SettingRow>
+      {frame === 'none' ? null : (
+        <SettingRow label="Remove padding">
+          {flush('flushLeft', 'Left')}
+          {flush('flushRight', 'Right')}
+          {flush('flushBottom', 'Bottom')}
+        </SettingRow>
+      )}
       {data.hasConfigure ? (
         <SettingRow label="Widget settings">
           <SmallButton onPress={() => void reconfigureAndroidWidget(data.widgetId)}>
@@ -137,7 +221,7 @@ function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
 }
 
 /**
- * Pinned to Tiles: the widget at the smallest height it allows, full width - 
+ * Pinned to Tiles: the widget at the smallest height it allows, full width -
  * as compact as it can go while still being the real thing.
  */
 export function PinnedAndroidWidget({ card }: { card: RootCard }) {
@@ -176,9 +260,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   widget: {
-    marginHorizontal: -8,
     borderRadius: 14,
     overflow: 'hidden',
+  },
+  // Reaches the card's bottom edge (no padding under it), which rounds it off itself.
+  widgetFlushBottom: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  widgetBare: {
+    borderRadius: 0,
   },
   handleZone: {
     height: HANDLE_HEIGHT,
@@ -186,6 +277,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: -6,
     marginBottom: -10,
+  },
+  handleOver: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: HANDLE_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   handle: {
     width: 44,
