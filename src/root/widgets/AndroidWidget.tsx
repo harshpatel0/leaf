@@ -27,8 +27,6 @@ export interface AndroidWidgetData {
   /** The smallest the widget allows (its min resize height). */
   minHeightDp: number;
   maxHeightDp: number | null;
-  /** The narrowest it can be - decides whether it can go half width. */
-  minWidthDp?: number;
   hasConfigure: boolean;
   /** Half a Root row wide; two in a row share it. */
   half?: boolean;

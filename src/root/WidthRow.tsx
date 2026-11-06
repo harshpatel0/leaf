@@ -1,9 +1,9 @@
-import { Text, useWindowDimensions } from 'react-native';
+import { Text } from 'react-native';
 
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { halfWidgetDp, usePairStore } from '@/root/halfPairs';
+import { usePairStore } from '@/root/halfPairs';
 import { supportsHalf } from '@/root/halfSupport';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 
@@ -14,10 +14,9 @@ import { SettingRow, SmallButton } from '@/root/settingsParts';
 export function WidthRow({ card, update }: { card: RootCard; update: (patch: Record<string, unknown>) => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const { width: screenWidth } = useWindowDimensions();
   const partnerId = usePairStore((state) => state.partner[card.id]);
   const half = card.data.half === true;
-  const fits = supportsHalf(card, halfWidgetDp(screenWidth));
+  const fits = supportsHalf(card);
   const label = (selected: boolean, text: string) => (
     <Text style={{ fontSize: 13, color: selected ? colors.accentInk : colors.text, fontFamily: fonts.medium }}>{text}</Text>
   );

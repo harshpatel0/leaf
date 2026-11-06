@@ -1,24 +1,14 @@
 import { create } from 'zustand';
 
-import { PAGE_GUTTER } from '@/consts/layout';
 import type { RootCard } from '@/data/rootStore';
 
 /** Space between the two halves of a row. */
 export const PAIR_GAP = 8;
 
-/** Room for an Android widget in half a Root row (dp): half the feed, less the card's padding. */
-export const halfWidgetDp = (screenWidth: number) => (screenWidth - 2 * PAGE_GUTTER - PAIR_GAP) / 2 - 24;
-
 type Row = RootCard | { header: string; count: number };
 
 /** Set to half width (switched-off cards keep their full width). */
 export const isHalf = (card: RootCard) => card.data.half === true && !card.deactivated;
-
-/** An Android widget that can shrink that far (older cards don't know their width: allowed). */
-export function androidFitsHalf(card: RootCard, halfDp: number): boolean {
-  const min = card.data.minWidthDp;
-  return typeof min !== 'number' || min <= halfDp;
-}
 
 export type RootItem =
   | { kind: 'header'; header: string; count: number }
