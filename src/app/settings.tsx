@@ -20,6 +20,7 @@ import {
   Radio as RadioIcon,
   RotateCcw,
   Rows3,
+  Droplet,
   Lock,
   Download,
   Upload,
@@ -73,6 +74,7 @@ import { IconPackSheet } from "@/components/settings/IconPackSheet";
 import {
   ACCENT_PRESETS,
   SURFACE_STYLE_LABEL,
+  type AccentTone,
   THEME_LABEL,
   THEME_ORDER,
   type SurfaceStyle,
@@ -95,7 +97,7 @@ import { useChangelogStore } from "@/components/ChangelogSheet";
 import { useRootSheetStore, useRootStore } from "@/data/rootStore";
 import { useHiddenAppsStore } from "@/data/hiddenAppsStore";
 import { useIconPackStore } from "@/data/iconPackStore";
-import { useUiStore, type IconSource } from "@/data/uiStore";
+import { useUiStore, type FolderOpenStyle, type IconSource } from "@/data/uiStore";
 import { useColors } from "@/hooks/useColors";
 import { useFontFamily } from "@/hooks/useFontFamily";
 import { backupToFile, confirmRestore } from "@/data/backup";
@@ -126,6 +128,8 @@ type SheetId =
   | "autoCategorise"
   | "liveHidden"
   | "drawerPosition"
+  | "folderOpen"
+  | "accentTone"
   | "connections"
   | "cardData"
   | "pauseIdle"
@@ -156,7 +160,7 @@ const THEME_DESCRIPTION = {
   dark: "Your wallpaper under a dark tint",
   focus: "Pure black, no wallpaper",
   sun: "Pure white, no wallpaper",
-  midnight: "Deep navy, no wallpaper",
+  accent: "Your accent colour, darkened or lightened, no wallpaper",
   you: "Tinted from your system wallpaper (Android 12+)",
 } as const;
 
@@ -196,6 +200,18 @@ const PULL_DOWN_OPTIONS: SheetOption<PullDownMode>[] = [
   { value: "off", label: "Off", description: "No pull-down" },
   { value: "camera", label: "From the camera", description: "Grab just under the camera and pull a blob down. Tiles keeps its own swipe down to close drawers, and hold to peek" },
   { value: "anywhere", label: "From anywhere", description: "Pull down on any page that's at its top. This replaces Tiles' swipe down to close drawers and hold to peek while it's on" },
+];
+
+const FOLDER_OPEN_OPTIONS: SheetOption<FolderOpenStyle>[] = [
+  { value: "full", label: "Fill the pinned area", description: "Like One UI: the folder takes over the whole bottom area. Drag tiles to rearrange" },
+  { value: "bubbles", label: "Bubbles", description: "The apps spring out above the folder as floating bubbles" },
+  { value: "inline", label: "Inline", description: "The apps open beside the folder, pushing the other tiles along" },
+];
+const FOLDER_OPEN_LABEL: Record<FolderOpenStyle, string> = { full: "Fill pinned area", bubbles: "Bubbles", inline: "Inline" };
+
+const ACCENT_TONE_OPTIONS: SheetOption<AccentTone>[] = [
+  { value: "dark", label: "Darkened", description: "A deep shade of your accent - treated as a dark theme" },
+  { value: "light", label: "Lightened", description: "A soft tint of your accent - treated as a light theme" },
 ];
 
 const SURFACE_OPTIONS: SheetOption<SurfaceStyle>[] = [
@@ -311,7 +327,9 @@ export default function SettingsScreen() {
   const setShowPinnedInRoot = useUiStore((state) => state.setShowPinnedInRoot);
   const drawerVertical = useUiStore((state) => state.drawerVertical);
   const drawerHorizontal = useUiStore((state) => state.drawerHorizontal);
-  const folderBubbles = useUiStore((state) => state.folderBubbles);
+  const folderOpen = useUiStore((state) => state.folderOpen);
+  const widgetsMatchTheme = useUiStore((state) => state.widgetsMatchTheme);
+  const accentTone = useUiStore((state) => state.accentTone);
   const autoPinLive = useUiStore((state) => state.autoPinLive);
   const useDrawers = useUiStore((state) => state.useDrawers);
   const doubleTapLock = useUiStore((state) => state.doubleTapLock);
@@ -612,6 +630,17 @@ export default function SettingsScreen() {
             value={THEME_LABEL[theme]}
             onPress={() => setSheet("theme")}
           />
+          {theme === "accent" ? (
+            <Row
+              variant="nav"
+              icon={<Droplet size={18} color={colors.textMuted} />}
+              label="Accent theme"
+              description="Darken your accent for a dark theme, or lighten it for a light one"
+              keywords="accent theme dark light darken lighten tone"
+              value={accentTone === "light" ? "Lightened" : "Darkened"}
+              onPress={() => setSheet("accentTone")}
+            />
+          ) : null}
           <Row
             variant="nav"
             icon={<LayoutGrid size={18} color={colors.textMuted} />}
@@ -700,12 +729,21 @@ export default function SettingsScreen() {
           />
           <Row
             variant="toggle"
+            icon={<LayoutGrid size={18} color={colors.textMuted} />}
+            label="Widgets match the theme"
+            description="Android widgets that use Material You colours are recoloured to Leaf's theme (Android 14 and up). Others keep their own look"
+            keywords="android widgets colour color theme material you dark light recolor"
+            value={widgetsMatchTheme}
+            onValueChange={(on) => useUiStore.getState().setWidgetsMatchTheme(on)}
+          />
+          <Row
+            variant="nav"
             icon={<Rows3 size={18} color={colors.textMuted} />}
-            label="Folders open as bubbles"
-            description="On: a pinned folder's apps spring out above it as floating bubbles. Off: they open inline beside the folder, pushing the other tiles along"
-            keywords="folder bubbles floating inline open burst shelf pinned"
-            value={folderBubbles}
-            onValueChange={(on) => useUiStore.getState().setFolderBubbles(on)}
+            label="How folders open"
+            description="A pinned folder's tiles: filling the pinned area, springing out as bubbles, or inline beside it"
+            keywords="folder bubbles floating inline full screen fullscreen one ui open burst shelf pinned rearrange"
+            value={FOLDER_OPEN_LABEL[folderOpen]}
+            onPress={() => setSheet("folderOpen")}
           />
           <Row
             variant="nav"
@@ -1281,12 +1319,28 @@ export default function SettingsScreen() {
         onSelect={setTheme}
       />
       <OptionSheet
+        visible={sheet === "accentTone"}
+        onClose={closeSheet}
+        title="Accent theme"
+        options={ACCENT_TONE_OPTIONS}
+        selected={accentTone}
+        onSelect={(value) => useUiStore.getState().setAccentTone(value)}
+      />
+      <OptionSheet
         visible={sheet === "surface"}
         onClose={closeSheet}
         title="Surface style"
         options={SURFACE_OPTIONS}
         selected={surfaceStyle}
         onSelect={setSurfaceStyle}
+      />
+      <OptionSheet
+        visible={sheet === "folderOpen"}
+        onClose={closeSheet}
+        title="How folders open"
+        options={FOLDER_OPEN_OPTIONS}
+        selected={folderOpen}
+        onSelect={(value) => useUiStore.getState().setFolderOpen(value)}
       />
       <OptionSheet
         visible={sheet === "font"}

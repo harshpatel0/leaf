@@ -25,7 +25,7 @@ import { useSettingsSearchStore } from '@/context/SettingsSearchContext';
 import { useRootSheetStore, useRootStore } from '@/data/rootStore';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { useUiStore } from '@/data/uiStore';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { SurfaceFill } from '@/ui/Surface';
 import { retireCard } from '@/root/retireCard';
@@ -231,7 +231,7 @@ export function BottomBar() {
   const leafBounce = useBounceStyle('leaf');
   const leafStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - openProgress.value * 0.1 }] }));
 
-  const isLightTheme = theme === 'light' || theme === 'sun';
+  const isLightTheme = useIsLightTheme();
   const nearPage = useUiStore((state) => state.nearPage);
   const placeholder = isSettings
     ? 'Search settings'

@@ -3,8 +3,7 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, G, Polyline } from 'react-native-svg';
 
-import { useUiStore } from '@/data/uiStore';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { flowTileUrl } from '@/root/widgets/traffic/api';
 import type { LatLon, Level, Run } from '@/root/widgets/traffic/geo';
 
@@ -73,8 +72,7 @@ export function TrafficMap({
   style?: StyleProp<ViewStyle>;
 }) {
   const colors = useColors();
-  const theme = useUiStore((state) => state.theme);
-  const dark = theme !== 'light' && theme !== 'sun';
+  const dark = !useIsLightTheme();
   const [size, setSize] = useState({ width: 0, height: 0 });
 
   const view = useMemo(() => {

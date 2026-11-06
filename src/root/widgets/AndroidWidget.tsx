@@ -4,7 +4,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import type { RootCard } from '@/data/rootStore';
-import { useColors } from '@/hooks/useColors';
+import { useUiStore } from '@/data/uiStore';
+import { useColors, useIsLightTheme, useYouSeed } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { AppWidgetView, deleteAndroidWidget, reconfigureAndroidWidget } from '@/native/widgets';
 import { useCardGesture } from '@/root/CardGestureContext';
@@ -34,6 +35,24 @@ const DEFAULT_MAX_DP = 640;
 function clampHeight(data: AndroidWidgetData, h: number): number {
   const max = data.maxHeightDp ?? DEFAULT_MAX_DP;
   return Math.round(Math.min(max, Math.max(data.minHeightDp, h)) / STEP_DP) * STEP_DP;
+}
+
+/** The hosted widget, recoloured to Leaf's theme where it uses Material You colours. */
+function ThemedWidget({ widgetId, autoReload }: { widgetId: number; autoReload?: boolean }) {
+  const match = useUiStore((state) => state.widgetsMatchTheme);
+  const theme = useUiStore((state) => state.theme);
+  const accent = useUiStore((state) => state.accent);
+  const youSeed = useYouSeed();
+  const isLight = useIsLightTheme();
+  return (
+    <AppWidgetView
+      widgetId={widgetId}
+      autoReload={autoReload}
+      colorSeed={match ? (theme === 'you' ? youSeed : accent) : null}
+      leafDark={!isLight}
+      style={StyleSheet.absoluteFill}
+    />
+  );
 }
 
 /**
@@ -79,7 +98,7 @@ function AndroidWidgetBody({ card, expanded, fullscreen, header, update }: Widge
     <View style={styles.gap}>
       {header}
       <View style={[styles.widget, { height }]}>
-        <AppWidgetView widgetId={data.widgetId} style={StyleSheet.absoluteFill} />
+        <ThemedWidget widgetId={data.widgetId} />
       </View>
       {fullscreen ? null : (
         <GestureDetector gesture={resize}>
@@ -125,7 +144,7 @@ export function PinnedAndroidWidget({ card }: { card: RootCard }) {
   const data = card.data as unknown as AndroidWidgetData;
   return (
     <View style={[styles.pinned, { height: data.minHeightDp }]}>
-      <AppWidgetView widgetId={data.widgetId} autoReload style={StyleSheet.absoluteFill} />
+      <ThemedWidget widgetId={data.widgetId} autoReload />
     </View>
   );
 }

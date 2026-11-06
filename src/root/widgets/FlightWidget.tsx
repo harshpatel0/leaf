@@ -6,7 +6,7 @@ import { PageId } from '@/consts/pages';
 import type { RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useAppActive } from '@/hooks/useAppActive';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
@@ -174,7 +174,7 @@ function FlightBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
   const colors = useColors();
   const fonts = useFontFamily();
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
-  const theme = useUiStore((state) => state.theme);
+  const isLight = useIsLightTheme();
   const appActive = useAppActive();
   const open = expanded || fullscreen;
   const onScreen = appActive && (onRoot || fullscreen);
@@ -207,7 +207,7 @@ function FlightBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
     <View style={[styles.gap, fullscreen && showMap && styles.fullRoom]}>
       {showMap && aircraft ? (
         <View style={fullscreen ? styles.mapFull : styles.mapCard}>
-          <FlightMap lat={aircraft.lat} lon={aircraft.lon} track={aircraft.track} opacity={theme === 'dark' || theme === 'focus' ? 0.32 : 0.45} />
+          <FlightMap lat={aircraft.lat} lon={aircraft.lon} track={aircraft.track} opacity={isLight ? 0.45 : 0.32} />
         </View>
       ) : null}
       <View style={styles.top}>

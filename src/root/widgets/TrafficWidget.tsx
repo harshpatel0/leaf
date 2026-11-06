@@ -20,7 +20,7 @@ import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { SETTLE_DELAY } from '@/root/settleDelay';
 import { useAppActive } from '@/hooks/useAppActive';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { Chip, ChipRow, ConnectionsRow, SettingRow, SmallButton } from '@/root/settingsParts';
@@ -119,7 +119,7 @@ function TrafficBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
   const now = useNow();
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   const compact = useUiStore((state) => state.compactCards);
-  const theme = useUiStore((state) => state.theme);
+  const isLight = useIsLightTheme();
   const appActive = useAppActive();
   const active = appActive && (onRoot || fullscreen);
   const error = useTrafficStatus((s) => s.error[card.id] ?? null);
@@ -194,7 +194,7 @@ function TrafficBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
   const source = sourceOf(data, keys);
   // TomTom's traffic layer whenever there's a key for it (it's free), unless the drive is on Google.
   const flowKey = source === 'tomtom' || !routeMode ? keys.tomtom : null;
-  const dimTiles = theme === 'dark' || theme === 'focus' ? 0.4 : 0.5;
+  const dimTiles = isLight ? 0.5 : 0.4;
   const pad = compact ? styles.bleedCompact : styles.bleed;
   const map = showMap ? (
     mode === 'background' ? (

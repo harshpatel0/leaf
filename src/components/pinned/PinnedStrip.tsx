@@ -1,15 +1,20 @@
-import { useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, ZoomIn, ZoomOut, type SharedValue } from 'react-native-reanimated';
+import { Pencil, X } from 'lucide-react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import Animated, { Easing, FadeIn, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, ZoomIn, ZoomOut, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { hasPinnedCardRenderer, renderPinnedCard } from '@/components/pinned/registry';
 import { isShelfItem, LIVE_CARD_ID, usePinnedStore, type PinnedFolder, type PinnedShortcut } from '@/data/pinnedStore';
 import { MEMBER_STAGGER_MS } from '@/components/tiles/ShelfTiles';
 import { useRootStore, type WidgetType } from '@/data/rootStore';
-import { useShelfStore } from '@/data/shelfUiStore';
+import { openFolderEditor, useShelfStore } from '@/data/shelfUiStore';
+import { registerDropTarget } from '@/drag/dragStore';
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { haptics } from '@/utils/haptics';
 import { useUiStore } from '@/data/uiStore';
-import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
+import { BlurActiveContext, Surface, SurfaceFill } from '@/ui/Surface';
 
 /** Each card's share of the tray pull while folding (the rest is the stagger between cards). */
 const FOLD_SPAN = 0.5;
@@ -176,8 +181,13 @@ export function PinnedApps({
 }) {
   const items = usePinnedStore((state) => state.items);
   const openFolderId = useShelfStore((state) => state.openFolderId);
+  const fullScreen = useUiStore((state) => state.folderOpen === 'full');
   const shelf = items.filter(isShelfItem);
   if (shelf.length === 0) return null;
+
+  // One UI style: the open folder takes the whole pinned area.
+  const openFolder = fullScreen && openFolderId ? shelf.find((i) => i.kind === 'folder' && i.id === openFolderId) : undefined;
+  if (openFolder?.kind === 'folder') return <FolderPanel folder={openFolder} renderFolderMember={renderFolderMember} />;
 
   return (
     <View style={styles.apps}>
@@ -209,7 +219,83 @@ export function PinnedApps({
   );
 }
 
+/**
+ * An open folder over the whole pinned area: its name and close button on top, its tiles below.
+ * Hold a tile and drag it onto another to rearrange (members are drop targets), or onto empty
+ * space in the panel to send it to the end. ponytail: no scrolling, so a huge folder grows the
+ * panel - add a ScrollView if folders past ~20 apps turn up.
+ */
+function FolderPanel({ folder, renderFolderMember }: { folder: PinnedFolder; renderFolderMember: (key: string) => React.ReactNode }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const { height } = useWindowDimensions();
+  const dropEnd = useCallback((view: View | null) => registerDropTarget(`folder:${folder.id}`, view, 0), [folder.id]);
+  // The panel takes its final size in the very first layout pass (no height animation, so nothing
+  // reflows mid-open); only opacity and a small rise play on the GPU. Members slide into place on
+  // reorders, but not while the panel is still mounting - that was the opening jitter.
+  const p = useSharedValue(0);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    p.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+    const timer = setTimeout(() => setSettled(true), 400);
+    return () => clearTimeout(timer);
+  }, [p]);
+  const openStyle = useAnimatedStyle(() => ({
+    opacity: p.value,
+    transformOrigin: 'bottom',
+    transform: [{ translateY: (1 - p.value) * 16 }, { scale: 0.97 + 0.03 * p.value }],
+  }));
+  return (
+    <Animated.View style={openStyle}>
+      <View ref={dropEnd} collapsable={false}>
+        <Surface material="card" radius={28} style={{ minHeight: height * 0.5 }}>
+          <View style={styles.panelHeader}>
+            <Text style={[styles.panelTitle, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
+              {folder.name}
+            </Text>
+            <Pressable hitSlop={10} onPress={() => openFolderEditor(folder.id)}>
+              <Pencil size={18} color={colors.textMuted} />
+            </Pressable>
+            <Pressable
+              hitSlop={10}
+              onPress={() => {
+                haptics.step();
+                useShelfStore.setState({ openFolderId: null });
+              }}
+            >
+              <X size={22} color={colors.text} />
+            </Pressable>
+          </View>
+          <View style={styles.apps}>
+            {folder.packageNames.map((key, i) => (
+              <Animated.View
+                key={key}
+                layout={settled ? LinearTransition.duration(220) : undefined}
+                entering={FadeIn.duration(160).delay(Math.min(i, 8) * 25)}
+              >
+                {renderFolderMember(key)}
+              </Animated.View>
+            ))}
+          </View>
+        </Surface>
+      </View>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
+  panelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 8,
+  },
+  panelTitle: {
+    flex: 1,
+    fontSize: 22,
+  },
   veil: {
     position: 'absolute',
     left: 0,

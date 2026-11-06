@@ -146,7 +146,14 @@ export function finishDrag(target: string | null) {
     if (isShortcut) tiles.moveAppToDrawer(pkg, null);
   };
 
-  if (target.startsWith('folder:')) {
+  if (target.startsWith('member:')) {
+    // On a tile of an open folder: it takes that place (reordering, or joining from outside).
+    const beforeKey = target.slice('member:'.length);
+    const folder = folderOf(pinned.items, beforeKey);
+    if (beforeKey === pkg || isFolder || !folder) return;
+    pinned.addToFolder(folder.id, pkg, beforeKey);
+    if (isShortcut) tiles.moveAppToDrawer(pkg, null);
+  } else if (target.startsWith('folder:')) {
     const folderId = target.slice('folder:'.length);
     if (target === pkg) return;
     // A folder dropped on a folder moves along the shelf; anything else goes inside.

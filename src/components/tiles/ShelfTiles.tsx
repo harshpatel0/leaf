@@ -157,7 +157,7 @@ export function FolderTile({ folder, cell, pad, tileHeight, source }: { folder: 
   const targeted = useDragStore((state) => state.hover === key && state.drag?.pkg !== key);
   const bounceStyle = useBounceStyle(`app:${key}`);
   const boxRef = useRef<View | null>(null);
-  const bubbles = useUiStore((state) => state.folderBubbles);
+  const bubbles = useUiStore((state) => state.folderOpen === 'bubbles');
   const setView = useCallback(
     (view: View | null) => {
       boxRef.current = view;

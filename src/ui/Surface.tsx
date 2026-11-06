@@ -10,11 +10,11 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { CARD_FILLS, youParts, SEE_THROUGH_CARD, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
+import { accentParts, CARD_FILLS, youParts, type AccentTone, SEE_THROUGH_CARD, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 import { useBlurTarget } from '@/context/BlurTargetContext';
 import { useBackgroundUri } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
-import { paletteFor, useColors, useSeeThrough, useYouSeed } from '@/hooks/useColors';
+import { paletteFor, useColors, useIsLightTheme, useSeeThrough, useThemeVariant } from '@/hooks/useColors';
 
 export type { SurfaceMaterial };
 
@@ -68,17 +68,18 @@ function paintFor(
   onCard: boolean,
   seed: string,
 ): Paint {
-  const key = `${theme === 'you' ? seed : ''}|${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}|${seeThrough ? 1 : 0}|${onCard ? 1 : 0}`;
+  const key = `${theme === 'you' || theme === 'accent' ? seed : ''}|${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}|${seeThrough ? 1 : 0}|${onCard ? 1 : 0}`;
   const cached = paintCache.get(key);
   if (cached) return cached;
   const colors = paletteFor(theme, surfaceStyle, accent, seeThrough, seed);
   let paint: Paint;
   switch (material) {
     case 'card': {
-      const fill = theme === 'you' ? youParts(seed).card : CARD_FILLS[theme][surfaceStyle];
+      const you = theme === 'you' ? youParts(seed) : theme === 'accent' ? accentParts(accent, seed as AccentTone) : null;
+      const fill = you ? you.card[surfaceStyle] : CARD_FILLS[theme][surfaceStyle];
       const blur = fill.blurTint !== null && canFrost;
       // See-through: nothing to blur, so a firm tint keeps text on it readable.
-      const seeThroughTint = seeThrough ? SEE_THROUGH_CARD[theme] : undefined;
+      const seeThroughTint = seeThrough ? (you?.seeThroughCard ?? SEE_THROUGH_CARD[theme]) : undefined;
       paint = {
         color: blur ? fill.tint : (seeThroughTint ?? fill.fallback),
         blurTint: blur ? fill.blurTint : null,
@@ -129,7 +130,7 @@ function usePaint(material: SurfaceMaterial, pressed: boolean): Paint {
   const accent = useUiStore((state) => state.accent);
   const blurEnabled = useUiStore((state) => state.blurEnabled);
   const onCard = useContext(OnCardContext);
-  const seed = useYouSeed();
+  const seed = useThemeVariant();
   return paintFor(material, pressed, theme, surfaceStyle, accent, blurEnabled && hasBlurTarget, seeThrough, onCard, seed);
 }
 
@@ -195,8 +196,7 @@ export function BlurOverlay({ style }: { style?: StyleProp<ViewStyle> }) {
   const uri = useBackgroundUri();
   const hasBlurTarget = useBlurTarget() !== null;
   const blurEnabled = useUiStore((state) => state.blurEnabled);
-  const theme = useUiStore((state) => state.theme);
-  const light = theme === 'light' || theme === 'sun';
+  const light = useIsLightTheme();
   const frosted = blurEnabled && hasBlurTarget;
   const tint = light ? (frosted ? 'rgba(248, 248, 246, 0.58)' : 'rgba(248, 248, 246, 0.82)') : frosted ? 'rgba(10, 10, 10, 0.55)' : 'rgba(10, 10, 10, 0.8)';
   return (

@@ -5,8 +5,7 @@ import { StyleSheet, Text, View, type LayoutChangeEvent, type StyleProp, type Vi
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Polygon, Polyline, Rect, Stop } from 'react-native-svg';
 
-import { useUiStore } from '@/data/uiStore';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import type { GpsFix } from '@/location/locationStore';
 import { toKmh, zoomForSpeed } from '@/root/widgets/gps/gpsStore';
@@ -67,8 +66,7 @@ export interface FlightPin {
  */
 export function GpsMap({ fix, flights, route = null, style }: { fix: GpsFix | null; flights: FlightPin[]; route?: MapRoute | null; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();
-  const theme = useUiStore((state) => state.theme);
-  const dark = theme !== 'light' && theme !== 'sun';
+  const dark = !useIsLightTheme();
   const [size, setSize] = useState({ width: 0, height: 0 });
 
   // Speed is smoothed (a GPS speed jitters) before it sets the zoom.

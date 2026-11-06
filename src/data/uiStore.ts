@@ -4,7 +4,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { mmkvStorage } from '@/data/storage';
 import { DEFAULT_PAGE, PageId } from '@/consts/pages';
 import type { FontFamilyId } from '@/consts/fonts';
-import { DEFAULT_ACCENT, type SurfaceStyle, type ThemeId } from '@/consts/colors';
+import { DEFAULT_ACCENT, type AccentTone, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 
 export type IconSource = 'system' | 'lineart' | 'iconpack';
 
@@ -12,6 +12,8 @@ export type IconSource = 'system' | 'lineart' | 'iconpack';
 export type DrawerVertical = 'top' | 'middle' | 'bottom';
 export type DrawerHorizontal = 'left' | 'center' | 'right';
 export type Theme = ThemeId;
+
+export type FolderOpenStyle = 'inline' | 'bubbles' | 'full';
 
 interface UiState {
   currentPage: PageId;
@@ -35,6 +37,8 @@ interface UiState {
   theme: Theme;
   /** Hex accent color - Ratio lime by default. */
   accent: string;
+  /** The Accent theme: the accent darkened (a dark theme) or lightened (a light one). */
+  accentTone: AccentTone;
   /** Classic (flat, Ratio v2/v3) or Glass (frosted, Ratio v4+) tiles and cards. */
   surfaceStyle: SurfaceStyle;
   /** Global haptic strength, 0 (off) to 1. Subtle by default. */
@@ -52,7 +56,10 @@ interface UiState {
   /** A double tap on a blank spot of a home page locks the screen (needs accessibility access). */
   doubleTapLock: boolean;
   /** Shelf folders open as floating bubbles above the folder. Off (default): its tiles open inline beside it. */
-  folderBubbles: boolean;
+  /** How a pinned folder opens: its tiles beside it, as bubbles above it, or filling the pinned area (One UI). */
+  folderOpen: FolderOpenStyle;
+  /** Android widgets that use Material You colours are recoloured to Leaf's theme (Android 14+). */
+  widgetsMatchTheme: boolean;
   drawerVertical: DrawerVertical;
   drawerHorizontal: DrawerHorizontal;
   /** Pinned tiles wait below the screen until a gentle swipe up on Tiles. */
@@ -110,6 +117,7 @@ interface UiState {
   setFontFamily: (fontFamily: FontFamilyId) => void;
   setTheme: (theme: Theme) => void;
   setAccent: (accent: string) => void;
+  setAccentTone: (accentTone: AccentTone) => void;
   setSurfaceStyle: (surfaceStyle: SurfaceStyle) => void;
   setHapticStrength: (hapticStrength: number) => void;
   setShowPinnedInRoot: (showPinnedInRoot: boolean) => void;
@@ -119,7 +127,8 @@ interface UiState {
   setProgressAsLive: (progressAsLive: boolean) => void;
   hideFromLive: (packageName: string) => void;
   unhideFromLive: (packageName: string) => void;
-  setFolderBubbles: (folderBubbles: boolean) => void;
+  setFolderOpen: (folderOpen: FolderOpenStyle) => void;
+  setWidgetsMatchTheme: (widgetsMatchTheme: boolean) => void;
   setDrawerPosition: (vertical: DrawerVertical, horizontal: DrawerHorizontal) => void;
   setHidePinnedTiles: (hidePinnedTiles: boolean) => void;
   setRememberPullOut: (rememberPullOut: boolean) => void;
@@ -157,6 +166,7 @@ export const useUiStore = create<UiState>()(
       fontFamily: 'jost',
       theme: 'dark',
       accent: DEFAULT_ACCENT,
+      accentTone: 'dark',
       surfaceStyle: 'classic',
       hapticStrength: 0.4,
       showPinnedInRoot: true,
@@ -165,7 +175,8 @@ export const useUiStore = create<UiState>()(
       progressAsLive: false,
       useDrawers: true,
       doubleTapLock: false,
-      folderBubbles: false,
+      folderOpen: 'full',
+      widgetsMatchTheme: true,
       drawerVertical: 'bottom',
       drawerHorizontal: 'left',
       hidePinnedTiles: true,
@@ -203,6 +214,7 @@ export const useUiStore = create<UiState>()(
       setFontFamily: (fontFamily) => set({ fontFamily }),
       setTheme: (theme) => set({ theme }),
       setAccent: (accent) => set({ accent }),
+      setAccentTone: (accentTone) => set({ accentTone }),
       setSurfaceStyle: (surfaceStyle) => set({ surfaceStyle }),
       setHapticStrength: (hapticStrength) => set({ hapticStrength: Math.min(1, Math.max(0, hapticStrength)) }),
       setShowPinnedInRoot: (showPinnedInRoot) => set({ showPinnedInRoot }),
@@ -214,7 +226,8 @@ export const useUiStore = create<UiState>()(
         set((state) =>
           state.liveHiddenPackages.includes(packageName) ? state : { liveHiddenPackages: [...state.liveHiddenPackages, packageName] },
         ),
-      setFolderBubbles: (folderBubbles) => set({ folderBubbles }),
+      setFolderOpen: (folderOpen) => set({ folderOpen }),
+      setWidgetsMatchTheme: (widgetsMatchTheme) => set({ widgetsMatchTheme }),
       setDrawerPosition: (drawerVertical, drawerHorizontal) => set({ drawerVertical, drawerHorizontal }),
       setHidePinnedTiles: (hidePinnedTiles) => set({ hidePinnedTiles }),
       setRememberPullOut: (rememberPullOut) => set({ rememberPullOut }),
@@ -245,12 +258,17 @@ export const useUiStore = create<UiState>()(
     }),
     {
       name: 'canopy.ui',
-      version: 2,
-      // v1: pinned tiles tuck away by default. v2: Fraunces became Source Serif 4.
+      version: 4,
+      // v1: pinned tiles tuck away by default. v2: Fraunces became Source Serif 4. v3: folderBubbles became folderOpen. v4: Midnight became the Accent theme.
       migrate: (persisted, version) => {
         let state = persisted as Partial<UiState>;
         if (version < 1) state = { ...state, hidePinnedTiles: true };
         if ((state.fontFamily as string) === 'fraunces') state = { ...state, fontFamily: 'source-serif' };
+        if (version < 3) {
+          const { folderBubbles, ...rest } = state as Partial<UiState> & { folderBubbles?: boolean };
+          state = { ...rest, folderOpen: folderBubbles ? 'bubbles' : 'inline' };
+        }
+        if (version < 4 && (state.theme as string) === 'midnight') state = { ...state, theme: 'accent' };
         return state;
       },
       storage: createJSONStorage(() => mmkvStorage),
@@ -262,6 +280,7 @@ export const useUiStore = create<UiState>()(
         fontFamily: state.fontFamily,
         theme: state.theme,
         accent: state.accent,
+        accentTone: state.accentTone,
         surfaceStyle: state.surfaceStyle,
         hapticStrength: state.hapticStrength,
         showPinnedInRoot: state.showPinnedInRoot,
@@ -270,7 +289,8 @@ export const useUiStore = create<UiState>()(
         progressAsLive: state.progressAsLive,
         useDrawers: state.useDrawers,
         doubleTapLock: state.doubleTapLock,
-        folderBubbles: state.folderBubbles,
+        folderOpen: state.folderOpen,
+        widgetsMatchTheme: state.widgetsMatchTheme,
         drawerVertical: state.drawerVertical,
         drawerHorizontal: state.drawerHorizontal,
         hidePinnedTiles: state.hidePinnedTiles,

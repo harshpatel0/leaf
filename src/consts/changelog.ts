@@ -21,6 +21,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.3',
+    date: '2026-11-06',
+    changes: [
+      { kind: 'new', text: 'Pinned folders can open full screen, like One UI: the folder takes over the whole pinned area.' },
+      { kind: 'new', text: 'Rearrange the tiles in a folder by holding one and dragging it to a new spot.' },
+      { kind: 'improved', text: 'A new “How folders open” setting picks between filling the pinned area, bubbles and inline.' },
+      { kind: 'new', text: 'Accent theme: your accent colour, darkened for a dark theme or lightened for a light one. It replaces Midnight.' },
+      { kind: 'improved', text: 'The Material You theme now shows your background picture, like Dark and Light do.' },
+      { kind: 'improved', text: 'Android widgets that use Material You colours are recoloured to match your Leaf theme (Android 14 and up). Switch it off in Settings.' },
+    ],
+  },
+  {
     version: '1.10.2',
     date: '2026-11-06',
     changes: [

@@ -7,7 +7,10 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.content.res.Configuration
+import android.graphics.Color
 import android.util.SizeF
+import android.util.SparseIntArray
 import android.view.ViewGroup
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
@@ -37,6 +40,68 @@ class AppWidgetView(context: Context, appContext: AppContext) : ExpoView(context
   var autoReload = false
   private val reloadCheck = Runnable { reloadIfStale() }
 
+  /** Leaf's seed colour and whether Leaf's theme is dark; null seed = leave the widget's own colours. */
+  private var seedColor: Int? = null
+  private var leafDark = true
+
+  /** The last values the props gave, so each prop can re-apply with the other. */
+  var seedProp: String? = null
+  var leafDarkProp = true
+
+  fun setColors(seed: String?, dark: Boolean) {
+    seedProp = seed
+    leafDarkProp = dark
+    seedColor = seed?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+    leafDark = dark
+    applyColors()
+  }
+
+  /**
+   * Android 14+: widgets that use the system's Material You colours get Leaf's instead - a tonal
+   * ramp of the seed. Android numbers tones from 0 (white) to 1000 (black); when Leaf's light/dark
+   * differs from the phone's, the ramp is flipped, so the widget reads in Leaf's theme.
+   */
+  private fun applyColors() {
+    if (Build.VERSION.SDK_INT < 34) return
+    val host = hostView ?: return
+    val seed = seedColor
+    if (seed == null) {
+      host.resetColorResources()
+      return
+    }
+    val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val flip = leafDark != systemDark
+    val hsv = FloatArray(3)
+    Color.colorToHSV(seed, hsv)
+    val sat = hsv[1].coerceIn(0.25f, 1f)
+    val map = SparseIntArray()
+    for ((group, chroma, hueShift) in GROUPS) {
+      for (tone in TONES) {
+        val id = resources.getIdentifier("system_${group}_$tone", "color", "android")
+        if (id == 0) continue
+        var light = 1f - tone / 1000f
+        if (flip) light = 1f - light
+        map.put(id, hsl((hsv[0] + hueShift) % 360f, sat * chroma, light))
+      }
+    }
+    host.setColorResources(map)
+  }
+
+  private fun hsl(h: Float, s: Float, l: Float): Int {
+    val c = (1f - Math.abs(2f * l - 1f)) * s
+    val x = c * (1f - Math.abs((h / 60f) % 2f - 1f))
+    val m = l - c / 2f
+    val (r, g, b) = when ((h / 60f).toInt() % 6) {
+      0 -> Triple(c, x, 0f)
+      1 -> Triple(x, c, 0f)
+      2 -> Triple(0f, c, x)
+      3 -> Triple(0f, x, c)
+      4 -> Triple(x, 0f, c)
+      else -> Triple(c, 0f, x)
+    }
+    return Color.rgb(((r + m) * 255).toInt().coerceIn(0, 255), ((g + m) * 255).toInt().coerceIn(0, 255), ((b + m) * 255).toInt().coerceIn(0, 255))
+  }
+
   fun setWidgetId(id: Int) {
     if (id == widgetId) return
     unregister()
@@ -58,6 +123,7 @@ class AppWidgetView(context: Context, appContext: AppContext) : ExpoView(context
     removeAllViews()
     addView(view, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     hostView = view
+    applyColors()
     return true
   }
 
@@ -155,6 +221,15 @@ class AppWidgetView(context: Context, appContext: AppContext) : ExpoView(context
   }
 
   companion object {
+    private val TONES = listOf(0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000)
+    /** Palette group, how much of the seed's colour it carries, and its hue shift. */
+    private val GROUPS = listOf(
+      Triple("accent1", 1f, 0f),
+      Triple("accent2", 0.5f, 0f),
+      Triple("accent3", 0.6f, 60f),
+      Triple("neutral1", 0.08f, 0f),
+      Triple("neutral2", 0.16f, 0f),
+    )
     private const val SETTLE_MS = 120L
     private const val RELOAD_CHECK_MS = 1500L
     /** Don't ask a widget to update more often than this. */

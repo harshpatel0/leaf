@@ -126,6 +126,11 @@ function withoutInFolders(items: PinnedItem[], pkg: string): PinnedItem[] {
   });
 }
 
+function insertBefore(list: string[], key: string, beforeKey?: string): string[] {
+  const at = beforeKey ? list.indexOf(beforeKey) : -1;
+  return at < 0 ? [...list, key] : [...list.slice(0, at), key, ...list.slice(at)];
+}
+
 interface PinnedState {
   items: PinnedItem[];
   pin: (item: NewPinnedItem) => void;
@@ -145,8 +150,8 @@ interface PinnedState {
   removeFromShelf: (key: string) => void;
   /** A new folder on the shelf holding `packageName` (an app, or a shortcut key), where it was. Returns its id. */
   createFolder: (packageName: string, name?: string) => string;
-  /** Moves the app into the folder (out of the shelf, or out of another folder). */
-  addToFolder: (folderId: string, packageName: string) => void;
+  /** Moves the app into the folder (out of the shelf, or out of another folder), at the end or just before `beforeKey`. Also reorders within a folder. */
+  addToFolder: (folderId: string, packageName: string, beforeKey?: string) => void;
   /** Takes the app out of its folder, back onto the shelf just after the folder. */
   removeFromFolder: (folderId: string, packageName: string) => void;
   renameFolder: (folderId: string, name: string) => void;
@@ -220,7 +225,7 @@ export const usePinnedStore = create<PinnedState>()(
         return id;
       },
 
-      addToFolder: (folderId, packageName) =>
+      addToFolder: (folderId, packageName, beforeKey) =>
         set((state) => {
           const rest = withoutInFolders(
             state.items.filter((item) => !isMember(item, packageName)),
@@ -229,7 +234,7 @@ export const usePinnedStore = create<PinnedState>()(
           return {
             items: rest.map((item) =>
               item.kind === 'folder' && item.id === folderId
-                ? { ...item, packageNames: [...item.packageNames, packageName] }
+                ? { ...item, packageNames: insertBefore(item.packageNames, packageName, beforeKey) }
                 : item,
             ),
           };

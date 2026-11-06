@@ -1,4 +1,7 @@
 import {
+  accentParts,
+  isLightTheme,
+  type AccentTone,
   BASE_PALETTE_BY_THEME,
   DEFAULT_YOU_SEED,
   youParts,
@@ -26,18 +29,20 @@ const cache = new Map<string, ColorPalette>();
  * blur), so Glass tiles get a firm tint to keep their text readable.
  */
 export function paletteFor(theme: ThemeId, surfaceStyle: SurfaceStyle, accent: string, seeThrough = false, seed = DEFAULT_YOU_SEED): ColorPalette {
-  const key = `${theme}|${surfaceStyle}|${accent}|${seeThrough ? 1 : 0}|${theme === 'you' ? seed : ''}`;
+  // `seed` is the theme's extra input: the Material You seed colour, or the Accent theme's dark/light tone.
+  const key = `${theme}|${surfaceStyle}|${accent}|${seeThrough ? 1 : 0}|${theme === 'you' || theme === 'accent' ? seed : ''}`;
   let palette = cache.get(key);
   if (!palette) {
-    const tinted = seeThrough && surfaceStyle === 'glass' ? SEE_THROUGH_GLASS_TILES[theme] : undefined;
-    const you = theme === 'you' ? youParts(seed) : null;
+    const you = theme === 'you' ? youParts(seed) : theme === 'accent' ? accentParts(accent, seed as AccentTone) : null;
+    const tinted = seeThrough && surfaceStyle === 'glass' ? (you?.seeThroughTiles ?? SEE_THROUGH_GLASS_TILES[theme]) : undefined;
     palette = {
       ...(you?.base ?? BASE_PALETTE_BY_THEME[theme]),
-      ...(tinted ?? you?.tiles ?? TILE_FILLS[theme][surfaceStyle]),
-      background: you?.base.background ?? pageBackground(theme, surfaceStyle),
+      ...(tinted ?? you?.tiles[surfaceStyle] ?? TILE_FILLS[theme][surfaceStyle]),
+      // Glass leaves the picture untouched, Classic tints it - as for Dark.
+      background: theme === 'you' && surfaceStyle === 'glass' ? 'transparent' : (you?.base.background ?? pageBackground(theme, surfaceStyle)),
       accent,
       // Sun is pure white: a light lime as text is hard to read there, so it's a little darker.
-      accentText: theme === 'sun' ? darken(accent, 0.28) : accent,
+      accentText: theme === 'sun' ? darken(accent, 0.28) : theme === 'accent' && seed === 'light' ? darken(accent, 0.4) : accent,
       accentInk: inkFor(accent),
     };
     cache.set(key, palette);
@@ -48,7 +53,7 @@ export function paletteFor(theme: ThemeId, surfaceStyle: SurfaceStyle, accent: s
 /** The active palette: theme base + user accent + Classic/Glass tile fills. */
 export function useColors(): ColorPalette {
   const seeThrough = useSeeThrough();
-  const seed = useYouSeed();
+  const seed = useThemeVariant();
   // Returns the cached object, so it only re-renders when the palette really changes.
   return useUiStore((state) => paletteFor(state.theme, state.surfaceStyle, state.accent, seeThrough, seed));
 }
@@ -61,4 +66,16 @@ export function useSeeThrough(): boolean {
 /** The Material You seed colour: from Leaf's background picture, else the system accent. */
 export function useYouSeed(): string {
   return useBackgroundStore((state) => state.seed) ?? DEFAULT_YOU_SEED;
+}
+
+/** The Material You seed, or (Accent theme) its dark/light tone: the one extra input a themed palette needs. */
+export function useThemeVariant(): string {
+  const tone = useUiStore((state) => (state.theme === 'accent' ? state.accentTone : null));
+  const seed = useYouSeed();
+  return tone ?? seed;
+}
+
+/** Light, Sun, or the lightened Accent theme. */
+export function useIsLightTheme(): boolean {
+  return useUiStore((state) => isLightTheme(state.theme, state.accentTone));
 }

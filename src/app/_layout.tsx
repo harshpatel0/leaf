@@ -85,6 +85,7 @@ function StableInsets({ children }: { children: React.ReactNode }) {
 export default function RootLayout() {
   const colors = useColors();
   const theme = useUiStore((state) => state.theme);
+  const accentTone = useUiStore((state) => state.accentTone);
   const backgroundUri = useBackgroundUri();
   const blurTargetRef = useRef<View>(null);
   const sheetApp = useAppSheetStore((state) => state.app);
@@ -143,7 +144,7 @@ export default function RootLayout() {
 
             <BlurTargetContext.Provider value={drawsPicture ? blurTargetRef : null}>
               {/* Light's pages show your picture, so status icons stay white there; only Sun is white. */}
-              <StatusBar style={theme === 'sun' ? 'dark' : 'light'} />
+              <StatusBar style={theme === 'sun' || (theme === 'accent' && accentTone === 'light') ? 'dark' : 'light'} />
               <Stack
                 screenOptions={{
                   headerShown: false,

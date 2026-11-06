@@ -158,30 +158,6 @@ const SUN_BASE: BasePalette = {
   glassHairline: 'rgba(0, 0, 0, 0.03)',
 };
 
-/** Solid deep navy - a calm, cool dark theme with no wallpaper. */
-const MIDNIGHT_BASE: BasePalette = {
-  background: '#0B1020',
-  backgroundSolid: '#0B1020',
-  surface: '#121A30',
-  surfaceElevated: '#1A2440',
-  border: 'rgba(160, 190, 255, 0.10)',
-  borderStrong: 'rgba(160, 190, 255, 0.20)',
-
-  text: '#E6ECFF',
-  textMuted: 'rgba(210, 222, 255, 0.62)',
-  textFaint: 'rgba(210, 222, 255, 0.38)',
-
-  onPage: '#E6ECFF',
-  onPageMuted: 'rgba(210, 222, 255, 0.62)',
-  onPageFaint: 'rgba(210, 222, 255, 0.38)',
-  onPageShadow: 'transparent',
-
-  danger: '#FF5C6C',
-
-  overlayScrim: 'rgba(3, 6, 16, 0.6)',
-  glassHairline: 'rgba(160, 190, 255, 0.06)',
-};
-
 /**
  * Material You: a dark theme tinted from one seed colour - the dominant colour
  * of Leaf's own background picture (see backgroundStore), else the system's
@@ -214,13 +190,25 @@ function fromHsl(h: number, s: number, l: number): string {
 
 interface YouParts {
   base: BasePalette;
-  tiles: TileFills;
-  card: CardFill;
+  tiles: Record<SurfaceStyle, TileFills>;
+  card: Record<SurfaceStyle, CardFill>;
+  /** Cards and Glass tiles over the bare system wallpaper (nothing to blur): a firm tint. */
+  seeThroughCard: string;
+  seeThroughTiles: TileFills;
 }
 
 const youCache = new Map<string, YouParts>();
 
-/** Tones of the seed's hue, Material-style: low-chroma surfaces, a lighter tile highlight. */
+/** `#rrggbb` as an rgba() with this alpha. */
+function alpha(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+/**
+ * Tones of the seed's hue, Material-style, laid over the background picture like Dark does:
+ * a tinted page, frosted cards, tonal tiles.
+ */
 export function youParts(seed: string): YouParts {
   let parts = youCache.get(seed);
   if (parts) return parts;
@@ -229,44 +217,116 @@ export function youParts(seed: string): YouParts {
   const bg = tone(0.35, 0.08);
   const surface = tone(0.4, 0.12);
   const elevated = tone(0.4, 0.17);
-  const text = tone(0.15, 0.92);
   const tile = tone(0.5, 0.16);
+  const tileHi = tone(0.45, 0.42);
   parts = {
     base: {
-      background: bg,
+      background: alpha(bg, 0.62),
       backgroundSolid: bg,
       surface,
       surfaceElevated: elevated,
       border: 'rgba(255, 255, 255, 0.08)',
       borderStrong: 'rgba(255, 255, 255, 0.16)',
-      text,
+      text: tone(0.15, 0.92),
       textMuted: 'rgba(255, 255, 255, 0.68)',
       textFaint: 'rgba(255, 255, 255, 0.45)',
-      onPage: text,
-      onPageMuted: 'rgba(255, 255, 255, 0.68)',
-      onPageFaint: 'rgba(255, 255, 255, 0.45)',
-      onPageShadow: 'transparent',
+      // Drawn on the picture, so white with a soft shadow like Dark.
+      onPage: '#FFFFFF',
+      onPageMuted: 'rgba(255, 255, 255, 0.78)',
+      onPageFaint: 'rgba(255, 255, 255, 0.58)',
+      onPageShadow: 'rgba(0, 0, 0, 0.45)',
       danger: '#F2B8B5',
       overlayScrim: 'rgba(0, 0, 0, 0.55)',
       glassHairline: 'rgba(255, 255, 255, 0.06)',
     },
-    tiles: { tile, tilePressed: tone(0.5, 0.22), tileBorder: 'transparent', tileBright: tone(0.45, 0.42) },
-    card: { blurTint: null, tint: surface, fallback: surface, border: 'transparent' },
+    tiles: {
+      classic: { tile, tilePressed: tone(0.5, 0.22), tileBorder: 'transparent', tileBright: tileHi },
+      glass: { tile: alpha(tile, 0.55), tilePressed: alpha(tone(0.5, 0.22), 0.7), tileBorder: 'rgba(255, 255, 255, 0.10)', tileBright: alpha(tileHi, 0.8) },
+    },
+    card: {
+      classic: { blurTint: 'dark', tint: alpha(surface, 0.4), fallback: alpha(surface, 0.55), border: 'rgba(255, 255, 255, 0.07)' },
+      glass: { blurTint: 'default', tint: alpha(surface, 0.2), fallback: alpha(surface, 0.4), border: 'rgba(255, 255, 255, 0.12)' },
+    },
+    seeThroughCard: alpha(surface, 0.7),
+    seeThroughTiles: { tile: alpha(tile, 0.7), tilePressed: alpha(tone(0.5, 0.22), 0.8), tileBorder: 'rgba(255, 255, 255, 0.10)', tileBright: alpha(tileHi, 0.8) },
   };
   youCache.set(seed, parts);
   return parts;
 }
 
-export type ThemeId = 'light' | 'dark' | 'focus' | 'sun' | 'midnight' | 'you';
+/**
+ * The Accent theme: the user's accent colour, darkened (treated as a dark theme) or lightened
+ * (treated as a light one). Solid, no wallpaper.
+ */
+export type AccentTone = 'dark' | 'light';
 
-export const THEME_ORDER: ThemeId[] = ['light', 'dark', 'focus', 'sun', 'midnight', 'you'];
+const PLACEHOLDER_ACCENT = '#E4FF3A';
+const accentCache = new Map<string, YouParts>();
+
+export function accentParts(accent: string, tone: AccentTone): YouParts {
+  const key = `${accent}|${tone}`;
+  let parts = accentCache.get(key);
+  if (parts) return parts;
+  const light = tone === 'light';
+  const [h, sat] = toHsl(accent);
+  const t = (chroma: number, l: number) => fromHsl(h, Math.min(sat, 0.9) * chroma, l);
+  const bg = light ? t(0.5, 0.93) : t(0.35, 0.08);
+  const surface = light ? t(0.4, 0.97) : t(0.4, 0.12);
+  const tile = light ? t(0.5, 0.88) : t(0.5, 0.16);
+  const text = light ? t(0.4, 0.1) : t(0.15, 0.92);
+  const ink = light ? '0, 0, 0' : '255, 255, 255';
+  const muted = `rgba(${ink}, ${light ? 0.6 : 0.68})`;
+  const faint = `rgba(${ink}, ${light ? 0.38 : 0.45})`;
+  const tiles: TileFills = {
+    tile,
+    tilePressed: light ? t(0.5, 0.82) : t(0.5, 0.22),
+    tileBorder: 'transparent',
+    tileBright: light ? t(0.4, 0.98) : t(0.45, 0.42),
+  };
+  const card: CardFill = { blurTint: null, tint: surface, fallback: surface, border: 'transparent' };
+  parts = {
+    base: {
+      background: bg,
+      backgroundSolid: bg,
+      surface,
+      surfaceElevated: light ? t(0.45, 0.89) : t(0.4, 0.17),
+      border: `rgba(${ink}, 0.08)`,
+      borderStrong: `rgba(${ink}, 0.16)`,
+      text,
+      textMuted: muted,
+      textFaint: faint,
+      onPage: text,
+      onPageMuted: muted,
+      onPageFaint: faint,
+      onPageShadow: 'transparent',
+      danger: light ? '#D23B3B' : '#F2B8B5',
+      overlayScrim: light ? 'rgba(0, 0, 0, 0.25)' : 'rgba(0, 0, 0, 0.55)',
+      glassHairline: `rgba(${ink}, 0.05)`,
+    },
+    tiles: { classic: tiles, glass: tiles },
+    card: { classic: card, glass: card },
+    seeThroughCard: surface,
+    seeThroughTiles: tiles,
+  };
+  accentCache.set(key, parts);
+  return parts;
+}
+
+/** Light themes: Light, Sun, and the Accent theme when lightened. */
+export function isLightTheme(theme: ThemeId, tone: AccentTone): boolean {
+  return theme === 'light' || theme === 'sun' || (theme === 'accent' && tone === 'light');
+}
+
+export type ThemeId = 'light' | 'dark' | 'focus' | 'sun' | 'you' | 'accent';
+
+export const THEME_ORDER: ThemeId[] = ['light', 'dark', 'focus', 'sun', 'you', 'accent'];
 
 export const THEME_LABEL: Record<ThemeId, string> = {
   light: 'Light',
   dark: 'Dark',
   focus: 'Focus',
   sun: 'Sun',
-  midnight: 'Midnight',
+  accent: 'Accent',
   you: 'Material You',
 };
 
@@ -275,7 +335,7 @@ export const BASE_PALETTE_BY_THEME: Record<ThemeId, BasePalette> = {
   light: LIGHT_BASE,
   focus: FOCUS_BASE,
   sun: SUN_BASE,
-  midnight: MIDNIGHT_BASE,
+  accent: accentParts(PLACEHOLDER_ACCENT, 'dark').base,
   you: youParts(DEFAULT_YOU_SEED).base,
 };
 
@@ -285,8 +345,8 @@ export const THEME_SHOWS_WALLPAPER: Record<ThemeId, boolean> = {
   light: true,
   focus: false,
   sun: false,
-  midnight: false,
-  you: false,
+  accent: false,
+  you: true,
 };
 
 /**
@@ -321,16 +381,8 @@ export const TILE_FILLS: Record<ThemeId, Record<SurfaceStyle, TileFills>> = {
       tileBright: 'rgba(255, 255, 255, 0.24)',
     },
   },
-  you: { classic: youParts(DEFAULT_YOU_SEED).tiles, glass: youParts(DEFAULT_YOU_SEED).tiles },
-  midnight: {
-    classic: { tile: '#141C34', tilePressed: '#1E2848', tileBorder: 'transparent', tileBright: '#3A4A78' },
-    glass: {
-      tile: 'rgba(160, 190, 255, 0.08)',
-      tilePressed: 'rgba(160, 190, 255, 0.15)',
-      tileBorder: 'rgba(160, 190, 255, 0.10)',
-      tileBright: 'rgba(160, 190, 255, 0.28)',
-    },
-  },
+  you: youParts(DEFAULT_YOU_SEED).tiles,
+  accent: accentParts(PLACEHOLDER_ACCENT, 'dark').tiles,
   sun: {
     classic: { tile: '#F1F1F1', tilePressed: '#E4E4E4', tileBorder: 'transparent', tileBright: '#FFFFFF' },
     glass: {
@@ -366,7 +418,6 @@ export interface CardFill {
 }
 
 const FOCUS_CARD: CardFill = { blurTint: null, tint: '#000000', fallback: '#000000', border: 'rgba(255, 255, 255, 0.10)' };
-const MIDNIGHT_CARD: CardFill = { blurTint: null, tint: '#121A30', fallback: '#121A30', border: 'rgba(160, 190, 255, 0.12)' };
 const SUN_CARD: CardFill = { blurTint: null, tint: '#F4F4F2', fallback: '#F4F4F2', border: 'transparent' };
 
 /**
@@ -384,8 +435,8 @@ export const CARD_FILLS: Record<ThemeId, Record<SurfaceStyle, CardFill>> = {
     glass: { blurTint: 'default', tint: 'rgba(255, 255, 255, 0.18)', fallback: 'rgba(255, 255, 255, 0.4)', border: 'rgba(255, 255, 255, 0.5)' },
   },
   focus: { classic: FOCUS_CARD, glass: FOCUS_CARD },
-  midnight: { classic: MIDNIGHT_CARD, glass: MIDNIGHT_CARD },
-  you: { classic: youParts(DEFAULT_YOU_SEED).card, glass: youParts(DEFAULT_YOU_SEED).card },
+  you: youParts(DEFAULT_YOU_SEED).card,
+  accent: accentParts(PLACEHOLDER_ACCENT, 'dark').card,
   sun: { classic: SUN_CARD, glass: SUN_CARD },
 };
 

@@ -224,6 +224,13 @@ class WidgetsModule : Module() {
       Prop("widgetId") { view: AppWidgetView, widgetId: Int ->
         view.setWidgetId(widgetId)
       }
+      Prop("colorSeed") { view: AppWidgetView, seed: String? ->
+        view.setColors(seed, view.leafDarkProp)
+      }
+      Prop("leafDark") { view: AppWidgetView, dark: Boolean ->
+        view.leafDarkProp = dark
+        view.setColors(view.seedProp, dark)
+      }
       Prop("autoReload") { view: AppWidgetView, autoReload: Boolean ->
         view.autoReload = autoReload
       }

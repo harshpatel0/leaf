@@ -1,4 +1,4 @@
-import { Focus, Moon, MoonStar, Palette, Sun, SunMedium } from 'lucide-react-native';
+import { Droplet, Focus, Moon, Palette, Sun, SunMedium } from 'lucide-react-native';
 
 import type { ThemeId } from '@/consts/colors';
 
@@ -7,6 +7,6 @@ export const THEME_ICON: Record<ThemeId, React.ComponentType<{ size: number; col
   dark: Moon,
   focus: Focus,
   sun: Sun,
-  midnight: MoonStar,
+  accent: Droplet,
   you: Palette,
 };
