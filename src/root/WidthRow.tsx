@@ -32,6 +32,11 @@ export function WidthRow({ card, update }: { card: RootCard; update: (patch: Rec
           {label(half, 'Half')}
         </SmallButton>
       </SettingRow>
+      {half && !partnerId ? (
+        <SettingRow label="Nothing beside it">
+          <SmallButton onPress={() => update({ half: false })}>{label(false, 'Make full width')}</SmallButton>
+        </SettingRow>
+      ) : null}
       {partnerId ? (
         <SettingRow label="Side by side">
           <SmallButton onPress={() => useRootStore.getState().swapCards(card.id, partnerId)}>{label(false, 'Swap sides')}</SmallButton>

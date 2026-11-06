@@ -40,8 +40,27 @@ export function layoutRows(rows: Row[], fits: (card: RootCard) => boolean): Root
   return out;
 }
 
-/** Who each half-width card shares its row with, for the Swap button in its settings. */
-export const usePairStore = create<{ partner: Record<string, string> }>(() => ({ partner: {} }));
+/**
+ * `partner`: who each half-width card shares its row with (for Swap sides, and offering full width when it has none).
+ * `settingsFor`: the card whose settings were opened last. Its row is laid out full width while they're open (settings
+ * need the room), and the card is remounted on the way - so it reads this to open straight back on its settings.
+ */
+export const usePairStore = create<{ partner: Record<string, string>; settingsFor: string | null }>(() => ({ partner: {}, settingsFor: null }));
+
+/** The rows as shown: the card whose settings are open takes a full row; the one it shared with waits alone beside nothing. */
+export function expandForSettings(items: RootItem[], id: string | null): RootItem[] {
+  if (!id) return items;
+  return items.flatMap((item): RootItem[] => {
+    if (item.kind === 'pair' && (item.a.id === id || item.b.id === id)) {
+      const first = item.a.id === id;
+      const open: RootItem = { kind: 'card', card: first ? item.a : item.b };
+      const alone: RootItem = { kind: 'half', card: first ? item.b : item.a, pull: null };
+      return first ? [open, alone] : [alone, open];
+    }
+    if (item.kind === 'half' && item.card.id === id) return [{ kind: 'card', card: item.card }];
+    return [item];
+  });
+}
 
 export function publishPairs(items: RootItem[]): void {
   const partner: Record<string, string> = {};

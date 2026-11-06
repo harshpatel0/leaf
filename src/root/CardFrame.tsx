@@ -19,7 +19,7 @@ import { toast } from '@/ui/toast';
 import { CARD_HOLD_CLAIM_MS, CardGestureContext, CardHoldGuardContext } from '@/root/CardGestureContext';
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
-import { isHalf } from '@/root/halfPairs';
+import { isHalf, usePairStore } from '@/root/halfPairs';
 import { WidthRow } from '@/root/WidthRow';
 import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
 import { Chip, ChipRow, SettingRow, SmallButton } from '@/root/settingsParts';
@@ -83,7 +83,16 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   const [shakeRun, setShakeRun] = useState(0);
   const endGhost = useCallback(() => setGhostRun(0), []);
   const [isOpen, setIsOpen] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  // A half card's row goes full width while its settings are open, which remounts it: the store remembers they were open.
+  const [showSettings, setShowSettings] = useState(() => usePairStore.getState().settingsFor === card.id);
+  useEffect(() => {
+    if (!showSettings) return;
+    usePairStore.setState({ settingsFor: card.id });
+  }, [showSettings, card.id]);
+  const closeSettings = () => {
+    setShowSettings(false);
+    if (usePairStore.getState().settingsFor === card.id) usePairStore.setState({ settingsFor: null });
+  };
   const [settingsFull, setSettingsFull] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   // Holding it full screen is use, so the idle timer leaves it be.
@@ -487,7 +496,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
                   update={update}
                   expanded={false}
                   onToggleExpanded={() => setSettingsFull(true)}
-                  onDone={() => setShowSettings(false)}
+                  onDone={closeSettings}
                 />
               ) : card.deactivated ? (
                 // Not mounted at all: nothing of the widget fetches, polls or ticks while it's off.
@@ -545,7 +554,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
           onToggleExpanded={() => setSettingsFull(false)}
           onDone={() => {
             setSettingsFull(false);
-            setShowSettings(false);
+            closeSettings();
           }}
         />
       </FullscreenShell>
@@ -652,6 +661,19 @@ function CardSettings({
   const index = useRootStore((state) => state.cards.findIndex((c) => c.id === card.id));
   const count = useRootStore((state) => state.cards.length);
   const moveCard = useRootStore((state) => state.moveCard);
+  // Half width (inline, not the full-screen pane): two sub pages inside the card.
+  const split = isHalf(card) && !expanded;
+  const [tab, setTab] = useState<'card' | 'widget'>('card');
+  const positionRow = (
+    <SettingRow label="Position">
+      <SmallButton disabled={index <= 0} onPress={() => moveCard(card.id, -1)}>
+        <ArrowUp size={16} color={colors.text} />
+      </SmallButton>
+      <SmallButton disabled={index >= count - 1} onPress={() => moveCard(card.id, 1)}>
+        <ArrowDown size={16} color={colors.text} />
+      </SmallButton>
+    </SettingRow>
+  );
 
   return (
     <View style={styles.settings}>
@@ -671,24 +693,39 @@ function CardSettings({
         ) : null}
       </View>
 
-      <NameRow card={card} update={update} />
-      <GroupRow card={card} />
-
-      <SettingRow label="Position">
-        <SmallButton disabled={index <= 0} onPress={() => moveCard(card.id, -1)}>
-          <ArrowUp size={16} color={colors.text} />
-        </SmallButton>
-        <SmallButton disabled={index >= count - 1} onPress={() => moveCard(card.id, 1)}>
-          <ArrowDown size={16} color={colors.text} />
-        </SmallButton>
-      </SettingRow>
-
-      <WidthRow card={card} update={update} />
-
-      {LIVE_CARD_TYPES.has(card.type) ? <LiveNotifyRow card={card} update={update} /> : null}
-      {def.polls ? <AutoPauseRow card={card} update={update} /> : null}
-
-      {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} /> : null}
+      {split ? (
+        <>
+          {/* Half width: width and position stay out here; the rest is two sub pages. */}
+          <WidthRow card={card} update={update} />
+          {positionRow}
+          {def.Settings ? (
+            <View style={styles.subTabs}>
+              <Chip label="Card" selected={tab === 'card'} onPress={() => setTab('card')} />
+              <Chip label="Widget" selected={tab === 'widget'} onPress={() => setTab('widget')} />
+            </View>
+          ) : null}
+          {tab === 'card' || !def.Settings ? (
+            <>
+              <NameRow card={card} update={update} />
+              <GroupRow card={card} />
+              {LIVE_CARD_TYPES.has(card.type) ? <LiveNotifyRow card={card} update={update} /> : null}
+              {def.polls ? <AutoPauseRow card={card} update={update} /> : null}
+            </>
+          ) : (
+            <def.Settings card={card} update={update} expanded={expanded} />
+          )}
+        </>
+      ) : (
+        <>
+          <NameRow card={card} update={update} />
+          <GroupRow card={card} />
+          {positionRow}
+          <WidthRow card={card} update={update} />
+          {LIVE_CARD_TYPES.has(card.type) ? <LiveNotifyRow card={card} update={update} /> : null}
+          {def.polls ? <AutoPauseRow card={card} update={update} /> : null}
+          {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} /> : null}
+        </>
+      )}
     </View>
   );
 }
@@ -1057,6 +1094,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingBottom: 8,
+  },
+  subTabs: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
   settingsTitle: {
     flex: 1,

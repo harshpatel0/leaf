@@ -19,7 +19,7 @@ import { usePageTextShadow } from '@/hooks/usePageTextShadow';
 import { AddWidgetSheet } from '@/root/AddWidgetSheet';
 import { AndroidWidgetPicker } from '@/root/AndroidWidgetPicker';
 import { CardFrame } from '@/root/CardFrame';
-import { layoutRows, PAIR_GAP, publishPairs } from '@/root/halfPairs';
+import { expandForSettings, layoutRows, PAIR_GAP, publishPairs, usePairStore } from '@/root/halfPairs';
 import { supportsHalf } from '@/root/halfSupport';
 import { LiveCard } from '@/root/live/LiveCard';
 import { useEnabledWidgets, WIDGETS } from '@/root/registry';
@@ -80,6 +80,8 @@ export function RootPage() {
   // Two half-width Android widgets in a row share it; a lone one has an empty half that can pull the card above in.
   const items = useMemo(() => layoutRows(rows, supportsHalf), [rows]);
   useEffect(() => publishPairs(items), [items]);
+  const settingsFor = usePairStore((state) => state.settingsFor);
+  const shown = useMemo(() => expandForSettings(items, settingsFor), [items, settingsFor]);
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
@@ -165,7 +167,7 @@ export function RootPage() {
             </Text>
           </View>
         ) : (
-          items.map((item) => {
+          shown.map((item) => {
             const placed = (card: { id: string }) => (e: LayoutChangeEvent) => cardY.current.set(card.id, e.nativeEvent.layout.y);
             switch (item.kind) {
               case 'header':
