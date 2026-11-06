@@ -80,6 +80,7 @@ interface ChartResponse {
         regularMarketTime?: number;
         currentTradingPeriod?: { pre: { start: number }; regular: { start: number; end: number }; post: { end: number } };
       };
+      timestamp?: number[];
       indicators?: { quote?: { close?: (number | null)[]; open?: (number | null)[] }[] };
     }[];
   };
@@ -179,4 +180,27 @@ export function formatVolume(value: number): string {
   if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M`;
   if (value >= 1e3) return `${(value / 1e3).toFixed(1)}K`;
   return String(value);
+}
+
+/**
+ * The price at a moment in the past: the first trade at or after it (so a buy on a weekend or overnight
+ * gets the next open). Minute bars reach back 7 days, 5-minute bars about 60; older than that
+ * ponytail: it uses that day's opening price, so it is only approximate.
+ */
+export async function fetchPriceAt(symbol: string, atMs: number): Promise<number> {
+  const at = Math.floor(atMs / 1000);
+  const days = (Date.now() - atMs) / 86_400_000;
+  const daily = days >= 59;
+  const interval = days < 7 ? '1m' : daily ? '1d' : '5m';
+  const from = at - (daily ? 2 * 86_400 : 0);
+  const res = await fetch(`${CHART}/${encodeURIComponent(symbol)}?period1=${from}&period2=${at + 4 * 86_400}&interval=${interval}`);
+  if (!res.ok) throw new Error(`Price lookup failed (${res.status})`);
+  const result = ((await res.json()) as ChartResponse).chart?.result?.[0];
+  const times = result?.timestamp ?? [];
+  const opens = result?.indicators?.quote?.[0]?.open ?? [];
+  const bars = times.map((t, i) => ({ t, open: opens[i] })).filter((b): b is { t: number; open: number } => typeof b.open === 'number');
+  // A daily bar is stamped at its day's open, so the day containing the moment is the last one at or before it.
+  const bar = daily ? ([...bars].reverse().find((b) => b.t <= at) ?? bars[0]) : bars.find((b) => b.t >= at);
+  if (!bar) throw new Error('No price then');
+  return bar.open;
 }

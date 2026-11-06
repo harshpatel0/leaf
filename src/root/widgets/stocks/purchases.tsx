@@ -1,12 +1,12 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { CalendarClock } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Chip } from '@/root/settingsParts';
-import { formatPrice, type Quote } from '@/root/widgets/stocks/api';
+import { fetchPriceAt, type Quote } from '@/root/widgets/stocks/api';
 import { ChipScroll } from '@/ui/ChipScroll';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
@@ -66,33 +66,37 @@ interface Props {
 }
 
 /**
- * Bottom sheet for recording a purchase: pick the stock, say how many and the price you paid
- * (or use today's), and when. Opens set to now. Mount it with a `key` so each opening starts fresh.
+ * Bottom sheet for recording a purchase: pick the stock, say how much you invested
+ * and when. The shares are looked up from the price then. Opens set to now. Mount it with a `key` so each opening starts fresh.
  */
 export function PurchaseSheet({ visible, onClose, symbols, symbol, quotes, onSave }: Props) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [picked, setPicked] = useState(symbol ?? symbols[0] ?? '');
-  const [shares, setShares] = useState('');
-  const [price, setPrice] = useState('');
+  const [amount, setAmount] = useState('');
   const [when, setWhen] = useState(() => Date.now());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const quote = quotes?.[picked];
-  const s = parseFloat(shares);
-  const p = parseFloat(price);
-  const valid = !!picked && s > 0 && p >= 0 && price.trim() !== '';
+  const invested = parseFloat(amount);
+  const valid = !!picked && invested > 0 && !busy;
 
-  const field = (value: string, set: (t: string) => void, placeholder: string) => (
-    <Surface material="inset" radius={22} style={styles.field}>
-      <TextInput
-        value={value}
-        onChangeText={set}
-        placeholder={placeholder}
-        placeholderTextColor={colors.textFaint}
-        keyboardType="decimal-pad"
-        style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
-      />
-    </Surface>
-  );
+  // The shares come from Yahoo's price at that moment: invested ÷ price.
+  const save = async () => {
+    if (!valid) return;
+    haptics.step();
+    setBusy(true);
+    setError(null);
+    try {
+      const price = await fetchPriceAt(picked, when);
+      onSave(picked, { shares: invested / price, price, at: when });
+      onClose();
+    } catch {
+      setError('Couldn’t find the price at that time - check the date and your connection');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Add a purchase">
@@ -104,12 +108,19 @@ export function PurchaseSheet({ visible, onClose, symbols, symbol, quotes, onSav
           ))}
         </ChipScroll>
 
-        <Text style={[styles.label, { color: colors.textFaint, fontFamily: fonts.bold }]}>HOW MANY DID YOU BUY?</Text>
-        {field(shares, setShares, 'Number of shares')}
-
-        <Text style={[styles.label, { color: colors.textFaint, fontFamily: fonts.bold }]}>PRICE YOU PAID EACH</Text>
-        {field(price, setPrice, 'Price per share')}
-        {quote ? <Chip label={`Use today’s price · ${formatPrice(quote.price, quote.currency)}`} onPress={() => setPrice(String(quote.price))} /> : null}
+        <Text style={[styles.label, { color: colors.textFaint, fontFamily: fonts.bold }]}>
+          HOW MUCH DID YOU INVEST{quote?.currency ? ` (${quote.currency})` : ''}?
+        </Text>
+        <Surface material="inset" radius={22} style={styles.field}>
+          <TextInput
+            value={amount}
+            onChangeText={setAmount}
+            placeholder="Amount"
+            placeholderTextColor={colors.textFaint}
+            keyboardType="decimal-pad"
+            style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
+          />
+        </Surface>
 
         <Text style={[styles.label, { color: colors.textFaint, fontFamily: fonts.bold }]}>WHEN</Text>
         <PressableSurface material="inset" radius={22} style={styles.when} onPress={() => pickWhen(when, setWhen)}>
@@ -117,18 +128,11 @@ export function PurchaseSheet({ visible, onClose, symbols, symbol, quotes, onSav
           <Text style={[styles.input, { color: colors.text, fontFamily: fonts.medium }]}>{formatWhen(when)}</Text>
         </PressableSurface>
 
-        <PressableSurface
-          material="accent"
-          radius={22}
-          style={[styles.save, !valid && styles.disabled]}
-          onPress={() => {
-            if (!valid) return;
-            haptics.step();
-            onSave(picked, { shares: s, price: p, at: when });
-            onClose();
-          }}
-        >
-          <Text style={[styles.saveLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>Save purchase</Text>
+        <Text style={[styles.hint, { color: error ? colors.danger : colors.textFaint, fontFamily: fonts.regular }]}>
+          {error ?? 'The shares are worked out from the price at that time (Yahoo Finance).'}
+        </Text>
+        <PressableSurface material="accent" radius={22} style={[styles.save, !valid && styles.disabled]} onPress={() => void save()}>
+          {busy ? <ActivityIndicator color={colors.accentInk} /> : <Text style={[styles.saveLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>Save purchase</Text>}
         </PressableSurface>
       </View>
     </Sheet>
@@ -138,7 +142,8 @@ export function PurchaseSheet({ visible, onClose, symbols, symbol, quotes, onSav
 const styles = StyleSheet.create({
   body: { gap: 8, paddingHorizontal: 20, paddingTop: 8 },
   label: { fontSize: 11, marginTop: 6 },
-  chips: { gap: 6 },
+  chips: { flexDirection: 'row', gap: 6 },
+  hint: { fontSize: 12 },
   field: { height: 46, paddingHorizontal: 16, justifyContent: 'center' },
   input: { flex: 1, fontSize: 15, paddingVertical: 0 },
   when: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingHorizontal: 16 },

@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.11',
+    date: '2026-11-06',
+    changes: [
+      { kind: 'improved', text: 'Stocks: record a purchase by the amount you invested and when. The shares are worked out from the price at that time.' },
+    ],
+  },
+  {
     version: '1.10.10',
     date: '2026-11-06',
     changes: [
