@@ -44,6 +44,10 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   cancelLiveUpdate(tag: string): void;
   /** Cancels every live notification whose tag isn't in `keep`. */
   cancelLiveUpdatesExcept(keep: string[]): void;
+  /** Material You tonal palettes ("accent1_200", "neutral1_900"...) as hex; null before Android 12. */
+  getSystemColors(): Record<string, string> | null;
+  /** Dominant colour of the image at `uri` (file://) as hex; null if unreadable. */
+  getImageSeed(uri: string): Promise<string | null>;
   /** Whether the system currently draws cross-window blur (Android 12+, not in battery saver). */
   isWallpaperBlurSupported(): boolean;
   /** Blur the wallpaper behind the launcher window; 0 disables. Resolves true if blur is now active. */

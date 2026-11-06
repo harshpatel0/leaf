@@ -123,6 +123,41 @@ class AppsModule : Module() {
       context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
     }
 
+    // Material You: the system's wallpaper-derived tonal palettes (Android 12+).
+    // Keys like "accent1_200" / "neutral1_900"; null on older Android.
+    Function("getSystemColors") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@Function null
+      val out = HashMap<String, String>()
+      for (group in listOf("accent1", "accent2", "neutral1", "neutral2")) {
+        for (tone in listOf(50, 100, 200, 300, 400, 600, 700, 800, 900)) {
+          val id = context.resources.getIdentifier("system_${group}_$tone", "color", "android")
+          if (id != 0) out["${group}_$tone"] = String.format("#%06X", 0xFFFFFF and context.resources.getColor(id, null))
+        }
+      }
+      out
+    }
+
+    // Dominant colour of a picture: shrink it, then average the pixels weighted
+    // by how colourful they are, so a grey sky doesn't beat a red sunset.
+    AsyncFunction("getImageSeed") { uri: String ->
+      val path = Uri.parse(uri).path ?: return@AsyncFunction null
+      val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 16 }
+      val bmp = android.graphics.BitmapFactory.decodeFile(path, opts) ?: return@AsyncFunction null
+      var r = 0.0; var g = 0.0; var b = 0.0; var w = 0.0
+      val hsv = FloatArray(3)
+      for (y in 0 until bmp.height) for (x in 0 until bmp.width) {
+        val c = bmp.getPixel(x, y)
+        android.graphics.Color.colorToHSV(c, hsv)
+        val weight = (hsv[1] * hsv[2]).toDouble() + 0.01
+        r += android.graphics.Color.red(c) * weight
+        g += android.graphics.Color.green(c) * weight
+        b += android.graphics.Color.blue(c) * weight
+        w += weight
+      }
+      bmp.recycle()
+      String.format("#%02X%02X%02X", (r / w).toInt(), (g / w).toInt(), (b / w).toInt())
+    }
+
     // Blurs the wallpaper behind Canopy using the compositor's window background
     // blur - no wallpaper pixels ever reach the app, so no storage/wallpaper
     // permission is needed. The window only turns translucent here (after the

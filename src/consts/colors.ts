@@ -1,3 +1,5 @@
+import { getSystemColors } from '@/native/apps';
+
 export interface ColorPalette {
   /** Page background. Translucent in Light/Dark so the system wallpaper shows through. */
   background: string;
@@ -156,15 +158,116 @@ const SUN_BASE: BasePalette = {
   glassHairline: 'rgba(0, 0, 0, 0.03)',
 };
 
-export type ThemeId = 'light' | 'dark' | 'focus' | 'sun';
+/** Solid deep navy - a calm, cool dark theme with no wallpaper. */
+const MIDNIGHT_BASE: BasePalette = {
+  background: '#0B1020',
+  backgroundSolid: '#0B1020',
+  surface: '#121A30',
+  surfaceElevated: '#1A2440',
+  border: 'rgba(160, 190, 255, 0.10)',
+  borderStrong: 'rgba(160, 190, 255, 0.20)',
 
-export const THEME_ORDER: ThemeId[] = ['light', 'dark', 'focus', 'sun'];
+  text: '#E6ECFF',
+  textMuted: 'rgba(210, 222, 255, 0.62)',
+  textFaint: 'rgba(210, 222, 255, 0.38)',
+
+  onPage: '#E6ECFF',
+  onPageMuted: 'rgba(210, 222, 255, 0.62)',
+  onPageFaint: 'rgba(210, 222, 255, 0.38)',
+  onPageShadow: 'transparent',
+
+  danger: '#FF5C6C',
+
+  overlayScrim: 'rgba(3, 6, 16, 0.6)',
+  glassHairline: 'rgba(160, 190, 255, 0.06)',
+};
+
+/**
+ * Material You: a dark theme tinted from one seed colour - the dominant colour
+ * of Leaf's own background picture (see backgroundStore), else the system's
+ * wallpaper accent (Android 12+), else violet.
+ */
+/** The system's Material You tones (empty before Android 12 / older builds). */
+export const SYSTEM_COLORS = getSystemColors() ?? {};
+
+export const DEFAULT_YOU_SEED = SYSTEM_COLORS.accent1_600 ?? '#6750A4';
+
+function toHsl(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const l = (max + min) / 2;
+  if (d === 0) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, s, l];
+}
+
+function fromHsl(h: number, s: number, l: number): string {
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const c = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(c * 255).toString(16).padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+interface YouParts {
+  base: BasePalette;
+  tiles: TileFills;
+  card: CardFill;
+}
+
+const youCache = new Map<string, YouParts>();
+
+/** Tones of the seed's hue, Material-style: low-chroma surfaces, a lighter tile highlight. */
+export function youParts(seed: string): YouParts {
+  let parts = youCache.get(seed);
+  if (parts) return parts;
+  const [h, sat] = toHsl(seed);
+  const tone = (chroma: number, l: number) => fromHsl(h, Math.min(sat, 0.9) * chroma, l);
+  const bg = tone(0.35, 0.08);
+  const surface = tone(0.4, 0.12);
+  const elevated = tone(0.4, 0.17);
+  const text = tone(0.15, 0.92);
+  const tile = tone(0.5, 0.16);
+  parts = {
+    base: {
+      background: bg,
+      backgroundSolid: bg,
+      surface,
+      surfaceElevated: elevated,
+      border: 'rgba(255, 255, 255, 0.08)',
+      borderStrong: 'rgba(255, 255, 255, 0.16)',
+      text,
+      textMuted: 'rgba(255, 255, 255, 0.68)',
+      textFaint: 'rgba(255, 255, 255, 0.45)',
+      onPage: text,
+      onPageMuted: 'rgba(255, 255, 255, 0.68)',
+      onPageFaint: 'rgba(255, 255, 255, 0.45)',
+      onPageShadow: 'transparent',
+      danger: '#F2B8B5',
+      overlayScrim: 'rgba(0, 0, 0, 0.55)',
+      glassHairline: 'rgba(255, 255, 255, 0.06)',
+    },
+    tiles: { tile, tilePressed: tone(0.5, 0.22), tileBorder: 'transparent', tileBright: tone(0.45, 0.42) },
+    card: { blurTint: null, tint: surface, fallback: surface, border: 'transparent' },
+  };
+  youCache.set(seed, parts);
+  return parts;
+}
+
+export type ThemeId = 'light' | 'dark' | 'focus' | 'sun' | 'midnight' | 'you';
+
+export const THEME_ORDER: ThemeId[] = ['light', 'dark', 'focus', 'sun', 'midnight', 'you'];
 
 export const THEME_LABEL: Record<ThemeId, string> = {
   light: 'Light',
   dark: 'Dark',
   focus: 'Focus',
   sun: 'Sun',
+  midnight: 'Midnight',
+  you: 'Material You',
 };
 
 export const BASE_PALETTE_BY_THEME: Record<ThemeId, BasePalette> = {
@@ -172,6 +275,8 @@ export const BASE_PALETTE_BY_THEME: Record<ThemeId, BasePalette> = {
   light: LIGHT_BASE,
   focus: FOCUS_BASE,
   sun: SUN_BASE,
+  midnight: MIDNIGHT_BASE,
+  you: youParts(DEFAULT_YOU_SEED).base,
 };
 
 /** Whether the theme shows the system wallpaper behind Canopy. */
@@ -180,6 +285,8 @@ export const THEME_SHOWS_WALLPAPER: Record<ThemeId, boolean> = {
   light: true,
   focus: false,
   sun: false,
+  midnight: false,
+  you: false,
 };
 
 /**
@@ -212,6 +319,16 @@ export const TILE_FILLS: Record<ThemeId, Record<SurfaceStyle, TileFills>> = {
       tilePressed: 'rgba(255, 255, 255, 0.12)',
       tileBorder: 'rgba(255, 255, 255, 0.08)',
       tileBright: 'rgba(255, 255, 255, 0.24)',
+    },
+  },
+  you: { classic: youParts(DEFAULT_YOU_SEED).tiles, glass: youParts(DEFAULT_YOU_SEED).tiles },
+  midnight: {
+    classic: { tile: '#141C34', tilePressed: '#1E2848', tileBorder: 'transparent', tileBright: '#3A4A78' },
+    glass: {
+      tile: 'rgba(160, 190, 255, 0.08)',
+      tilePressed: 'rgba(160, 190, 255, 0.15)',
+      tileBorder: 'rgba(160, 190, 255, 0.10)',
+      tileBright: 'rgba(160, 190, 255, 0.28)',
     },
   },
   sun: {
@@ -249,6 +366,7 @@ export interface CardFill {
 }
 
 const FOCUS_CARD: CardFill = { blurTint: null, tint: '#000000', fallback: '#000000', border: 'rgba(255, 255, 255, 0.10)' };
+const MIDNIGHT_CARD: CardFill = { blurTint: null, tint: '#121A30', fallback: '#121A30', border: 'rgba(160, 190, 255, 0.12)' };
 const SUN_CARD: CardFill = { blurTint: null, tint: '#F4F4F2', fallback: '#F4F4F2', border: 'transparent' };
 
 /**
@@ -266,6 +384,8 @@ export const CARD_FILLS: Record<ThemeId, Record<SurfaceStyle, CardFill>> = {
     glass: { blurTint: 'default', tint: 'rgba(255, 255, 255, 0.18)', fallback: 'rgba(255, 255, 255, 0.4)', border: 'rgba(255, 255, 255, 0.5)' },
   },
   focus: { classic: FOCUS_CARD, glass: FOCUS_CARD },
+  midnight: { classic: MIDNIGHT_CARD, glass: MIDNIGHT_CARD },
+  you: { classic: youParts(DEFAULT_YOU_SEED).card, glass: youParts(DEFAULT_YOU_SEED).card },
   sun: { classic: SUN_CARD, glass: SUN_CARD },
 };
 
@@ -312,6 +432,8 @@ export const ACCENT_PRESETS: { name: string; value: string }[] = [
   { name: 'Sky', value: '#5EC8FF' },
   { name: 'Mint', value: '#5CF2B0' },
   { name: 'White', value: '#F5F5F5' },
+  // Same as the system's accent (Android 12+); read at start, so re-pick it after a wallpaper change.
+  ...(SYSTEM_COLORS.accent1_200 ? [{ name: 'System', value: SYSTEM_COLORS.accent1_200 }] : []),
 ];
 
 /** Black or white, whichever reads better on `hex` (WCAG relative luminance). */

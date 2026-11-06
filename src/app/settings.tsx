@@ -156,6 +156,8 @@ const THEME_DESCRIPTION = {
   dark: "Your wallpaper under a dark tint",
   focus: "Pure black, no wallpaper",
   sun: "Pure white, no wallpaper",
+  midnight: "Deep navy, no wallpaper",
+  you: "Tinted from your system wallpaper (Android 12+)",
 } as const;
 
 const PAUSE_IDLE_OPTIONS: SheetOption<string>[] = [

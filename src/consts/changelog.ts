@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.2',
+    date: '2026-11-06',
+    changes: [
+      { kind: 'new', text: 'Material You theme: a dark theme tinted from the main colour of your Leaf background (or your system wallpaper colour if there isn’t one).' },
+      { kind: 'new', text: 'Midnight theme: a calm, solid deep-navy dark theme.' },
+      { kind: 'new', text: 'A “System” accent colour that matches your phone’s own accent (Android 12 and up).' },
+    ],
+  },
+  {
     version: '1.10.1.5',
     date: '2026-10-08',
     changes: [

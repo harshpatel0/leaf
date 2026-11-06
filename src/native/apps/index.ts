@@ -76,6 +76,16 @@ export function lockScreen(): boolean {
   return typeof AppsModule.lockScreen === 'function' && AppsModule.lockScreen();
 }
 
+/** The dominant colour of a picture (file:// uri) as hex; null if unreadable or an older build. */
+export async function getImageSeed(uri: string): Promise<string | null> {
+  return typeof AppsModule.getImageSeed === 'function' ? AppsModule.getImageSeed(uri).catch(() => null) : null;
+}
+
+/** Material You colours (older builds / Android < 12: null). */
+export function getSystemColors(): Record<string, string> | null {
+  return typeof AppsModule.getSystemColors === 'function' ? AppsModule.getSystemColors() : null;
+}
+
 export function isWallpaperBlurSupported(): boolean {
   return AppsModule.isWallpaperBlurSupported();
 }

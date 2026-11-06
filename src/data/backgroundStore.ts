@@ -17,7 +17,7 @@ import {
   type UnsplashPhoto,
 } from '@/data/unsplash';
 import { toast } from '@/ui/toast';
-import { exportSystemWallpaper, hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
+import { exportSystemWallpaper, getImageSeed, hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
 
 /**
  * What Canopy draws behind everything in Light/Dark:
@@ -41,6 +41,8 @@ interface BackgroundState {
   unsplashDownloadingId: string | null;
   /** Built-in background currently downloading. Session only. */
   downloadingId: string | null;
+  /** Dominant colour of the picture drawn (Material You theme); null = none / not read yet. */
+  seed: string | null;
   /** Latest export of the system wallpaper. */
   systemUri: string | null;
   /** Asked for All-files access and waiting for the user to come back from Settings. */
@@ -67,6 +69,7 @@ export const useBackgroundStore = create<BackgroundState>()(
       unsplash: null,
       unsplashDownloadingId: null,
       downloadingId: null,
+      seed: null,
       systemUri: null,
       awaitingAccess: false,
 
@@ -157,6 +160,7 @@ export const useBackgroundStore = create<BackgroundState>()(
         presetId: state.presetId,
         unsplash: state.unsplash,
         systemUri: state.systemUri,
+        seed: state.seed,
       }),
     },
   ),
@@ -190,6 +194,19 @@ export function useBackgroundUri(): string | null {
     state.source === 'photo' ? state.photoUri : state.source === 'system' ? state.systemUri : null,
   );
 }
+
+const drawnUri = (state: BackgroundState) =>
+  state.source === 'photo' ? state.photoUri : state.source === 'system' ? state.systemUri : null;
+
+// Re-read the seed colour whenever the picture changes.
+useBackgroundStore.subscribe((state, prev) => {
+  const uri = drawnUri(state);
+  if (uri === drawnUri(prev)) return;
+  if (!uri) return useBackgroundStore.setState({ seed: null });
+  getImageSeed(uri).then((seed) => {
+    if (drawnUri(useBackgroundStore.getState()) === uri) useBackgroundStore.setState({ seed });
+  });
+});
 
 let started = false;
 

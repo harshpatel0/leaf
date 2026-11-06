@@ -10,11 +10,11 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { CARD_FILLS, SEE_THROUGH_CARD, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
+import { CARD_FILLS, youParts, SEE_THROUGH_CARD, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 import { useBlurTarget } from '@/context/BlurTargetContext';
 import { useBackgroundUri } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
-import { paletteFor, useColors, useSeeThrough } from '@/hooks/useColors';
+import { paletteFor, useColors, useSeeThrough, useYouSeed } from '@/hooks/useColors';
 
 export type { SurfaceMaterial };
 
@@ -66,15 +66,16 @@ function paintFor(
   canFrost: boolean,
   seeThrough: boolean,
   onCard: boolean,
+  seed: string,
 ): Paint {
-  const key = `${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}|${seeThrough ? 1 : 0}|${onCard ? 1 : 0}`;
+  const key = `${theme === 'you' ? seed : ''}|${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}|${seeThrough ? 1 : 0}|${onCard ? 1 : 0}`;
   const cached = paintCache.get(key);
   if (cached) return cached;
-  const colors = paletteFor(theme, surfaceStyle, accent, seeThrough);
+  const colors = paletteFor(theme, surfaceStyle, accent, seeThrough, seed);
   let paint: Paint;
   switch (material) {
     case 'card': {
-      const fill = CARD_FILLS[theme][surfaceStyle];
+      const fill = theme === 'you' ? youParts(seed).card : CARD_FILLS[theme][surfaceStyle];
       const blur = fill.blurTint !== null && canFrost;
       // See-through: nothing to blur, so a firm tint keeps text on it readable.
       const seeThroughTint = seeThrough ? SEE_THROUGH_CARD[theme] : undefined;
@@ -128,7 +129,8 @@ function usePaint(material: SurfaceMaterial, pressed: boolean): Paint {
   const accent = useUiStore((state) => state.accent);
   const blurEnabled = useUiStore((state) => state.blurEnabled);
   const onCard = useContext(OnCardContext);
-  return paintFor(material, pressed, theme, surfaceStyle, accent, blurEnabled && hasBlurTarget, seeThrough, onCard);
+  const seed = useYouSeed();
+  return paintFor(material, pressed, theme, surfaceStyle, accent, blurEnabled && hasBlurTarget, seeThrough, onCard, seed);
 }
 
 /**
