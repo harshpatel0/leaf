@@ -19,6 +19,8 @@ import { toast } from '@/ui/toast';
 import { CARD_HOLD_CLAIM_MS, CardGestureContext, CardHoldGuardContext } from '@/root/CardGestureContext';
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
+import { isHalf } from '@/root/halfPairs';
+import { WidthRow } from '@/root/WidthRow';
 import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
 import { Chip, ChipRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import { Portal } from '@/ui/Portal';
@@ -329,6 +331,8 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     setCollapsed(card.id, expanded);
   };
   const title = cardTitle(card);
+  // Half a row wide (and not full screen): the widget lays itself out narrow, and the title shrinks to fit.
+  const narrow = !!def.half && isHalf(card);
   const switchOff = () => {
     close();
     setFullscreen(false);
@@ -416,11 +420,11 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
   ];
   const header = (
     <Pressable onPress={toggleExpanded} hitSlop={6} style={styles.header}>
-      <Text style={[styles.title, compact && styles.titleCompact, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
+      <Text style={[styles.title, (compact || narrow) && styles.titleCompact, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
         {title}
       </Text>
       <Animated.View style={arrowStyle}>
-        <ArrowRight size={compact ? 20 : 24} color={colors.text} strokeWidth={2.6} />
+        <ArrowRight size={compact || narrow ? 20 : 24} color={colors.text} strokeWidth={2.6} />
       </Animated.View>
     </Pressable>
   );
@@ -493,6 +497,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
                   card={card}
                   expanded={expanded}
                   fullscreen={false}
+                  narrow={narrow}
                   header={header}
                   update={update}
                   toggleExpanded={toggleExpanded}
@@ -678,6 +683,8 @@ function CardSettings({
         </SmallButton>
       </SettingRow>
 
+      <WidthRow card={card} update={update} />
+
       {LIVE_CARD_TYPES.has(card.type) ? <LiveNotifyRow card={card} update={update} /> : null}
       {def.polls ? <AutoPauseRow card={card} update={update} /> : null}
 
@@ -843,6 +850,7 @@ function FullscreenCard({
         card={card}
         expanded
         fullscreen
+        narrow={false}
         header={header}
         update={(patch) => updateCardData(card.id, patch)}
         toggleExpanded={() => {}}

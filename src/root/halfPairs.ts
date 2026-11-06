@@ -11,12 +11,11 @@ export const halfWidgetDp = (screenWidth: number) => (screenWidth - 2 * PAGE_GUT
 
 type Row = RootCard | { header: string; count: number };
 
-/** A half-width Android widget (switched-off cards keep their full width). */
-export const isHalf = (card: RootCard) => card.type === 'android' && card.data.half === true && !card.deactivated;
+/** Set to half width (switched-off cards keep their full width). */
+export const isHalf = (card: RootCard) => card.data.half === true && !card.deactivated;
 
-/** Only Android widgets, and only ones that can shrink that far (older cards don't know their width: allowed). */
-export function canHalf(card: RootCard, halfDp: number): boolean {
-  if (card.type !== 'android') return false;
+/** An Android widget that can shrink that far (older cards don't know their width: allowed). */
+export function androidFitsHalf(card: RootCard, halfDp: number): boolean {
   const min = card.data.minWidthDp;
   return typeof min !== 'number' || min <= halfDp;
 }
@@ -29,7 +28,7 @@ export type RootItem =
   | { kind: 'half'; card: RootCard; pull: RootCard | null };
 
 /** Root's rows as they're laid out: two half-width widgets in a row share it. */
-export function layoutRows(rows: Row[], halfDp: number): RootItem[] {
+export function layoutRows(rows: Row[], fits: (card: RootCard) => boolean): RootItem[] {
   const out: RootItem[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -42,7 +41,7 @@ export function layoutRows(rows: Row[], halfDp: number): RootItem[] {
         i++;
       } else {
         const prev = out[out.length - 1];
-        out.push({ kind: 'half', card: row, pull: prev?.kind === 'card' && canHalf(prev.card, halfDp) ? prev.card : null });
+        out.push({ kind: 'half', card: row, pull: prev?.kind === 'card' && fits(prev.card) ? prev.card : null });
       }
     } else {
       out.push({ kind: 'card', card: row });

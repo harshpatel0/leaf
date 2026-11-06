@@ -100,7 +100,7 @@ function dedupe(events: DayEvent[]): DayEvent[] {
  * day's events - tap one to open it in your calendar app. Reads the phone's
  * calendars on-device; nothing leaves the phone.
  */
-function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
+function CalendarBody({ card, expanded, fullscreen, narrow, header }: WidgetBodyProps) {
   const data = card.data as CalendarData;
   const colors = useColors();
   const fonts = useFontFamily();
@@ -191,7 +191,22 @@ function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
         ) : null}
       </View>
 
-      {expanded || fullscreen ? (
+      {(expanded || fullscreen) && narrow ? (
+        // Half width: seven day cells won't fit - step through the days instead.
+        <View style={styles.dayStep}>
+          <Pressable hitSlop={10} onPress={() => { haptics.step(); setSelected(selected - DAY_MS); }}>
+            <ArrowLeft size={20} color={colors.textMuted} />
+          </Pressable>
+          <Text style={[styles.dayStepLabel, { color: selected === today ? colors.accentText : colors.text, fontFamily: fonts.semibold }]}>
+            {selected === today ? 'Today' : `${WEEKDAYS[date.getDay()].slice(0, 3)} ${date.getDate()}`}
+          </Text>
+          <Pressable hitSlop={10} onPress={() => { haptics.step(); setSelected(selected + DAY_MS); }}>
+            <ArrowRight size={20} color={colors.textMuted} />
+          </Pressable>
+        </View>
+      ) : null}
+
+      {(expanded || fullscreen) && !narrow ? (
         <View style={styles.week}>
           <Pressable hitSlop={8} onPress={() => setSelected(selected - 7 * DAY_MS)}>
             <ArrowLeft size={20} color={colors.textMuted} />
@@ -239,8 +254,13 @@ function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
           <Pressable
             key={e.id}
             onPress={() => void e.event.openInCalendar().catch(() => {})}
-            style={({ pressed }) => [styles.event, { borderTopColor: colors.border }, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.event, narrow && styles.eventNarrow, { borderTopColor: colors.border }, pressed && styles.pressed]}
           >
+            {narrow ? (
+              <Text style={[styles.eventTime, { color: colors.accentText, fontFamily: fonts.medium }]} numberOfLines={1}>
+                {e.allDay ? 'All day' : formatClock(e.start)}
+              </Text>
+            ) : null}
             <View style={styles.eventText}>
               <Text style={[styles.eventTitle, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
                 {e.title}
@@ -251,9 +271,11 @@ function CalendarBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
                 </Text>
               ) : null}
             </View>
-            <Text style={[styles.eventTime, { color: colors.textMuted, fontFamily: fonts.medium }]}>
-              {e.allDay ? 'All day' : `${formatClock(e.start)} – ${formatClock(e.end)}`}
-            </Text>
+            {narrow ? null : (
+              <Text style={[styles.eventTime, { color: colors.textMuted, fontFamily: fonts.medium }]}>
+                {e.allDay ? 'All day' : `${formatClock(e.start)} – ${formatClock(e.end)}`}
+              </Text>
+            )}
           </Pressable>
         ))
       )}
@@ -394,6 +416,7 @@ function CalendarPinned({ card }: { card: RootCard }) {
 
 export const calendarWidget: WidgetDefinition = {
   type: 'calendar',
+  half: true,
   name: 'Calendar',
   Icon: CalendarDays,
   // "October 12" - Ratio's big date title.
@@ -471,6 +494,19 @@ const styles = StyleSheet.create({
   },
   none: {
     fontSize: 14,
+  },
+  dayStep: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  dayStepLabel: {
+    fontSize: 16,
+  },
+  eventNarrow: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 2,
   },
   event: {
     flexDirection: 'row',

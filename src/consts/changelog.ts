@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.5',
+    date: '2026-11-06',
+    changes: [
+      { kind: 'new', text: 'Half-width cards: Weather, Calendar, Media, Stocks, Timer, Stopwatch, Countdown, World time, Screen time, To do, Notes, Google and YouTube each have a layout made for half a row. Pick Half in the card’s settings; two half cards share a row.' },
+    ],
+  },
+  {
     version: '1.10.4',
     date: '2026-11-06',
     changes: [

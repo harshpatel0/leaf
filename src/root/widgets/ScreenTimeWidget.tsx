@@ -72,20 +72,20 @@ function useUsageAccess(): boolean | null {
   return granted;
 }
 
-function ScreenTimeBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
+function ScreenTimeBody({ card, expanded, fullscreen, narrow, header }: WidgetBodyProps) {
   const data = card.data as ScreenTimeData;
   const colors = useColors();
   const fonts = useFontFamily();
   const access = useUsageAccess();
-  const { total, top } = useScreenTime(fullscreen ? 20 : (data.count ?? DEFAULT_COUNT));
+  const { total, top } = useScreenTime(fullscreen ? 20 : narrow ? Math.min(4, data.count ?? DEFAULT_COUNT) : (data.count ?? DEFAULT_COUNT));
   const most = top[0]?.minutes ?? 1;
 
   return (
     <View style={styles.gap}>
-      <View style={styles.top}>
-        <View style={styles.headerCol}>{header}</View>
+      <View style={narrow ? styles.topNarrow : styles.top}>
+        <View style={narrow ? undefined : styles.headerCol}>{header}</View>
         {access ? (
-          <Text style={[styles.total, { color: colors.accentText, fontFamily: fonts.bold }]}>{formatMinutes(total)}</Text>
+          <Text style={[styles.total, narrow && styles.totalNarrow, { color: colors.accentText, fontFamily: fonts.bold }]}>{formatMinutes(total)}</Text>
         ) : null}
       </View>
 
@@ -178,6 +178,7 @@ export function screenTimeToday(): number {
 
 export const screenTimeWidget: WidgetDefinition = {
   type: 'screentime',
+  half: true,
   name: 'Screen time',
   Icon: Hourglass,
   title: () => 'Screen time',
@@ -200,6 +201,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   // Same size and font padding as the card title beside it, so the two share one centre line.
+  topNarrow: {
+    gap: 2,
+  },
+  totalNarrow: {
+    fontSize: 36,
+    lineHeight: 40,
+  },
   total: {
     fontSize: 26,
     letterSpacing: -0.3,

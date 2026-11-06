@@ -70,7 +70,7 @@ function ordered(events: CountdownEvent[], now: number): CountdownEvent[] {
  * Countdown: an event with a name and a date - "Perth trip", 12 Dec - and how many days are left.
  * The card leads with the soonest one; open it to see them all and add another.
  */
-function CountdownBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+function CountdownBody({ card, expanded, fullscreen, narrow, header, update }: WidgetBodyProps) {
   const data = card.data as CountdownData;
   const colors = useColors();
   const fonts = useFontFamily();
@@ -110,16 +110,23 @@ function CountdownBody({ card, expanded, fullscreen, header, update }: WidgetBod
 
   return (
     <View style={styles.gap}>
-      <View style={styles.top}>
-        <View style={styles.headerCol}>{header}</View>
-        {/* Collapsed: the soonest event, right on the header line. */}
-        {!open && next && headline ? (
+      <View style={narrow ? undefined : styles.top}>
+        <View style={narrow ? undefined : styles.headerCol}>{header}</View>
+        {/* Collapsed: the soonest event, right on the header line (half width: big, below the title). */}
+        {!open && next && headline && !narrow ? (
           <View style={styles.headline}>
             <Text style={[styles.big, { color: colors.accentText, fontFamily: fonts.bold }]}>{headline.big}</Text>
             {headline.small ? <Text style={[styles.small, { color: colors.accentText, fontFamily: fonts.medium }]}>{headline.small}</Text> : null}
           </View>
         ) : null}
       </View>
+
+      {!open && narrow && next && headline ? (
+        <View style={styles.headline}>
+          <Text style={[styles.big, styles.bigNarrow, { color: colors.accentText, fontFamily: fonts.bold }]}>{headline.big}</Text>
+          {headline.small ? <Text style={[styles.small, { color: colors.accentText, fontFamily: fonts.medium }]}>{headline.small}</Text> : null}
+        </View>
+      ) : null}
 
       {!open ? (
         <Text style={[styles.name, { color: next ? colors.text : colors.textFaint, fontFamily: fonts.semibold }]} numberOfLines={1}>
@@ -139,12 +146,12 @@ function CountdownBody({ card, expanded, fullscreen, header, update }: WidgetBod
             const label = daysLabel(days);
             const gone = days < 0;
             return (
-              <View key={event.id} style={styles.row}>
+              <View key={event.id} style={[styles.row, narrow && styles.rowNarrow]}>
                 <View style={styles.rowText}>
-                  <Text style={[styles.rowName, { color: gone ? colors.textMuted : colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
+                  <Text style={[styles.rowName, narrow && styles.rowNameNarrow, { color: gone ? colors.textMuted : colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
                     {event.name}
                   </Text>
-                  <Text style={[styles.rowDate, { color: colors.textFaint, fontFamily: fonts.regular }]}>{prettyDate(event.date)}</Text>
+                  {narrow ? null : <Text style={[styles.rowDate, { color: colors.textFaint, fontFamily: fonts.regular }]}>{prettyDate(event.date)}</Text>}
                 </View>
                 <View style={styles.rowDays}>
                   <Text
@@ -155,7 +162,7 @@ function CountdownBody({ card, expanded, fullscreen, header, update }: WidgetBod
                   {label.small ? <Text style={[styles.rowSmall, { color: colors.textFaint, fontFamily: fonts.medium }]}>{label.small}</Text> : null}
                 </View>
                 <Pressable hitSlop={10} onPress={() => remove(event.id)}>
-                  <X size={16} color={colors.textFaint} />
+                  <X size={narrow ? 14 : 16} color={colors.textFaint} />
                 </Pressable>
               </View>
             );
@@ -207,6 +214,7 @@ function CountdownPinned({ card }: { card: RootCard }) {
 
 export const countdownWidget: WidgetDefinition = {
   type: 'countdown',
+  half: true,
   name: 'Countdown',
   Icon: CalendarClock,
   title: () => 'Countdown',
@@ -244,6 +252,16 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   small: {
+    fontSize: 14,
+  },
+  bigNarrow: {
+    fontSize: 44,
+    lineHeight: 48,
+  },
+  rowNarrow: {
+    gap: 8,
+  },
+  rowNameNarrow: {
     fontSize: 14,
   },
   name: {

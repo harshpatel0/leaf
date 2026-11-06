@@ -1,15 +1,14 @@
 import { LayoutGrid, Minus, Plus } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
-import { useRootStore, type RootCard } from '@/data/rootStore';
+import type { RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors, useIsLightTheme, useYouSeed } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { AppWidgetView, deleteAndroidWidget, reconfigureAndroidWidget } from '@/native/widgets';
 import { useCardGesture } from '@/root/CardGestureContext';
-import { canHalf, halfWidgetDp, usePairStore } from '@/root/halfPairs';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { haptics } from '@/utils/haptics';
@@ -156,10 +155,6 @@ function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
   const data = card.data as unknown as AndroidWidgetData;
   const colors = useColors();
   const fonts = useFontFamily();
-  const { width: screenWidth } = useWindowDimensions();
-  const partnerId = usePairStore((state) => state.partner[card.id]);
-  const half = data.half === true;
-  const fits = canHalf(card, halfWidgetDp(screenWidth));
   const frame = data.frame ?? 'card';
   const label = (selected: boolean, text: string) => (
     <Text style={[styles.buttonLabel, { color: selected ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{text}</Text>
@@ -182,19 +177,6 @@ function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
           <Plus size={16} color={colors.text} />
         </SmallButton>
       </SettingRow>
-      <SettingRow label={fits || half ? 'Width' : 'Width · too wide for half'}>
-        <SmallButton selected={!half} onPress={() => update({ half: false })}>
-          {label(!half, 'Full')}
-        </SmallButton>
-        <SmallButton selected={half} disabled={!fits && !half} onPress={() => update({ half: true })}>
-          {label(half, 'Half')}
-        </SmallButton>
-      </SettingRow>
-      {partnerId ? (
-        <SettingRow label="Side by side">
-          <SmallButton onPress={() => useRootStore.getState().swapCards(card.id, partnerId)}>{label(false, 'Swap sides')}</SmallButton>
-        </SettingRow>
-      ) : null}
       <SettingRow label="Frame">
         {(['card', 'inset', 'none'] as const).map((option) => (
           <SmallButton key={option} selected={frame === option} onPress={() => update({ frame: option })}>
@@ -250,6 +232,8 @@ export const androidWidget: WidgetDefinition = {
   onRemove: (card: RootCard) => deleteAndroidWidget((card.data as unknown as AndroidWidgetData).widgetId),
   // Added from its own picker (Add widget → Android widget), not the chip row.
   hiddenFromPicker: true,
+  // Android lays the widget out for whatever width it's given.
+  half: true,
 };
 
 const styles = StyleSheet.create({

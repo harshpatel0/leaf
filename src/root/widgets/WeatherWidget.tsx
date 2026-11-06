@@ -42,7 +42,7 @@ function placeLine(place: Place): string {
  * Weather: city, date and a big accent temperature. Expanded, an interactive
  * curve - today and tomorrow by the hour, or the week's highs - to drag along.
  */
-function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+function WeatherBody({ card, expanded, fullscreen, narrow, header, update }: WidgetBodyProps) {
   const data = card.data as WeatherData;
   const deg = makeDeg(data.unit);
   const colors = useColors();
@@ -98,7 +98,37 @@ function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
   const current = forecast ? describeWeather(forecast.current.code, forecast.current.isDay) : null;
   const today = forecast ? placeDate(forecast.daily.time[0], forecast.utcOffsetSeconds) : new Date(now);
 
-  const summary = (
+  // Half width: place, then the temperature big with its icon, then the sky and the day's high and low.
+  const narrowSummary = (
+    <View style={styles.narrow}>
+      {header}
+      <View style={styles.placeRow}>
+        {data.place.here ? <LocateFixed size={13} color={colors.accent} /> : null}
+        <Text style={[styles.placeNarrow, { color: colors.textMuted, fontFamily: fonts.semibold }]} numberOfLines={1}>
+          {placeLine(data.place)}
+        </Text>
+      </View>
+      {forecast && current ? (
+        <>
+          <View style={styles.tempRow}>
+            <Text style={[styles.temp, styles.tempNarrow, { color: colors.accentText, fontFamily: fonts.bold }]}>
+              {Math.round(toUnit(forecast.current.temp, data.unit))}
+            </Text>
+            <Text style={[styles.unit, { color: colors.accentText, fontFamily: fonts.medium }]}>{data.unit === 'f' ? '°F' : '°C'}</Text>
+            <View style={styles.fill} />
+            <current.Icon size={30} color={colors.accent} strokeWidth={1.8} />
+          </View>
+          <Text style={[styles.hiLo, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+            {`${current.label} · ↑${deg(forecast.daily.max[0])} ↓${deg(forecast.daily.min[0])}`}
+          </Text>
+        </>
+      ) : error ? null : (
+        <ActivityIndicator color={colors.textFaint} />
+      )}
+    </View>
+  );
+
+  const summary = narrow ? narrowSummary : (
     <View style={styles.top}>
       <View style={styles.topText}>
         {header}
@@ -138,9 +168,9 @@ function WeatherBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
       {summary}
       {error ? <Text style={[styles.error, { color: colors.danger, fontFamily: fonts.regular }]}>{error}</Text> : null}
       {forecast ? (
-        <ForecastChart forecast={forecast} week={!!data.week} now={now} unit={data.unit} height={fullscreen ? 280 : 150} />
+        <ForecastChart forecast={forecast} week={!!data.week} now={now} unit={data.unit} height={fullscreen ? 280 : narrow ? 110 : 150} />
       ) : null}
-      {forecast ? <Details forecast={forecast} now={now} /> : null}
+      {forecast && !narrow ? <Details forecast={forecast} now={now} /> : null}
       <View style={styles.footer}>
         <Pressable onPress={() => update({ week: !data.week })} style={styles.weekToggle} hitSlop={8}>
           <Text style={[styles.footerLabel, { color: colors.text, fontFamily: fonts.semibold }]}>Week</Text>
@@ -406,6 +436,7 @@ function WeatherSettings({ card, update }: WidgetSettingsProps) {
 
 export const weatherWidget: WidgetDefinition = {
   polls: true,
+  half: true,
   type: 'weather',
   name: 'Weather',
   Icon: CloudSun,
@@ -476,6 +507,20 @@ const styles = StyleSheet.create({
   },
   place: {
     fontSize: 15,
+  },
+  placeNarrow: {
+    fontSize: 13,
+    flexShrink: 1,
+  },
+  narrow: {
+    gap: 4,
+  },
+  tempNarrow: {
+    fontSize: 52,
+    lineHeight: 56,
+  },
+  fill: {
+    flex: 1,
   },
   date: {
     fontSize: 14,

@@ -58,6 +58,7 @@ export function MediaPlayer({
   session,
   expanded,
   fullscreen = false,
+  narrow = false,
   autoLyrics = false,
   onAllowApp,
   onToggleExpanded,
@@ -66,6 +67,8 @@ export function MediaPlayer({
   expanded: boolean;
   /** Filling the screen: all the lyrics and the whole overview. */
   fullscreen?: boolean;
+  /** Half a row wide: the cover on top, then title, artist, one row of controls and the seek bar. Lyrics wait for full width. */
+  narrow?: boolean;
   /** Lyrics and the Genius summary are looked up without asking (this card's setting, or this app is on its list). */
   autoLyrics?: boolean;
   /** "Always fetch when this app plays": adds it to the card's list. */
@@ -91,6 +94,65 @@ export function MediaPlayer({
     if (action.source === 'session' && action.action) void mediaCustomAction(session.key, action.action).then(refreshMediaSoon);
     else if (extras.key) void invokeNotificationAction(extras.key, action.index).then(refreshMediaSoon);
   };
+
+  if (narrow) {
+    return (
+      <View style={styles.gap}>
+        {expanded && session.artUri ? <Image source={{ uri: session.artUri }} style={styles.artNarrow} contentFit="cover" transition={150} /> : null}
+        <View>
+          <Pressable onPress={onToggleExpanded} style={styles.titleRow} hitSlop={6}>
+            <Marquee text={session.title} active={onRoot} style={[styles.title, styles.titleNarrow, { color: colors.text, fontFamily: fonts.heavy }]} />
+            <Arrow size={18} color={colors.text} strokeWidth={2.6} />
+          </Pressable>
+          {artist || recommended ? (
+            <View style={styles.artistRow}>
+              {artist ? (
+                <Text style={[styles.artist, styles.artistText, { color: colors.textFaint, fontFamily: fonts.semibold }]} numberOfLines={1}>
+                  {artist}
+                </Text>
+              ) : null}
+              {recommended ? <Sparkles size={14} color={colors.accent} style={styles.sparkle} /> : null}
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.controlsNarrow}>
+          <Pressable onPress={() => send('previous')} disabled={!session.canPrevious} hitSlop={10}>
+            <SkipBack size={22} color={session.canPrevious ? colors.text : colors.textFaint} strokeWidth={2.2} />
+          </Pressable>
+          <Pressable onPress={() => send('toggle')} hitSlop={10}>
+            {playing ? (
+              <Pause size={32} color={colors.accent} fill={colors.accent} strokeWidth={0} />
+            ) : (
+              <Play size={32} color={colors.accent} fill={colors.accent} strokeWidth={0} />
+            )}
+          </Pressable>
+          <Pressable onPress={() => send('next')} disabled={!session.canNext} hitSlop={10}>
+            <SkipForward size={22} color={session.canNext ? colors.text : colors.textFaint} strokeWidth={2.2} />
+          </Pressable>
+        </View>
+        {session.durationMs ? <SeekBar session={session} /> : null}
+        {expanded && extras && extras.actions.length > 0 ? (
+          <View style={styles.actionsRow}>
+            {extras.actions.slice(0, 4).map((action) => {
+              const active = action.on === true;
+              const tint = active ? colors.accent : colors.textMuted;
+              return (
+                <Pressable key={`${action.source}-${action.index}-${action.title}`} onPress={() => press(action)} hitSlop={10} accessibilityLabel={action.title} style={styles.action}>
+                  {action.kind === 'like' ? (
+                    <Heart size={20} color={tint} fill={active ? colors.accent : 'none'} strokeWidth={2.2} />
+                  ) : action.kind === 'shuffle' ? (
+                    <Shuffle size={19} color={tint} strokeWidth={2.2} />
+                  ) : action.kind === 'repeat' ? (
+                    action.one ? <Repeat1 size={19} color={tint} strokeWidth={2.2} /> : <Repeat size={19} color={tint} strokeWidth={2.2} />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.gap}>
@@ -353,6 +415,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 22,
+  },
+  controlsNarrow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 6,
+  },
+  artNarrow: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 14,
+  },
+  titleNarrow: {
+    fontSize: 18,
+    letterSpacing: -0.2,
   },
   meta: {
     flexDirection: 'row',

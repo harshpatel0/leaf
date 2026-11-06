@@ -132,7 +132,7 @@ function unscheduled(lists: TodoList[]): string {
 }
 
 /** Checklists, and tasks that ring at a time. Collapsed: how many are left and the first few; expanded: tick, remove, add (with a time if you like), switch lists. */
-function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
+function TodoBody({ card, expanded, narrow, header, update }: WidgetBodyProps) {
   const data = card.data as TodoData;
   const lists = todoLists(data);
   const index = currentIndex(data, lists);
@@ -257,7 +257,9 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
   ];
   const custom = when !== null && !chips.some((chip) => chip.at === when);
 
-  const visible = expanded ? items : left.slice(0, COLLAPSED_ITEMS);
+  // Half width: tasks wrap onto more lines, so fewer show closed.
+  const shown = narrow ? COLLAPSED_ITEMS - 1 : COLLAPSED_ITEMS;
+  const visible = expanded ? items : left.slice(0, shown);
 
   return (
     <View style={styles.gap}>
@@ -341,9 +343,9 @@ function TodoBody({ card, expanded, header, update }: WidgetBodyProps) {
         </View>
       ))}
 
-      {!expanded && left.length > COLLAPSED_ITEMS ? (
+      {!expanded && left.length > shown ? (
         <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          {`+${left.length - COLLAPSED_ITEMS} more`}
+          {`+${left.length - shown} more`}
         </Text>
       ) : null}
       {!expanded && items.length > 0 && left.length === 0 ? (
@@ -522,6 +524,7 @@ function TodoSettings({ card, update }: WidgetSettingsProps) {
 
 export const todoWidget: WidgetDefinition = {
   type: 'todo',
+  half: true,
   name: 'To do',
   Icon: ListChecks,
   title: () => 'To do',

@@ -46,7 +46,7 @@ const COLLAPSED_ROWS = 2;
  * the day. Refreshes each minute while Root is showing; the pin and summary
  * use the last prices.
  */
-function StocksBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+function StocksBody({ card, expanded, fullscreen, narrow, header, update }: WidgetBodyProps) {
   const data = card.data as StocksData;
   const symbols = data.symbols ?? DEFAULT_SYMBOLS;
   const colors = useColors();
@@ -112,6 +112,7 @@ function StocksBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
                 symbol={symbol}
                 quote={quote}
                 big={fullscreen}
+                narrow={narrow}
                 open={expanded || fullscreen}
                 selected={showing}
                 onPress={() => {
@@ -119,7 +120,7 @@ function StocksBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
                   setPicked(picked === symbol ? null : symbol);
                 }}
               />
-              {showing && quote ? <QuoteDetail quote={quote} /> : null}
+              {showing && quote ? <QuoteDetail quote={quote} narrow={narrow} /> : null}
             </View>
           );
         })
@@ -133,9 +134,10 @@ function StocksBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
   );
 }
 
-function QuoteRow({ symbol, quote, big, open, selected, onPress }: { symbol: string; quote: Quote | undefined; big: boolean; open: boolean; selected: boolean; onPress: () => void }) {
+function QuoteRow({ symbol, quote, big, narrow, open, selected, onPress }: { symbol: string; quote: Quote | undefined; big: boolean; narrow: boolean; open: boolean; selected: boolean; onPress: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
+  const [chartWidth, setChartWidth] = useState(0);
   if (!quote) {
     return (
       <View style={styles.row}>
@@ -148,6 +150,28 @@ function QuoteRow({ symbol, quote, big, open, selected, onPress }: { symbol: str
   const { value, percent } = changeOf(quote);
   const up = value >= 0;
   const tone = up ? colors.accent : colors.danger;
+  if (narrow) {
+    // Half width: each stock is its own block - symbol and the day's change, the price big, the line across the bottom.
+    return (
+      <Pressable style={styles.blockNarrow} disabled={!open} onPress={onPress}>
+        <View style={styles.blockTop}>
+          <Text style={[styles.symbol, styles.symbolNarrow, { color: selected ? colors.accentText : colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+            {quote.symbol.replace(/^\^/, '')}
+          </Text>
+          <View style={styles.change}>
+            {up ? <ArrowUp size={11} color={tone} strokeWidth={3} /> : <ArrowDown size={11} color={tone} strokeWidth={3} />}
+            <Text style={[styles.changeText, { color: tone, fontFamily: fonts.semibold }]}>{Math.abs(percent).toFixed(2)}%</Text>
+          </View>
+        </View>
+        <Text style={[styles.price, styles.priceNarrow, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1} adjustsFontSizeToFit>
+          {formatPrice(quote.price, quote.currency)}
+        </Text>
+        <View onLayout={(e: LayoutChangeEvent) => setChartWidth(Math.floor(e.nativeEvent.layout.width))}>
+          {chartWidth > 0 ? <Sparkline points={quote.points} base={quote.previousClose} color={tone} width={chartWidth} height={26} /> : <View style={{ height: 26 }} />}
+        </View>
+      </Pressable>
+    );
+  }
   return (
     <Pressable style={styles.row} disabled={!open} onPress={onPress}>
       <View style={styles.nameCol}>
@@ -178,7 +202,7 @@ const seriesCache = new Map<string, { at: number; series: Series }>();
 const SERIES_TTL_MS = 5 * 60_000;
 
 /** One stock opened: pick the time frame, see the chart, the change over it, and the day's and year's figures. */
-function QuoteDetail({ quote }: { quote: Quote }) {
+function QuoteDetail({ quote, narrow }: { quote: Quote; narrow: boolean }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [range, setRange] = useState<RangeKey>('1d');
@@ -248,7 +272,7 @@ function QuoteDetail({ quote }: { quote: Quote }) {
 
       <View style={styles.stats}>
         {stats.map(([label, text]) => (
-          <View key={label} style={styles.stat}>
+          <View key={label} style={narrow ? styles.statNarrow : styles.stat}>
             <Text style={[styles.statLabel, { color: colors.textFaint, fontFamily: fonts.bold }]}>{label}</Text>
             <Text style={[styles.statValue, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
               {text}
@@ -376,6 +400,7 @@ function StocksSettings({ card, update, expanded }: WidgetSettingsProps) {
 }
 
 export const stocksWidget: WidgetDefinition = {
+  half: true,
   polls: true,
   type: 'stocks',
   name: 'Stocks',
@@ -411,6 +436,27 @@ const styles = StyleSheet.create({
   },
   fill: {
     flex: 1,
+  },
+  blockNarrow: {
+    gap: 2,
+  },
+  blockTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  symbolNarrow: {
+    flexShrink: 1,
+    fontSize: 15,
+  },
+  priceNarrow: {
+    fontSize: 24,
+    lineHeight: 30,
+  },
+  statNarrow: {
+    width: '100%',
+    gap: 1,
   },
   nameCol: {
     flex: 1,

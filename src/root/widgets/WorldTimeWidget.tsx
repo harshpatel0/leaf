@@ -154,7 +154,7 @@ export function describeOffset(minutes: number): string {
 }
 
 /** World time: the time in the cities you care about, and how far ahead or behind they are. */
-function WorldTimeBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+function WorldTimeBody({ card, expanded, fullscreen, narrow, header, update }: WidgetBodyProps) {
   const data = card.data as WorldTimeData;
   const zones = data.zones ?? DEFAULT_ZONES;
   const colors = useColors();
@@ -170,6 +170,29 @@ function WorldTimeBody({ card, expanded, fullscreen, header, update }: WidgetBod
         const offset = offsetMinutes(zone, now);
         const day = offset + new Date(now).getHours() * 60 + new Date(now).getMinutes();
         const dayLabel = day >= 1440 ? 'Tomorrow' : day < 0 ? 'Yesterday' : 'Today';
+        if (narrow) {
+          // Half width: each city is its own block - name, the time big, then how it relates to yours.
+          return (
+            <View key={zone} style={styles.block}>
+              <View style={styles.blockTop}>
+                <Text style={[styles.cityNarrow, { color: colors.textMuted, fontFamily: fonts.semibold }]} numberOfLines={1}>
+                  {cityFor(zone)}
+                </Text>
+                {expanded || fullscreen ? (
+                  <Pressable hitSlop={10} onPress={() => update({ zones: zones.filter((z) => z !== zone) })}>
+                    <X size={14} color={colors.textFaint} />
+                  </Pressable>
+                ) : null}
+              </View>
+              <Text style={[styles.timeNarrow, { color: colors.text, fontFamily: fonts.bold }]}>
+                {pad(hour)}:{pad(minute)}
+              </Text>
+              <Text style={[styles.offset, { color: colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={1}>
+                {dayLabel} · {describeOffset(offset)}
+              </Text>
+            </View>
+          );
+        }
         return (
           <View key={zone} style={styles.row}>
             <View style={styles.cityCol}>
@@ -271,6 +294,7 @@ function WorldTimeSettings({ card, update, expanded }: WidgetSettingsProps) {
 }
 
 export const worldTimeWidget: WidgetDefinition = {
+  half: true,
   type: 'worldtime',
   name: 'World time',
   Icon: Globe,
@@ -308,6 +332,25 @@ const styles = StyleSheet.create({
   },
   offset: {
     fontSize: 12,
+  },
+  block: {
+    gap: 0,
+  },
+  blockTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  cityNarrow: {
+    flexShrink: 1,
+    fontSize: 13,
+  },
+  timeNarrow: {
+    fontSize: 34,
+    lineHeight: 40,
+    letterSpacing: -0.8,
+    fontVariant: ['tabular-nums'],
   },
   time: {
     fontSize: 26,

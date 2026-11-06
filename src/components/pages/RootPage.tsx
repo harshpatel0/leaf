@@ -20,6 +20,7 @@ import { AddWidgetSheet } from '@/root/AddWidgetSheet';
 import { AndroidWidgetPicker } from '@/root/AndroidWidgetPicker';
 import { CardFrame } from '@/root/CardFrame';
 import { halfWidgetDp, layoutRows, PAIR_GAP, publishPairs } from '@/root/halfPairs';
+import { supportsHalf } from '@/root/halfSupport';
 import { LiveCard } from '@/root/live/LiveCard';
 import { useEnabledWidgets, WIDGETS } from '@/root/registry';
 import '@/root/PinnedCardStrip';
@@ -78,7 +79,7 @@ export function RootPage() {
   );
   // Two half-width Android widgets in a row share it; a lone one has an empty half that can pull the card above in.
   const { width: screenWidth } = useWindowDimensions();
-  const items = useMemo(() => layoutRows(rows, halfWidgetDp(screenWidth)), [rows, screenWidth]);
+  const items = useMemo(() => layoutRows(rows, (card) => supportsHalf(card, halfWidgetDp(screenWidth))), [rows, screenWidth]);
   useEffect(() => publishPairs(items), [items]);
   const colors = useColors();
   const fonts = useFontFamily();

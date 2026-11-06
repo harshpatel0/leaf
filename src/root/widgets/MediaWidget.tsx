@@ -25,7 +25,7 @@ const dataOf = (card: { data: Record<string, unknown> }) => card.data as MediaDa
  * Media player card: whatever's playing (or last paused) in any app, with
  * controls and a seek bar. While it's on Root, the Live card leaves media to it.
  */
-function MediaBody({ card, update, expanded, fullscreen, header, toggleExpanded }: WidgetBodyProps) {
+function MediaBody({ card, update, expanded, fullscreen, narrow, header, toggleExpanded }: WidgetBodyProps) {
   const session = useCurrentMedia();
   const hasAccess = useLiveStore((state) => state.hasAccess);
   const colors = useColors();
@@ -51,6 +51,7 @@ function MediaBody({ card, update, expanded, fullscreen, header, toggleExpanded 
       session={session}
       expanded={expanded || fullscreen}
       fullscreen={fullscreen}
+      narrow={narrow}
       autoLyrics={!!data.autoLyrics || apps.includes(session.packageName)}
       onAllowApp={() => update({ autoLyricsApps: [...apps.filter((pkg) => pkg !== session.packageName), session.packageName] })}
       onToggleExpanded={toggleExpanded}
@@ -104,6 +105,7 @@ function MediaSettings({ card, update }: WidgetSettingsProps) {
 
 export const mediaWidget: WidgetDefinition = {
   type: 'media',
+  half: true,
   name: 'Media',
   Icon: MusicNotes,
   title: () => 'Media',

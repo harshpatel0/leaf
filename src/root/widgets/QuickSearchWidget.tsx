@@ -64,7 +64,7 @@ interface Engine {
  * in the card itself.
  */
 function makeQuickSearch(engine: Engine): WidgetDefinition {
-  function Body({ card, expanded, header, update }: WidgetBodyProps) {
+  function Body({ card, expanded, narrow, header, update }: WidgetBodyProps) {
     const data = card.data as QuickSearchData;
     const recent = data.recent ?? [];
     const remember = data.remember !== false;
@@ -130,13 +130,13 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
             {shownResults.map((item) => (
               <Pressable
                 key={item.key}
-                style={styles.result}
+                style={[styles.result, narrow && styles.resultNarrow]}
                 onPress={() => {
                   haptics.step();
                   void Linking.openURL(item.url);
                 }}
               >
-                {item.thumb ? <Image source={{ uri: item.thumb }} style={styles.thumb} contentFit="cover" transition={150} cachePolicy="memory-disk" /> : null}
+                {item.thumb ? <Image source={{ uri: item.thumb }} style={narrow ? styles.thumbNarrow : styles.thumb} contentFit="cover" transition={150} cachePolicy="memory-disk" /> : null}
                 <View style={styles.resultText}>
                   <Text style={[styles.resultTitle, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={2}>
                     {item.title}
@@ -149,7 +149,7 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
             ))}
             <Pressable style={styles.seeAll} onPress={() => void Linking.openURL(engine.url(results.q))}>
               <Search size={14} color={colors.accent} />
-              <Text style={[styles.seeAllLabel, { color: colors.accentText, fontFamily: fonts.semibold }]}>All results on {engine.name}</Text>
+              <Text style={[styles.seeAllLabel, { color: colors.accentText, fontFamily: fonts.semibold }]}>{narrow ? 'All results' : `All results on ${engine.name}`}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -209,6 +209,7 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
   }
 
   return {
+    half: true,
     type: engine.type,
     name: engine.name,
     Icon: engine.Icon,
@@ -283,6 +284,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  resultNarrow: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 6,
+  },
+  thumbNarrow: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: 10,
   },
   thumb: {
     width: 96,

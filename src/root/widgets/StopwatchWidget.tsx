@@ -40,7 +40,7 @@ function formatElapsed(ms: number): string {
  * Stopwatch with laps. It keeps running while Canopy is closed - only the
  * start time is stored, so the count is always right when you come back.
  */
-function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+function StopwatchBody({ card, expanded, fullscreen, narrow, header, update }: WidgetBodyProps) {
   const data = card.data as StopwatchData;
   const colors = useColors();
   const fonts = useFontFamily();
@@ -66,7 +66,8 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
   };
 
   const showControls = expanded || fullscreen;
-  const visibleLaps = fullscreen ? laps : laps.slice(-4);
+  const visibleLaps = fullscreen ? laps : laps.slice(narrow ? -2 : -4);
+  const buttonSize = narrow ? styles.roundSmall : styles.round;
   const lapNames = data.lapNames ?? [];
   const renameLap = (index: number, name: string) => {
     const next = [...lapNames];
@@ -77,9 +78,9 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
 
   return (
     <View style={styles.gap}>
-      <View style={styles.top}>
-        <View style={styles.headerCol}>{header}</View>
-        <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accentText : colors.text, fontFamily: fonts.bold }]}>
+      <View style={narrow ? styles.topNarrow : styles.top}>
+        <View style={narrow ? undefined : styles.headerCol}>{header}</View>
+        <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.clock, narrow && styles.clockNarrow, fullscreen && styles.clockFull, { color: running ? colors.accentText : colors.text, fontFamily: fonts.bold }]}>
           {formatElapsed(elapsed)}
         </Text>
       </View>
@@ -89,14 +90,14 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
           <PressableSurface
             material="inset"
             radius={24}
-            style={[styles.round, !running && elapsed === 0 && styles.disabled]}
+            style={[buttonSize, !running && elapsed === 0 && styles.disabled]}
             disabled={!running && elapsed === 0}
             onPress={lapOrReset}
           >
             {running ? <Flag size={20} color={colors.text} /> : <RotateCcw size={20} color={colors.text} />}
           </PressableSurface>
           <View style={styles.fill} />
-          <PressableSurface material="accent" radius={24} style={styles.round} onPress={toggle}>
+          <PressableSurface material="accent" radius={24} style={buttonSize} onPress={toggle}>
             {running ? (
               <Pause size={22} color={colors.accentInk} fill={colors.accentInk} strokeWidth={0} />
             ) : (
@@ -118,7 +119,7 @@ function StopwatchBody({ card, expanded, fullscreen, header, update }: WidgetBod
                   placeholder={`Lap ${index}`}
                   onSave={(name) => renameLap(index, name)}
                 />
-                <Text style={[styles.lapValue, { color: colors.textMuted, fontFamily: fonts.medium }]}>+{formatElapsed(split - previous)}</Text>
+                {narrow ? null : <Text style={[styles.lapValue, { color: colors.textMuted, fontFamily: fonts.medium }]}>+{formatElapsed(split - previous)}</Text>}
                 <Text style={[styles.lapValue, { color: colors.text, fontFamily: fonts.semibold }]}>{formatElapsed(split)}</Text>
               </View>
             );
@@ -178,6 +179,7 @@ function StopwatchPinned({ card, update }: { card: RootCard; update: (patch: Rec
 }
 
 export const stopwatchWidget: WidgetDefinition = {
+  half: true,
   type: 'stopwatch',
   // Comes back stopped, with what it had counted and its laps.
   archive: (data) => ({ ...data, startedAt: null }),
@@ -214,6 +216,12 @@ const styles = StyleSheet.create({
   clockFull: {
     fontSize: 60,
   },
+  clockNarrow: {
+    fontSize: 28,
+  },
+  topNarrow: {
+    gap: 2,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -224,6 +232,12 @@ const styles = StyleSheet.create({
   round: {
     width: 48,
     height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roundSmall: {
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -49,7 +49,7 @@ export function withNewPage(data: NotesData, text: string): Partial<NotesData> {
 }
 
 /** Notes, in pages. Collapsed shows the whole page as rendered Markdown; expanded (or full screen) edits it. */
-function NotesBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+function NotesBody({ card, expanded, fullscreen, narrow, header, update }: WidgetBodyProps) {
   const data = card.data as NotesData;
   const pages = notePages(data);
   const index = currentIndex(data, pages);
@@ -160,21 +160,21 @@ function NotesBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
           onSave={(text) => savePage(page.id, text)}
         />
       ) : page.text ? (
-        <NotePreview text={page.text} />
+        <NotePreview text={page.text} narrow={narrow} />
       ) : null}
     </View>
   );
 }
 
-function NotePreview({ text }: { text: string }) {
+function NotePreview({ text, narrow }: { text: string; narrow?: boolean }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const theme: MarkdownTheme = useMemo(
-    () => ({ text: colors.text, muted: colors.textMuted, faint: colors.textFaint, accent: colors.accent, regular: fonts.regular, bold: fonts.bold, size: 15 }),
-    [colors.text, colors.textMuted, colors.textFaint, colors.accent, fonts.regular, fonts.bold],
+    () => ({ text: colors.text, muted: colors.textMuted, faint: colors.textFaint, accent: colors.accent, regular: fonts.regular, bold: fonts.bold, size: narrow ? 13 : 15 }),
+    [narrow, colors.text, colors.textMuted, colors.textFaint, colors.accent, fonts.regular, fonts.bold],
   );
   return (
-    <Text style={[styles.preview, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+    <Text style={[styles.preview, narrow && styles.previewNarrow, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={narrow ? 9 : undefined}>
       {markdownNodes(text, theme, false)}
     </Text>
   );
@@ -225,6 +225,7 @@ function NotesSettings({ card, update }: WidgetSettingsProps) {
 
 export const notesWidget: WidgetDefinition = {
   type: 'notes',
+  half: true,
   name: 'Notes',
   Icon: NotePencil,
   title: () => 'Notes',
@@ -265,6 +266,10 @@ const styles = StyleSheet.create({
   preview: {
     fontSize: 15,
     lineHeight: 21,
+  },
+  previewNarrow: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   buttonLabel: {
     fontSize: 13,

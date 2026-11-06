@@ -89,7 +89,7 @@ function useTimer(card: RootCard, update: (patch: Record<string, unknown>) => vo
  * The "time's up" alert is scheduled with Android, so it goes off even if
  * Canopy isn't open.
  */
-function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+function TimerBody({ card, expanded, fullscreen, narrow, header, update }: WidgetBodyProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const { data, duration, running, paused, left, start, pause, reset } = useTimer(card, update);
@@ -100,18 +100,24 @@ function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
   };
   const idle = !running && !paused;
   const showControls = expanded || fullscreen;
+  // Half width: the title over a big clock, then one slim row of buttons. Exact times and presets are full-width jobs.
+  const fields = showControls && idle && !narrow;
 
   return (
     <View style={styles.gap}>
       {/* Time's up: one accent pulse along the card's bottom edge. */}
       {fullscreen ? null : <EdgePulse at={data.finishedAt} inset={{ x: 20, bottom: 18 }} />}
-      <View style={styles.top}>
-        <View style={styles.headerCol}>{header}</View>
-        {showControls && idle ? (
+      <View style={narrow ? styles.topNarrow : styles.top}>
+        <View style={narrow ? undefined : styles.headerCol}>{header}</View>
+        {fields ? (
           // Idle and open: the time is three number fields - hours, minutes, seconds.
           <DurationFields ms={duration} large={fullscreen} onChange={(ms) => update({ durationMs: ms })} />
         ) : (
-          <Text style={[styles.clock, fullscreen && styles.clockFull, { color: running ? colors.accentText : colors.text, fontFamily: fonts.bold }]}>
+          <Text
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            style={[styles.clock, narrow && styles.clockNarrow, fullscreen && styles.clockFull, { color: running ? colors.accentText : colors.text, fontFamily: fonts.bold }]}
+          >
             {formatCountdown(left)}
           </Text>
         )}
@@ -119,7 +125,7 @@ function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
 
       {showControls && idle ? (
         <>
-          <ChipScroll contentContainerStyle={styles.presets}>
+          {narrow ? null : <ChipScroll contentContainerStyle={styles.presets}>
             {PRESET_MINUTES.map((minutes) => {
               const selected = duration === minutes * 60_000;
               return (
@@ -136,16 +142,16 @@ function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
                 </PressableSurface>
               );
             })}
-          </ChipScroll>
+          </ChipScroll>}
           <View style={styles.row}>
-            <RoundButton onPress={() => setDuration(duration - 60_000)}>
+            <RoundButton small={narrow} onPress={() => setDuration(duration - 60_000)}>
               <Minus size={20} color={colors.text} />
             </RoundButton>
-            <RoundButton onPress={() => setDuration(duration + 60_000)}>
+            <RoundButton small={narrow} onPress={() => setDuration(duration + 60_000)}>
               <Plus size={20} color={colors.text} />
             </RoundButton>
             <View style={styles.fill} />
-            <RoundButton accent onPress={() => void start()}>
+            <RoundButton small={narrow} accent onPress={() => void start()}>
               <Play size={22} color={colors.accentInk} fill={colors.accentInk} strokeWidth={0} />
             </RoundButton>
           </View>
@@ -154,11 +160,11 @@ function TimerBody({ card, expanded, fullscreen, header, update }: WidgetBodyPro
 
       {showControls && !idle ? (
         <View style={styles.row}>
-          <RoundButton onPress={reset}>
+          <RoundButton small={narrow} onPress={reset}>
             <RotateCcw size={20} color={colors.text} />
           </RoundButton>
           <View style={styles.fill} />
-          <RoundButton accent onPress={running ? pause : () => void start()}>
+          <RoundButton small={narrow} accent onPress={running ? pause : () => void start()}>
             {running ? (
               <Pause size={22} color={colors.accentInk} fill={colors.accentInk} strokeWidth={0} />
             ) : (
@@ -227,9 +233,9 @@ function DurationFields({ ms, large, onChange }: { ms: number; large: boolean; o
   );
 }
 
-function RoundButton({ children, onPress, accent }: { children: React.ReactNode; onPress: () => void; accent?: boolean }) {
+function RoundButton({ children, onPress, accent, small }: { children: React.ReactNode; onPress: () => void; accent?: boolean; small?: boolean }) {
   return (
-    <PressableSurface material={accent ? 'accent' : 'inset'} radius={24} style={styles.round} onPress={onPress}>
+    <PressableSurface material={accent ? 'accent' : 'inset'} radius={small ? 20 : 24} style={small ? styles.roundSmall : styles.round} onPress={onPress}>
       {children}
     </PressableSurface>
   );
@@ -253,6 +259,7 @@ function TimerPinned({ card, update }: { card: RootCard; update: (patch: Record<
 }
 
 export const timerWidget: WidgetDefinition = {
+  half: true,
   type: 'timer',
   // A deleted (or cleared) timer must not ring: its scheduled alarm goes with it.
   onRemove: (card: RootCard) => void cancelTimerAlarm((card.data as TimerData).alarmId),
@@ -279,6 +286,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  topNarrow: {
+    gap: 2,
   },
   headerCol: {
     flex: 1,
@@ -318,6 +328,9 @@ const styles = StyleSheet.create({
   clockFull: {
     fontSize: 64,
   },
+  clockNarrow: {
+    fontSize: 34,
+  },
   presets: {
     gap: 8,
   },
@@ -340,6 +353,12 @@ const styles = StyleSheet.create({
   round: {
     width: 48,
     height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roundSmall: {
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },

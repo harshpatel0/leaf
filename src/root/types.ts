@@ -7,6 +7,11 @@ export interface WidgetBodyProps {
   expanded: boolean;
   /** Filling the screen - widgets can use the room (e.g. a taller chart). Always expanded. */
   fullscreen: boolean;
+  /**
+   * The card is half a Root row wide (the user chose Half; only widgets with `half` set can be). Lay out for about
+   * 150-190 dp: one idea at a time, big numbers, controls as icons, no side-by-side columns.
+   */
+  narrow: boolean;
   /** The card's title + →/↓ toggle, built by the frame. The widget places it (usually top-left). */
   header: ReactNode;
   /** Merge into this card's data (also bumps its stamp). */
@@ -37,6 +42,11 @@ export interface WidgetDefinition {
    * tapped (below the settings every card has, like its position).
    */
   Settings?: ComponentType<WidgetSettingsProps>;
+  /**
+   * Has a designed half-width layout (reads `narrow`), so Half is offered in its settings. Leave it off until the
+   * widget really has one: a squeezed full-width layout is not a half mode.
+   */
+  half?: boolean;
   /** One line for the slim pinned strip on Tiles. */
   summary: (card: RootCard) => string;
   /**
