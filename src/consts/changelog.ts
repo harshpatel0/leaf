@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.10',
+    date: '2026-11-06',
+    changes: [
+      { kind: 'improved', text: 'Stocks: add a purchase from a bottom sheet (pick the stock, how many, the price, and the date and time in your phone’s clock format). Add more purchases later, or mark a stock sold.' },
+      { kind: 'new', text: 'Stocks: your total value and profit or loss show on the card, collapsed or open, with a summary under each stock you hold.' },
+    ],
+  },
+  {
     version: '1.10.9',
     date: '2026-11-06',
     changes: [

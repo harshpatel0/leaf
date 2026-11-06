@@ -28,7 +28,8 @@ import {
   type Series,
   type SymbolMatch,
 } from '@/root/widgets/stocks/api';
-import { Surface } from '@/ui/Surface';
+import { lotsOf, positionOf, formatWhen, PurchaseSheet, type Lot } from '@/root/widgets/stocks/purchases';
+import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
 interface StocksData {
@@ -37,25 +38,7 @@ interface StocksData {
   quotes?: Record<string, Quote>;
   checkedAt?: number;
   /** What you bought, by symbol: shares, price paid per share, and when. */
-  holdings?: Record<string, Holding>;
-}
-
-interface Holding {
-  shares: number;
-  price: number;
-  /** Epoch ms. */
-  at: number;
-}
-
-const pad = (n: number) => String(n).padStart(2, '0');
-function formatWhen(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-/** "2026-03-14 09:30" (or just a date) -> epoch ms, or null. */
-function parseWhen(text: string): number | null {
-  const ms = new Date(text.trim().replace(' ', 'T')).getTime();
-  return Number.isFinite(ms) ? ms : null;
+  holdings?: Record<string, Lot[] | Lot>;
 }
 
 const DEFAULT_SYMBOLS = ['^GSPC', 'AAPL', 'BTC-USD'];
@@ -78,6 +61,7 @@ function StocksBody({ card, expanded, fullscreen, narrow, header, update }: Widg
   const [error, setError] = useState<string | null>(null);
   // The symbol whose details are open (tap a row once the card is open).
   const [picked, setPicked] = useState<string | null>(null);
+  const [buying, setBuying] = useState<{ symbol: string; n: number } | null>(null);
   const updateRef = useRef(update);
   const dataRef = useRef(data);
   useEffect(() => {
@@ -115,11 +99,22 @@ function StocksBody({ card, expanded, fullscreen, narrow, header, update }: Widg
     };
   }, [key, appActive, onRoot, fullscreen]);
 
+  const sell = (symbol: string) => {
+    const holdings = { ...(data.holdings ?? {}) };
+    delete holdings[symbol];
+    update({ holdings });
+  };
+  const total = portfolio(data);
   const shown = expanded || fullscreen ? symbols : symbols.slice(0, COLLAPSED_ROWS);
 
   return (
     <View style={styles.gap}>
       {header}
+      {total ? (
+        <Text style={[styles.total, { color: total.up ? colors.accent : colors.danger, fontFamily: fonts.bold }]} numberOfLines={1} adjustsFontSizeToFit>
+          {total.text}
+        </Text>
+      ) : null}
       {symbols.length === 0 ? (
         <Text style={[styles.note, { color: colors.textFaint, fontFamily: fonts.regular }]}>
           No symbols yet - add some in the card’s settings.
@@ -142,7 +137,8 @@ function StocksBody({ card, expanded, fullscreen, narrow, header, update }: Widg
                   setPicked(picked === symbol ? null : symbol);
                 }}
               />
-              {showing && quote ? <QuoteDetail quote={quote} narrow={narrow} holding={data.holdings?.[symbol]} /> : null}
+              {(expanded || fullscreen) && !showing && quote ? <HoldingLine quote={quote} lots={lotsOf(data.holdings?.[symbol])} /> : null}
+              {showing && quote ? <QuoteDetail quote={quote} narrow={narrow} lots={lotsOf(data.holdings?.[symbol])} onBuy={() => setBuying({ symbol, n: (buying?.n ?? 0) + 1 })} onSold={() => sell(symbol)} /> : null}
             </View>
           );
         })
@@ -152,6 +148,15 @@ function StocksBody({ card, expanded, fullscreen, narrow, header, update }: Widg
           {error ?? 'Tap a stock for its chart and details · Yahoo Finance, may be delayed'}
         </Text>
       ) : null}
+      <PurchaseSheet
+        key={buying?.n ?? 0}
+        visible={!!buying}
+        onClose={() => setBuying(null)}
+        symbols={symbols}
+        symbol={buying?.symbol ?? null}
+        quotes={data.quotes}
+        onSave={(symbol, lot) => update({ holdings: { ...(data.holdings ?? {}), [symbol]: [...lotsOf(data.holdings?.[symbol]), lot] } })}
+      />
     </View>
   );
 }
@@ -224,6 +229,23 @@ function QuoteRow({ symbol, quote, big, narrow, open, selected, onPress }: { sym
   );
 }
 
+/** One line under a stock you hold: shares, what they're worth, and the profit or loss. Nothing if you don't hold it. */
+function HoldingLine({ quote, lots }: { quote: Quote; lots: Lot[] }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  if (!lots.length) return null;
+  const pos = positionOf(lots);
+  const { value, percent } = changeFrom(quote.price * pos.shares, pos.cost);
+  const sign = value >= 0 ? '+' : '−';
+  return (
+    <Text style={[styles.note, { color: value >= 0 ? colors.accent : colors.danger, fontFamily: fonts.semibold }]} numberOfLines={1}>
+      {+pos.shares.toFixed(6)} held · {formatPrice(quote.price * pos.shares, quote.currency)} · {sign}
+      {formatPrice(Math.abs(value), quote.currency)} ({sign}
+      {Math.abs(percent).toFixed(2)}%)
+    </Text>
+  );
+}
+
 /** Sun: market open. Sunset: pre-market or after hours. Moon: closed. */
 function MarketIcon({ quote, now }: { quote: Quote; now: number }) {
   const colors = useColors();
@@ -234,19 +256,20 @@ function MarketIcon({ quote, now }: { quote: Quote; now: number }) {
 }
 
 /** Value and profit or loss across your holdings (in the first one's currency), or null with none. */
-function portfolioLine(data: StocksData): string | null {
-  const held = Object.entries(data.holdings ?? {}).flatMap(([symbol, h]) => {
+function portfolio(data: StocksData): { text: string; up: boolean } | null {
+  const held = Object.entries(data.holdings ?? {}).flatMap(([symbol, raw]) => {
     const q = data.quotes?.[symbol];
-    return q ? [{ h, q }] : [];
+    const lots = lotsOf(raw);
+    return q && lots.length ? [{ pos: positionOf(lots), q }] : [];
   });
   const currency = held[0]?.q.currency ?? null;
   const rows = held.filter((r) => r.q.currency === currency);
   if (!rows.length) return null;
-  const value = rows.reduce((sum, r) => sum + r.q.price * r.h.shares, 0);
-  const cost = rows.reduce((sum, r) => sum + r.h.price * r.h.shares, 0);
+  const value = rows.reduce((sum, r) => sum + r.q.price * r.pos.shares, 0);
+  const cost = rows.reduce((sum, r) => sum + r.pos.cost, 0);
   const { value: gain, percent } = changeFrom(value, cost);
   const sign = gain >= 0 ? '+' : '−';
-  return `${formatPrice(value, currency)} ${sign}${formatPrice(Math.abs(gain), currency)} (${sign}${Math.abs(percent).toFixed(1)}%)`;
+  return { text: `${formatPrice(value, currency)} ${sign}${formatPrice(Math.abs(gain), currency)} (${sign}${Math.abs(percent).toFixed(1)}%)`, up: gain >= 0 };
 }
 
 /** Series fetched this session, so flipping between time frames (or reopening a stock) is instant for a few minutes. */
@@ -254,7 +277,7 @@ const seriesCache = new Map<string, { at: number; series: Series }>();
 const SERIES_TTL_MS = 5 * 60_000;
 
 /** One stock opened: pick the time frame, see the chart, the change over it, and the day's and year's figures. */
-function QuoteDetail({ quote, narrow, holding }: { quote: Quote; narrow: boolean; holding?: Holding }) {
+function QuoteDetail({ quote, narrow, lots, onBuy, onSold }: { quote: Quote; narrow: boolean; lots: Lot[]; onBuy: () => void; onSold: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [range, setRange] = useState<RangeKey>('1d');
@@ -297,21 +320,42 @@ function QuoteDetail({ quote, narrow, holding }: { quote: Quote; narrow: boolean
     ['EXCHANGE', quote.exchange ?? '–'],
   ];
 
-  const mine = holding ? changeFrom(quote.price * holding.shares, holding.price * holding.shares) : null;
+  const pos = positionOf(lots);
+  const mine = lots.length ? changeFrom(quote.price * pos.shares, pos.cost) : null;
+  const tint = mine && mine.value >= 0 ? colors.accent : colors.danger;
   return (
     <View style={styles.detail}>
-      {holding && mine ? (
-        <View>
-          <Text style={[styles.statLabel, { color: colors.textFaint, fontFamily: fonts.bold }]}>
-            YOU BOUGHT {holding.shares} AT {money(holding.price)} · {formatWhen(holding.at)}
-          </Text>
-          <Text style={[styles.rangeChange, { color: mine.value >= 0 ? colors.accent : colors.danger, fontFamily: fonts.semibold }]}>
-            {money(quote.price * holding.shares)} ({mine.value >= 0 ? '+' : '−'}
-            {money(Math.abs(mine.value))}, {mine.value >= 0 ? '+' : '−'}
-            {Math.abs(mine.percent).toFixed(2)}%)
-          </Text>
+      <View style={styles.mine}>
+        {mine ? (
+          <>
+            <Text style={[styles.statLabel, { color: colors.textFaint, fontFamily: fonts.bold }]}>
+              YOU HOLD {+pos.shares.toFixed(6)} · AVERAGE {money(pos.average)}
+            </Text>
+            <Text style={[styles.rangeChange, { color: tint, fontFamily: fonts.bold }]}>
+              {money(quote.price * pos.shares)} ({mine.value >= 0 ? '+' : '−'}
+              {money(Math.abs(mine.value))}, {mine.value >= 0 ? '+' : '−'}
+              {Math.abs(mine.percent).toFixed(2)}%)
+            </Text>
+            {lots.map((lot, i) => (
+              <Text key={i} style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+                {+lot.shares.toFixed(6)} at {money(lot.price)} · {formatWhen(lot.at)}
+              </Text>
+            ))}
+          </>
+        ) : null}
+        <View style={styles.mineButtons}>
+          <PressableSurface material={mine ? 'inset' : 'accent'} radius={18} style={styles.mineButton} onPress={onBuy}>
+            <Text style={[styles.mineLabel, { color: mine ? colors.text : colors.accentInk, fontFamily: fonts.semibold }]}>
+              {mine ? 'Add another purchase' : 'I own this'}
+            </Text>
+          </PressableSurface>
+          {mine ? (
+            <PressableSurface material="inset" radius={18} style={styles.mineButton} onPress={onSold}>
+              <Text style={[styles.mineLabel, { color: colors.danger, fontFamily: fonts.semibold }]}>I’ve sold it</Text>
+            </PressableSurface>
+          ) : null}
         </View>
-      ) : null}
+      </View>
       <View style={styles.ranges}>
         {RANGES.map((r) => (
           <Chip key={r.key} label={r.label} selected={range === r.key} onPress={() => setRange(r.key)} />
@@ -370,46 +414,6 @@ function Sparkline({ points, base, color, width, height = 30 }: { points: number
   );
 }
 
-/** What you paid: shares, price per share, and when. Saves when all three are valid; clearing the shares removes it. */
-function HoldingEditor({ holding, onSave, onSold }: { holding?: Holding; onSave: (h: Holding | null) => void; onSold: () => void }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
-  const [shares, setShares] = useState(holding ? String(holding.shares) : '');
-  const [price, setPrice] = useState(holding ? String(holding.price) : '');
-  const [when, setWhen] = useState(holding ? formatWhen(holding.at) : '');
-  const save = () => {
-    const s = parseFloat(shares);
-    const p = parseFloat(price);
-    const at = when.trim() ? parseWhen(when) : holding?.at ?? 0;
-    if (!shares.trim()) return onSave(null);
-    if (s > 0 && p >= 0 && at !== null) onSave({ shares: s, price: p, at });
-  };
-  const field = (value: string, set: (t: string) => void, placeholder: string, numeric: boolean) => (
-    <TextInput
-      value={value}
-      onChangeText={set}
-      onEndEditing={save}
-      placeholder={placeholder}
-      placeholderTextColor={colors.textFaint}
-      keyboardType={numeric ? 'decimal-pad' : 'numbers-and-punctuation'}
-      autoCorrect={false}
-      style={[styles.searchInput, { color: colors.text, fontFamily: fonts.regular }]}
-    />
-  );
-  return (
-    <Surface material="inset" radius={22} style={styles.holding}>
-      {field(shares, setShares, 'How many bought', true)}
-      {field(price, setPrice, 'Price paid per share', true)}
-      {field(when, setWhen, 'Date and time: 2026-03-14 09:30', false)}
-      {holding ? (
-        <Pressable hitSlop={8} onPress={onSold}>
-          <Text style={[styles.matchText, { color: colors.danger, fontFamily: fonts.semibold }]}>Sold: stop tracking my value</Text>
-        </Pressable>
-      ) : null}
-    </Surface>
-  );
-}
-
 /** Your symbols (move / remove) and a search to add more. */
 function StocksSettings({ card, update, expanded }: WidgetSettingsProps) {
   const data = card.data as StocksData;
@@ -419,7 +423,7 @@ function StocksSettings({ card, update, expanded }: WidgetSettingsProps) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<SymbolMatch[]>([]);
   const [searching, setSearching] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [buying, setBuying] = useState<{ symbol: string; n: number } | null>(null);
 
   useEffect(() => {
     const q = query.trim();
@@ -450,8 +454,8 @@ function StocksSettings({ card, update, expanded }: WidgetSettingsProps) {
       {symbols.map((symbol, index) => (
         <View key={symbol}>
         <SettingRow label={symbol.replace(/^\^/, '')}>
-          <SmallButton onPress={() => setEditing(editing === symbol ? null : symbol)}>
-            <ShoppingBag size={16} color={data.holdings?.[symbol] ? colors.accent : colors.text} />
+          <SmallButton onPress={() => setBuying({ symbol, n: (buying?.n ?? 0) + 1 })}>
+            <ShoppingBag size={16} color={lotsOf(data.holdings?.[symbol]).length ? colors.accent : colors.text} />
           </SmallButton>
           <SmallButton disabled={index === 0} onPress={() => move(index, -1)}>
             <ArrowUp size={16} color={colors.text} />
@@ -463,25 +467,17 @@ function StocksSettings({ card, update, expanded }: WidgetSettingsProps) {
             <X size={16} color={colors.text} />
           </SmallButton>
         </SettingRow>
-        {editing === symbol ? (
-          <HoldingEditor
-            holding={data.holdings?.[symbol]}
-            onSave={(h) => {
-              const holdings = { ...(data.holdings ?? {}) };
-              if (h) holdings[symbol] = h;
-              else delete holdings[symbol];
-              update({ holdings });
-            }}
-            onSold={() => {
-              const holdings = { ...(data.holdings ?? {}) };
-              delete holdings[symbol];
-              update({ holdings });
-              setEditing(null);
-            }}
-          />
-        ) : null}
         </View>
       ))}
+      <PurchaseSheet
+        key={buying?.n ?? 0}
+        visible={!!buying}
+        onClose={() => setBuying(null)}
+        symbols={symbols}
+        symbol={buying?.symbol ?? null}
+        quotes={data.quotes}
+        onSave={(symbol, lot) => update({ holdings: { ...(data.holdings ?? {}), [symbol]: [...lotsOf(data.holdings?.[symbol]), lot] } })}
+      />
       <Surface material="inset" radius={22} style={styles.search}>
         <Search size={16} color={colors.textFaint} />
         <TextInput
@@ -536,7 +532,7 @@ export const stocksWidget: WidgetDefinition = {
   title: () => 'Stocks',
   Body: StocksBody,
   Settings: StocksSettings,
-  summaryBold: (card: RootCard) => portfolioLine(card.data as StocksData),
+  summaryBold: (card: RootCard) => portfolio(card.data as StocksData)?.text ?? null,
   summary: (card: RootCard) => {
     const data = card.data as StocksData;
     const symbols = data.symbols ?? DEFAULT_SYMBOLS;
@@ -654,11 +650,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontVariant: ['tabular-nums'],
   },
-  holding: {
-    gap: 4,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
+  mine: { gap: 4 },
+  total: { fontSize: 15 },
+  mineButtons: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  mineButton: { flex: 1, height: 38, alignItems: 'center', justifyContent: 'center' },
+  mineLabel: { fontSize: 13 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
