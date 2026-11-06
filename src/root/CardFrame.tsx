@@ -70,7 +70,7 @@ const CARD_HOLD_MS = 420;
  * room, wrapping into more columns for a short (collapsed) card. Rightward, because leftward is how you page back to Tiles. Settings
  * open inside the card itself; full screen gives the widget the whole display.
  */
-export const CardFrame = memo(function CardFrame({ card, fill = false }: { card: RootCard; fill?: boolean }) {
+export const CardFrame = memo(function CardFrame({ card, fill = false, capped = false }: { card: RootCard; fill?: boolean; capped?: boolean }) {
   const def = WIDGETS[card.type];
   const colors = useColors();
   const fonts = useFontFamily();
@@ -444,7 +444,9 @@ export const CardFrame = memo(function CardFrame({ card, fill = false }: { card:
 
   // Capped by an Android widget beside it and taller than that: the content scrolls inside the card.
   const verticalPad = compact ? 24 : 36;
-  const scrolls = fill && rowCapHeight > 0 && bodyHeight + verticalPad > rowCapHeight + 1;
+  // Only a Leaf card in a capped row: an Android widget's own card never scrolls (its padding can be removed, which this
+  // arithmetic doesn't know - it once made such cards collapse to nothing).
+  const scrolls = capped && fill && card.type !== 'android' && rowCapHeight > 0 && bodyHeight + verticalPad > rowCapHeight + 1;
   // An Android widget's own look (its settings): what frames it, and padding taken off. The body gives its title the padding back.
   const widgetLook = card.data as { frame?: string; flushLeft?: boolean; flushRight?: boolean; flushBottom?: boolean };
   const frame = card.type === 'android' ? (widgetLook.frame ?? 'card') : 'card';
@@ -495,7 +497,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false }: { card:
             }}
           >
             <OnCardContext.Provider value>
-            <BodyScroll on={scrolls}>
+            <BodyScroll on={scrolls} minHeight={Math.max(0, rowCapHeight - verticalPad)}>
             <Animated.View style={bodyStyle}>
             <Animated.View style={[measured ? styles.bodyFree : undefined, settleStyle]} onLayout={onBodyLayout}>
             <CardGestureContext.Provider value={swipe}>
@@ -575,10 +577,10 @@ export const CardFrame = memo(function CardFrame({ card, fill = false }: { card:
 });
 
 /** The card's content, scrollable when it has to be (it's taller than the row it shares allows). */
-function BodyScroll({ on, children }: { on: boolean; children: React.ReactNode }) {
+function BodyScroll({ on, minHeight, children }: { on: boolean; minHeight: number; children: React.ReactNode }) {
   if (!on) return <>{children}</>;
   return (
-    <ScrollView style={styles.fill} nestedScrollEnabled showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+    <ScrollView style={[styles.fill, { minHeight }]} nestedScrollEnabled showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
       {children}
     </ScrollView>
   );

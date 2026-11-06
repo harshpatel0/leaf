@@ -184,10 +184,10 @@ export function RootPage() {
                 return (
                   <View key={`${item.a.id}+${item.b.id}`} style={[styles.pair, { maxHeight: rowMaxHeight(item.a, item.b) }]}>
                     <View style={styles.half} onLayout={placed(item.a)}>
-                      <CardFrame card={item.a} fill />
+                      <CardFrame card={item.a} fill capped={rowMaxHeight(item.a, item.b) !== undefined} />
                     </View>
                     <View style={styles.half} onLayout={placed(item.b)}>
-                      <CardFrame card={item.b} fill />
+                      <CardFrame card={item.b} fill capped={rowMaxHeight(item.a, item.b) !== undefined} />
                     </View>
                   </View>
                 );
