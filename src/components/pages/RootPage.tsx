@@ -19,7 +19,7 @@ import { usePageTextShadow } from '@/hooks/usePageTextShadow';
 import { AddWidgetSheet } from '@/root/AddWidgetSheet';
 import { AndroidWidgetPicker } from '@/root/AndroidWidgetPicker';
 import { CardFrame } from '@/root/CardFrame';
-import { expandForSettings, layoutRows, PAIR_GAP, publishPairs, usePairStore } from '@/root/halfPairs';
+import { expandForSettings, layoutRows, PAIR_GAP, publishPairs, rowMaxHeight, usePairStore } from '@/root/halfPairs';
 import { supportsHalf } from '@/root/halfSupport';
 import { LiveCard } from '@/root/live/LiveCard';
 import { useEnabledWidgets, WIDGETS } from '@/root/registry';
@@ -182,12 +182,12 @@ export function RootPage() {
                 );
               case 'pair':
                 return (
-                  <View key={`${item.a.id}+${item.b.id}`} style={styles.pair}>
+                  <View key={`${item.a.id}+${item.b.id}`} style={[styles.pair, { maxHeight: rowMaxHeight(item.a, item.b) }]}>
                     <View style={styles.half} onLayout={placed(item.a)}>
-                      <CardFrame card={item.a} />
+                      <CardFrame card={item.a} fill />
                     </View>
                     <View style={styles.half} onLayout={placed(item.b)}>
-                      <CardFrame card={item.b} />
+                      <CardFrame card={item.b} fill />
                     </View>
                   </View>
                 );
@@ -195,7 +195,7 @@ export function RootPage() {
                 return (
                   <View key={item.card.id} style={styles.pair}>
                     <View style={styles.half} onLayout={placed(item.card)}>
-                      <CardFrame card={item.card} />
+                      <CardFrame card={item.card} fill />
                     </View>
                     {item.pull ? (
                       <Pressable
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
   },
   pair: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'stretch',
     gap: PAIR_GAP,
   },
   half: {

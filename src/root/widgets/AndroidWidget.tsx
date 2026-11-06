@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
-import type { RootCard } from '@/data/rootStore';
+import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors, useIsLightTheme, useYouSeed } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { AppWidgetView, deleteAndroidWidget, reconfigureAndroidWidget } from '@/native/widgets';
 import { useCardGesture } from '@/root/CardGestureContext';
+import { usePairStore } from '@/root/halfPairs';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { haptics } from '@/utils/haptics';
@@ -45,9 +46,30 @@ const DEFAULT_MAX_DP = 640;
 const CARD_PAD_X = { normal: 20, compact: 16 };
 const SIDE_OVERHANG = 8;
 
-function clampHeight(data: AndroidWidgetData, h: number): number {
-  const max = data.maxHeightDp ?? DEFAULT_MAX_DP;
-  return Math.round(Math.min(max, Math.max(data.minHeightDp, h)) / STEP_DP) * STEP_DP;
+/**
+ * An Android widget's height - and, when another Android widget shares its row, the row's: the same for both,
+ * as tall as the taller of their minimums needs and no taller than the lower of their maximums allows (if those
+ * clash the minimum wins - nothing is cut off). Resizing either sets both.
+ */
+function useSharedHeight(card: RootCard) {
+  const own = card.data as unknown as AndroidWidgetData;
+  const partnerId = usePairStore((state) => state.partner[card.id]);
+  const partnerCard = useRootStore((state) => (partnerId ? state.cards.find((c) => c.id === partnerId) : undefined));
+  const other = partnerCard?.type === 'android' ? (partnerCard.data as unknown as AndroidWidgetData) : null;
+  const lo = Math.max(own.minHeightDp, other?.minHeightDp ?? 0);
+  const hi = Math.max(lo, Math.min(own.maxHeightDp ?? DEFAULT_MAX_DP, other ? (other.maxHeightDp ?? DEFAULT_MAX_DP) : DEFAULT_MAX_DP));
+  const snap = (h: number) => Math.round(Math.min(hi, Math.max(lo, h)) / STEP_DP) * STEP_DP;
+  return {
+    height: snap(Math.max(own.heightDp, other?.heightDp ?? 0)),
+    snap,
+    /** Writes the height to this widget and the one beside it. */
+    apply: (h: number) => {
+      const next = snap(h);
+      const store = useRootStore.getState();
+      store.updateCardData(card.id, { heightDp: next });
+      if (partnerCard && other) store.updateCardData(partnerCard.id, { heightDp: next });
+    },
+  };
 }
 
 /** The hosted widget, recoloured to Leaf's theme where it uses Material You colours. */
@@ -74,15 +96,16 @@ function ThemedWidget({ widgetId, autoReload }: { widgetId: number; autoReload?:
  * re-lays itself out for the new size. In the widget's settings: half width,
  * what frames it (or nothing), and padding taken off its sides and bottom.
  */
-function AndroidWidgetBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps) {
+function AndroidWidgetBody({ card, expanded, fullscreen, header }: WidgetBodyProps) {
   const data = card.data as unknown as AndroidWidgetData;
+  const shared = useSharedHeight(card);
   const colors = useColors();
   const fonts = useFontFamily();
   const cardGesture = useCardGesture();
   const compact = useUiStore((state) => state.compactCards);
   const [liveHeight, setLiveHeight] = useState<number | null>(null);
   const [startHeight, setStartHeight] = useState(0);
-  const height = liveHeight ?? data.heightDp;
+  const height = liveHeight ?? shared.height;
   // No frame: the widget is the whole card - no title, no padding, never folded away.
   const bare = !fullscreen && data.frame === 'none';
   const padX = compact ? CARD_PAD_X.compact : CARD_PAD_X.normal;
@@ -97,12 +120,12 @@ function AndroidWidgetBody({ card, expanded, fullscreen, header, update }: Widge
     .runOnJS(true)
     .minDistance(2)
     .onStart(() => {
-      setStartHeight(data.heightDp);
+      setStartHeight(shared.height);
       haptics.step();
     })
-    .onUpdate((e) => setLiveHeight(clampHeight(data, startHeight + e.translationY)))
+    .onUpdate((e) => setLiveHeight(shared.snap(startHeight + e.translationY)))
     .onEnd((e) => {
-      update({ heightDp: clampHeight(data, startHeight + e.translationY) });
+      shared.apply(startHeight + e.translationY);
       haptics.align();
     })
     .onFinalize(() => setLiveHeight(null));
@@ -151,6 +174,7 @@ function AndroidWidgetBody({ card, expanded, fullscreen, header, update }: Widge
 
 function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
   const data = card.data as unknown as AndroidWidgetData;
+  const shared = useSharedHeight(card);
   const colors = useColors();
   const fonts = useFontFamily();
   const frame = data.frame ?? 'card';
@@ -167,11 +191,11 @@ function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
   };
   return (
     <>
-      <SettingRow label={`Height · ${Math.round(data.heightDp)} dp`}>
-        <SmallButton onPress={() => update({ heightDp: clampHeight(data, data.heightDp - 40) })}>
+      <SettingRow label={`Height · ${Math.round(shared.height)} dp`}>
+        <SmallButton onPress={() => shared.apply(shared.height - 40)}>
           <Minus size={16} color={colors.text} />
         </SmallButton>
-        <SmallButton onPress={() => update({ heightDp: clampHeight(data, data.heightDp + 40) })}>
+        <SmallButton onPress={() => shared.apply(shared.height + 40)}>
           <Plus size={16} color={colors.text} />
         </SmallButton>
       </SettingRow>

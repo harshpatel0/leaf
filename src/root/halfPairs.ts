@@ -71,3 +71,18 @@ export function publishPairs(items: RootItem[]): void {
   }
   if (JSON.stringify(partner) !== JSON.stringify(usePairStore.getState().partner)) usePairStore.setState({ partner });
 }
+
+/** Room a card has around an Android widget's own height: its title, padding and resize handle. */
+const WIDGET_CHROME_DP = 96;
+
+/**
+ * The tallest a row may be when an Android widget is in it: the widget's highest height plus that room. A card
+ * beside it that needs more scrolls inside the row instead of making it taller. (Rows with no Android widget have
+ * no limit.)
+ */
+export function rowMaxHeight(a: RootCard, b: RootCard): number | undefined {
+  const caps = [a, b]
+    .filter((card) => card.type === 'android')
+    .map((card) => (typeof card.data.maxHeightDp === 'number' ? card.data.maxHeightDp : 640));
+  return caps.length === 0 ? undefined : Math.min(...caps) + WIDGET_CHROME_DP;
+}

@@ -1,6 +1,6 @@
 import { Archive, ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Power, Settings, Trash2, X } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
@@ -70,7 +70,7 @@ const CARD_HOLD_MS = 420;
  * room, wrapping into more columns for a short (collapsed) card. Rightward, because leftward is how you page back to Tiles. Settings
  * open inside the card itself; full screen gives the widget the whole display.
  */
-export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
+export const CardFrame = memo(function CardFrame({ card, fill = false }: { card: RootCard; fill?: boolean }) {
   const def = WIDGETS[card.type];
   const colors = useColors();
   const fonts = useFontFamily();
@@ -107,6 +107,9 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
 
   // Fit the actions to the card's current height: as many rows as fit, then more columns.
   const [cardHeight, setCardHeight] = useState(0);
+  // In a row with an Android widget, the row can be capped: the card's height, and what its content needs.
+  const [rowCapHeight, setRowCapHeight] = useState(0);
+  const [bodyHeight, setBodyHeight] = useState(0);
   // Cards that ask a web source have a fifth action: switch off.
   const actionCount = def.polls ? ACTION_COUNT + 1 : ACTION_COUNT;
   // Even layouts only: one column, a 2-row grid, or (very short) one row.
@@ -283,6 +286,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     if (h <= 0) return;
     const changed = h !== lastHeight.current;
     lastHeight.current = h;
+    setBodyHeight(h);
     contentHeight.value = h;
     if (!measured) {
       measuredOnce.value = true;
@@ -438,6 +442,9 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     </Pressable>
   );
 
+  // Capped by an Android widget beside it and taller than that: the content scrolls inside the card.
+  const verticalPad = compact ? 24 : 36;
+  const scrolls = fill && rowCapHeight > 0 && bodyHeight + verticalPad > rowCapHeight + 1;
   // An Android widget's own look (its settings): what frames it, and padding taken off. The body gives its title the padding back.
   const widgetLook = card.data as { frame?: string; flushLeft?: boolean; flushRight?: boolean; flushBottom?: boolean };
   const frame = card.type === 'android' ? (widgetLook.frame ?? 'card') : 'card';
@@ -455,7 +462,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
 
   return (
     <Animated.View
-      style={[styles.wrap, wrapStyle]}
+      style={[styles.wrap, fill && styles.fill, wrapStyle]}
       pointerEvents={removing ? 'none' : 'auto'}
       onLayout={(e: LayoutChangeEvent) => {
         if (wrapHeight.value === -1) wrapMeasured.value = e.nativeEvent.layout.height;
@@ -474,17 +481,21 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
       </Animated.View>
 
       <GestureDetector gesture={cardGesture}>
-        <Animated.View style={cardStyle}>
+        <Animated.View style={[cardStyle, fill && styles.fill]}>
           <CardShell
             framed={frame !== 'none'}
             material={frame === 'inset' ? 'inset' : 'card'}
             radius={compact ? 18 : 22}
-            style={[styles.card, compact && styles.cardCompact, padOverride]}
+            style={[styles.card, compact && styles.cardCompact, padOverride, fill && styles.fill]}
             // Past the height where all four actions fit in one column, the exact height doesn't
             // matter - capped, so a card animating open doesn't re-render every frame.
-            onLayout={(e: LayoutChangeEvent) => setCardHeight(Math.min(actionCount * ACTION_ROW, Math.round(e.nativeEvent.layout.height)))}
+            onLayout={(e: LayoutChangeEvent) => {
+              setCardHeight(Math.min(actionCount * ACTION_ROW, Math.round(e.nativeEvent.layout.height)));
+              if (fill) setRowCapHeight(Math.round(e.nativeEvent.layout.height));
+            }}
           >
             <OnCardContext.Provider value>
+            <BodyScroll on={scrolls}>
             <Animated.View style={bodyStyle}>
             <Animated.View style={[measured ? styles.bodyFree : undefined, settleStyle]} onLayout={onBodyLayout}>
             <CardGestureContext.Provider value={swipe}>
@@ -517,6 +528,7 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
             </CardGestureContext.Provider>
             </Animated.View>
             </Animated.View>
+            </BodyScroll>
             </OnCardContext.Provider>
             <ExpandVeil run={veilRun} expanding={expanded} />
             {/* While open, a tap anywhere on the card closes it instead of reaching the widget. */}
@@ -561,6 +573,16 @@ export const CardFrame = memo(function CardFrame({ card }: { card: RootCard }) {
     </Animated.View>
   );
 });
+
+/** The card's content, scrollable when it has to be (it's taller than the row it shares allows). */
+function BodyScroll({ on, children }: { on: boolean; children: React.ReactNode }) {
+  if (!on) return <>{children}</>;
+  return (
+    <ScrollView style={styles.fill} nestedScrollEnabled showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      {children}
+    </ScrollView>
+  );
+}
 
 /** The card's body: a Surface (card or inset), or - for a widget with no frame - a bare clip with nothing painted behind it. */
 function CardShell({
