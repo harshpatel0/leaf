@@ -446,10 +446,13 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
   const verticalPad = compact ? 24 : 36;
   // Only a Leaf card in a capped row: an Android widget's own card never scrolls (its padding can be removed, which this
   // arithmetic doesn't know - it once made such cards collapse to nothing).
-  const scrolls = capped && fill && card.type !== 'android' && rowCapHeight > 0 && bodyHeight + verticalPad > rowCapHeight + 1;
+  // Beside another half card, an open card takes the row's height; a collapsed one keeps its own small height at the top.
+  const stretch = fill && expanded;
+  const scrolls = capped && stretch && card.type !== 'android' && rowCapHeight > 0 && bodyHeight + verticalPad > rowCapHeight + 1;
   // An Android widget's own look (its settings): what frames it, and padding taken off. The body gives its title the padding back.
   const widgetLook = card.data as { frame?: string; flushLeft?: boolean; flushRight?: boolean; flushBottom?: boolean };
   const frame = card.type === 'android' ? (widgetLook.frame ?? 'card') : 'card';
+  const backdropOn = narrow && !!card.data.backdrop && !showSettings && !card.deactivated;
   const widgetShowing = card.type === 'android' && !showSettings && !card.deactivated;
   const padOverride =
     widgetShowing && frame === 'none'
@@ -464,7 +467,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
 
   return (
     <Animated.View
-      style={[styles.wrap, fill && styles.grow, wrapStyle]}
+      style={[styles.wrap, stretch && styles.grow, wrapStyle]}
       pointerEvents={removing ? 'none' : 'auto'}
       onLayout={(e: LayoutChangeEvent) => {
         if (wrapHeight.value === -1) wrapMeasured.value = e.nativeEvent.layout.height;
@@ -483,19 +486,26 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
       </Animated.View>
 
       <GestureDetector gesture={cardGesture}>
-        <Animated.View style={[cardStyle, fill && styles.grow]}>
+        <Animated.View style={[cardStyle, stretch && styles.grow]}>
           <CardShell
             framed={frame !== 'none'}
             material={frame === 'inset' ? 'inset' : 'card'}
             radius={compact ? 18 : 22}
-            style={[styles.card, compact && styles.cardCompact, padOverride, fill && styles.grow]}
+            style={[styles.card, compact && styles.cardCompact, padOverride, stretch && styles.grow]}
             // Past the height where all four actions fit in one column, the exact height doesn't
             // matter - capped, so a card animating open doesn't re-render every frame.
             onLayout={(e: LayoutChangeEvent) => {
               setCardHeight(Math.min(actionCount * ACTION_ROW, Math.round(e.nativeEvent.layout.height)));
-              if (fill) setRowCapHeight(Math.round(e.nativeEvent.layout.height));
+              // Collapsed (or alone): no row height to measure against, so nothing can scroll or be squeezed.
+              setRowCapHeight(stretch ? Math.round(e.nativeEvent.layout.height) : 0);
             }}
           >
+            {backdropOn && def.Backdrop ? (
+              <View style={[StyleSheet.absoluteFill, { borderRadius: compact ? 18 : 22, overflow: 'hidden' }]} pointerEvents="none">
+                <def.Backdrop card={card} />
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid, opacity: 0.3 }]} />
+              </View>
+            ) : null}
             <OnCardContext.Provider value>
             <BodyScroll on={scrolls} minHeight={Math.max(0, rowCapHeight - verticalPad)}>
             <Animated.View style={bodyStyle}>

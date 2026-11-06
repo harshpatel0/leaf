@@ -262,10 +262,14 @@ export function TilesPage() {
           if (!trayOpenRef.current) setTray(true);
           return;
         }
-        if (state.rememberPullOut) return;
-        if (trayOpenRef.current) setTray(false, true);
+        if (state.rememberPullOut) {
+          // Flags and drawing can disagree after a swipe was cut short: the drawing is the truth.
+          if (state.settledPage === PageId.Tiles) reconcileTray();
+          return;
+        }
+        if (trayOpenRef.current || tray.value >= 0.02) setTray(false, true);
       }),
-    [setTray],
+    [setTray, reconcileTray, tray],
   );
 
   // Back tucks them away again.

@@ -1,5 +1,6 @@
 import { MusicNotes } from 'phosphor-react-native';
 import { X } from 'lucide-react-native';
+import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useCurrentMedia, useLiveStore } from '@/data/liveStore';
@@ -7,8 +8,10 @@ import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { MediaPlayer } from '@/root/live/MediaPlayer';
+import { isHalf } from '@/root/halfPairs';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import { mediaLine } from '@/utils/mediaArtist';
+import type { RootCard } from '@/data/rootStore';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 
 /** What the Media card keeps in its data about looking up lyrics. */
@@ -17,6 +20,12 @@ interface MediaData {
   autoLyrics?: boolean;
   /** Apps (package names) whose songs are looked up without asking. */
   autoLyricsApps?: string[];
+}
+
+/** The cover behind the card (half width, when its setting is on). */
+function MediaBackdrop(_: { card: RootCard }) {
+  const art = useCurrentMedia()?.artUri;
+  return art ? <Image source={{ uri: art }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} blurRadius={0} /> : null;
 }
 
 const dataOf = (card: { data: Record<string, unknown> }) => card.data as MediaData;
@@ -72,6 +81,15 @@ function MediaSettings({ card, update }: WidgetSettingsProps) {
   const nameOf = (pkg: string) => installed.find((app) => app.packageName === pkg)?.label ?? pkg;
   return (
     <>
+      {isHalf(card) ? (
+        <SettingRow label="Cover as background">
+          <SmallButton selected={!!card.data.backdrop} onPress={() => update({ backdrop: !card.data.backdrop })}>
+            <Text style={[styles.buttonLabel, { color: card.data.backdrop ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
+              {card.data.backdrop ? 'On' : 'Off'}
+            </Text>
+          </SmallButton>
+        </SettingRow>
+      ) : null}
       <SettingRow label="Fetch lyrics without asking">
         <SmallButton selected={!!data.autoLyrics} onPress={() => update({ autoLyrics: !data.autoLyrics })}>
           <Text style={[styles.buttonLabel, { color: data.autoLyrics ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
@@ -110,6 +128,7 @@ export const mediaWidget: WidgetDefinition = {
   Icon: MusicNotes,
   title: () => 'Media',
   Body: MediaBody,
+  Backdrop: MediaBackdrop,
   Settings: MediaSettings,
   summary: () => {
     const session = useLiveStore.getState().media[0];

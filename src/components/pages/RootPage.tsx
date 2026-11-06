@@ -1,6 +1,7 @@
 import { usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -176,13 +177,16 @@ export function RootPage() {
                 // No layout transition here: it could leave a card drawn where it used to be
                 // (on top of the Live card) when something above changed size.
                 return (
-                  <View key={item.card.id} onLayout={placed(item.card)}>
+                  <Fade key={item.card.id} on={!!item.card.group}>
+                  <View onLayout={placed(item.card)}>
                     <CardFrame card={item.card} />
                   </View>
+                  </Fade>
                 );
               case 'pair':
                 return (
-                  <View key={`${item.a.id}+${item.b.id}`} style={[styles.pair, { maxHeight: rowMaxHeight(item.a, item.b) }]}>
+                  <Fade key={`${item.a.id}+${item.b.id}`} on={!!item.a.group}>
+                  <View style={[styles.pair, { maxHeight: rowMaxHeight(item.a, item.b) }]}>
                     <View style={styles.half} onLayout={placed(item.a)}>
                       <CardFrame card={item.a} fill capped={rowMaxHeight(item.a, item.b) !== undefined} />
                     </View>
@@ -190,10 +194,12 @@ export function RootPage() {
                       <CardFrame card={item.b} fill capped={rowMaxHeight(item.a, item.b) !== undefined} />
                     </View>
                   </View>
+                  </Fade>
                 );
               case 'half':
                 return (
-                  <View key={item.card.id} style={styles.pair}>
+                  <Fade key={item.card.id} on={!!item.card.group}>
+                  <View style={styles.pair}>
                     <View style={styles.half} onLayout={placed(item.card)}>
                       <CardFrame card={item.card} fill />
                     </View>
@@ -213,6 +219,7 @@ export function RootPage() {
                       <View style={styles.half} />
                     )}
                   </View>
+                  </Fade>
                 );
             }
           })
@@ -245,6 +252,16 @@ export function RootPage() {
   );
 }
 
+/** Cards in a group fade in and out as the group opens and closes. */
+function Fade({ on, children }: { on: boolean; children: React.ReactNode }) {
+  if (!on) return <>{children}</>;
+  return (
+    <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(160)}>
+      {children}
+    </Animated.View>
+  );
+}
+
 /** A group's header: tap to fold its cards away or bring them back. */
 function GroupHeader({ name, count, folded }: { name: string; count: number; folded: boolean }) {
   const colors = useColors();
@@ -259,9 +276,9 @@ function GroupHeader({ name, count, folded }: { name: string; count: number; fol
       }}
       style={styles.groupHeader}
     >
-      <Chevron size={16} color={colors.onPageMuted} />
-      <Text style={[styles.groupName, shadow, { color: colors.onPageMuted, fontFamily: fonts.bold }]} numberOfLines={1}>
-        {name.toUpperCase()}
+      <Chevron size={18} color={colors.onPageMuted} />
+      <Text style={[styles.groupName, shadow, { color: colors.onPageMuted, fontFamily: fonts.semibold }]} numberOfLines={1}>
+        {name}
       </Text>
       <Text style={[styles.groupCount, shadow, { color: colors.onPageMuted, fontFamily: fonts.medium }]}>{count}</Text>
     </Pressable>
@@ -302,11 +319,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   groupName: {
-    fontSize: 11,
-    letterSpacing: 0.8,
+    fontSize: 16,
   },
   groupCount: {
-    fontSize: 11,
+    fontSize: 14,
   },
   content: {
     flexGrow: 1,

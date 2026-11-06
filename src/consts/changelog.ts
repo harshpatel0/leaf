@@ -21,6 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.6',
+    date: '2026-11-06',
+    changes: [
+      { kind: 'new', text: 'A half-width Media card can show the album cover as its background (Cover as background, in its settings).' },
+      { kind: 'improved', text: 'Group names on Root are bigger, semibold and no longer in capitals; a group’s cards fade in and out as it opens and closes.' },
+      { kind: 'improved', text: 'Half cards side by side: only an open card takes the row’s shared height; a collapsed one keeps its own.' },
+      { kind: 'fixed', text: 'Half-width Android widgets could get stuck collapsed and refuse to open.' },
+    ],
+  },
+  {
     version: '1.10.5',
     date: '2026-11-06',
     changes: [
