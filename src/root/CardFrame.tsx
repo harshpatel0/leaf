@@ -452,7 +452,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
   // An Android widget's own look (its settings): what frames it, and padding taken off. The body gives its title the padding back.
   const widgetLook = card.data as { frame?: string; flushLeft?: boolean; flushRight?: boolean; flushBottom?: boolean };
   const frame = card.type === 'android' ? (widgetLook.frame ?? 'card') : 'card';
-  const backdropOn = narrow && !!card.data.backdrop && !showSettings && !card.deactivated;
+  const backdropOn = !!card.data.backdrop && !showSettings && !card.deactivated;
   const widgetShowing = card.type === 'android' && !showSettings && !card.deactivated;
   const padOverride =
     widgetShowing && frame === 'none'
