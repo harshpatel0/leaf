@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.7',
+    date: '2026-11-06',
+    changes: [
+      { kind: 'new', text: 'The Media card’s cover background also works full screen, and blurs when the card is expanded.' },
+    ],
+  },
+  {
     version: '1.10.6',
     date: '2026-11-06',
     changes: [

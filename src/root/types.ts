@@ -51,7 +51,7 @@ export interface WidgetDefinition {
    * A picture the card can show behind its content when it is half width and its "Picture as background" setting is on
    * (data.backdrop). Drawn by CardFrame under a veil of the card's own colour, so the text keeps its theme colours.
    */
-  Backdrop?: ComponentType<{ card: RootCard }>;
+  Backdrop?: ComponentType<{ card: RootCard; /** Blur radius: sharp on a collapsed half card, blurred when it is expanded or full screen. */ blur?: number }>;
   /** One line for the slim pinned strip on Tiles. */
   summary: (card: RootCard) => string;
   /**

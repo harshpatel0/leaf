@@ -502,7 +502,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
           >
             {backdropOn && def.Backdrop ? (
               <View style={[StyleSheet.absoluteFill, { borderRadius: compact ? 18 : 22, overflow: 'hidden' }]} pointerEvents="none">
-                <def.Backdrop card={card} />
+                <def.Backdrop card={card} blur={expanded ? BACKDROP_BLUR : 0} />
                 <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid, opacity: 0.3 }]} />
               </View>
             ) : null}
@@ -916,7 +916,20 @@ function FullscreenCard({
   );
 
   return (
-    <FullscreenShell visible={visible} onClose={onClose} leading={actions} edgeToEdge={def.edgeToEdge}>
+    <FullscreenShell
+      visible={visible}
+      onClose={onClose}
+      leading={actions}
+      edgeToEdge={def.edgeToEdge}
+      behind={
+        card.data.backdrop && def.Backdrop ? (
+          <>
+            <def.Backdrop card={card} blur={BACKDROP_BLUR} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid, opacity: 0.3 }]} />
+          </>
+        ) : null
+      }
+    >
       <def.Body
         card={card}
         expanded
@@ -929,6 +942,9 @@ function FullscreenCard({
     </FullscreenShell>
   );
 }
+
+/** How blurred a card's picture background is once the card is expanded or full screen. */
+const BACKDROP_BLUR = 24;
 
 const FULL_OPEN_MS = 240;
 const FULL_CLOSE_MS = 160;
@@ -943,6 +959,7 @@ function FullscreenShell({
   showClose = true,
   leading,
   edgeToEdge = false,
+  behind,
   children,
 }: {
   visible: boolean;
@@ -950,6 +967,8 @@ function FullscreenShell({
   showClose?: boolean;
   /** The whole display, status and navigation bars included: no padding or scrolling, the buttons overlay the content. */
   edgeToEdge?: boolean;
+  /** A picture behind the page (a card's cover background), over the solid colour. */
+  behind?: React.ReactNode;
   /** Buttons at the top left, level with the X. */
   leading?: { key: string; onPress: () => void; icon: React.ReactNode }[];
   children: React.ReactNode;
@@ -990,8 +1009,10 @@ function FullscreenShell({
     // Portal, not Modal: same window, so the keyboard and blur target reach it.
     <Portal>
       <Animated.View style={[StyleSheet.absoluteFill, pageStyle]} pointerEvents={visible ? 'auto' : 'none'}>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid }]} pointerEvents="none" />
+      {behind ? <View style={StyleSheet.absoluteFill} pointerEvents="none">{behind}</View> : null}
       {edgeToEdge ? (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid }]}>
+        <View style={StyleSheet.absoluteFill}>
           <View style={styles.fill}>
             <OnCardContext.Provider value>{children}</OnCardContext.Provider>
           </View>
@@ -1014,7 +1035,7 @@ function FullscreenShell({
           </View>
         </View>
       ) : (
-      <SafeAreaView style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>
+      <SafeAreaView style={StyleSheet.absoluteFill} edges={['top', 'bottom']}>
         {showClose ? (
           <View style={styles.fullBar}>
             <View style={styles.fullActions}>
