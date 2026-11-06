@@ -27,6 +27,17 @@ export interface Quote {
   yearLow?: number;
   /** "NasdaqGS", "ASX"… */
   exchange?: string;
+  /** Today's session times (seconds): pre-market start, open, close, after-hours end. */
+  session?: { pre: number; open: number; close: number; post: number };
+}
+
+/** Open, in the pre-market / after-hours stretch, or closed - from the quote's session times. */
+export function marketPhase(quote: Quote, nowMs: number): 'open' | 'extended' | 'closed' {
+  const s = quote.session;
+  if (!s) return 'closed';
+  const t = nowMs / 1000;
+  if (t >= s.open && t < s.close) return 'open';
+  return t >= s.pre && t < s.post ? 'extended' : 'closed';
 }
 
 export interface SymbolMatch {
@@ -67,6 +78,7 @@ interface ChartResponse {
         chartPreviousClose?: number;
         previousClose?: number;
         regularMarketTime?: number;
+        currentTradingPeriod?: { pre: { start: number }; regular: { start: number; end: number }; post: { end: number } };
       };
       indicators?: { quote?: { close?: (number | null)[]; open?: (number | null)[] }[] };
     }[];
@@ -102,6 +114,12 @@ export async function fetchQuote(symbol: string): Promise<Quote> {
     yearHigh: meta.fiftyTwoWeekHigh,
     yearLow: meta.fiftyTwoWeekLow,
     exchange: meta.fullExchangeName ?? meta.exchangeName,
+    session: meta.currentTradingPeriod && {
+      pre: meta.currentTradingPeriod.pre.start,
+      open: meta.currentTradingPeriod.regular.start,
+      close: meta.currentTradingPeriod.regular.end,
+      post: meta.currentTradingPeriod.post.end,
+    },
   };
 }
 

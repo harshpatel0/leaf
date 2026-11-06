@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import * as Clipboard from 'expo-clipboard';
-import { ArrowLeft, ChevronLeft, ChevronRight, ClipboardPaste, ExternalLink, Newspaper, Plus, X } from 'lucide-react-native';
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,ClipboardPaste, ExternalLink, Newspaper, Plus, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -378,20 +378,33 @@ function NewsSettings({ card, update }: WidgetSettingsProps) {
   const fonts = useFontFamily();
   const sources = sourcesOf(data);
   const missingPresets = PRESET_FEEDS.filter((p) => !sources.some((s) => s.url === p.url));
+  const move = (from: number, by: number) => {
+    const next = [...sources];
+    next.splice(from + by, 0, next.splice(from, 1)[0]);
+    update({ sources: next });
+  };
 
   return (
     <>
-      {sources.map((source) => (
+      {sources.map((source, i) => (
         <SettingRow key={source.url} label={source.title}>
-          <SmallButton
-            disabled={sources.length < 2}
-            onPress={() => {
-              const next = sources.filter((s) => s.url !== source.url);
-              update({ sources: next, ...(data.feedUrl === source.url ? { feedUrl: next[0]?.url, feed: undefined } : {}) });
-            }}
-          >
-            <X size={16} color={colors.text} />
-          </SmallButton>
+          <View style={styles.reorder}>
+            <SmallButton disabled={i === 0} onPress={() => move(i, -1)}>
+              <ChevronUp size={16} color={i === 0 ? colors.textFaint : colors.text} />
+            </SmallButton>
+            <SmallButton disabled={i === sources.length - 1} onPress={() => move(i, 1)}>
+              <ChevronDown size={16} color={i === sources.length - 1 ? colors.textFaint : colors.text} />
+            </SmallButton>
+            <SmallButton
+              disabled={sources.length < 2}
+              onPress={() => {
+                const next = sources.filter((s) => s.url !== source.url);
+                update({ sources: next, ...(data.feedUrl === source.url ? { feedUrl: next[0]?.url, feed: undefined } : {}) });
+              }}
+            >
+              <X size={16} color={colors.text} />
+            </SmallButton>
+          </View>
         </SettingRow>
       ))}
       {missingPresets.map((preset) => (
@@ -441,6 +454,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  reorder: {
+    flexDirection: 'row',
+    gap: 6,
   },
   pageLabel: {
     fontSize: 14,

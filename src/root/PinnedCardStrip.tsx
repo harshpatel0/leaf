@@ -74,6 +74,9 @@ function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
       </Text>
       <View style={styles.fill}>
         <Text style={[styles.summary, slim && styles.summarySlim, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
+          {def.summaryBold?.(card) ? (
+            <Text style={{ color: colors.text, fontFamily: fonts.bold }}>{def.summaryBold(card)}  </Text>
+          ) : null}
           {def.summary(card)}
         </Text>
       </View>

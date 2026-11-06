@@ -54,6 +54,8 @@ export interface WidgetDefinition {
   Backdrop?: ComponentType<{ card: RootCard; /** Blur radius: sharp on a collapsed half card, blurred when it is expanded or full screen. */ blur?: number }>;
   /** One line for the slim pinned strip on Tiles. */
   summary: (card: RootCard) => string;
+  /** Bold text shown before the summary when pinned (null: none). */
+  summaryBold?: (card: RootCard) => string | null;
   /**
    * How it looks pinned to Tiles, when richer than the generic one-line summary
    * (a live timer with controls, a real Android widget).

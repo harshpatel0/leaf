@@ -21,6 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.10.9',
+    date: '2026-11-06',
+    changes: [
+      { kind: 'new', text: 'Stocks: record what you bought (how many, price paid, date and time) and see its value and profit or loss. Mark it sold to stop.' },
+      { kind: 'new', text: 'Stocks: a sun, sunset or moon beside each symbol shows whether the market is open, in pre-market or after hours, or closed.' },
+      { kind: 'new', text: 'A pinned Stocks card shows your total value and profit or loss in bold.' },
+      { kind: 'new', text: 'News: move your sources up and down in the card’s settings.' },
+    ],
+  },
+  {
     version: '1.10.8',
     date: '2026-11-06',
     changes: [
