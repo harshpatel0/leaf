@@ -158,7 +158,7 @@ class NotificationsModule : Module() {
 
     AsyncFunction("invokeNotificationAction") { key: String, index: Int ->
       val sbn = CanopyNotificationListenerService.byKey[key] ?: return@AsyncFunction false
-      val action = sbn.notification.actions?.getOrNull(index) ?: return@AsyncFunction false
+      val action = allActions(sbn.notification).getOrNull(index) ?: return@AsyncFunction false
       sendPendingIntent(action.actionIntent ?: return@AsyncFunction false)
     }
 
@@ -176,7 +176,7 @@ class NotificationsModule : Module() {
     // Reply through the notification's own reply action (RemoteInput), the way the shade does.
     AsyncFunction("replyToNotification") { key: String, text: String ->
       val sbn = CanopyNotificationListenerService.byKey[key] ?: return@AsyncFunction false
-      val action = sbn.notification.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true } ?: return@AsyncFunction false
+      val action = allActions(sbn.notification).firstOrNull { it.remoteInputs?.isNotEmpty() == true } ?: return@AsyncFunction false
       val inputs = action.remoteInputs
       val fill = Intent()
       val results = Bundle()
@@ -354,6 +354,21 @@ class NotificationsModule : Module() {
 
   // ---------------------------------------------------------------- messages
 
+  /**
+   * The notification's buttons: its own, then those it put in the wearable extension (Instagram and some other chat apps keep
+   * Reply and Like there). Indexes count across both, so `invokeNotificationAction` finds the same one.
+   */
+  @Suppress("DEPRECATION")
+  private fun allActions(n: Notification): List<Notification.Action> {
+    val own = n.actions?.toList() ?: emptyList()
+    val wear = try {
+      n.extras.getBundle("android.wearable.EXTENSIONS")?.getParcelableArrayList<Notification.Action>("actions")
+    } catch (e: Exception) {
+      null
+    } ?: emptyList()
+    return own + wear
+  }
+
   private fun isMessageCandidate(sbn: StatusBarNotification): Boolean {
     if (sbn.packageName == context.packageName) return false
     val n = sbn.notification
@@ -407,11 +422,11 @@ class NotificationsModule : Module() {
       "postTime" to sbn.postTime.toDouble(),
       "iconUri" to messageIconUri(sbn, styled.lastOrNull()),
       "messages" to messages,
-      "canReply" to (n.actions?.any { it.remoteInputs?.isNotEmpty() == true } == true),
-      "actions" to (n.actions?.mapIndexedNotNull { index, action ->
+      "canReply" to allActions(n).any { it.remoteInputs?.isNotEmpty() == true },
+      "actions" to allActions(n).mapIndexedNotNull { index, action ->
         if (action.remoteInputs?.isNotEmpty() == true) null
         else mapOf("index" to index, "title" to (action.title?.toString() ?: ""))
-      } ?: emptyList<Map<String, Any>>()),
+      },
     )
   }
 

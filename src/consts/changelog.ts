@@ -21,6 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.2',
+    date: '2026-11-09',
+    changes: [
+      { kind: 'new', text: 'Conversations card on Tiles (Settings → Conversations): a slim card for your newest message. Tap to reply, the arrow opens Conversations, the app icon opens the app, and swipe up for the next chat.' },
+      { kind: 'improved', text: 'The swipe-down pane is now titled Conversations, and its settings have their own tab.' },
+      { kind: 'improved', text: 'The pane’s lit edge is white or black to match your theme.' },
+      { kind: 'improved', text: 'Conversations reads reply and action buttons that apps keep in their wearable extension.' },
+    ],
+  },
+  {
     version: '1.11.1',
     date: '2026-11-09',
     changes: [

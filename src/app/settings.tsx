@@ -8,6 +8,7 @@ import {
   EyeOff,
   Home,
   LayoutPanelLeft,
+  MessageCircle,
   Image as ImageIcon,
   KeyRound,
   Layers,
@@ -137,7 +138,7 @@ type SheetId =
   | "connectionLog";
 
 /** "manage" is a sub-page of Cards & data, so it isn't in PAGES (the list on the front). */
-type PageId = "home" | "look" | "root" | "cards" | "apps" | "assistant" | "backup" | "about" | "manage";
+type PageId = "home" | "look" | "root" | "cards" | "apps" | "assistant" | "conversations" | "backup" | "about" | "manage";
 
 const PAGES: {
   id: PageId;
@@ -151,6 +152,7 @@ const PAGES: {
   { id: "cards", title: "Cards & data", description: "Connections, which cards are on, saved data, idle cards", Icon: ListChecks },
   { id: "apps", title: "Apps & access", description: "Hidden apps, Digital Wellbeing, permissions", Icon: EyeOff },
   { id: "assistant", title: "Leaf Assistant", description: "Voice, search, pull down and lookups", Icon: Sparkles },
+  { id: "conversations", title: "Conversations", description: "Swipe-down pane, the card on Tiles, funny empty lines", Icon: MessageCircle },
   { id: "backup", title: "Backup & advanced", description: "Back up, restore and the connection log", Icon: Database },
   { id: "about", title: "About Leaf", description: "What’s new, tour, restart", Icon: History },
 ];
@@ -322,6 +324,7 @@ export default function SettingsScreen() {
   const jumpPinnedLook = useUiStore((state) => state.jumpPinnedLook);
   const compactCards = useUiStore((state) => state.compactCards);
   const cheekyEmpty = useUiStore((state) => state.cheekyEmpty);
+  const messageStrip = useUiStore((state) => state.messageStrip);
   const setPinnedStripOnRoot = useUiStore(
     (state) => state.setPinnedStripOnRoot,
   );
@@ -836,15 +839,6 @@ export default function SettingsScreen() {
           <Row
             variant="toggle"
             icon={<BellRing size={18} color={colors.textMuted} />}
-            label="Cheeky empty Messages lines"
-            description="When there are no messages, allow a few jokes that poke at you a little (like “very unpopular”)"
-            keywords="messages empty no messages jokes funny cheeky humour"
-            value={cheekyEmpty}
-            onValueChange={(on) => useUiStore.getState().setCheekyEmpty(on)}
-          />
-          <Row
-            variant="toggle"
-            icon={<BellRing size={18} color={colors.textMuted} />}
             label="Live notifications for running cards"
             description="A running timer or stopwatch, a flight in the air and live games show in your notifications (Live Updates on Android 16)"
             keywords="live update notification ongoing timer flight sports"
@@ -1111,6 +1105,30 @@ export default function SettingsScreen() {
             onPress={openNotificationAccessSettings}
           />
 
+            </>
+          ) : null}
+
+          {on("conversations") ? (
+            <>
+          <Row variant="header" label="Conversations" />
+          <Row
+            variant="toggle"
+            icon={<MessageCircle size={18} color={colors.textMuted} />}
+            label="Conversation card on Tiles"
+            description="A slim card at the top of Tiles for your newest message: tap to reply, the arrow opens Conversations, swipe up for the next chat"
+            keywords="messages strip card tiles home slim notification reply chat"
+            value={messageStrip}
+            onValueChange={(on) => useUiStore.getState().setMessageStrip(on)}
+          />
+          <Row
+            variant="toggle"
+            icon={<MessageCircle size={18} color={colors.textMuted} />}
+            label="Cheeky empty lines"
+            description="When Conversations is empty, allow a few jokes that poke at you a little (like “very unpopular”)"
+            keywords="messages empty no messages jokes funny cheeky humour"
+            value={cheekyEmpty}
+            onValueChange={(on) => useUiStore.getState().setCheekyEmpty(on)}
+          />
             </>
           ) : null}
 

@@ -8,7 +8,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { attachmentLabel, clearChat, messagesVeil, queueMessage, useMessagesStore } from '@/data/messagesStore';
 import { useUiStore } from '@/data/uiStore';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { invokeNotificationAction, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
 import { BlurActiveContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
@@ -136,6 +136,8 @@ export function MessagesPane() {
 /** The frost, its lit lower edge and the feather under it. */
 function Veil() {
   const colors = useColors();
+  // White on the dark themes, black on the light ones.
+  const edge = useIsLightTheme() ? '#000000' : '#FFFFFF';
   const { height } = useWindowDimensions();
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -146,9 +148,9 @@ function Veil() {
         <Svg width="100%" height={GLOW_HEIGHT}>
           <Defs>
             <LinearGradient id="msgGlow" x1="0" y1="1" x2="0" y2="0">
-              <Stop offset="0" stopColor={colors.accent} stopOpacity={0.4} />
-              <Stop offset="0.35" stopColor="#FFFFFF" stopOpacity={0.14} />
-              <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+              <Stop offset="0" stopColor={edge} stopOpacity={0.4} />
+              <Stop offset="0.35" stopColor={edge} stopOpacity={0.14} />
+              <Stop offset="1" stopColor={edge} stopOpacity={0} />
             </LinearGradient>
           </Defs>
           <Rect x="0" y="0" width="100%" height={GLOW_HEIGHT} fill="url(#msgGlow)" />
@@ -182,6 +184,7 @@ function PaneBody() {
   const quip = pool[Math.floor(roll * pool.length)];
   return (
     <View style={[styles.pane, { paddingTop: insets.top + 8 }]}>
+      <Text style={[styles.heading, { color: colors.onPage, fontFamily: fonts.heavy }]}>Conversations</Text>
       <ScrollView
         ref={scroll}
         // Newest at the bottom, and the view rests there.
@@ -358,6 +361,7 @@ function Attachment({ mime, uri }: { mime: string; uri: string | null }) {
 
 const styles = StyleSheet.create({
   pane: { flex: 1 },
+  heading: { fontSize: 34, paddingHorizontal: 20, paddingBottom: 4 },
   edge: { position: 'absolute', left: 0, right: 0 },
   list: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 14, gap: 12 },
   empty: { textAlign: 'center', fontSize: 15, paddingVertical: 24 },
