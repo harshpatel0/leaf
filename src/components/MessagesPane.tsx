@@ -60,9 +60,15 @@ export function MessagesPane() {
   const open = useMessagesStore((s) => s.open);
   const [mounted, setMounted] = useState(open);
   const { height } = useWindowDimensions();
+  const pulling = useMessagesStore((s) => s.pulling);
   const { progress, drag } = messagesVeil;
 
   useEffect(() => {
+    // A finger is pulling it down from Tiles: it is on screen and follows the finger (Tiles drives the progress).
+    if (pulling) {
+      setMounted(true);
+      return;
+    }
     if (open) {
       setMounted(true);
       drag.value = 0;
@@ -72,7 +78,7 @@ export function MessagesPane() {
         if (done) runOnJS(setMounted)(false);
       });
     }
-  }, [open, progress, drag]);
+  }, [open, pulling, progress, drag]);
 
   useEffect(() => {
     if (!open) return;
@@ -120,7 +126,7 @@ export function MessagesPane() {
 
   if (!mounted) return null;
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
+    <View style={StyleSheet.absoluteFill} pointerEvents={open && !pulling ? 'auto' : 'none'}>
       <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => useMessagesStore.getState().setOpen(false)} />
       </Animated.View>

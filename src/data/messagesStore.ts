@@ -35,6 +35,9 @@ export interface QueuedMessage {
 
 interface MessagesState {
   open: boolean;
+  /** The veil is being pulled down by a finger on Tiles (it follows the finger before it is open). */
+  pulling: boolean;
+  setPulling: (pulling: boolean) => void;
   /** Oldest first, so the newest sits at the bottom, under the thumb. Read live from the notification shade; never saved. */
   chats: NativeMessageNotification[];
   access: boolean;
@@ -44,6 +47,12 @@ interface MessagesState {
 
 export const useMessagesStore = create<MessagesState>()((set) => ({
   open: false,
+  pulling: false,
+  setPulling: (pulling) => {
+    set({ pulling });
+    // Fill the cards as the veil starts coming down, so they ride on it.
+    if (pulling) void useMessagesStore.getState().refresh();
+  },
   chats: [],
   access: true,
   setOpen: (open) => set({ open }),

@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.5',
+    date: '2026-11-09',
+    changes: [
+      { kind: 'improved', text: 'Conversations now follows your finger as you pull down on Tiles, like the Leaf Assistant pull-down. Let go early and it slides back up.' },
+      { kind: 'fixed', text: 'Instagram chats show the other person’s name, not your own account.' },
+    ],
+  },
+  {
     version: '1.11.4',
     date: '2026-11-09',
     changes: [

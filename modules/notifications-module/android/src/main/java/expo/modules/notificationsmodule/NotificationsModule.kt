@@ -411,14 +411,21 @@ class NotificationsModule : Module() {
         ),
       )
     }
-    val title = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
-      ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+    // The chat's name. Some apps (Instagram) put your own account name in the title for a one-to-one chat, so a name that
+    // matches yours is skipped for the other person's name, from their latest message.
+    val selfName = extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()?.trim()
+    val otherSender = styled.lastOrNull { it.senderPerson?.name?.toString()?.trim().let { n -> !n.isNullOrEmpty() && n != selfName } }
+      ?.senderPerson?.name?.toString()
+    val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.takeIf { it.isNotBlank() && it.trim() != selfName }
+    val plainTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() && it.trim() != selfName }
+    val isGroup = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+    val title = if (isGroup) conversationTitle ?: plainTitle ?: otherSender else conversationTitle ?: otherSender ?: plainTitle
     return mapOf(
       "key" to sbn.key,
       "packageName" to sbn.packageName,
       "appLabel" to appLabel(sbn.packageName),
       "title" to title,
-      "isGroup" to extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false),
+      "isGroup" to isGroup,
       "postTime" to sbn.postTime.toDouble(),
       "iconUri" to messageIconUri(sbn, styled.lastOrNull()),
       "messages" to messages,

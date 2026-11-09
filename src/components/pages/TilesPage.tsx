@@ -80,7 +80,8 @@ const COLUMNS = 5;
 const CELL_PAD = 4;
 /** Swipe-down held this long (without lifting) peeks every drawer open. */
 const HOLD_MS = 420;
-const MIN_SWIPE_DISTANCE = 40;
+/** Pulled this far (px), letting go opens Conversations; less and the veil slides back up. */
+const PULL_COMMIT_PX = 110;
 /** The hold counts from when the finger stops moving (this much or less between updates, px), so a slow swipe isn't mistaken for it. */
 const STILL_PX = 4;
 /** A swipe has to have gone this far down before holding still peeks. */
@@ -320,6 +321,14 @@ export function TilesPage() {
   );
 
   // --- swipe down: collapse/restore; swipe down and hold: peek all ---
+  const pullingVeil = useRef(false);
+  /** Let go early (or the touch was taken): the conversations veil slides back up. */
+  const cancelPull = useCallback(() => {
+    if (!pullingVeil.current) return;
+    pullingVeil.current = false;
+    messagesVeil.progress.value = withTiming(0, { duration: 200 });
+    setTimeout(() => useMessagesStore.getState().setPulling(false), 220);
+  }, []);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peekSnapshot = useRef<string[] | null>(null);
   const startedAtTop = useRef(true);
@@ -351,6 +360,7 @@ export function TilesPage() {
   const startPeek = useCallback(() => {
     holdTimer.current = null;
     if (peekSnapshot.current) return;
+    cancelPull();
     peekSnapshot.current = useTilesStore.getState().openDrawerIds;
     useTilesStore.getState().peekAllDrawers();
     // Every drawer fades its own rows in at once: one run of pops for the lot, not one per drawer (a new buzz cuts the last off).
@@ -359,7 +369,7 @@ export function TilesPage() {
       peekingAll = false;
     }, OPENING_MS);
     haptics.expand(Math.min(FADE_ROWS, useTilesStore.getState().drawers.length), ROW_STAGGER_MS);
-  }, []);
+  }, [cancelPull]);
 
   const swipe = useMemo(() => {
     const native = Gesture.Native();
@@ -400,6 +410,15 @@ export function TilesPage() {
             lastY.current = e.translationY;
           }
         }
+        // Down from the top: the conversations veil follows the finger (one for one), like Leaf Assistant's pull-down.
+        if (!drivingTray.current && startedAtTop.current && !peekSnapshot.current && e.translationY > 0) {
+          if (!pullingVeil.current) {
+            pullingVeil.current = true;
+            useMessagesStore.getState().setPulling(true);
+          }
+          messagesVeil.drag.value = 0;
+          messagesVeil.progress.value = Math.min(1, e.translationY / height);
+        }
         // Down from the top and then held still: the hold is timed from the last movement, so only a pause peeks.
         if (!drivingTray.current && startedAtTop.current && !peekSnapshot.current) {
           const moved = Math.abs(e.translationY - lastY.current) > STILL_PX;
@@ -435,14 +454,21 @@ export function TilesPage() {
         }
         if (peekSnapshot.current) {
           endPeek();
-        } else if (startedAtTop.current && e.translationY > MIN_SWIPE_DISTANCE) {
-          // A swipe down from the top brings the message cards down (collapse-all is in the Leaf menu).
-          haptics.grow();
-          useMessagesStore.getState().setOpen(true);
+        } else if (pullingVeil.current) {
+          // Pulled far enough (or flicked): the veil carries on down and opens. Otherwise it slides back up.
+          if (e.translationY > PULL_COMMIT_PX || e.velocityY > 700) {
+            haptics.grow();
+            pullingVeil.current = false;
+            useMessagesStore.getState().setOpen(true);
+            useMessagesStore.getState().setPulling(false);
+          } else {
+            cancelPull();
+          }
         }
       })
       .onFinalize((_e, success) => {
         clearHold();
+        if (!success) cancelPull();
         // Cancelled mid-drag: settle back where it was.
         if (drivingTray.current) {
           drivingTray.current = false;
@@ -458,7 +484,7 @@ export function TilesPage() {
         }
       });
     return { native, pan };
-  }, [clearHold, endPeek, reconcileTray, setTray, startPeek, tray, veilFade]);
+  }, [cancelPull, clearHold, endPeek, height, reconcileTray, setTray, startPeek, tray, veilFade]);
 
   const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
   if (trayHeight > 0) trayTravel.current = trayHeight + trayBottom;
