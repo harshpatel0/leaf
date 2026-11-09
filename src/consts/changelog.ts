@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.3',
+    date: '2026-11-09',
+    changes: [
+      { kind: 'fixed', text: 'Replying on the Conversations card: the page now lifts so the card clears the keyboard.' },
+    ],
+  },
+  {
     version: '1.11.2',
     date: '2026-11-09',
     changes: [

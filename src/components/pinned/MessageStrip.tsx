@@ -1,12 +1,13 @@
 import { ChevronRight, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { PageId } from '@/consts/pages';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
-import { useMessagesStore } from '@/data/messagesStore';
+import { messagesVeil, useMessagesStore } from '@/data/messagesStore';
 import { useUiStore } from '@/data/uiStore';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
@@ -93,6 +94,31 @@ function StripCard({ chat, count }: { chat: NativeMessageNotification; count: nu
   const appIcon = useInstalledAppsStore((s) => s.apps.find((app) => app.packageName === chat.packageName)?.iconUri ?? null);
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState('');
+  // Replying: the page lifts so this card sits just above the keyboard.
+  const { height: windowH } = useWindowDimensions();
+  const { height: keyboard } = useReanimatedKeyboardAnimation();
+  const cardRef = useRef<View>(null);
+  const bottom = useSharedValue(0);
+  const active = useSharedValue(0);
+  const measure = () =>
+    cardRef.current?.measureInWindow((_x, y, _w, h) => {
+      // Measured where it sits now, lift included: take the lift back out.
+      bottom.value = y + h + messagesVeil.lift.value;
+    });
+  useEffect(() => {
+    active.value = replying ? 1 : 0;
+    if (replying) measure();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replying]);
+  useEffect(() => () => {
+    messagesVeil.lift.value = 0;
+  }, []);
+  useAnimatedReaction(
+    () => (active.value ? Math.max(0, bottom.value + 12 - (windowH + keyboard.value)) : 0),
+    (lift) => {
+      messagesVeil.lift.value = lift;
+    },
+  );
   const name = chat.title ?? chat.appLabel;
   const last = chat.messages[chat.messages.length - 1];
 
@@ -107,6 +133,7 @@ function StripCard({ chat, count }: { chat: NativeMessageNotification; count: nu
 
   return (
     <Surface material="card" radius={22} style={styles.card}>
+      <View ref={cardRef} collapsable={false} onLayout={() => replying && measure()}>
       <View style={styles.row}>
         <Pressable
           style={styles.main}
@@ -164,6 +191,7 @@ function StripCard({ chat, count }: { chat: NativeMessageNotification; count: nu
             value={text}
             onChangeText={setText}
             onSubmitEditing={() => void send()}
+            onBlur={() => setReplying(false)}
             returnKeyType="send"
             placeholder="Reply"
             placeholderTextColor={colors.textFaint}
@@ -174,6 +202,7 @@ function StripCard({ chat, count }: { chat: NativeMessageNotification; count: nu
           </Pressable>
         </Surface>
       ) : null}
+      </View>
     </Surface>
   );
 }

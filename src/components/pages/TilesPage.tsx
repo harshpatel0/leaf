@@ -473,7 +473,7 @@ export function TilesPage() {
   // The message veil coming down pushes the drawers on down into the search bar, on its own animation.
   const pushStyle = useAnimatedStyle(() => {
     const p = Math.max(0, messagesVeil.progress.value + messagesVeil.drag.value / height);
-    return { opacity: 1 - Math.min(1, p * 1.2), transform: [{ translateY: p * height * 0.45 }] };
+    return { opacity: 1 - Math.min(1, p * 1.2), transform: [{ translateY: p * height * 0.45 - messagesVeil.lift.value }] };
   });
   // Middle and bottom: the content gives the whole lift back, staying where the tray's room puts it.
   // Top: nothing sits between the cards and the drawers to take up the freed space, so the content
