@@ -21,6 +21,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.0',
+    date: '2026-11-09',
+    changes: [
+      { kind: 'new', text: 'Messages: swipe down on Tiles and your message notifications slide down as cards. Reply right there, use the app’s own buttons (Like and so on), swipe right to clear, or left to save it on a Reply later card on Root. Nothing is stored except what you save for later.' },
+      { kind: 'improved', text: 'Groups on Root open and close with the same spring as a card, and holding a group’s header lets you rename or delete it.' },
+      { kind: 'improved', text: 'Tour: tap a card in the Root widgets slide to try it.' },
+      { kind: 'improved', text: 'Close / open all drawers moved to the Leaf menu on Tiles.' },
+      { kind: 'fixed', text: 'App usage no longer counts time from the evening before: today’s total starts at midnight.' },
+      { kind: 'fixed', text: 'Settings: a little more room between the back button and the title.' },
+    ],
+  },
+  {
     version: '1.10.11',
     date: '2026-11-06',
     changes: [

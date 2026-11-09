@@ -44,6 +44,7 @@ export const TOPICS: Record<WidgetType, Topic> = {
   wikipedia: { words: ['wikipedia', 'wiki', 'encyclopedia'], aliases: ['wiki'] },
   dictionary: { words: ['dictionary', 'define', 'definition', 'translate', 'vocabulary', 'swahili'], aliases: ['dict'] },
   android: { words: ['android widget'], aliases: ['widget'] },
+  messagereminders: { words: ['queued message', 'reply later'], aliases: ['reply later'] },
 };
 
 const plainText = (s: string) =>

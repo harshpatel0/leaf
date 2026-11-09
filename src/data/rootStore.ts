@@ -44,7 +44,9 @@ export type WidgetType =
   /** Offline dictionaries: look a word up in any downloaded language, every sense apart; a word to learn each day. */
   | 'dictionary'
   /** A real Android home-screen widget, hosted in a card. */
-  | 'android';
+  | 'android'
+  /** Messages queued from the conversations pane to answer later. Added on its own, gone when empty. */
+  | 'messagereminders';
 
 /** What one deleted card held, kept aside (Card data, and offered back when the card is added again). */
 export interface ArchiveSet {
@@ -86,6 +88,8 @@ interface RootState {
   /** Names of the groups folded shut on Root (their cards stay out of sight until the header is tapped). */
   foldedGroups: string[];
   setGroup: (id: string, group: string | undefined) => void;
+  /** Rename a group for all its cards; an empty name ungroups them (the cards are kept). */
+  renameGroup: (from: string, to?: string) => void;
   toggleGroup: (name: string) => void;
   /**
    * Data of cards that were deleted from Root (notes, lists, what you've watched...), by widget, newest first: set aside,
@@ -134,6 +138,16 @@ export const useRootStore = create<RootState>()(
 
       setGroup: (id, group) =>
         set((state) => ({ cards: state.cards.map((card) => (card.id === id ? { ...card, group: group?.trim() || undefined } : card)) })),
+
+      renameGroup: (from, to) =>
+        set((state) => {
+          const next = to?.trim() || undefined;
+          if (next === from) return state;
+          return {
+            cards: state.cards.map((card) => (card.group === from ? { ...card, group: next } : card)),
+            foldedGroups: state.foldedGroups.filter((g) => g !== from),
+          };
+        }),
 
       toggleGroup: (name) =>
         set((state) => ({

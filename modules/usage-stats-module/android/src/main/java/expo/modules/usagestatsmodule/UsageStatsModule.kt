@@ -1,6 +1,7 @@
 package expo.modules.usagestatsmodule
 
 import android.app.AppOpsManager
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
@@ -26,10 +27,32 @@ class UsageStatsModule : Module() {
       val usageStatsManager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
       val wanted = packageNames.toSet()
 
-      usageStatsManager
-        .queryAndAggregateUsageStats(sinceEpochMs.toLong(), System.currentTimeMillis())
-        .filterKeys { it in wanted }
-        .mapValues { (_, usage) -> usage.totalTimeInForeground / 60000.0 }
+      // Not queryAndAggregateUsageStats: it adds up whole stored buckets (often a full day), so
+      // anything that overlaps the window - yesterday evening - is counted too. Walk the events instead,
+      // adding up resumed -> paused spans clipped to the window.
+      val now = System.currentTimeMillis()
+      val since = sinceEpochMs.toLong()
+      val events = usageStatsManager.queryEvents(since, now)
+      val event = UsageEvents.Event()
+      val resumedAt = HashMap<String, Long>()
+      val seen = HashSet<String>()
+      val totalMs = HashMap<String, Long>()
+      while (events.hasNextEvent()) {
+        events.getNextEvent(event)
+        val pkg = event.packageName
+        if (pkg !in wanted) continue
+        val first = seen.add(pkg)
+        when (event.eventType) {
+          UsageEvents.Event.ACTIVITY_RESUMED -> resumedAt[pkg] = event.timeStamp
+          UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> {
+            // No resume seen first: it was already open when the window began.
+            val start = resumedAt.remove(pkg) ?: if (first) since else continue
+            totalMs[pkg] = (totalMs[pkg] ?: 0L) + (event.timeStamp - start).coerceAtLeast(0L)
+          }
+        }
+      }
+      for ((pkg, start) in resumedAt) totalMs[pkg] = (totalMs[pkg] ?: 0L) + (now - start).coerceAtLeast(0L)
+      totalMs.mapValues { (_, ms) -> ms / 60000.0 }
     }
   }
 

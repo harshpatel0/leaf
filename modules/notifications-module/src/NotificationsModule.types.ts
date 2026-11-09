@@ -83,3 +83,21 @@ export type NotificationsModuleEvents = {
   onNotificationsChanged: () => void;
   onMediaChanged: () => void;
 };
+
+/** A chat notification: its recent messages (as the app put them in the notification - nothing is stored), picture and buttons. */
+export interface NativeMessageNotification {
+  key: string;
+  packageName: string;
+  appLabel: string;
+  /** The chat's name, or the sender's. */
+  title: string | null;
+  isGroup: boolean;
+  postTime: number;
+  /** `file://` PNG of the chat's / sender's picture, if any. */
+  iconUri: string | null;
+  messages: { sender: string | null; text: string | null; time: number; mime: string | null; uri: string | null }[];
+  /** The app offers a reply box (a RemoteInput) on this notification. */
+  canReply: boolean;
+  /** The app's own buttons (Like, Mark as read, Mute...); the reply is not among them. */
+  actions: { index: number; title: string }[];
+}

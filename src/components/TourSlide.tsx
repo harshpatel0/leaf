@@ -1,10 +1,13 @@
 import { Bell, Grid3x3, Hand, Layers, Leaf as LeafGlyph, LayoutGrid, Palette, Pin, Search, ShieldCheck, SlidersHorizontal, Sparkles, type LucideIcon } from 'lucide-react-native';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { CardPreviewSheet } from '@/components/CardPreviewSheet';
+import type { WidgetType } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
-import { Surface } from '@/ui/Surface';
+import { PressableSurface, Surface } from '@/ui/Surface';
 
 export interface Slide {
   id: string;
@@ -36,7 +39,7 @@ export const SLIDES: Slide[] = [
     sub: 'Your home screen: one heavy-lettered row per drawer.',
     points: [
       { how: 'Tap a name', what: 'Opens the drawer inline, apps in a 5-column grid.' },
-      { how: 'Swipe down', what: 'Collapses every drawer; swipe down again to bring them back.' },
+      { how: 'Swipe down', what: 'Your message notifications slide down as cards: reply, clear (swipe right) or save for later (swipe left). Close / open all drawers is in the Leaf menu.' },
       { how: 'Hold a name', what: 'Rename, change the glyph, reorder, delete or pick its apps.' },
       { how: 'Notifications', what: 'A short accent dash after a name, or a dot on a tile, means an app has one.' },
       { how: 'Tile styles', what: 'Classic, Highlight, Marker or Wide - Wide shows shortcut chips like “New tab”.' },
@@ -169,6 +172,7 @@ export const SLIDES: Slide[] = [
 export function TourSlide({ slide }: { slide: Slide }) {
   const colors = useColors();
   const fonts = useFontFamily();
+  const [preview, setPreview] = useState<WidgetType | null>(null);
   return (
     <View style={styles.slide}>
       <Surface material="inset" radius={22} style={styles.iconBox}>
@@ -193,14 +197,15 @@ export function TourSlide({ slide }: { slide: Slide }) {
           {WIDGET_ORDER.map((type) => {
             const def = WIDGETS[type];
             return (
-              <Surface key={type} material="inset" radius={18} style={styles.chip}>
+              <PressableSurface key={type} material="inset" radius={18} style={styles.chip} onPress={() => setPreview(type)}>
                 <def.Icon size={16} color={colors.text} />
                 <Text style={[styles.chipLabel, { color: colors.text, fontFamily: fonts.medium }]}>{def.name}</Text>
-              </Surface>
+              </PressableSurface>
             );
           })}
         </View>
       ) : null}
+      {slide.widgets ? <CardPreviewSheet type={preview} onClose={() => setPreview(null)} /> : null}
     </View>
   );
 }

@@ -48,6 +48,7 @@ import {
   type ShortcutRef,
 } from '@/data/pinnedStore';
 import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
+import { useMessagesStore } from '@/data/messagesStore';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { DEFAULT_TILE_SETTINGS, useTilesStore, type Drawer } from '@/data/tilesStore';
 import { useUiStore, type DrawerHorizontal } from '@/data/uiStore';
@@ -435,7 +436,9 @@ export function TilesPage() {
         if (peekSnapshot.current) {
           endPeek();
         } else if (startedAtTop.current && e.translationY > MIN_SWIPE_DISTANCE) {
-          useTilesStore.getState().collapseOrRestoreDrawers();
+          // A swipe down from the top brings the message cards down (collapse-all is in the Leaf menu).
+          haptics.grow();
+          useMessagesStore.getState().setOpen(true);
         }
       })
       .onFinalize((_e, success) => {

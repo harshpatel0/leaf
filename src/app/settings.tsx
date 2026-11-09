@@ -550,6 +550,7 @@ export default function SettingsScreen() {
           style={[
             styles.title,
             { fontFamily: fonts.heavy, color: colors.text },
+            page !== null && !searching && { marginLeft: 14 },
           ]}
         >
           {searching ? "Settings" : pageTitle}

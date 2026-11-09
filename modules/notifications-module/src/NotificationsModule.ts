@@ -6,6 +6,7 @@ import type {
   NativeLiveNotification,
   NativeMediaNotification,
   NativeMediaSession,
+  NativeMessageNotification,
   NotificationsModuleEvents,
 } from './NotificationsModule.types';
 
@@ -17,6 +18,10 @@ declare class NotificationsModule extends NativeModule<NotificationsModuleEvents
   /** Fires the notification's tap action (or opens its app). */
   openNotification(key: string): Promise<boolean>;
   invokeNotificationAction(key: string, index: number): Promise<boolean>;
+  getMessageNotifications(): Promise<NativeMessageNotification[]>;
+  /** Fills the notification's reply box and sends it. */
+  replyToNotification(key: string, text: string): Promise<boolean>;
+  dismissNotification(key: string): Promise<boolean>;
   getMediaSessions(): Promise<NativeMediaSession[]>;
   getMediaNotifications(): Promise<NativeMediaNotification[]>;
   /** Presses one of a session's own buttons (its `customActions`). */

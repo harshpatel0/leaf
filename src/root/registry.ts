@@ -10,6 +10,7 @@ import { converterWidget } from '@/root/widgets/ConverterWidget';
 import { dictionaryWidget } from '@/root/widgets/DictionaryWidget';
 import { flightWidget } from '@/root/widgets/FlightWidget';
 import { gpsWidget } from '@/root/widgets/GpsWidget';
+import { messageRemindersWidget } from '@/root/widgets/MessageRemindersWidget';
 import { mediaWidget } from '@/root/widgets/MediaWidget';
 import { newsWidget } from '@/root/widgets/NewsWidget';
 import { noWidget } from '@/root/widgets/NoWidget';
@@ -60,6 +61,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   dictionary: dictionaryWidget,
   websearch: webSearchWidget,
   android: androidWidget,
+  messagereminders: messageRemindersWidget,
 };
 
 /** Chip row and Add widget order. */

@@ -1,8 +1,8 @@
 import { usePathname } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import Animated, { LinearTransition, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -59,6 +59,19 @@ export function RootPage() {
   }, [allCards, pinnedItems, showPinnedInRoot]);
   const focusCardId = useRootStore((state) => state.focusCardId);
   const foldedGroups = useRootStore((state) => state.foldedGroups);
+  // Cards spring into their new places only while a group opens or closes (elsewhere a layout transition
+  // could leave a card drawn where it used to be).
+  const [springing, setSpringing] = useState(false);
+  const firstFold = useRef(true);
+  useEffect(() => {
+    if (firstFold.current) {
+      firstFold.current = false;
+      return;
+    }
+    setSpringing(true);
+    const t = setTimeout(() => setSpringing(false), 800);
+    return () => clearTimeout(t);
+  }, [foldedGroups]);
   // Loose cards keep their place; each group gathers at its first card, under a header (the jump menu lists all of it).
   const grouped = useMemo(() => {
     const out: RootRow[] = [];
@@ -177,7 +190,7 @@ export function RootPage() {
                 // No layout transition here: it could leave a card drawn where it used to be
                 // (on top of the Live card) when something above changed size.
                 return (
-                  <Fade key={item.card.id} on={!!item.card.group}>
+                  <Fade key={item.card.id} on={!!item.card.group} spring={springing}>
                   <View onLayout={placed(item.card)}>
                     <CardFrame card={item.card} />
                   </View>
@@ -185,7 +198,7 @@ export function RootPage() {
                 );
               case 'pair':
                 return (
-                  <Fade key={`${item.a.id}+${item.b.id}`} on={!!item.a.group}>
+                  <Fade key={`${item.a.id}+${item.b.id}`} on={!!item.a.group} spring={springing}>
                   <View style={[styles.pair, { maxHeight: rowMaxHeight(item.a, item.b) }]}>
                     <View style={styles.half} onLayout={placed(item.a)}>
                       <CardFrame card={item.a} fill capped={rowMaxHeight(item.a, item.b) !== undefined} />
@@ -198,7 +211,7 @@ export function RootPage() {
                 );
               case 'half':
                 return (
-                  <Fade key={item.card.id} on={!!item.card.group}>
+                  <Fade key={item.card.id} on={!!item.card.group} spring={springing}>
                   <View style={styles.pair}>
                     <View style={styles.half} onLayout={placed(item.card)}>
                       <CardFrame card={item.card} fill />
@@ -252,11 +265,40 @@ export function RootPage() {
   );
 }
 
-/** Cards in a group fade in and out as the group opens and closes. */
-function Fade({ on, children }: { on: boolean; children: React.ReactNode }) {
-  if (!on) return <>{children}</>;
+/** Same spring as CardFrame's SETTLE_SPRING. */
+const SETTLE = { duration: 480, dampingRatio: 0.95 };
+
+/** Opening a group: each card drops in from a little above and comes up from dim, like an expanding card's content. */
+const settleIn = () => {
+  'worklet';
+  return {
+    initialValues: { opacity: 0.45, transform: [{ translateY: -9 }] },
+    animations: {
+      opacity: withDelay(60, withSpring(1, SETTLE)),
+      transform: [{ translateY: withDelay(60, withSpring(0, SETTLE)) }],
+    },
+  };
+};
+
+/** Closing: it lifts a hair and fades, like a collapsing card's content. */
+const settleOut = () => {
+  'worklet';
+  return {
+    initialValues: { opacity: 1, transform: [{ translateY: 0 }] },
+    animations: {
+      opacity: withTiming(0, { duration: 160 }),
+      transform: [{ translateY: withTiming(-4, { duration: 160 }) }],
+    },
+  };
+};
+
+/** Cards in a group settle in and out as the group opens and closes, as a card's content does. */
+const GROUP_SPRING = LinearTransition.springify().duration(540).dampingRatio(0.9);
+
+function Fade({ on, spring, children }: { on: boolean; spring: boolean; children: React.ReactNode }) {
+  // Always the same wrapper (so a card never remounts); it only animates its place while a group is opening or closing.
   return (
-    <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(160)}>
+    <Animated.View entering={on ? settleIn : undefined} exiting={on ? settleOut : undefined} layout={spring ? GROUP_SPRING : undefined}>
       {children}
     </Animated.View>
   );
@@ -268,18 +310,57 @@ function GroupHeader({ name, count, folded }: { name: string; count: number; fol
   const fonts = useFontFamily();
   const shadow = usePageTextShadow();
   const Chevron = folded ? ChevronRight : ChevronDown;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const save = () => {
+    setEditing(false);
+    // An empty name would ungroup; keep the old one instead.
+    if (draft.trim()) useRootStore.getState().renameGroup(name, draft);
+  };
+  const options = () => {
+    haptics.step();
+    Alert.alert(name, undefined, [
+      { text: 'Rename', onPress: () => { setDraft(name); setEditing(true); } },
+      {
+        text: 'Delete group',
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert('Delete “' + name + '”?', 'The group goes away. Its cards stay on Root.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Delete', style: 'destructive', onPress: () => useRootStore.getState().renameGroup(name, undefined) },
+          ]),
+      },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
   return (
     <Pressable
       onPress={() => {
-        haptics.step();
+        if (editing) return;
+        haptics.grow();
         useRootStore.getState().toggleGroup(name);
       }}
+      onLongPress={options}
+      delayLongPress={350}
       style={styles.groupHeader}
     >
       <Chevron size={18} color={colors.onPageMuted} />
-      <Text style={[styles.groupName, shadow, { color: colors.onPageMuted, fontFamily: fonts.semibold }]} numberOfLines={1}>
-        {name}
-      </Text>
+      {editing ? (
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          onSubmitEditing={save}
+          onBlur={save}
+          autoFocus
+          selectTextOnFocus
+          returnKeyType="done"
+          style={[styles.groupName, shadow, { color: colors.onPage, fontFamily: fonts.semibold, padding: 0 }]}
+        />
+      ) : (
+        <Text style={[styles.groupName, shadow, { color: colors.onPageMuted, fontFamily: fonts.semibold }]} numberOfLines={1}>
+          {name}
+        </Text>
+      )}
       <Text style={[styles.groupCount, shadow, { color: colors.onPageMuted, fontFamily: fonts.medium }]}>{count}</Text>
     </Pressable>
   );

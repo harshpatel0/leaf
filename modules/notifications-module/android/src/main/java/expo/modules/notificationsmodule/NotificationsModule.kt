@@ -3,6 +3,7 @@ package expo.modules.notificationsmodule
 import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -16,6 +17,7 @@ import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -31,6 +33,7 @@ private const val EVENT_NOTIFICATIONS = "onNotificationsChanged"
 private const val EVENT_MEDIA = "onMediaChanged"
 private const val EMIT_DEBOUNCE_MS = 150L
 private const val ICON_DIR = "canopy-live-icons"
+private const val MSG_ICON_DIR = "canopy-message-icons"
 private const val ART_DIR = "canopy-media-art"
 private const val ART_MAX_EDGE = 512
 
@@ -157,6 +160,33 @@ class NotificationsModule : Module() {
       val sbn = CanopyNotificationListenerService.byKey[key] ?: return@AsyncFunction false
       val action = sbn.notification.actions?.getOrNull(index) ?: return@AsyncFunction false
       sendPendingIntent(action.actionIntent ?: return@AsyncFunction false)
+    }
+
+    // Message notifications (chats, texts) with their recent messages, avatar and the app's own buttons. Nothing is kept:
+    // this is read straight from the notification shade each time.
+    AsyncFunction("getMessageNotifications") {
+      if (!hasNotificationAccess()) return@AsyncFunction emptyList<Map<String, Any?>>()
+      val chats = CanopyNotificationListenerService.byKey.values
+        .filter(::isMessageCandidate)
+        .sortedBy { it.postTime }
+      cleanDir(MSG_ICON_DIR, chats.map { iconFileName(it) }.toSet())
+      chats.map(::messageToMap)
+    }
+
+    // Reply through the notification's own reply action (RemoteInput), the way the shade does.
+    AsyncFunction("replyToNotification") { key: String, text: String ->
+      val sbn = CanopyNotificationListenerService.byKey[key] ?: return@AsyncFunction false
+      val action = sbn.notification.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true } ?: return@AsyncFunction false
+      val inputs = action.remoteInputs
+      val fill = Intent()
+      val results = Bundle()
+      inputs.forEach { results.putCharSequence(it.resultKey, text) }
+      RemoteInput.addResultsToIntent(inputs, fill, results)
+      sendPendingIntent(action.actionIntent ?: return@AsyncFunction false, fill)
+    }
+
+    AsyncFunction("dismissNotification") { key: String ->
+      CanopyNotificationListenerService.cancel(key)
     }
 
     AsyncFunction("getMediaSessions") {
@@ -322,6 +352,84 @@ class NotificationsModule : Module() {
     }
   }
 
+  // ---------------------------------------------------------------- messages
+
+  private fun isMessageCandidate(sbn: StatusBarNotification): Boolean {
+    if (sbn.packageName == context.packageName) return false
+    val n = sbn.notification
+    if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return false
+    if ((n.flags and Notification.FLAG_ONGOING_EVENT) != 0) return false
+    val extras = n.extras
+    if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return false
+    val messaging = extras.getCharSequence(Notification.EXTRA_TEMPLATE)?.toString()?.endsWith("MessagingStyle") == true
+    return messaging || n.category == Notification.CATEGORY_MESSAGE
+  }
+
+  private fun messageToMap(sbn: StatusBarNotification): Map<String, Any?> {
+    val n = sbn.notification
+    val extras = n.extras
+    val parcels = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+    val styled = if (parcels != null) {
+      Notification.MessagingStyle.Message.getMessagesFromBundleArray(parcels)
+    } else {
+      emptyList()
+    }
+    val messages: List<Map<String, Any?>> = if (styled.isNotEmpty()) {
+      styled.takeLast(8).map { m ->
+        val mime = m.dataMimeType
+        mapOf(
+          "sender" to m.senderPerson?.name?.toString(),
+          "text" to m.text?.toString(),
+          "time" to m.timestamp.toDouble(),
+          "mime" to mime,
+          "uri" to m.dataUri?.toString(),
+        )
+      }
+    } else {
+      listOf(
+        mapOf(
+          "sender" to extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+          "text" to (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString(),
+          "time" to sbn.postTime.toDouble(),
+          "mime" to null,
+          "uri" to null,
+        ),
+      )
+    }
+    val title = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
+      ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+    return mapOf(
+      "key" to sbn.key,
+      "packageName" to sbn.packageName,
+      "appLabel" to appLabel(sbn.packageName),
+      "title" to title,
+      "isGroup" to extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false),
+      "postTime" to sbn.postTime.toDouble(),
+      "iconUri" to messageIconUri(sbn, styled.lastOrNull()),
+      "messages" to messages,
+      "canReply" to (n.actions?.any { it.remoteInputs?.isNotEmpty() == true } == true),
+      "actions" to (n.actions?.mapIndexedNotNull { index, action ->
+        if (action.remoteInputs?.isNotEmpty() == true) null
+        else mapOf("index" to index, "title" to (action.title?.toString() ?: ""))
+      } ?: emptyList<Map<String, Any>>()),
+    )
+  }
+
+  /** The chat's picture: the notification's large icon, else the last sender's profile picture. */
+  private fun messageIconUri(sbn: StatusBarNotification, last: Notification.MessagingStyle.Message?): String? {
+    val icon = sbn.notification.getLargeIcon() ?: last?.senderPerson?.icon ?: return null
+    val file = File(File(context.cacheDir, MSG_ICON_DIR).apply { mkdirs() }, iconFileName(sbn))
+    if (!file.exists()) {
+      val bitmap = try {
+        icon.loadDrawable(context)?.let { drawableToBitmap(it, 192) }
+      } catch (e: Exception) {
+        null
+      } ?: return null
+      FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    return "file://${file.absolutePath}"
+  }
+
   private fun iconFileName(sbn: StatusBarNotification): String =
     "${sbn.key.hashCode().toUInt()}_${sbn.notification.`when`}.png"
 
@@ -340,13 +448,13 @@ class NotificationsModule : Module() {
     return "file://${file.absolutePath}"
   }
 
-  private fun sendPendingIntent(intent: PendingIntent): Boolean = try {
+  private fun sendPendingIntent(intent: PendingIntent, fillIn: Intent? = null): Boolean = try {
     if (Build.VERSION.SDK_INT >= 34) {
       // Canopy is in the foreground; allow the target activity to start from it.
       val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(1).toBundle()
-      intent.send(context, 0, null, null, null, null, options)
+      intent.send(context, 0, fillIn, null, null, null, options)
     } else {
-      intent.send()
+      intent.send(context, 0, fillIn)
     }
     true
   } catch (e: Exception) {

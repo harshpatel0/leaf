@@ -40,6 +40,7 @@ import { CloseAnimation } from '@/launch/CloseAnimation';
 import { startLaunchReturnSync } from '@/launch/launchStore';
 import { useColors } from '@/hooks/useColors';
 import { startNotificationBadgeSync } from '@/hooks/usePackagesWithNotifications';
+import { MessagesPane } from '@/components/MessagesPane';
 import { PortalHost } from '@/ui/Portal';
 import { startFlightCheckinSync } from '@/root/widgets/flight/checkin';
 import { startOwnLiveUpdates } from '@/live/ownLiveUpdates';
@@ -175,6 +176,8 @@ export default function RootLayout() {
               <AssistantSheet />
               {/* Leaf Assistant's pull-down: a blob from the camera that drops into the sheet. */}
               <PullDownInvoke />
+              {/* Swipe down on Tiles: message notifications as cards (reply, clear, queue). */}
+              <MessagesPane />
               <PortalHost />
               {/* A dragged tile and its drop zones, above sheets and the bar. */}
               <DragLayer />

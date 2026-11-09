@@ -23,6 +23,7 @@ import { PageId } from '@/consts/pages';
 import { THEME_ICON } from '@/consts/themeIcons';
 import { useSettingsSearchStore } from '@/context/SettingsSearchContext';
 import { useRootSheetStore, useRootStore } from '@/data/rootStore';
+import { useTilesStore } from '@/data/tilesStore';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
@@ -130,6 +131,7 @@ export function BottomBar() {
       });
     } else if (currentPage === PageId.Tiles) {
       list.push({ key: 'tiles-settings', label: 'Tiles settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
+      list.push({ key: 'collapse-drawers', label: 'Close / open drawers', Icon: ChevronsUpDown, onSelect: () => useTilesStore.getState().collapseOrRestoreDrawers() });
       list.push({ key: 'new-drawer', label: 'New drawer', Icon: Plus, onSelect: () => useTilesSheetStore.getState().openEditor(null) });
     } else {
       list.push({ key: 'settings', label: 'Settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });

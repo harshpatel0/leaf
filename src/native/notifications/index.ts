@@ -6,9 +6,10 @@ import type {
   NativeLiveNotification,
   NativeMediaNotification,
   NativeMediaSession,
+  NativeMessageNotification,
 } from 'notifications-module';
 
-export type { MediaCommand, MediaPlaybackState, NativeActiveNotification, NativeLiveNotification, NativeMediaNotification, NativeMediaSession };
+export type { MediaCommand, MediaPlaybackState, NativeActiveNotification, NativeLiveNotification, NativeMediaNotification, NativeMediaSession, NativeMessageNotification };
 
 /**
  * Sole app-level entry point for the notifications-module native calls - 
@@ -36,6 +37,19 @@ export function openNotification(key: string): Promise<boolean> {
 
 export function invokeNotificationAction(key: string, index: number): Promise<boolean> {
   return NotificationsModule.invokeNotificationAction(key, index);
+}
+
+export function getMessageNotifications(): Promise<NativeMessageNotification[]> {
+  return NotificationsModule.getMessageNotifications();
+}
+
+export function replyToNotification(key: string, text: string): Promise<boolean> {
+  return NotificationsModule.replyToNotification(key, text);
+}
+
+/** Clear one notification from the shade. */
+export function dismissNotification(key: string): Promise<boolean> {
+  return NotificationsModule.dismissNotification(key);
 }
 
 export function getMediaSessions(): Promise<NativeMediaSession[]> {

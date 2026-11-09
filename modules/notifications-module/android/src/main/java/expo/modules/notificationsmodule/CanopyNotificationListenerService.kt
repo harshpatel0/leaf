@@ -80,6 +80,14 @@ class CanopyNotificationListenerService : NotificationListenerService() {
     val listeners = CopyOnWriteArraySet<() -> Unit>()
 
     fun isConnected(): Boolean = instance != null
+
+    /** Clear one notification from the shade. */
+    fun cancel(key: String): Boolean = try {
+      instance?.cancelNotification(key)
+      instance != null
+    } catch (e: Exception) {
+      false
+    }
   }
 }
 
