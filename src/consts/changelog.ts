@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.6',
+    date: '2026-11-09',
+    changes: [
+      { kind: 'fixed', text: 'Instagram chats show the other person’s name instead of your own username, and group names lose your handle in brackets.' },
+    ],
+  },
+  {
     version: '1.11.5',
     date: '2026-11-09',
     changes: [
