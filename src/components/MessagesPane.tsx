@@ -1,42 +1,77 @@
 import { Clock, Send, Trash2 } from 'lucide-react-native';
-import { memo, useEffect, useState } from 'react';
-import { BackHandler, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type ScrollView as RNScrollView } from 'react-native';
 import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { attachmentLabel, clearChat, queueMessage, useMessagesStore } from '@/data/messagesStore';
+import { attachmentLabel, clearChat, messagesVeil, queueMessage, useMessagesStore } from '@/data/messagesStore';
+import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { invokeNotificationAction, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
-import { PressableSurface, Surface } from '@/ui/Surface';
+import { BlurActiveContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
 /** Same spring as a card expanding (CardFrame's BODY_SPRING). */
 const SPRING = { duration: 540, dampingRatio: 0.9 };
 const COMMIT_PX = 110;
 
+/** Shown when there's nothing to read; one is picked each time the pane opens. */
+const NO_MESSAGES = [
+  'Nobody’s talking to you. Enjoy it.',
+  'Inbox zero, but make it social.',
+  'Not a peep.',
+  'All quiet on the group chat front.',
+  'Your phone is being suspiciously peaceful.',
+  'Nobody needs you right now. Rare. Treasure it.',
+  'Zero messages. The group chat must be asleep.',
+  'No one’s replying because no one’s asking. Bliss.',
+  'Even the spam is taking a break.',
+  'Nobody is typing...',
+  'Is your phone working?',
+  'You’ve replied to everyone. Terrifyingly efficient.',
+  'Nothing to answer, nobody to ignore.',
+  'No messages. Plausible deniability is intact.',
+  'Nothing new. Check back when someone remembers you exist.',
+  'No messages. Maybe stop using Excel as a messaging app and try an actual one.',
+  '“You’ve got mail,” said no one. Not today.',
+];
+
+/** Only when Settings allows: these poke at you a little. */
+const CHEEKY_NO_MESSAGES = [
+  'No messages. Either you’re very chill or very unpopular. We won’t say which.',
+  'Your friends are busy living, apparently.',
+];
+
+/** The veil's lit edge and the soft feather under it (as Leaf Assistant's pull-down). */
+const GLOW_HEIGHT = 56;
+const FEATHER_HEIGHT = 90;
+
 /**
- * Swipe down on Tiles: the drawers make way and your message notifications slide down as cards, newest at the bottom.
- * Read live from the notification shade - nothing is saved. Swipe a card right to clear it, left to queue it on the
- * "Reply later" card on Root; reply or use the app's own buttons right here.
+ * Swipe down on Tiles: a frosted veil with a lit lower edge slides down (the same veil as Leaf Assistant's pull-down) and your
+ * message notifications ride on it as cards, newest at the bottom. Read live from the notification shade - nothing is saved.
+ * Swipe a card right to clear it, left to queue it on the "Reply later" card on Root; reply or use the app's own buttons here.
+ * Swipe up (or back) to send the veil back up.
  */
 export function MessagesPane() {
   const open = useMessagesStore((s) => s.open);
   const [mounted, setMounted] = useState(open);
   const { height } = useWindowDimensions();
-  const progress = useSharedValue(0);
+  const { progress, drag } = messagesVeil;
 
   useEffect(() => {
     if (open) {
       setMounted(true);
+      drag.value = 0;
       progress.value = withSpring(1, SPRING);
     } else {
-      progress.value = withTiming(0, { duration: 220 }, (done) => {
+      progress.value = withTiming(0, { duration: 260, easing: Easing.bezier(0.4, 0, 0.2, 1) }, (done) => {
         if (done) runOnJS(setMounted)(false);
       });
     }
-  }, [open, progress]);
+  }, [open, progress, drag]);
 
   useEffect(() => {
     if (!open) return;
@@ -47,26 +82,90 @@ export function MessagesPane() {
     return () => sub.remove();
   }, [open]);
 
-  const style = useAnimatedStyle(() => ({
-    opacity: Math.min(1, progress.value * 1.5),
-    transform: [{ translateY: (progress.value - 1) * height * 0.5 }],
+  const close = () => {
+    haptics.grow();
+    useMessagesStore.getState().setOpen(false);
+  };
+  const pullUp = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY(-18)
+        .failOffsetX([-30, 30])
+        .onUpdate((e) => {
+          drag.value = Math.min(0, e.translationY);
+        })
+        .onEnd((e) => {
+          if (e.translationY < -80 || e.velocityY < -700) {
+            // Carry on from where the finger left it.
+            progress.value = 1 + drag.value / height;
+            drag.value = 0;
+            runOnJS(close)();
+          } else {
+            drag.value = withSpring(0, SPRING);
+          }
+        })
+        .onFinalize(() => {
+          if (drag.value !== 0) drag.value = withSpring(0, SPRING);
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [height],
+  );
+
+  const veilStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, progress.value * 2),
+    transform: [{ translateY: (progress.value - 1) * height + drag.value }],
   }));
-  // Pull the pane back up to close it.
-  const close = () => useMessagesStore.getState().setOpen(false);
-  const pullUp = Gesture.Pan()
-    .activeOffsetY(-24)
-    .failOffsetX([-30, 30])
-    .onEnd((e) => {
-      if (e.translationY < -60 || e.velocityY < -600) runOnJS(close)();
-    });
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value + drag.value / height }));
 
   if (!mounted) return null;
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, style]} pointerEvents={open ? 'auto' : 'none'}>
+    <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
+      <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => useMessagesStore.getState().setOpen(false)} />
+      </Animated.View>
       <GestureDetector gesture={pullUp}>
-        <PaneBody />
+        <Animated.View style={[StyleSheet.absoluteFill, veilStyle]} renderToHardwareTextureAndroid={false}>
+          <Veil />
+          <PaneBody />
+        </Animated.View>
       </GestureDetector>
-    </Animated.View>
+    </View>
+  );
+}
+
+/** The frost, its lit lower edge and the feather under it. */
+function Veil() {
+  const colors = useColors();
+  const { height } = useWindowDimensions();
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <BlurActiveContext.Provider value>
+        <SurfaceFill material="card" />
+      </BlurActiveContext.Provider>
+      <View style={[styles.edge, { bottom: 0, height: GLOW_HEIGHT }]}>
+        <Svg width="100%" height={GLOW_HEIGHT}>
+          <Defs>
+            <LinearGradient id="msgGlow" x1="0" y1="1" x2="0" y2="0">
+              <Stop offset="0" stopColor={colors.accent} stopOpacity={0.4} />
+              <Stop offset="0.35" stopColor="#FFFFFF" stopOpacity={0.14} />
+              <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height={GLOW_HEIGHT} fill="url(#msgGlow)" />
+        </Svg>
+      </View>
+      <View style={[styles.edge, { top: height, height: FEATHER_HEIGHT }]}>
+        <Svg width="100%" height={FEATHER_HEIGHT}>
+          <Defs>
+            <LinearGradient id="msgFeather" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={colors.backgroundSolid} stopOpacity={0.5} />
+              <Stop offset="1" stopColor={colors.backgroundSolid} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height={FEATHER_HEIGHT} fill="url(#msgFeather)" />
+        </Svg>
+      </View>
+    </View>
   );
 }
 
@@ -76,17 +175,24 @@ function PaneBody() {
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
+  const scroll = useRef<RNScrollView>(null);
+  const cheeky = useUiStore((state) => state.cheekyEmpty);
+  const [roll] = useState(() => Math.random());
+  const pool = cheeky ? [...NO_MESSAGES, ...CHEEKY_NO_MESSAGES] : NO_MESSAGES;
+  const quip = pool[Math.floor(roll * pool.length)];
   return (
-    <View style={[styles.pane, { backgroundColor: colors.overlayScrim, paddingTop: insets.top + 8 }]}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => useMessagesStore.getState().setOpen(false)} />
+    <View style={[styles.pane, { paddingTop: insets.top + 8 }]}>
       <ScrollView
+        ref={scroll}
+        // Newest at the bottom, and the view rests there.
+        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
         {chats.length === 0 ? (
           <Text style={[styles.empty, { color: colors.onPageMuted, fontFamily: fonts.medium }]}>
-            {access ? 'No messages right now.' : 'Turn on notification access in Settings to see your messages here.'}
+            {access ? quip : 'Turn on notification access in Settings to see your messages here.'}
           </Text>
         ) : null}
         {chats.map((chat) => (
@@ -252,6 +358,7 @@ function Attachment({ mime, uri }: { mime: string; uri: string | null }) {
 
 const styles = StyleSheet.create({
   pane: { flex: 1 },
+  edge: { position: 'absolute', left: 0, right: 0 },
   list: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 14, gap: 12 },
   empty: { textAlign: 'center', fontSize: 15, paddingVertical: 24 },
   hint: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', paddingHorizontal: 22 },

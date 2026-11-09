@@ -48,7 +48,7 @@ import {
   type ShortcutRef,
 } from '@/data/pinnedStore';
 import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
-import { useMessagesStore } from '@/data/messagesStore';
+import { messagesVeil, useMessagesStore } from '@/data/messagesStore';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { DEFAULT_TILE_SETTINGS, useTilesStore, type Drawer } from '@/data/tilesStore';
 import { useUiStore, type DrawerHorizontal } from '@/data/uiStore';
@@ -470,6 +470,11 @@ export function TilesPage() {
   // drawers get clipped) moves up. Slid on the GPU, not re-laid out.
   const freedTop = stickyStrip && stickySpace ? Math.max(0, stickySpace - FREED_TOP_KEEP) : 0;
   const drawersLiftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -tray.value * freedTop }] }));
+  // The message veil coming down pushes the drawers on down into the search bar, on its own animation.
+  const pushStyle = useAnimatedStyle(() => {
+    const p = Math.max(0, messagesVeil.progress.value + messagesVeil.drag.value / height);
+    return { opacity: 1 - Math.min(1, p * 1.2), transform: [{ translateY: p * height * 0.45 }] };
+  });
   // Middle and bottom: the content gives the whole lift back, staying where the tray's room puts it.
   // Top: nothing sits between the cards and the drawers to take up the freed space, so the content
   // keeps the lift and rides up with it - on the tray's own progress, so it animates with the swipe
@@ -552,6 +557,7 @@ export function TilesPage() {
     <View style={styles.container}>
       <GestureDetector gesture={swipe.pan}>
         <View style={styles.container}>
+          <Animated.View style={[styles.container, pushStyle]}>
           <Animated.View style={[styles.container, drawersLiftStyle]}>
           <GestureDetector gesture={swipe.native}>
             <ScrollView
@@ -635,6 +641,7 @@ export function TilesPage() {
               </Animated.View>
             </ScrollView>
           </GestureDetector>
+          </Animated.View>
           </Animated.View>
 
           {trayMode ? (

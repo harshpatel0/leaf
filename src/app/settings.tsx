@@ -321,6 +321,7 @@ export default function SettingsScreen() {
   const slimPinned = useUiStore((state) => state.slimPinned);
   const jumpPinnedLook = useUiStore((state) => state.jumpPinnedLook);
   const compactCards = useUiStore((state) => state.compactCards);
+  const cheekyEmpty = useUiStore((state) => state.cheekyEmpty);
   const setPinnedStripOnRoot = useUiStore(
     (state) => state.setPinnedStripOnRoot,
   );
@@ -831,6 +832,15 @@ export default function SettingsScreen() {
             keywords="root cards small smaller compact dense"
             value={compactCards}
             onValueChange={(on) => useUiStore.getState().setCompactCards(on)}
+          />
+          <Row
+            variant="toggle"
+            icon={<BellRing size={18} color={colors.textMuted} />}
+            label="Cheeky empty Messages lines"
+            description="When there are no messages, allow a few jokes that poke at you a little (like “very unpopular”)"
+            keywords="messages empty no messages jokes funny cheeky humour"
+            value={cheekyEmpty}
+            onValueChange={(on) => useUiStore.getState().setCheekyEmpty(on)}
           />
           <Row
             variant="toggle"

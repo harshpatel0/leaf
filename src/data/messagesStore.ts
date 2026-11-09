@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system';
+import { makeMutable } from 'react-native-reanimated';
 import { create } from 'zustand';
 
 import { useRootStore } from '@/data/rootStore';
@@ -9,6 +10,12 @@ import {
   onNotificationsChanged,
   type NativeMessageNotification,
 } from '@/native/notifications';
+
+/**
+ * How far the message veil is down (0 closed, 1 open), and the finger pulling it back up (px, 0 or less). Shared so the Tiles page
+ * can push its drawers down into the search bar on the very same animation.
+ */
+export const messagesVeil = { progress: makeMutable(0), drag: makeMutable(0) };
 
 /** A message put aside to answer later. Kept in the Reminders card's data. */
 export interface QueuedMessage {

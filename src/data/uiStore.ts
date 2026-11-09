@@ -84,6 +84,8 @@ interface UiState {
   jumpPinnedLook: boolean;
   /** Root cards with less padding and a smaller title. */
   compactCards: boolean;
+  /** Cheekier lines (that poke at you a little) in the empty Messages pane. */
+  cheekyEmpty: boolean;
   /** Cards that poll a source switch themselves off after this many idle minutes; 0 = never. */
   pauseIdleMinutes: number;
   /** Time of day (minutes after midnight) the idle-paused cards switch back on; -1 = no schedule. */
@@ -145,6 +147,7 @@ interface UiState {
   setSlimPinned: (slimPinned: boolean) => void;
   setJumpPinnedLook: (jumpPinnedLook: boolean) => void;
   setCompactCards: (compactCards: boolean) => void;
+  setCheekyEmpty: (cheekyEmpty: boolean) => void;
   setPauseIdleMinutes: (pauseIdleMinutes: number) => void;
   setWakeAtMinutes: (wakeAtMinutes: number) => void;
   setSleeps: (type: string, sleeps: boolean) => void;
@@ -195,6 +198,7 @@ export const useUiStore = create<UiState>()(
       slimPinned: false,
       jumpPinnedLook: true,
       compactCards: false,
+      cheekyEmpty: false,
       pauseIdleMinutes: 0,
       wakeAtMinutes: -1,
       // The ones that run on live outside data or your location; weather, news and the like are left awake.
@@ -244,6 +248,7 @@ export const useUiStore = create<UiState>()(
       setSlimPinned: (slimPinned) => set({ slimPinned }),
       setJumpPinnedLook: (jumpPinnedLook) => set({ jumpPinnedLook }),
       setCompactCards: (compactCards) => set({ compactCards }),
+      setCheekyEmpty: (cheekyEmpty) => set({ cheekyEmpty }),
       setPauseIdleMinutes: (pauseIdleMinutes) => set({ pauseIdleMinutes }),
       setWakeAtMinutes: (wakeAtMinutes) => set({ wakeAtMinutes }),
       setConnectionLog: (connectionLog) =>
@@ -308,6 +313,7 @@ export const useUiStore = create<UiState>()(
         slimPinned: state.slimPinned,
         jumpPinnedLook: state.jumpPinnedLook,
         compactCards: state.compactCards,
+        cheekyEmpty: state.cheekyEmpty,
         pauseIdleMinutes: state.pauseIdleMinutes,
         wakeAtMinutes: state.wakeAtMinutes,
         sleepTypes: state.sleepTypes,

@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.1',
+    date: '2026-11-09',
+    changes: [
+      { kind: 'improved', text: 'Messages: the pane is now a frosted veil with a lit edge, like the Assistant pull-down. Your drawers are pushed down into the search bar as it comes, and you can swipe it back up.' },
+      { kind: 'new', text: 'Messages: a few jokes when there is nothing to read. Settings → Cheeky empty Messages lines adds the ones that poke at you a little.' },
+    ],
+  },
+  {
     version: '1.11.0',
     date: '2026-11-09',
     changes: [
