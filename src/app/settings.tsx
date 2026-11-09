@@ -406,6 +406,7 @@ export default function SettingsScreen() {
       ? "System wallpaper"
       : backgroundSource === "photo"
         ? (unsplashBy ??
+          (presetId?.startsWith("gen:") ? "Generated" : null) ??
           PRESET_BACKGROUNDS.find((preset) => preset.id === presetId)
             ?.photographer ??
           "Your photo")

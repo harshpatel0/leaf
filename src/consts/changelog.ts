@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.8',
+    date: '2026-11-09',
+    changes: [
+      { kind: 'new', text: 'Generated backgrounds: Settings → Background → Generated draws a wallpaper from a seed you type (or shuffle). Pick Aurora, Waves, Facets or Topographic (contour lines of an invented landscape), dark or light. The same seed always makes the same picture.' },
+    ],
+  },
+  {
     version: '1.11.7',
     date: '2026-11-09',
     changes: [

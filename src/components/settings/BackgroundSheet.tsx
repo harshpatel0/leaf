@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { Check, ChevronRight, ImagePlus, Layers, Lock, Smartphone } from 'lucide-react-native';
+import { Check, ChevronRight, ImagePlus, Layers, Lock, Smartphone, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
@@ -12,6 +12,7 @@ import {
   type BackgroundTone,
   type PresetBackground,
 } from '@/consts/backgrounds';
+import { GeneratedSheet } from '@/components/settings/GeneratedSheet';
 import { UnsplashSheet } from '@/components/settings/UnsplashSheet';
 import { useBackgroundStore, type BackgroundSource } from '@/data/backgroundStore';
 import { withReferral } from '@/data/unsplash';
@@ -47,6 +48,8 @@ export function BackgroundPicker() {
   const presetId = useBackgroundStore((state) => state.presetId);
   const fromUnsplash = useBackgroundStore((state) => state.unsplash !== null);
   const [unsplashOpen, setUnsplashOpen] = useState(false);
+  const [generatedOpen, setGeneratedOpen] = useState(false);
+  const generated = useBackgroundStore((state) => state.presetId?.startsWith('gen:') ?? false);
   const { setSource, switchToSystemWallpaper, pickPhoto } = useBackgroundStore.getState();
   const colors = useColors();
   const fonts = useFontFamily();
@@ -58,7 +61,8 @@ export function BackgroundPicker() {
   ];
 
   const isSelected = (value: BackgroundSource | 'pick') =>
-    value === 'pick' ? source === 'photo' && presetId === null && !fromUnsplash : value === source;
+    value === 'pick' ? source === 'photo' && presetId === null && !fromUnsplash && !generated : value === source;
+  const photoIsGenerated = source === 'photo' && generated;
 
   return (
     <View style={styles.body}>
@@ -84,6 +88,24 @@ export function BackgroundPicker() {
               <Radio selected={isSelected(value)} />
             </PressableSurface>
           ))}
+          <PressableSurface
+            material="inset"
+            radius={18}
+            style={styles.option}
+            onPress={() => {
+              haptics.step();
+              setGeneratedOpen(true);
+            }}
+          >
+            <Sparkles size={20} color={colors.textMuted} />
+            <View style={styles.optionText}>
+              <Text style={[styles.optionLabel, { color: colors.text, fontFamily: fonts.medium }]}>Generated</Text>
+              <Text style={[styles.optionSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+                Made from a seed you type · aurora, waves, facets or a topographic map
+              </Text>
+            </View>
+            {photoIsGenerated ? <Radio selected /> : <ChevronRight size={18} color={colors.textFaint} />}
+          </PressableSurface>
           <PressableSurface
             material="inset"
             radius={18}
@@ -121,6 +143,7 @@ export function BackgroundPicker() {
         </Text>
 
         <UnsplashSheet visible={unsplashOpen} onClose={() => setUnsplashOpen(false)} />
+        <GeneratedSheet visible={generatedOpen} onClose={() => setGeneratedOpen(false)} />
     </View>
   );
 }

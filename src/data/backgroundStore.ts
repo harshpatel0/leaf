@@ -56,6 +56,8 @@ interface BackgroundState {
   /** Downloads a photo from an Unsplash search and uses it. Resolves false on failure. */
   chooseUnsplash: (photo: UnsplashPhoto) => Promise<boolean>;
   /** Switch to the system wallpaper - asks for access first if needed. */
+  /** Saves a generated wallpaper (PNG as base64) and uses it; `spec` ("style:seed:tone") is kept so the generator reopens on it. */
+  chooseGenerated: (pngBase64: string, spec: string) => boolean;
   switchToSystemWallpaper: () => Promise<void>;
   refreshSystemWallpaper: () => Promise<boolean>;
 }
@@ -131,6 +133,19 @@ export const useBackgroundStore = create<BackgroundState>()(
           return false;
         } finally {
           set({ unsplashDownloadingId: null });
+        }
+      },
+
+      chooseGenerated: (pngBase64, spec) => {
+        try {
+          const target = new File(Paths.document, `canopy-background-gen-${Date.now()}.png`);
+          target.write(pngBase64, { encoding: 'base64' });
+          if (!target.exists || target.size === 0) throw new Error('the picture came out empty');
+          replacePhoto(target.uri, `gen:${spec}`);
+          return true;
+        } catch (e) {
+          toast(`Couldn’t save that wallpaper: ${e instanceof Error ? e.message : 'unknown error'}`, true);
+          return false;
         }
       },
 
