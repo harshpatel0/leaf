@@ -132,7 +132,7 @@ function StripCard({ chat, count }: { chat: NativeMessageNotification; count: nu
   };
 
   return (
-    <Surface material="card" radius={22} style={styles.card}>
+    <Surface material="card" radius={18} style={styles.card}>
       <View ref={cardRef} collapsable={false} onLayout={() => replying && measure()}>
       <View style={styles.row}>
         <Pressable
@@ -181,7 +181,7 @@ function StripCard({ chat, count }: { chat: NativeMessageNotification; count: nu
             useMessagesStore.getState().setOpen(true);
           }}
         >
-          <ChevronRight size={20} color={colors.textMuted} />
+          <ChevronRight size={18} color={colors.textMuted} />
         </Pressable>
       </View>
       {replying ? (
@@ -215,20 +215,20 @@ function attachmentIcon(mime: string, color: string) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginBottom: 8 },
+  wrap: { marginBottom: 8, width: '80%', alignSelf: 'center' },
   // A hint of the next card behind this one.
-  peek: { position: 'absolute', left: 14, right: 14, bottom: -5, height: 30, borderRadius: 18, backgroundColor: 'rgba(128,128,128,0.22)' },
-  card: { paddingHorizontal: 12, paddingVertical: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatar: { width: 36, height: 36, borderRadius: 18 },
+  peek: { position: 'absolute', left: 12, right: 12, bottom: -4, height: 24, borderRadius: 14, backgroundColor: 'rgba(128,128,128,0.22)' },
+  card: { paddingHorizontal: 10, paddingVertical: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  avatar: { width: 28, height: 28, borderRadius: 14 },
   initial: { alignItems: 'center', justifyContent: 'center' },
-  initialText: { fontSize: 16 },
+  initialText: { fontSize: 13 },
   text: { flex: 1 },
-  name: { fontSize: 14 },
+  name: { fontSize: 13 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  msg: { fontSize: 13, flexShrink: 1 },
-  appIcon: { width: 26, height: 26, borderRadius: 7 },
-  reply: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, paddingHorizontal: 12, height: 40 },
+  msg: { fontSize: 12, flexShrink: 1 },
+  appIcon: { width: 20, height: 20, borderRadius: 6 },
+  reply: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, paddingHorizontal: 10, height: 34 },
   input: { flex: 1, fontSize: 14, padding: 0 },
 });

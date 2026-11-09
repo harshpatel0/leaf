@@ -4,7 +4,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { isWidgetEnabled } from '@/root/registry';
 import { mmkvStorage } from '@/data/storage';
 
-export type PullDownMode = 'off' | 'camera' | 'anywhere';
+export type PullDownMode = 'off' | 'camera';
 
 interface AssistantState {
   /** Off until asked for (the first-run setup, the update prompt, or Settings). */
@@ -45,8 +45,7 @@ interface AssistantState {
   speakReplies: boolean;
   setSpeakReplies: (on: boolean) => void;
   /**
-   * Pull a blob down to open Leaf Assistant: from the spot under the camera, or from anywhere (a pull down on a page at its top -
-   * which replaces Tiles' swipe-down-to-collapse and hold-to-peek while it's on).
+   * Pull a blob down from the spot under the camera to open Leaf Assistant.
    */
   pullDownMode: PullDownMode;
   setPullDownMode: (mode: PullDownMode) => void;
@@ -81,6 +80,8 @@ export const useAssistantStore = create<AssistantState>()(
     }),
     {
       name: 'canopy.assistant.v1',
+      // The old "from anywhere" option is gone: anyone who had it keeps the camera pull.
+      merge: (saved, current) => ({ ...current, ...(saved as object), pullDownMode: (saved as { pullDownMode?: string })?.pullDownMode === 'off' ? 'off' : 'camera' }),
       storage: createJSONStorage(() => mmkvStorage),
       partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted, embedding: s.embedding, answerAnything: s.answerAnything, speakReplies: s.speakReplies, pullDownMode: s.pullDownMode, superchargeSeen: s.superchargeSeen }),
     },
@@ -109,6 +110,3 @@ export const useAssistantSheet = create<{ open: boolean; seed: string; nonce: nu
   show: (seed = '') => set((s) => ({ open: true, seed, nonce: s.nonce + 1 })),
   hide: () => set({ open: false }),
 }));
-
-/** Pull down from anywhere is on: it stands in for Tiles' own swipe-down gestures. */
-export const pullsFromAnywhere = () => useAssistantStore.getState().enabled && useAssistantStore.getState().pullDownMode === 'anywhere';

@@ -200,8 +200,7 @@ function wakeLabel(minutes: number): string {
 
 const PULL_DOWN_OPTIONS: SheetOption<PullDownMode>[] = [
   { value: "off", label: "Off", description: "No pull-down" },
-  { value: "camera", label: "From the camera", description: "Grab just under the camera and pull a blob down. Tiles keeps its own swipe down to close drawers, and hold to peek" },
-  { value: "anywhere", label: "From anywhere", description: "Pull down on any page that's at its top. This replaces Tiles' swipe down to close drawers and hold to peek while it's on" },
+  { value: "camera", label: "From the camera", description: "Grab just under the camera and pull a blob down." },
 ];
 
 const FOLDER_OPEN_OPTIONS: SheetOption<FolderOpenStyle>[] = [
@@ -1202,7 +1201,7 @@ export default function SettingsScreen() {
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Pull down to ask"
                 description="Pull a blob down and let go: it drops into Leaf Assistant"
-                keywords="assistant pull down swipe camera blob gesture invoke anywhere"
+                keywords="assistant pull down swipe camera blob gesture invoke"
                 value={PULL_DOWN_OPTIONS.find((o) => o.value === assistantPullDown)?.label ?? "Off"}
                 onPress={() => setSheet("pullDown")}
               />

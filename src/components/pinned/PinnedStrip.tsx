@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChan
 import Animated, { Easing, FadeIn, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, ZoomIn, ZoomOut, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { MessageStrip } from '@/components/pinned/MessageStrip';
 import { hasPinnedCardRenderer, renderPinnedCard } from '@/components/pinned/registry';
 import { isShelfItem, LIVE_CARD_ID, usePinnedStore, type PinnedFolder, type PinnedShortcut } from '@/data/pinnedStore';
 import { MEMBER_STAGGER_MS } from '@/components/tiles/ShelfTiles';
@@ -45,22 +44,20 @@ export function PinnedWidgets({ fold }: { fold?: SharedValue<number> }) {
   );
   // Live things pin themselves (setting on by default), or when pinned by hand.
   const showLive = autoPinLive || items.some((item) => item.kind === 'card' && item.cardId === LIVE_CARD_ID);
-  const showMessages = useUiStore((state) => state.messageStrip);
-  if (!showMessages && (!hasPinnedCardRenderer() || (cards.length === 0 && !showLive))) return null;
+  if (!hasPinnedCardRenderer() || (cards.length === 0 && !showLive)) return null;
 
   // Each renderer draws its own surface - and nothing at all when it has
   // nothing to show (the Live strip when nothing is live).
   const rendersCards = hasPinnedCardRenderer();
   const entries = [
-    ...(showMessages ? [{ key: 'messages-strip', cardId: null as string | null }] : []),
-    ...(rendersCards && showLive ? [{ key: LIVE_CARD_ID, cardId: LIVE_CARD_ID }] : []),
-    ...(rendersCards ? cards.flatMap((item) => (item.kind === 'card' ? [{ key: item.id, cardId: item.cardId as string | null }] : [])) : []),
+    ...(rendersCards && showLive ? [{ key: LIVE_CARD_ID, cardId: LIVE_CARD_ID as string }] : []),
+    ...(rendersCards ? cards.flatMap((item) => (item.kind === 'card' ? [{ key: item.id, cardId: item.cardId as string }] : [])) : []),
   ];
   return (
     <View>
       {entries.map((entry, index) => (
         <FoldItem key={entry.key} fold={fold} order={entries.length - 1 - index} count={entries.length}>
-          {entry.cardId === null ? <MessageStrip /> : renderPinnedCard(entry.cardId, entry.key)}
+          {renderPinnedCard(entry.cardId, entry.key)}
         </FoldItem>
       ))}
     </View>

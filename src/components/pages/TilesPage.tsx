@@ -30,6 +30,7 @@ import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { PageId } from '@/consts/pages';
+import { MessageStrip } from '@/components/pinned/MessageStrip';
 import { PinnedApps, PinnedWidgets, TuckVeil } from '@/components/pinned/PinnedStrip';
 import { FolderTile, ShelfOverlays, ShortcutTile } from '@/components/tiles/ShelfTiles';
 import { AppPickerSheet } from '@/components/tiles/AppPickerSheet';
@@ -74,7 +75,6 @@ import { GrowInX } from '@/ui/micro';
 import { trayProgress, useStickyStripSpace } from '@/data/pinnedStripStore';
 import { haptics } from '@/utils/haptics';
 import { pullGate } from '@/assistant/PullDownInvoke';
-import { pullsFromAnywhere } from '@/assistant/store';
 
 const COLUMNS = 5;
 const CELL_PAD = 4;
@@ -403,8 +403,7 @@ export function TilesPage() {
           const atBottom = scrollY.current + viewportH.current >= contentH.current - 2;
           // Up from the bottom of the page brings the tray up; down while it's up tucks it away.
           drivingTray.current = trayModeRef.current && (up ? !trayOpenRef.current && atBottom : trayOpenRef.current);
-          // With Leaf Assistant's "pull down from anywhere" on, a pull down is the assistant's (the pager carries it), not this page's.
-          if (!drivingTray.current && !up && !pullsFromAnywhere()) {
+          if (!drivingTray.current && !up) {
             // Down: collapse / restore drawers on release, or hold to peek them all.
             startedAtTop.current = scrollY.current <= 1;
             lastY.current = e.translationY;
@@ -487,6 +486,9 @@ export function TilesPage() {
   }, [cancelPull, clearHold, endPeek, height, reconcileTray, setTray, startPeek, tray, veilFade]);
 
   const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
+  const showStrip = useUiStore((state) => state.messageStrip);
+  // The slim conversations card rides up with the page when a reply needs room for the keyboard.
+  const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -messagesVeil.lift.value }] }));
   if (trayHeight > 0) trayTravel.current = trayHeight + trayBottom;
   // Drawers move up by the tray's height, into the space the widgets left.
   const trayRoomStyle = useAnimatedStyle(() => ({ height: tray.value * (trayHeight + 8) }));
@@ -669,6 +671,13 @@ export function TilesPage() {
           </GestureDetector>
           </Animated.View>
           </Animated.View>
+
+          {/* The slim conversations card: centred, just above the search bar. */}
+          {showStrip ? (
+            <Animated.View pointerEvents="box-none" style={[styles.strip, { bottom: trayBottom - 4 }, stripStyle]}>
+              <MessageStrip />
+            </Animated.View>
+          ) : null}
 
           {trayMode ? (
             <>
@@ -1148,6 +1157,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     overflow: 'hidden',
   },
+  strip: { position: 'absolute', left: 0, right: 0 },
   tray: {
     position: 'absolute',
     left: 0,

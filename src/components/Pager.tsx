@@ -11,8 +11,6 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { DEFAULT_PAGE, PageId, PAGE_ORDER } from '@/consts/pages';
-import { usePullDownGesture } from '@/assistant/PullDownInvoke';
-import { useAssistantStore } from '@/assistant/store';
 import { PagerGestureContext } from '@/context/PagerGestureContext';
 import { PagerNavContext } from '@/context/PagerNavContext';
 import { useUiStore } from '@/data/uiStore';
@@ -192,11 +190,6 @@ export function Pager({ pages }: PagerProps) {
 
   const pageProgress = useDerivedValue(() => -translateX.value / width);
 
-  // Leaf Assistant's "pull down from anywhere": a vertical pull on a page at its top, carried by the pager alongside its own swipe.
-  const pullAnywhere = useAssistantStore((state) => state.enabled && state.pullDownMode === 'anywhere');
-  const pullGesture = usePullDownGesture(true, pageProgress);
-  const pagerGesture = useMemo(() => (pullAnywhere ? Gesture.Simultaneous(panGesture, pullGesture) : panGesture), [pullAnywhere, panGesture, pullGesture]);
-
   const rowStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
   }));
@@ -206,7 +199,7 @@ export function Pager({ pages }: PagerProps) {
   return (
     <PagerGestureContext.Provider value={panGesture}>
       <PagerNavContext.Provider value={navContextValue}>
-        <GestureDetector gesture={pagerGesture}>
+        <GestureDetector gesture={panGesture}>
           <View style={styles.viewport}>
             <Animated.View style={[styles.row, { width: width * PAGE_ORDER.length }, rowStyle]}>
               {PAGE_ORDER.map((pageId) => (

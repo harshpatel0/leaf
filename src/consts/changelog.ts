@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.7',
+    date: '2026-11-09',
+    changes: [
+      { kind: 'improved', text: 'The slim conversations card on Tiles is smaller, about 80% wide, centred, and sits just above the search bar.' },
+      { kind: 'removed', text: 'Leaf Assistant’s “pull down from anywhere”. Only the pull from the camera is left, and Tiles’ swipe down to close drawers and hold to peek always work.' },
+    ],
+  },
+  {
     version: '1.11.6',
     date: '2026-11-09',
     changes: [
