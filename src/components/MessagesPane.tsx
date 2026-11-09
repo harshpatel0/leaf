@@ -1,7 +1,8 @@
 import { Clock, Send, Trash2 } from 'lucide-react-native';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type ScrollView as RNScrollView } from 'react-native';
+import { memo, type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
+import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -177,7 +178,7 @@ function PaneBody() {
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
-  const scroll = useRef<RNScrollView>(null);
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const cheeky = useUiStore((state) => state.cheekyEmpty);
   const [roll] = useState(() => Math.random());
   const pool = cheeky ? [...NO_MESSAGES, ...CHEEKY_NO_MESSAGES] : NO_MESSAGES;
@@ -185,7 +186,10 @@ function PaneBody() {
   return (
     <View style={[styles.pane, { paddingTop: insets.top + 8 }]}>
       <Text style={[styles.heading, { color: colors.onPage, fontFamily: fonts.heavy }]}>Conversations</Text>
-      <ScrollView
+      {/* Keyboard-aware: opening a reply scrolls its card up above the keyboard. */}
+      <KeyboardAwareScrollView
+        ScrollViewComponent={ScrollView as unknown as ComponentProps<typeof KeyboardAwareScrollView>['ScrollViewComponent']}
+        bottomOffset={24}
         ref={scroll}
         // Newest at the bottom, and the view rests there.
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
@@ -201,7 +205,7 @@ function PaneBody() {
         {chats.map((chat) => (
           <ChatCard key={chat.key} chat={chat} />
         ))}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }
