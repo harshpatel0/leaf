@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.9',
+    date: '2026-11-09',
+    changes: [
+      { kind: 'new', text: 'Heart an Unsplash photo to save it: tap the heart on a photo in the results or when it’s open, then tap the heart by the search bar to see everything you’ve saved.' },
+    ],
+  },
+  {
     version: '1.11.8',
     date: '2026-11-09',
     changes: [

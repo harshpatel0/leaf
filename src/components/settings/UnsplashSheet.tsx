@@ -2,13 +2,14 @@ import { FlashList } from '@shopify/flash-list';
 import { File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { ArrowLeft, Check, ExternalLink, Layers, Lock, Search, Smartphone, X } from 'lucide-react-native';
+import { ArrowLeft, Check, ExternalLink, Heart, Layers, Lock, Search, Smartphone, X } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { UNSPLASH_URL } from '@/consts/backgrounds';
 import { unsplashKey, useBackgroundStore, useUnsplashKey } from '@/data/backgroundStore';
 import { useConnectionsStore } from '@/data/connectionsStore';
+import { useUnsplashSaved } from '@/data/unsplashSaved';
 import {
   searchUnsplash,
   trackUnsplashDownload,
@@ -74,6 +75,8 @@ function Browser({ apiKey, onPick }: { apiKey: string; onPick: (photo: UnsplashP
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showSaved, setShowSaved] = useState(false);
+  const saved = useUnsplashSaved((s) => s.photos);
   // Ignores a slow reply once a newer search has started.
   const request = useRef(0);
 
@@ -135,12 +138,21 @@ function Browser({ apiKey, onPick }: { apiKey: string; onPick: (photo: UnsplashP
             <X size={16} color={colors.textMuted} />
           </Pressable>
         ) : null}
+        <Pressable
+          hitSlop={10}
+          onPress={() => {
+            haptics.step();
+            setShowSaved((on) => !on);
+          }}
+        >
+          <Heart size={18} color={showSaved ? colors.accent : colors.textMuted} fill={showSaved ? colors.accent : 'none'} />
+        </Pressable>
       </Surface>
 
       {/* Virtualised: only the photos on screen are mounted and decoded, however many pages have been loaded. */}
       <FlashList
         style={styles.flex}
-        data={photos}
+        data={showSaved ? saved : photos}
         keyExtractor={(photo) => photo.id}
         numColumns={COLUMNS}
         renderItem={({ item }) => <PhotoTile photo={item} onPick={onPick} />}
@@ -150,12 +162,16 @@ function Browser({ apiKey, onPick }: { apiKey: string; onPick: (photo: UnsplashP
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <Text style={[styles.section, { color: colors.textMuted, fontFamily: fonts.semibold }]}>
-            {query ? `“${query}”` : 'Wallpapers'}
+            {showSaved ? `Saved (${saved.length})` : query ? `“${query}”` : 'Wallpapers'}
           </Text>
         }
         ListFooterComponent={
           <View style={styles.footer}>
-            {error ? (
+            {showSaved ? (
+              saved.length === 0 ? (
+                <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>Tap the heart on a photo to keep it here</Text>
+              ) : null
+            ) : error ? (
               <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>{error}</Text>
             ) : loading ? (
               <ActivityIndicator color={colors.textMuted} style={styles.spinner} />
@@ -179,6 +195,7 @@ function Browser({ apiKey, onPick }: { apiKey: string; onPick: (photo: UnsplashP
 const PhotoTile = memo(function PhotoTile({ photo, onPick }: { photo: UnsplashPhoto; onPick: (photo: UnsplashPhoto) => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
+  const liked = useUnsplashSaved((s) => s.photos.some((p) => p.id === photo.id));
   return (
     <View style={styles.cell}>
       <Pressable
@@ -200,6 +217,16 @@ const PhotoTile = memo(function PhotoTile({ photo, onPick }: { photo: UnsplashPh
         <Text style={[styles.tileName, { fontFamily: fonts.medium }]} numberOfLines={1}>
           {photo.user.name}
         </Text>
+        <Pressable
+          hitSlop={8}
+          style={styles.heart}
+          onPress={() => {
+            haptics.step();
+            useUnsplashSaved.getState().toggle(photo);
+          }}
+        >
+          <Heart size={18} color={liked ? colors.accent : '#FFFFFF'} fill={liked ? colors.accent : 'rgba(0,0,0,0.25)'} />
+        </Pressable>
       </Pressable>
     </View>
   );
@@ -228,6 +255,7 @@ function PhotoDetail({ photo, onBack }: { photo: UnsplashPhoto; onBack: () => vo
   const [busy, setBusy] = useState<WallpaperScreen | null>(null);
   const [done, setDone] = useState<WallpaperScreen[]>([]);
   const [failed, setFailed] = useState(false);
+  const liked = useUnsplashSaved((s) => s.photos.some((p) => p.id === photo.id));
 
   const applyInLeaf = async () => {
     haptics.step();
@@ -281,6 +309,15 @@ function PhotoDetail({ photo, onBack }: { photo: UnsplashPhoto; onBack: () => vo
         <Pressable onPress={onBack} hitSlop={10} style={styles.back}>
           <ArrowLeft size={18} color={colors.textMuted} />
           <Text style={[styles.backText, { color: colors.textMuted, fontFamily: fonts.medium }]}>Results</Text>
+        </Pressable>
+        <Pressable
+          hitSlop={10}
+          onPress={() => {
+            haptics.step();
+            useUnsplashSaved.getState().toggle(photo);
+          }}
+        >
+          <Heart size={22} color={liked ? colors.accent : colors.textMuted} fill={liked ? colors.accent : 'none'} />
         </Pressable>
       </View>
 
@@ -435,6 +472,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'flex-end',
   },
+  heart: { position: 'absolute', top: 6, right: 6 },
   tileName: {
     color: '#FFFFFF',
     fontSize: 10,
@@ -476,6 +514,8 @@ const styles = StyleSheet.create({
   },
   detailTop: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   back: {
     flexDirection: 'row',
