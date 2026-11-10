@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.12',
+    date: '2026-11-10',
+    changes: [
+      { kind: 'improved', text: 'At a Glance: the swipe is slower and springy, and the card behind keeps its icon showing. Codes and parcels show the icon of the app they came from.' },
+    ],
+  },
+  {
     version: '1.11.11',
     date: '2026-11-10',
     changes: [

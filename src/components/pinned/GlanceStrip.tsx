@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react
 import { Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { PageId } from '@/consts/pages';
 import { messagesVeil, useMessagesStore } from '@/data/messagesStore';
@@ -23,7 +23,8 @@ import { toast } from '@/ui/toast';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
-const SPRING = { duration: 420, dampingRatio: 0.9 };
+/** Slow and bouncy: the swipe overshoots and wobbles into place. */
+const SPRING = { duration: 900, dampingRatio: 0.45 };
 /** How far the front card is pulled up (px) for the one behind to be fully in front. */
 const SWAP_PX = 44;
 
@@ -109,7 +110,8 @@ export function GlanceStrip() {
     })
     .onEnd((e) => {
       if (count > 1 && (e.translationY < -40 || e.velocityY < -500)) {
-        y.value = withTiming(-SWAP_PX * 1.3, { duration: 140 }, (done) => {
+        // Settles exactly where the card behind is fully in front (p = 1), bouncing past it on the way.
+        y.value = withSpring(-SWAP_PX, SPRING, (done) => {
           if (done) runOnJS(next)();
         });
       } else {
@@ -122,8 +124,9 @@ export function GlanceStrip() {
     return { opacity: 1 - p * 0.85, transform: [{ translateY: y.value }, { scale: 1 - p * 0.04 }] };
   });
   const behindStyle = useAnimatedStyle(() => {
-    const p = Math.min(1, -y.value / SWAP_PX);
-    return { opacity: 0.55 + 0.45 * p, transform: [{ translateY: 7 * (1 - p) }, { scale: 0.9 + 0.1 * p }] };
+    // Not capped at 1: the bounce shows as it grows a little past full size.
+    const p = Math.max(0, -y.value / SWAP_PX);
+    return { opacity: Math.min(1, 0.55 + 0.45 * p), transform: [{ translateY: 7 * (1 - p) }, { scale: 0.9 + 0.1 * p }] };
   });
   const behindTextStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, -y.value / SWAP_PX) }));
 
@@ -151,8 +154,7 @@ function GlanceCard({ item, count, contentStyle }: { item: GlanceItem; count?: n
   const Icon = item.Icon;
   return (
     <Surface material="card" radius={18} style={[styles.card, contentStyle ? styles.fill : null]}>
-      <Animated.View style={contentStyle}>
-        <Pressable style={styles.row} disabled={!item.onPress} onPress={item.onPress}>
+      <Pressable style={styles.row} disabled={!item.onPress} onPress={item.onPress}>
           {item.iconUri ? (
             <Image source={{ uri: item.iconUri }} style={styles.avatar} />
           ) : (
@@ -160,7 +162,7 @@ function GlanceCard({ item, count, contentStyle }: { item: GlanceItem; count?: n
               <Icon size={15} color={colors.backgroundSolid} />
             </View>
           )}
-          <View style={styles.text}>
+          <Animated.View style={[styles.text, contentStyle]}>
             <Text style={[styles.name, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
               {item.title}
               {count && count > 1 ? <Text style={{ color: colors.textFaint, fontFamily: fonts.medium }}>{`  +${count - 1}`}</Text> : null}
@@ -170,9 +172,8 @@ function GlanceCard({ item, count, contentStyle }: { item: GlanceItem; count?: n
                 {item.text}
               </Text>
             ) : null}
-          </View>
-        </Pressable>
-      </Animated.View>
+          </Animated.View>
+      </Pressable>
     </Surface>
   );
 }

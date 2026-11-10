@@ -73,14 +73,14 @@ function codes(i: GlanceInput): GlanceItem[] {
     .filter((n) => !n.isOngoing && i.now - n.postTime < TEN_MIN && CODE_WORDS.test(body(n)))
     .flatMap((n) => {
       const code = CODE_DIGITS.exec(n.text ?? '')?.[1] ?? CODE_DIGITS.exec(body(n))?.[1];
-      return code ? [{ id: `code:${n.key}`, source: 'codes' as const, title: code, text: `${n.title ?? 'Verification code'} · tap to copy`, Icon: KeyRound, onPress: () => i.copy(code.replace(/[- ]/g, '')) }] : [];
+      return code ? [{ id: `code:${n.key}`, source: 'codes' as const, title: code, text: `${n.title ?? 'Verification code'} · tap to copy`, Icon: KeyRound, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.copy(code.replace(/[- ]/g, '')) }] : [];
     });
 }
 
 function parcels(i: GlanceInput): GlanceItem[] {
   return i.notifs
     .filter((n) => !n.isOngoing && n.category !== 'msg' && n.category !== 'call' && (COURIERS.test(n.packageName) || PARCEL_WORDS.test(body(n))) && (n.title || n.text))
-    .map((n) => ({ id: `parcel:${n.key}`, source: 'parcels' as const, title: n.title ?? 'Parcel', text: n.text ?? undefined, Icon: Package, onPress: () => i.open(n.key) }));
+    .map((n) => ({ id: `parcel:${n.key}`, source: 'parcels' as const, title: n.title ?? 'Parcel', text: n.text ?? undefined, Icon: Package, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) }));
 }
 
 /** The weather card to use: one following you, else the first. Skips a stale forecast. */
