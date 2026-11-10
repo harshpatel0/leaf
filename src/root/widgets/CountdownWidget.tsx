@@ -32,13 +32,13 @@ const DAY_MS = 86_400_000;
 const toKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** "YYYY-MM-DD" to that day at local midnight. */
-function fromKey(key: string): Date {
+export function fromKey(key: string): Date {
   const [y, m, d] = key.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
 
 /** Whole days from today to the event: 0 today, 1 tomorrow, -1 yesterday. */
-function daysUntil(key: string, now: number): number {
+export function daysUntil(key: string, now: number): number {
   const today = new Date(now);
   const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   return Math.round((fromKey(key).getTime() - midnight) / DAY_MS);
@@ -50,7 +50,7 @@ function prettyDate(key: string): string {
 }
 
 /** The days as a headline figure plus a small word: "12" "days", "Today", "3" "days ago". */
-function daysLabel(days: number): { big: string; small: string } {
+export function daysLabel(days: number): { big: string; small: string } {
   if (days === 0) return { big: 'Today', small: '' };
   if (days === 1) return { big: 'Tomorrow', small: '' };
   if (days === -1) return { big: 'Yesterday', small: '' };

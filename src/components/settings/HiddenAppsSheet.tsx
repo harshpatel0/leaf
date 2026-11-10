@@ -12,13 +12,22 @@ import { Sheet } from '@/ui/Sheet';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
+/** Use the sheet to pick some other set of apps instead of the hidden ones. */
+export interface AppPicker {
+  title: string;
+  hint: string;
+  selected: string[];
+  toggle: (packageName: string) => void;
+}
+
 /**
  * Pick which apps to hide: every app, searchable, with a check for hidden.
  * Hidden apps leave Tiles, the Drawer page and search. Hidden ones are listed
  * first so they're easy to bring back.
  */
-export function HiddenAppsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const hidden = useHiddenAppsStore((state) => state.hiddenAppPackages);
+export function HiddenAppsSheet({ visible, onClose, picker }: { visible: boolean; onClose: () => void; picker?: AppPicker }) {
+  const storeHidden = useHiddenAppsStore((state) => state.hiddenAppPackages);
+  const hidden = picker ? picker.selected : storeHidden;
   const apps = useInstalledAppsStore((state) => state.apps);
   const colors = useColors();
   const fonts = useFontFamily();
@@ -35,13 +44,14 @@ export function HiddenAppsSheet({ visible, onClose }: { visible: boolean; onClos
 
   const toggle = useCallback((pkg: string) => {
     haptics.step();
+    if (picker) return picker.toggle(pkg);
     const store = useHiddenAppsStore.getState();
     if (store.hiddenAppPackages.includes(pkg)) store.unhideApp(pkg);
     else store.hideApp(pkg);
-  }, []);
+  }, [picker]);
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Hidden apps">
+    <Sheet visible={visible} onClose={onClose} title={picker?.title ?? "Hidden apps"}>
       <View style={styles.body}>
         <Surface material="card" radius={22} style={styles.search}>
           <Search size={16} color={colors.textFaint} />
@@ -54,7 +64,7 @@ export function HiddenAppsSheet({ visible, onClose }: { visible: boolean; onClos
           />
         </Surface>
         <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          {hidden.length === 0 ? 'Nothing hidden.' : `${hidden.length} hidden.`} Checked apps stay out of Tiles, the Drawer and search.
+          {picker ? picker.hint : `${hidden.length === 0 ? 'Nothing hidden.' : `${hidden.length} hidden.`} Checked apps stay out of Tiles, the Drawer and search.`}
         </Text>
         <View style={{ height: height * 0.55 }}>
           <FlashList

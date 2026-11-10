@@ -88,6 +88,10 @@ interface UiState {
   cheekyEmpty: boolean;
   /** A slim message card at the top of Tiles. */
   messageStrip: boolean;
+  /** At a Glance sources switched off (ids from src/glance/sources.ts); everything else is on. */
+  glanceOff: string[];
+  /** Apps whose notifications are forwarded to At a Glance (the Apps source). */
+  glanceApps: string[];
   /** Cards that poll a source switch themselves off after this many idle minutes; 0 = never. */
   pauseIdleMinutes: number;
   /** Time of day (minutes after midnight) the idle-paused cards switch back on; -1 = no schedule. */
@@ -151,6 +155,8 @@ interface UiState {
   setCompactCards: (compactCards: boolean) => void;
   setCheekyEmpty: (cheekyEmpty: boolean) => void;
   setMessageStrip: (messageStrip: boolean) => void;
+  toggleGlance: (id: string) => void;
+  toggleGlanceApp: (packageName: string) => void;
   setPauseIdleMinutes: (pauseIdleMinutes: number) => void;
   setWakeAtMinutes: (wakeAtMinutes: number) => void;
   setSleeps: (type: string, sleeps: boolean) => void;
@@ -203,6 +209,8 @@ export const useUiStore = create<UiState>()(
       compactCards: false,
       cheekyEmpty: false,
       messageStrip: false,
+      glanceOff: [],
+      glanceApps: [],
       pauseIdleMinutes: 0,
       wakeAtMinutes: -1,
       // The ones that run on live outside data or your location; weather, news and the like are left awake.
@@ -254,6 +262,8 @@ export const useUiStore = create<UiState>()(
       setCompactCards: (compactCards) => set({ compactCards }),
       setCheekyEmpty: (cheekyEmpty) => set({ cheekyEmpty }),
       setMessageStrip: (messageStrip) => set({ messageStrip }),
+      toggleGlanceApp: (pkg) => set((state) => ({ glanceApps: state.glanceApps.includes(pkg) ? state.glanceApps.filter((g) => g !== pkg) : [...state.glanceApps, pkg] })),
+      toggleGlance: (id) => set((state) => ({ glanceOff: state.glanceOff.includes(id) ? state.glanceOff.filter((g) => g !== id) : [...state.glanceOff, id] })),
       setPauseIdleMinutes: (pauseIdleMinutes) => set({ pauseIdleMinutes }),
       setWakeAtMinutes: (wakeAtMinutes) => set({ wakeAtMinutes }),
       setConnectionLog: (connectionLog) =>
@@ -320,6 +330,8 @@ export const useUiStore = create<UiState>()(
         compactCards: state.compactCards,
         cheekyEmpty: state.cheekyEmpty,
         messageStrip: state.messageStrip,
+        glanceOff: state.glanceOff,
+        glanceApps: state.glanceApps,
         pauseIdleMinutes: state.pauseIdleMinutes,
         wakeAtMinutes: state.wakeAtMinutes,
         sleepTypes: state.sleepTypes,

@@ -98,6 +98,7 @@ import { useChangelogStore } from "@/components/ChangelogSheet";
 import { useRootSheetStore, useRootStore } from "@/data/rootStore";
 import { useHiddenAppsStore } from "@/data/hiddenAppsStore";
 import { useIconPackStore } from "@/data/iconPackStore";
+import { GLANCE_SOURCES } from "@/glance/sources";
 import { useUiStore, type FolderOpenStyle, type IconSource } from "@/data/uiStore";
 import { useColors } from "@/hooks/useColors";
 import { useFontFamily } from "@/hooks/useFontFamily";
@@ -128,6 +129,7 @@ type SheetId =
   | "haptics"
   | "autoCategorise"
   | "liveHidden"
+  | "glanceApps"
   | "drawerPosition"
   | "folderOpen"
   | "accentTone"
@@ -138,7 +140,7 @@ type SheetId =
   | "connectionLog";
 
 /** "manage" is a sub-page of Cards & data, so it isn't in PAGES (the list on the front). */
-type PageId = "home" | "look" | "root" | "cards" | "apps" | "assistant" | "conversations" | "backup" | "about" | "manage";
+type PageId = "home" | "look" | "root" | "cards" | "apps" | "assistant" | "glance" | "conversations" | "backup" | "about" | "manage";
 
 const PAGES: {
   id: PageId;
@@ -152,7 +154,8 @@ const PAGES: {
   { id: "cards", title: "Cards & data", description: "Connections, which cards are on, saved data, idle cards", Icon: ListChecks },
   { id: "apps", title: "Apps & access", description: "Hidden apps, Digital Wellbeing, permissions", Icon: EyeOff },
   { id: "assistant", title: "Leaf Assistant", description: "Voice, search, pull down and lookups", Icon: Sparkles },
-  { id: "conversations", title: "Conversations", description: "Swipe-down pane, the card on Tiles, funny empty lines", Icon: MessageCircle },
+  { id: "glance", title: "At a Glance", description: "The card on Tiles and what shows up in it", Icon: Layers },
+  { id: "conversations", title: "Conversations", description: "Swipe-down pane and funny empty lines", Icon: MessageCircle },
   { id: "backup", title: "Backup & advanced", description: "Back up, restore and the connection log", Icon: Database },
   { id: "about", title: "About Leaf", description: "What’s new, tour, restart", Icon: History },
 ];
@@ -324,6 +327,8 @@ export default function SettingsScreen() {
   const compactCards = useUiStore((state) => state.compactCards);
   const cheekyEmpty = useUiStore((state) => state.cheekyEmpty);
   const messageStrip = useUiStore((state) => state.messageStrip);
+  const glanceOff = useUiStore((state) => state.glanceOff);
+  const glanceApps = useUiStore((state) => state.glanceApps);
   const setPinnedStripOnRoot = useUiStore(
     (state) => state.setPinnedStripOnRoot,
   );
@@ -1108,18 +1113,46 @@ export default function SettingsScreen() {
             </>
           ) : null}
 
-          {on("conversations") ? (
+          {on("glance") ? (
             <>
-          <Row variant="header" label="Conversations" />
+          <Row variant="header" label="At a Glance" />
           <Row
             variant="toggle"
-            icon={<MessageCircle size={18} color={colors.textMuted} />}
-            label="Conversation card on Tiles"
-            description="A slim card at the top of Tiles for your newest message: tap to reply, the arrow opens Conversations, swipe up for the next chat"
-            keywords="messages strip card tiles home slim notification reply chat"
+            icon={<Layers size={18} color={colors.textMuted} />}
+            label="At a Glance card on Tiles"
+            description="A slim card just above the search bar for what matters now. Swipe up for the next one"
+            keywords="at a glance messages strip card tiles home slim notification reply chat"
             value={messageStrip}
             onValueChange={(on) => useUiStore.getState().setMessageStrip(on)}
           />
+          <Row variant="header" label="What shows up" />
+          {GLANCE_SOURCES.map((source) => (
+            <Row
+              key={source.id}
+              variant="toggle"
+              icon={<source.Icon size={18} color={colors.textMuted} />}
+              label={source.label}
+              description={source.description}
+              keywords={`at a glance ${source.label}`}
+              value={!glanceOff.includes(source.id)}
+              onValueChange={() => useUiStore.getState().toggleGlance(source.id)}
+            />
+          ))}
+          <Row
+            variant="nav"
+            icon={<Layers size={18} color={colors.textMuted} />}
+            label="Choose apps"
+            description="Whose notifications are forwarded by Other apps, like a bank or a transit app"
+            keywords="at a glance apps forward service alerts notifications"
+            value={glanceApps.length === 0 ? "None" : String(glanceApps.length)}
+            onPress={() => setSheet("glanceApps")}
+          />
+            </>
+          ) : null}
+
+          {on("conversations") ? (
+            <>
+          <Row variant="header" label="Conversations" />
           <Row
             variant="toggle"
             icon={<MessageCircle size={18} color={colors.textMuted} />}
@@ -1398,6 +1431,16 @@ export default function SettingsScreen() {
       <AccentSheet visible={sheet === "accent"} onClose={closeSheet} />
       <IconPackSheet visible={sheet === "iconPacks"} onClose={closeSheet} />
       <HiddenAppsSheet visible={sheet === "hidden"} onClose={closeSheet} />
+      <HiddenAppsSheet
+        visible={sheet === "glanceApps"}
+        onClose={closeSheet}
+        picker={{
+          title: "Apps for At a Glance",
+          hint: glanceApps.length === 0 ? "None chosen." : `${glanceApps.length} chosen. Their notifications show in At a Glance.`,
+          selected: glanceApps,
+          toggle: (pkg) => useUiStore.getState().toggleGlanceApp(pkg),
+        }}
+      />
       <BackgroundSheet visible={sheet === "background"} onClose={closeSheet} />
       <HapticsSheet visible={sheet === "haptics"} onClose={closeSheet} />
       <AutoCategoriseSheet

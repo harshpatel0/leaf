@@ -7,6 +7,7 @@ import android.service.notification.StatusBarNotification
 import java.util.concurrent.CopyOnWriteArraySet
 
 data class ActiveNotification(
+  val key: String,
   val packageName: String,
   val title: String?,
   val text: String?,
@@ -98,6 +99,7 @@ private fun StatusBarNotification.toActiveNotification(): ActiveNotification {
   val hasProgress = extras.containsKey(Notification.EXTRA_PROGRESS)
 
   return ActiveNotification(
+    key = key,
     packageName = packageName,
     title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
     text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),

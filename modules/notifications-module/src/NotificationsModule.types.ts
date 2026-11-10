@@ -1,4 +1,5 @@
 export interface NativeActiveNotification {
+  key: string;
   packageName: string;
   title: string | null;
   text: string | null;

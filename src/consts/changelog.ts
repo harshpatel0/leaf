@@ -21,6 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.11',
+    date: '2026-11-10',
+    changes: [
+      { kind: 'new', text: 'At a Glance replaces the Conversation card on Tiles. It also shows verification codes (tap to copy), parcel updates, your leave alert, the calendar event on now, tasks due, countdowns, weather warnings (rain, thunderstorms, UV, wind) and live games.' },
+      { kind: 'new', text: 'Choose what shows up in At a Glance: every source has its own switch (Settings → At a Glance).' },
+      { kind: 'new', text: 'Other apps: pick any app and its notifications are forwarded to At a Glance, even if it does not work with Leaf.' },
+      { kind: 'improved', text: 'Swipe up on At a Glance and the next card rises into place, with a smaller card behind to show there is more. The card sits a little higher.' },
+    ],
+  },
+  {
     version: '1.11.10',
     date: '2026-11-10',
     changes: [

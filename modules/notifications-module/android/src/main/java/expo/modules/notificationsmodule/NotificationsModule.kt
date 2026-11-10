@@ -646,6 +646,7 @@ class NotificationsModule : Module() {
   }
 
   private fun notificationToMap(notification: ActiveNotification): Map<String, Any?> = mapOf(
+    "key" to notification.key,
     "packageName" to notification.packageName,
     "title" to notification.title,
     "text" to notification.text,

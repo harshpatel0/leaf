@@ -1,0 +1,199 @@
+import { AppWindow, CalendarDays, CloudLightning, CloudRain, Hourglass, KeyRound, ListChecks, MessageCircle, Package, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
+import type { ComponentType } from 'react';
+
+import type { RootCard } from '@/data/rootStore';
+import { specFor } from '@/live/ownLiveUpdates';
+import type { NativeActiveNotification, NativeMessageNotification } from '@/native/notifications';
+import { daysLabel, daysUntil } from '@/root/widgets/CountdownWidget';
+import { whenLabel as todoWhen, todoLists } from '@/root/widgets/TodoWidget';
+import { whenLabel as eventWhen, type UpcomingEvent } from '@/root/widgets/calendar/upcoming';
+import type { Forecast, Place } from '@/root/widgets/weather/api';
+import { formatClock } from '@/utils/formatTime';
+
+type Icon = ComponentType<{ size: number; color: string }>;
+
+/** What can appear in At a Glance. Each one can be switched off (Settings → At a Glance). */
+export const GLANCE_SOURCES = [
+  { id: 'messages', label: 'Messages', description: 'Your newest chats: tap to reply', Icon: MessageCircle },
+  { id: 'codes', label: 'Verification codes', description: 'A code from a text or app, for ten minutes: tap to copy it', Icon: KeyRound },
+  { id: 'parcels', label: 'Parcel tracking', description: 'Out for delivery, arriving today, delivered', Icon: Package },
+  { id: 'leave', label: 'Trains and buses', description: 'Your Commute leave alert, or the train you are tracking', Icon: TrainFront },
+  { id: 'calendar', label: 'Calendar', description: 'The event on now, or starting within 15 minutes', Icon: CalendarDays },
+  { id: 'todos', label: 'To-dos', description: 'Tasks due within the hour, or overdue', Icon: ListChecks },
+  { id: 'countdowns', label: 'Countdowns', description: 'Events within three days', Icon: Hourglass },
+  { id: 'weather', label: 'Weather', description: 'Rain or a thunderstorm coming, high UV, strong wind', Icon: CloudRain },
+  { id: 'apps', label: 'Other apps', description: 'Notifications from apps you choose, even ones that do not work with Leaf', Icon: AppWindow },
+  { id: 'sports', label: 'Sports', description: 'A live game on your Sports card', Icon: Trophy },
+] as const;
+
+export type GlanceSourceId = (typeof GLANCE_SOURCES)[number]['id'];
+
+export interface GlanceItem {
+  id: string;
+  source: GlanceSourceId;
+  title: string;
+  text?: string;
+  Icon: Icon;
+  /** The app's own icon, shown instead of Icon. */
+  iconUri?: string | null;
+  /** Tap does this (default: nothing). */
+  onPress?: () => void;
+  /** A chat: the front card lets you reply. */
+  chat?: NativeMessageNotification;
+}
+
+export interface GlanceInput {
+  now: number;
+  off: string[];
+  cards: RootCard[];
+  events: UpcomingEvent[];
+  notifs: NativeActiveNotification[];
+  chats: NativeMessageNotification[];
+  /** Apps forwarded by the user (package names), and how to show one. */
+  apps: string[];
+  appInfo: (packageName: string) => { label: string; iconUri: string | null };
+  /** Copy a code (given by the caller, which owns the clipboard). */
+  copy: (code: string) => void;
+  open: (key: string) => void;
+}
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const CODE_WORDS = /\b(code|otp|verification|verify|passcode|one[- ]time|security|2fa|sign[- ]?in|log[- ]?in)\b/i;
+const CODE_DIGITS = /\b(\d{3}[- ]\d{3}|\d{4,8})\b/;
+const PARCEL_WORDS = /out for delivery|arriving today|arrives today|has been delivered|was delivered|delivered to|on its way|on the way|parcel|package|your order|shipped|dispatched|delivery/i;
+const COURIERS = /auspost|dhl|fedex|\.ups|amazon\.shopping|aliexpress|temu|shein|sendle|startrack|aramex|royalmail|usps/i;
+const TEN_MIN = 10 * MIN;
+
+/** The notification's text, joined. */
+const body = (n: NativeActiveNotification) => `${n.title ?? ''} ${n.text ?? ''}`;
+
+function codes(i: GlanceInput): GlanceItem[] {
+  return i.notifs
+    .filter((n) => !n.isOngoing && i.now - n.postTime < TEN_MIN && CODE_WORDS.test(body(n)))
+    .flatMap((n) => {
+      const code = CODE_DIGITS.exec(n.text ?? '')?.[1] ?? CODE_DIGITS.exec(body(n))?.[1];
+      return code ? [{ id: `code:${n.key}`, source: 'codes' as const, title: code, text: `${n.title ?? 'Verification code'} · tap to copy`, Icon: KeyRound, onPress: () => i.copy(code.replace(/[- ]/g, '')) }] : [];
+    });
+}
+
+function parcels(i: GlanceInput): GlanceItem[] {
+  return i.notifs
+    .filter((n) => !n.isOngoing && n.category !== 'msg' && n.category !== 'call' && (COURIERS.test(n.packageName) || PARCEL_WORDS.test(body(n))) && (n.title || n.text))
+    .map((n) => ({ id: `parcel:${n.key}`, source: 'parcels' as const, title: n.title ?? 'Parcel', text: n.text ?? undefined, Icon: Package, onPress: () => i.open(n.key) }));
+}
+
+/** The weather card to use: one following you, else the first. Skips a stale forecast. */
+function forecastOf(cards: RootCard[], now: number): { forecast: Forecast; place: Place } | null {
+  const all = cards.filter((c) => c.type === 'weather' && !c.deactivated).map((c) => c.data as { place?: Place; forecast?: Forecast });
+  const hit = all.find((d) => d.place?.here && d.forecast) ?? all.find((d) => d.place && d.forecast);
+  return hit?.place && hit.forecast && now - hit.forecast.fetchedAt < 3 * HOUR ? { forecast: hit.forecast, place: hit.place } : null;
+}
+
+function weather(i: GlanceInput): GlanceItem[] {
+  const hit = forecastOf(i.cards, i.now);
+  if (!hit) return [];
+  const { forecast: f, place } = hit;
+  const out: GlanceItem[] = [];
+  const where = place.here ? '' : ` in ${place.name}`;
+  const nowS = i.now / 1000;
+  const hours = f.hourly.time.map((t, n) => ({ t, rain: f.hourly.rain[n], wind: f.hourly.wind[n] })).filter((h) => h.t + 3600 > nowS && h.t < nowS + 6 * 3600);
+  if ((f.daily.code[0] ?? 0) >= 95 && f.daily.time[0] * 1000 + 24 * HOUR > i.now) {
+    out.push({ id: 'wx:storm', source: 'weather', title: `Thunderstorms today${where}`, text: 'Best to stay indoors if you can', Icon: CloudLightning });
+  }
+  const wet = hours.find((h) => h.t < nowS + 3 * 3600 && h.rain >= 60);
+  if (wet) out.push({ id: 'wx:rain', source: 'weather', title: `Rain likely${where}`, text: wet.t <= nowS ? `${wet.rain}% chance right now` : `${wet.rain}% chance around ${formatClock(wet.t * 1000)}`, Icon: CloudRain });
+  const uv = f.daily.uvMax?.[0] ?? 0;
+  const sunrise = f.daily.sunrise?.[0];
+  const sunset = f.daily.sunset?.[0];
+  if (uv >= 8 && sunrise !== undefined && sunset !== undefined && nowS > sunrise && nowS < sunset) {
+    out.push({ id: 'wx:uv', source: 'weather', title: `UV ${Math.round(uv)} today${where}`, text: 'Sunscreen and a hat', Icon: Sun });
+  }
+  const windy = Math.max(0, ...hours.map((h) => h.wind));
+  if (windy >= 50) out.push({ id: 'wx:wind', source: 'weather', title: `Strong wind${where}`, text: `Up to ${Math.round(windy)} km/h in the next few hours`, Icon: Wind });
+  return out;
+}
+
+function calendar(i: GlanceInput): GlanceItem[] {
+  return i.events
+    .filter((e) => !e.allDay && e.end > i.now && e.start - i.now <= 15 * MIN)
+    .slice(0, 2)
+    .map((e) => ({ id: `cal:${e.title}:${e.start}`, source: 'calendar' as const, title: e.title, text: eventWhen(e, i.now), Icon: CalendarDays }));
+}
+
+function todos(i: GlanceInput): GlanceItem[] {
+  return i.cards
+    .filter((c) => c.type === 'todo' && !c.deactivated)
+    .flatMap((c) => todoLists(c.data).flatMap((l) => l.items))
+    .filter((t) => !t.done && t.at !== undefined && t.at - i.now < HOUR && i.now - t.at < 12 * HOUR)
+    .sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
+    .slice(0, 2)
+    .map((t) => ({ id: `todo:${t.id}`, source: 'todos' as const, title: t.text, text: t.at! <= i.now ? `Was due ${todoWhen(t.at!, i.now)}` : `Due ${todoWhen(t.at!, i.now)}`, Icon: ListChecks }));
+}
+
+function countdowns(i: GlanceInput): GlanceItem[] {
+  return i.cards
+    .filter((c) => c.type === 'countdown' && !c.deactivated)
+    .flatMap((c) => ((c.data as { events?: { id: string; name: string; date: string }[] }).events ?? []))
+    .map((e) => ({ e, days: daysUntil(e.date, i.now) }))
+    .filter(({ days }) => days >= 0 && days <= 3)
+    .sort((a, b) => a.days - b.days)
+    .map(({ e, days }) => {
+      const label = daysLabel(days);
+      return { id: `cd:${e.id}`, source: 'countdowns' as const, title: e.name, text: `${label.big} ${label.small}`.trim(), Icon: Hourglass };
+    });
+}
+
+/** What a card already says in its live notification (a leave alert, a live game), reused as is. */
+function fromSpecs(i: GlanceInput, type: 'commute' | 'sports', source: 'leave' | 'sports', Icon: Icon): GlanceItem[] {
+  return i.cards
+    .filter((c) => c.type === type && !c.deactivated)
+    .flatMap((c) => {
+      const spec = specFor(c, i.now);
+      return spec ? [{ id: `${type}:${c.id}`, source, title: spec.title, text: spec.text, Icon }] : [];
+    });
+}
+
+/** Notifications from the apps the user picked, whatever they are. Ones already shown as a code, parcel or chat are left out. */
+function fromApps(i: GlanceInput, shown: Set<string>): GlanceItem[] {
+  return i.notifs
+    .filter((n) => i.apps.includes(n.packageName) && !n.isOngoing && (n.title || n.text) && !shown.has(`${n.key}`))
+    .sort((a, b) => b.postTime - a.postTime)
+    .map((n) => {
+      const app = i.appInfo(n.packageName);
+      return { id: `app:${n.key}`, source: 'apps' as const, title: n.title ?? app.label, text: n.title ? [app.label, n.text].filter(Boolean).join(' · ') : (n.text ?? undefined), Icon: AppWindow, iconUri: app.iconUri, chat: i.chats.find((c) => c.key === n.key), onPress: () => i.open(n.key) };
+    });
+}
+
+function messages(i: GlanceInput, skip: Set<string>): GlanceItem[] {
+  return [...i.chats]
+    .reverse()
+    .filter((c) => !skip.has(c.key))
+    .map((chat) => {
+      const last = chat.messages[chat.messages.length - 1];
+      return { id: `chat:${chat.key}`, source: 'messages' as const, title: chat.title ?? chat.appLabel, text: last?.text || undefined, Icon: MessageCircle, chat };
+    });
+}
+
+/** Everything worth a glance now, most pressing first, without the sources switched off. */
+export function buildGlance(i: GlanceInput): GlanceItem[] {
+  const on = (id: GlanceSourceId) => !i.off.includes(id);
+  const code = on('codes') ? codes(i) : [];
+  // A text that is a code is shown as the code, not again as a chat.
+  const codeKeys = new Set(code.map((c) => c.id.slice(5)));
+  const par = on('parcels') ? parcels(i) : [];
+  const msgs = on('messages') ? messages(i, codeKeys) : [];
+  const shown = new Set([...codeKeys, ...par.map((p) => p.id.slice(7)), ...msgs.map((m) => m.id.slice(5))]);
+  return [
+    ...(on('leave') ? fromSpecs(i, 'commute', 'leave', TrainFront) : []),
+    ...code,
+    ...msgs,
+    ...par,
+    ...(on('apps') ? fromApps(i, shown) : []),
+    ...(on('calendar') ? calendar(i) : []),
+    ...(on('todos') ? todos(i) : []),
+    ...(on('weather') ? weather(i) : []),
+    ...(on('sports') ? fromSpecs(i, 'sports', 'sports', Trophy) : []),
+    ...(on('countdowns') ? countdowns(i) : []),
+  ];
+}

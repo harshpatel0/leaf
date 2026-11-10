@@ -257,7 +257,7 @@ function commuteSpec(card: RootCard, now: number): LiveUpdateSpec | null {
 /** Cards that can post a live notification (each can be turned off in its settings). */
 export const LIVE_CARD_TYPES: ReadonlySet<string> = new Set(['timer', 'stopwatch', 'flight', 'sports', 'commute']);
 
-function specFor(card: RootCard, now: number): LiveUpdateSpec | null {
+export function specFor(card: RootCard, now: number): LiveUpdateSpec | null {
   // Turned off for this card (its settings → Live notification).
   if ((card.data as { liveNotify?: boolean }).liveNotify === false) return null;
   switch (card.type) {

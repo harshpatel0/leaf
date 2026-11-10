@@ -30,7 +30,7 @@ import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { PageId } from '@/consts/pages';
-import { MessageStrip } from '@/components/pinned/MessageStrip';
+import { GlanceStrip } from '@/components/pinned/GlanceStrip';
 import { PinnedApps, PinnedWidgets, TuckVeil } from '@/components/pinned/PinnedStrip';
 import { FolderTile, ShelfOverlays, ShortcutTile } from '@/components/tiles/ShelfTiles';
 import { AppPickerSheet } from '@/components/tiles/AppPickerSheet';
@@ -672,10 +672,10 @@ export function TilesPage() {
           </Animated.View>
           </Animated.View>
 
-          {/* The slim conversations card: centred, just above the search bar. */}
+          {/* At a Glance: the slim card, centred, a little above the search bar. */}
           {showStrip ? (
-            <Animated.View pointerEvents="box-none" style={[styles.strip, { bottom: trayBottom - 4 }, stripStyle]}>
-              <MessageStrip />
+            <Animated.View pointerEvents="box-none" style={[styles.strip, { bottom: trayBottom + 8 }, stripStyle]}>
+              <GlanceStrip />
             </Animated.View>
           ) : null}
 
