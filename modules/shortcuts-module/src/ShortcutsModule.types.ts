@@ -7,4 +7,6 @@ export interface NativeShortcut {
   isEnabled: boolean;
   /** `file://` PNG of the shortcut's icon, or null if the app gives none. */
   icon: string | null;
+  /** Last good render, kept after the app drops or changes the shortcut. Absent on older builds. */
+  cachedIcon?: string | null;
 }

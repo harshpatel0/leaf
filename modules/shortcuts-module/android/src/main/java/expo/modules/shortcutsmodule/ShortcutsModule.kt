@@ -130,8 +130,21 @@ class ShortcutsModule : Module() {
         return null
       }
     }
+    // Keep a copy that survives the app changing the shortcut (the render above gets deleted then).
+    try {
+      val last = lastGoodFile(shortcut)
+      if (!last.exists() || last.lastModified() < file.lastModified()) file.copyTo(last, overwrite = true)
+    } catch (e: Exception) {
+    }
     return "file://${file.absolutePath}"
   }
+
+  /** Not prefixed with package__id__, so the old-render cleanup above never touches it. */
+  private fun lastGoodFile(shortcut: ShortcutInfo): File =
+    File(File(context.filesDir, ICON_DIR).apply { mkdirs() }, "last__${shortcut.`package`}__${shortcut.id.hashCode().toUInt()}.png")
+
+  private fun cachedIconUri(shortcut: ShortcutInfo): String? =
+    lastGoodFile(shortcut).takeIf { it.exists() }?.let { "file://${it.absolutePath}" }
 
   private fun shortcutToMap(shortcut: ShortcutInfo): Map<String, Any?> = mapOf(
     "id" to shortcut.id,
@@ -141,5 +154,6 @@ class ShortcutsModule : Module() {
     "disabledMessage" to shortcut.disabledMessage?.toString(),
     "isEnabled" to shortcut.isEnabled,
     "icon" to iconUri(shortcut),
+    "cachedIcon" to cachedIconUri(shortcut),
   )
 }

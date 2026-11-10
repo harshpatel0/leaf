@@ -1,6 +1,8 @@
+import { AppState } from 'react-native';
+
 import { isShortcutKey, shortcutKey, usePinnedStore, useShortcutRefsStore, type ShortcutRef } from '@/data/pinnedStore';
 import { useTilesStore } from '@/data/tilesStore';
-import { setPinnedShortcuts } from '@/native/shortcuts';
+import { getAppShortcuts, setPinnedShortcuts } from '@/native/shortcuts';
 
 /**
  * Where a shortcut tile lives - it's in exactly one place: on the bottom
@@ -73,6 +75,37 @@ function heldShortcuts(): Map<string, string[]> {
   return new Map([...held].map(([pkg, ids]) => [pkg, [...ids].sort()]));
 }
 
+/**
+ * The icon files are named after the shortcut's last-changed time and the old
+ * render is deleted when the app changes it (recent chats do), so the uri we
+ * saved on the tile can point at a file that's gone. Re-read the held
+ * shortcuts and swap in the current uri.
+ */
+async function refreshShortcutIcons(): Promise<void> {
+  const fresh = new Map<string, string>();
+  for (const pkg of heldShortcuts().keys()) {
+    const list = await getAppShortcuts(pkg).catch(() => []);
+    // From the app first; the cached last-good copy only when it gives none.
+    for (const s of list) {
+      const icon = s.icon ?? s.cachedIcon;
+      if (icon) fresh.set(shortcutKey(pkg, s.id), icon);
+    }
+  }
+  const stale = (ref: ShortcutRef) => {
+    const icon = fresh.get(shortcutKey(ref.packageName, ref.shortcutId));
+    return icon !== undefined && icon !== ref.iconUri;
+  };
+  const upd = <T extends ShortcutRef>(ref: T): T => (stale(ref) ? { ...ref, iconUri: fresh.get(shortcutKey(ref.packageName, ref.shortcutId))! } : ref);
+  const { refs } = useShortcutRefsStore.getState();
+  if (Object.values(refs).some(stale)) {
+    useShortcutRefsStore.setState({ refs: Object.fromEntries(Object.entries(refs).map(([k, r]) => [k, upd(r)])) });
+  }
+  const { items } = usePinnedStore.getState();
+  if (items.some((i) => i.kind === 'shortcut' && stale(i))) {
+    usePinnedStore.setState({ items: items.map((i) => (i.kind === 'shortcut' ? upd(i) : i)) });
+  }
+}
+
 let syncing = false;
 
 /**
@@ -103,4 +136,8 @@ export function startShortcutPinSync(): void {
     if (state.drawers !== prev.drawers) sync();
   });
   sync();
+  void refreshShortcutIcons();
+  AppState.addEventListener('change', (s) => {
+    if (s === 'active') void refreshShortcutIcons();
+  });
 }
