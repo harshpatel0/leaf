@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react
 import { Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { PageId } from '@/consts/pages';
 import { messagesVeil, useMessagesStore } from '@/data/messagesStore';
@@ -27,8 +27,8 @@ import { haptics } from '@/utils/haptics';
 const PER_CARD = 90;
 /** How high a card lifts as it is swiped, before it slips back behind the stack. */
 const LIFT_PX = 44;
-/** A soft spring: a little overshoot, settles quickly so the next swipe can start at once. */
-const SPRING = { duration: 650, dampingRatio: 0.72 };
+/** A soft spring that settles without bouncing back across a card (that would flick a card in and out), so the next swipe can start at once. */
+const SPRING = { duration: 600, dampingRatio: 0.9, overshootClamping: true };
 
 /**
  * At a Glance on Tiles (Settings → At a Glance): one slim card for what matters now - a chat, a verification code, a parcel,
@@ -92,7 +92,7 @@ export function GlanceStrip() {
     [now, off, cards, events, notifs, chats, glanceApps, installed],
   );
   const count = items.length;
-  // The card in front, and the ones either side of it, are always mounted: nothing remounts mid-swipe, so no icon or picture pops in.
+  // Only three cards exist: the one in front and the two behind it. The one arriving at the back fades in as it mounts.
   useAnimatedReaction(
     () => Math.max(0, Math.floor(progress.value + 0.001)),
     (now, before) => {
@@ -125,30 +125,33 @@ export function GlanceStrip() {
   return (
     <GestureDetector gesture={swipe}>
       <View style={styles.wrap}>
-        {[base - 1, base, base + 1, base + 2]
-          .filter((k) => k >= 0)
-          .map((k) => (
-            <StackCard key={k} k={k} progress={progress} item={items[k % count]} count={count} front={k === base} />
-          ))}
+        {[base, base + 1, base + 2].map((k) => (
+          <StackCard key={k} k={k} progress={progress} item={items[k % count]} count={count} front={k === base} />
+        ))}
       </View>
     </GestureDetector>
   );
 }
 
 /**
- * One card of the stack, placed by how far it is from the front (d): 0 in front, 1 just behind (smaller, text hidden), and
- * below 0 a card swiped away, which lifts, then shrinks and slips behind the new front as it fades.
+ * One card of the stack, placed by how far it is from the front (d): 0 in front, 1 just behind and 2 behind that (each smaller and
+ * fainter, text hidden), and below 0 a card swiped away, which lifts, then shrinks and slips behind the new front as it fades.
  */
 function StackCard({ k, progress, item, count, front }: { k: number; progress: SharedValue<number>; item: GlanceItem; count: number; front: boolean }) {
+  // A card that mounts behind the front (the next one, once a swipe lands) fades in rather than popping.
+  const shown = useSharedValue(front ? 1 : 0);
+  useEffect(() => {
+    shown.value = withTiming(1, { duration: 220 });
+  }, [shown]);
   const style = useAnimatedStyle(() => {
     const d = k - progress.value;
     if (d >= 0) {
-      const e = Math.min(d, 1);
-      // Beyond the one behind (d 1 to 2) it fades out, so the next card is already waiting as it arrives.
+      // Each step back: a little lower, smaller and fainter. Past the second card it fades out entirely.
+      const e = Math.min(d, 2);
       return {
-        zIndex: d < 0.5 ? 2 : 1,
-        opacity: d <= 1 ? 1 - 0.45 * d : Math.max(0, 0.55 * (2 - d)),
-        transform: [{ translateY: 7 * e }, { scale: 1 - 0.1 * e }],
+        zIndex: 2 - Math.min(2, Math.floor(d + 0.5)),
+        opacity: (d <= 1 ? 1 - 0.45 * d : d <= 2 ? 0.55 - 0.25 * (d - 1) : Math.max(0, 0.3 * (3 - d))) * shown.value,
+        transform: [{ translateY: 7 * e }, { scale: 1 - 0.07 * e }],
       };
     }
     const p = Math.min(1, -d);
