@@ -200,16 +200,19 @@ function GlanceCard({ item, count, fade, fill }: { item: GlanceItem; count?: num
   );
 }
 
-/** A chat's picture, else the app's icon, else an initial - the same on the front card and the ones behind it. */
+const INITIAL_HUES = ['#e07a3f', '#3f8fe0', '#8a63d2', '#2fa37a', '#d65a8a', '#c9a227'];
+
+/** A chat's picture, else its first letter on a colour of its own - never the app's icon, which every chat from that app would share. */
 function ChatAvatar({ chat }: { chat: NativeMessageNotification }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const appIcon = useInstalledAppsStore((s) => s.apps.find((app) => app.packageName === chat.packageName)?.iconUri ?? null);
-  const source = chat.iconUri ? chatPicture(chat.iconUri) : appIcon ? { uri: appIcon } : null;
-  if (source) return <Image source={source} style={styles.avatar} />;
+  if (chat.iconUri) return <Image source={chatPicture(chat.iconUri)} style={styles.avatar} />;
+  const name = chat.title ?? chat.appLabel;
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return (
-    <View style={[styles.avatar, styles.initial, { backgroundColor: colors.accent }]}>
-      <Text style={[styles.initialText, { color: colors.backgroundSolid, fontFamily: fonts.heavy }]}>{(chat.title ?? chat.appLabel).slice(0, 1).toUpperCase()}</Text>
+    <View style={[styles.avatar, styles.initial, { backgroundColor: INITIAL_HUES[hash % INITIAL_HUES.length] }]}>
+      <Text style={[styles.initialText, { color: colors.backgroundSolid, fontFamily: fonts.heavy }]}>{name.slice(0, 1).toUpperCase()}</Text>
     </View>
   );
 }

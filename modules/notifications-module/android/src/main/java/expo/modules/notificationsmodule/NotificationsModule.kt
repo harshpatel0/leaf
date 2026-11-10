@@ -434,7 +434,8 @@ class NotificationsModule : Module() {
       "title" to title,
       "isGroup" to isGroup,
       "postTime" to sbn.postTime.toDouble(),
-      "iconUri" to messageIconUri(sbn, styled.lastOrNull()),
+      // The newest message from someone else that carries a picture (the last one may be your own reply, or have none).
+      "iconUri" to messageIconUri(sbn, styled.lastOrNull { m -> m.senderPerson?.icon != null && m.senderPerson?.name?.toString()?.trim() != selfName }),
       "messages" to messages,
       "canReply" to allActions(n).any { it.remoteInputs?.isNotEmpty() == true },
       "actions" to allActions(n).mapIndexedNotNull { index, action ->
