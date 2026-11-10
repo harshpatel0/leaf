@@ -1,4 +1,4 @@
-import { Bell, Grid3x3, Hand, Layers, Leaf as LeafGlyph, LayoutGrid, Palette, Pin, Search, ShieldCheck, SlidersHorizontal, Sparkles, type LucideIcon } from 'lucide-react-native';
+import { Bell, Eye, Grid3x3, Hand, Layers, Leaf as LeafGlyph, LayoutGrid, MessageCircle, Palette, Pin, Search, ShieldCheck, SlidersHorizontal, Sparkles, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -89,6 +89,29 @@ export const SLIDES: Slide[] = [
     points: [
       { how: 'Tiles & Drawer', what: 'Search apps and their shortcuts - “chrome incog”. Hold a result for its sheet.' },
       { how: 'On Root', what: 'Search your widgets, or type a command: “timer 5m”, “weather perth”, “2*2”.' },
+    ],
+  },
+  {
+    id: 'glance',
+    Icon: Eye,
+    title: 'At a Glance',
+    sub: 'One slim card above the search bar for whatever matters right now. Swipe it up and the next one rises, as many times as you like.',
+    points: [
+      { how: 'What shows', what: 'New chats, missed calls, verification codes, parcels, your next train, calendar events, to-dos, countdowns and weather warnings.' },
+      { how: 'Chats', what: 'Tap one to reply right there.' },
+      { how: 'Codes', what: 'Tap a verification code to copy it. It disappears after ten minutes.' },
+      { how: 'Yours to choose', what: 'Switch any source off, or add other apps, in Settings → At a Glance.' },
+    ],
+  },
+  {
+    id: 'messages',
+    Icon: MessageCircle,
+    title: 'Conversations',
+    sub: 'Swipe down on Tiles and your message notifications slide down as cards.',
+    points: [
+      { how: 'Reply', what: 'Tap a card and answer without opening the app.' },
+      { how: 'Swipe right', what: 'Clear it.' },
+      { how: 'Swipe left', what: 'Save it for later: it waits in your Reminders card.' },
     ],
   },
   {

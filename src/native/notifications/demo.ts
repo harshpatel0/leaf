@@ -100,6 +100,7 @@ export function demoActive(): NativeActiveNotification[] {
   const base = { subText: null, isOngoing: false, category: null, progress: null, progressMax: null, progressIndeterminate: false, liveUpdateExtras: {} };
   return [
     { ...base, key: 'demo:code', packageName: 'com.google.android.apps.messaging', title: 'Commonwealth Bank', text: 'Your verification code is 482 913. Don’t share it.', postTime: now - 2 * MIN },
+    { ...base, key: 'demo:missed', packageName: 'com.google.android.dialer', title: 'Missed call', text: 'Dad', category: 'missed_call', postTime: now - 7 * MIN },
     { ...base, key: 'demo:parcel', packageName: 'au.com.auspost.android', title: 'Parcel out for delivery', text: 'Your parcel will arrive today between 1 and 4pm', postTime: now - 20 * MIN },
   ];
 }

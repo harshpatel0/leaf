@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.14',
+    date: '2026-11-10',
+    changes: [
+      { kind: 'fixed', text: 'At a Glance: swiping is smooth and endless. Every card keeps its picture and app icon, so nothing pops in when it reaches the front.' },
+      { kind: 'new', text: 'At a Glance shows missed calls (Settings → At a Glance to switch it off).' },
+      { kind: 'new', text: 'The tour now covers At a Glance and Conversations.' },
+    ],
+  },
+  {
     version: '1.11.13',
     date: '2026-11-10',
     changes: [

@@ -20,7 +20,7 @@ export function SettingMediaView({ id, on, bare }: { id: string; on?: boolean; b
 function Frame({ aspect, bare, children }: { aspect?: number; bare?: boolean; children: React.ReactNode }) {
   const colors = useColors();
   return (
-    <View style={[styles.frame, bare && styles.bare, { aspectRatio: aspect ?? 16 / 9, backgroundColor: colors.borderStrong }]}>
+    <View style={[styles.frame, bare && styles.bare, { aspectRatio: aspect ?? (bare ? 9 / 16 : 16 / 9), backgroundColor: colors.borderStrong }]}>
       {children}
     </View>
   );
@@ -56,7 +56,8 @@ function Clip({ media, bare }: { media: Extract<SettingMedia, { kind: "video" }>
 }
 
 const styles = StyleSheet.create({
-  bare: { marginHorizontal: 0 },
+  // Tour clips are portrait phone recordings: narrower than the page, centred.
+  bare: { marginHorizontal: 0, width: '62%', alignSelf: 'center' },
   frame: {
     marginHorizontal: 20,
     marginBottom: 14,

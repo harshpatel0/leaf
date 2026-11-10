@@ -1,4 +1,4 @@
-import { AppWindow, CalendarDays, CloudLightning, CloudRain, Hourglass, KeyRound, ListChecks, MessageCircle, Package, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
+import { AppWindow, CalendarDays, CloudLightning, CloudRain, Hourglass, KeyRound, ListChecks, MessageCircle, Package, PhoneMissed, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 
 import type { RootCard } from '@/data/rootStore';
@@ -15,6 +15,7 @@ type Icon = ComponentType<{ size: number; color: string }>;
 /** What can appear in At a Glance. Each one can be switched off (Settings → At a Glance). */
 export const GLANCE_SOURCES = [
   { id: 'messages', label: 'Messages', description: 'Your newest chats: tap to reply', Icon: MessageCircle },
+  { id: 'calls', label: 'Missed calls', description: 'Who rang while you were away: tap to open it', Icon: PhoneMissed },
   { id: 'codes', label: 'Verification codes', description: 'A code from a text or app, for ten minutes: tap to copy it', Icon: KeyRound },
   { id: 'parcels', label: 'Parcel tracking', description: 'Out for delivery, arriving today, delivered', Icon: Package },
   { id: 'leave', label: 'Trains and buses', description: 'Your Commute leave alert, or the train you are tracking', Icon: TrainFront },
@@ -74,6 +75,22 @@ function codes(i: GlanceInput): GlanceItem[] {
     .flatMap((n) => {
       const code = CODE_DIGITS.exec(n.text ?? '')?.[1] ?? CODE_DIGITS.exec(body(n))?.[1];
       return code ? [{ id: `code:${n.key}`, source: 'codes' as const, title: code, text: `${n.title ?? 'Verification code'} · tap to copy`, Icon: KeyRound, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.copy(code.replace(/[- ]/g, '')) }] : [];
+    });
+}
+
+const MISSED = /missed/i;
+
+/** A missed call still waiting in the shade: the caller, and how long ago. */
+function calls(i: GlanceInput): GlanceItem[] {
+  return i.notifs
+    .filter((n) => !n.isOngoing && (n.category === 'missed_call' || (n.category === 'call' && MISSED.test(body(n)))))
+    .sort((a, b) => b.postTime - a.postTime)
+    .map((n) => {
+      // Dialers put "Missed call" in the title and the caller in the text, or the other way round.
+      const who = (MISSED.test(n.title ?? '') ? n.text : n.title) || 'Unknown caller';
+      const mins = Math.max(0, Math.round((i.now - n.postTime) / MIN));
+      const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+      return { id: `call:${n.key}`, source: 'calls' as const, title: who, text: `Missed call · ${ago}`, Icon: PhoneMissed, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) };
     });
 }
 
@@ -182,11 +199,13 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
   // A text that is a code is shown as the code, not again as a chat.
   const codeKeys = new Set(code.map((c) => c.id.slice(5)));
   const par = on('parcels') ? parcels(i) : [];
+  const missed = on('calls') ? calls(i) : [];
   const msgs = on('messages') ? messages(i, codeKeys) : [];
-  const shown = new Set([...codeKeys, ...par.map((p) => p.id.slice(7)), ...msgs.map((m) => m.id.slice(5))]);
+  const shown = new Set([...codeKeys, ...missed.map((c) => c.id.slice(5)), ...par.map((p) => p.id.slice(7)), ...msgs.map((m) => m.id.slice(5))]);
   return [
     ...(on('leave') ? fromSpecs(i, 'commute', 'leave', TrainFront) : []),
     ...code,
+    ...missed,
     ...msgs,
     ...par,
     ...(on('apps') ? fromApps(i, shown) : []),
