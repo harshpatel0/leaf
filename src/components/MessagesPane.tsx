@@ -11,7 +11,7 @@ import { attachmentLabel, clearChat, messagesVeil, queueMessage, useMessagesStor
 import { useUiStore } from '@/data/uiStore';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { invokeNotificationAction, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
+import { chatPicture, invokeNotificationAction, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
 import { BlurActiveContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -274,7 +274,7 @@ const ChatCard = memo(function ChatCard({ chat }: { chat: NativeMessageNotificat
           <Surface material="card" radius={26} style={styles.card}>
             <View style={styles.top}>
               {chat.iconUri ? (
-                <Image source={{ uri: chat.iconUri }} style={styles.avatar} />
+                <Image source={chatPicture(chat.iconUri)} style={styles.avatar} />
               ) : (
                 <View style={[styles.avatar, styles.initial, { backgroundColor: colors.accent }]}>
                   <Text style={[styles.initialText, { color: colors.backgroundSolid, fontFamily: fonts.heavy }]}>{name.slice(0, 1).toUpperCase()}</Text>

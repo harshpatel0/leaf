@@ -487,6 +487,9 @@ export function TilesPage() {
 
   const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
   const showStrip = useUiStore((state) => state.messageStrip);
+  // The strip floats over the page, so the drawers keep clear of it: its height is added to the scroll's bottom padding.
+  const [stripH, setStripH] = useState(0);
+  const stripRoom = showStrip && stripH > 0 ? stripH + 8 : 0;
   // The slim conversations card rides up with the page when a reply needs room for the keyboard.
   const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -messagesVeil.lift.value }] }));
   if (trayHeight > 0) trayTravel.current = trayHeight + trayBottom;
@@ -606,7 +609,7 @@ export function TilesPage() {
                 styles.content,
                 {
                   paddingTop: stickyStrip && stickySpace ? 0 : insets.top + 8,
-                  paddingBottom: insets.bottom + BOTTOM_BAR_SPACE + 36,
+                  paddingBottom: insets.bottom + BOTTOM_BAR_SPACE + 36 + stripRoom,
                   paddingHorizontal: PAGE_GUTTER - CELL_PAD,
                 },
               ]}
@@ -674,7 +677,11 @@ export function TilesPage() {
 
           {/* At a Glance: the slim card, centred, a little above the search bar. */}
           {showStrip ? (
-            <Animated.View pointerEvents="box-none" style={[styles.strip, { bottom: trayBottom + 8 }, stripStyle]}>
+            <Animated.View
+              pointerEvents="box-none"
+              style={[styles.strip, { bottom: trayBottom + 8 }, stripStyle]}
+              onLayout={(e: LayoutChangeEvent) => setStripH(e.nativeEvent.layout.height)}
+            >
               <GlanceStrip />
             </Animated.View>
           ) : null}

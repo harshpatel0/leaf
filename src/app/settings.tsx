@@ -14,6 +14,7 @@ import {
   Layers,
   ChevronLeft,
   ChevronsUp,
+  Clapperboard,
   LayoutGrid,
   Minimize2,
   Palette,
@@ -104,7 +105,7 @@ import { useColors } from "@/hooks/useColors";
 import { useFontFamily } from "@/hooks/useFontFamily";
 import { backupToFile, confirmRestore } from "@/data/backup";
 import { isLockAccessEnabled, openAccessibilitySettings, restartApp } from "@/native/apps";
-import { hasNotificationAccess } from "@/native/notifications";
+import { hasNotificationAccess, setDemoMode } from "@/native/notifications";
 import { hasUsageAccess } from "@/native/usageStats";
 import { OptionSheet, type SheetOption } from "@/ui/OptionSheet";
 import { Row } from "@/ui/Row";
@@ -310,6 +311,7 @@ export default function SettingsScreen() {
   const backgroundSource = useBackgroundStore((state) => state.source);
   const presetId = useBackgroundStore((state) => state.presetId);
   const hapticStrength = useUiStore((state) => state.hapticStrength);
+  const demoMode = useUiStore((state) => state.demoMode);
   const showPinnedInRoot = useUiStore((state) => state.showPinnedInRoot);
   const pinnedStripOnRoot = useUiStore((state) => state.pinnedStripOnRoot);
   const searchHiddenApps = useUiStore((state) => state.searchHiddenApps);
@@ -1341,6 +1343,15 @@ export default function SettingsScreen() {
             description="How Leaf works, then the setup - background, colour, drawers - once more"
             keywords="overview onboarding setup tour intro welcome walkthrough"
             onPress={() => router.push("/onboarding")}
+          />
+          <Row
+            variant="toggle"
+            icon={<Clapperboard size={18} color={colors.textMuted} />}
+            label="Demo mode"
+            description="Fake messages, a delivery, a timer, a code and a parcel, for recording clips. Music stays real. Nothing real is read or changed · a restart switches it off"
+            keywords="demo recording screenshot fake data video presentation"
+            value={demoMode}
+            onValueChange={setDemoMode}
           />
           <Row
             variant="nav"

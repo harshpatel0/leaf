@@ -2,6 +2,7 @@ import { Bell, Grid3x3, Hand, Layers, Leaf as LeafGlyph, LayoutGrid, Palette, Pi
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { TourDemo } from '@/components/TourDemo';
 import { CardPreviewSheet } from '@/components/CardPreviewSheet';
 import type { WidgetType } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -175,6 +176,7 @@ export function TourSlide({ slide }: { slide: Slide }) {
   const [preview, setPreview] = useState<WidgetType | null>(null);
   return (
     <View style={styles.slide}>
+      <TourDemo id={slide.id} />
       <Surface material="inset" radius={22} style={styles.iconBox}>
         <slide.Icon size={28} color={colors.accent} />
       </Surface>

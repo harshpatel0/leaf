@@ -64,6 +64,8 @@ interface UiState {
   drawerHorizontal: DrawerHorizontal;
   /** Pinned tiles wait below the screen until a gentle swipe up on Tiles. */
   hidePinnedTiles: boolean;
+  /** Fake notifications for recording clips (Settings -> About). Not saved: a restart turns it off. */
+  demoMode: boolean;
   /** The pull-out pinned tiles stay as they were left (up or tucked) across pages and apps. Off: they tuck themselves away. */
   rememberPullOut: boolean;
   /** The pinned strip (live items + pinned cards) also sits at the top of Root. */
@@ -139,6 +141,7 @@ interface UiState {
   setWidgetsMatchTheme: (widgetsMatchTheme: boolean) => void;
   setDrawerPosition: (vertical: DrawerVertical, horizontal: DrawerHorizontal) => void;
   setHidePinnedTiles: (hidePinnedTiles: boolean) => void;
+  setDemoMode: (demoMode: boolean) => void;
   setRememberPullOut: (rememberPullOut: boolean) => void;
   setOnboarded: (onboarded: boolean) => void;
   setSettingsTourSeen: (seen: boolean) => void;
@@ -192,6 +195,7 @@ export const useUiStore = create<UiState>()(
       drawerVertical: 'bottom',
       drawerHorizontal: 'left',
       hidePinnedTiles: true,
+      demoMode: false,
       rememberPullOut: false,
       onboarded: false,
       lastSeenVersion: null,
@@ -246,6 +250,7 @@ export const useUiStore = create<UiState>()(
       setWidgetsMatchTheme: (widgetsMatchTheme) => set({ widgetsMatchTheme }),
       setDrawerPosition: (drawerVertical, drawerHorizontal) => set({ drawerVertical, drawerHorizontal }),
       setHidePinnedTiles: (hidePinnedTiles) => set({ hidePinnedTiles }),
+      setDemoMode: (demoMode) => set({ demoMode }),
       setRememberPullOut: (rememberPullOut) => set({ rememberPullOut }),
       setOnboarded: (onboarded) => set({ onboarded }),
       setSettingsTourSeen: (settingsTourSeen) => set({ settingsTourSeen }),

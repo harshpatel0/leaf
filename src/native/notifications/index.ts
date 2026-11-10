@@ -9,47 +9,83 @@ import type {
   NativeMessageNotification,
 } from 'notifications-module';
 
+import { useUiStore } from '@/data/uiStore';
+
+import {
+  demoActive,
+  demoChats,
+  demoDismissed,
+  demoLive,
+} from './demo';
+
+export { chatPicture } from './demo';
 export type { MediaCommand, MediaPlaybackState, NativeActiveNotification, NativeLiveNotification, NativeMediaNotification, NativeMediaSession, NativeMessageNotification };
 
 /**
- * Sole app-level entry point for the notifications-module native calls - 
+ * Sole app-level entry point for the notifications-module native calls -
  * nothing outside `src/native/**` should import `notifications-module` directly.
+ *
+ * Demo mode (Settings -> About) answers from `./demo` instead, so clips can be recorded with fake notifications.
+ * Music stays real on purpose: pick a nice album to play and it shows as it is.
  */
+const demo = () => useUiStore.getState().demoMode;
+
+/** Everyone listening for changes, so switching demo mode on or off (or clearing a fake chat) refreshes them like a real change. */
+const changeListeners = new Set<() => void>();
+const mediaListeners = new Set<() => void>();
+
+/** Demo mode was switched, or a fake notification changed: tell the listeners. */
+export function pokeNotificationListeners(): void {
+  changeListeners.forEach((fn) => fn());
+  mediaListeners.forEach((fn) => fn());
+}
+
+export function setDemoMode(on: boolean): void {
+  demoDismissed.clear();
+  useUiStore.getState().setDemoMode(on);
+  pokeNotificationListeners();
+}
+
 export function hasNotificationAccess(): Promise<boolean> {
-  return NotificationsModule.hasNotificationAccess();
+  return demo() ? Promise.resolve(true) : NotificationsModule.hasNotificationAccess();
 }
 
 export function getActiveNotifications(): Promise<NativeActiveNotification[]> {
-  return NotificationsModule.getActiveNotifications();
+  return demo() ? Promise.resolve(demoActive()) : NotificationsModule.getActiveNotifications();
 }
 
 export function getPackagesWithNotifications(): Promise<string[]> {
-  return NotificationsModule.getPackagesWithNotifications();
+  return demo()
+    ? Promise.resolve([...demoChats(), ...demoActive()].map((n) => n.packageName))
+    : NotificationsModule.getPackagesWithNotifications();
 }
 
 export function getLiveNotifications(includeProgress: boolean): Promise<NativeLiveNotification[]> {
-  return NotificationsModule.getLiveNotifications(includeProgress);
+  return demo() ? Promise.resolve(demoLive()) : NotificationsModule.getLiveNotifications(includeProgress);
 }
 
 export function openNotification(key: string): Promise<boolean> {
-  return NotificationsModule.openNotification(key);
+  return demo() ? Promise.resolve(true) : NotificationsModule.openNotification(key);
 }
 
 export function invokeNotificationAction(key: string, index: number): Promise<boolean> {
-  return NotificationsModule.invokeNotificationAction(key, index);
+  return demo() ? Promise.resolve(true) : NotificationsModule.invokeNotificationAction(key, index);
 }
 
 export function getMessageNotifications(): Promise<NativeMessageNotification[]> {
-  return NotificationsModule.getMessageNotifications();
+  return demo() ? Promise.resolve(demoChats()) : NotificationsModule.getMessageNotifications();
 }
 
 export function replyToNotification(key: string, text: string): Promise<boolean> {
-  return NotificationsModule.replyToNotification(key, text);
+  return demo() ? Promise.resolve(true) : NotificationsModule.replyToNotification(key, text);
 }
 
 /** Clear one notification from the shade. */
 export function dismissNotification(key: string): Promise<boolean> {
-  return NotificationsModule.dismissNotification(key);
+  if (!demo()) return NotificationsModule.dismissNotification(key);
+  demoDismissed.add(key);
+  pokeNotificationListeners();
+  return Promise.resolve(true);
 }
 
 export function getMediaSessions(): Promise<NativeMediaSession[]> {
@@ -71,11 +107,19 @@ export function mediaCommand(sessionKey: string, command: MediaCommand, argument
 /** Notifications changed (debounced natively). Returns an unsubscribe fn. */
 export function onNotificationsChanged(listener: () => void): () => void {
   const subscription = NotificationsModule.addListener('onNotificationsChanged', listener);
-  return () => subscription.remove();
+  changeListeners.add(listener);
+  return () => {
+    subscription.remove();
+    changeListeners.delete(listener);
+  };
 }
 
 /** A media session started, stopped, or changed track / state. Returns an unsubscribe fn. */
 export function onMediaChanged(listener: () => void): () => void {
   const subscription = NotificationsModule.addListener('onMediaChanged', listener);
-  return () => subscription.remove();
+  mediaListeners.add(listener);
+  return () => {
+    subscription.remove();
+    mediaListeners.delete(listener);
+  };
 }

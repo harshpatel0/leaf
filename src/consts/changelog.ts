@@ -21,6 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.13',
+    date: '2026-11-10',
+    changes: [
+      { kind: 'fixed', text: 'At a Glance no longer covers your drawers when they sit at the bottom.' },
+      { kind: 'improved', text: 'At a Glance: swipe up as many times as you like. The card you swipe shrinks and slips behind the stack while the next one rises, and chats keep their picture or app icon on every card.' },
+      { kind: 'new', text: 'Moving pictures in the tour: the three pages and the Leaf menu are now shown in motion.' },
+      { kind: 'new', text: 'Demo mode (Settings → About Leaf): fake chats, a delivery, a timer, a code and a parcel, for recording clips.' },
+    ],
+  },
+  {
     version: '1.11.12',
     date: '2026-11-10',
     changes: [

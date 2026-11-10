@@ -11,24 +11,24 @@ import { useColors } from "@/hooks/useColors";
  * photo for a toggle's state; rows without a state (nav rows) pass nothing and
  * get the "on" picture. Renders nothing when the id has no entry.
  */
-export function SettingMediaView({ id, on }: { id: string; on?: boolean }) {
+export function SettingMediaView({ id, on, bare }: { id: string; on?: boolean; bare?: boolean }) {
   const media = SETTING_MEDIA[id];
   if (!media) return null;
-  return media.kind === "photo" ? <Photo media={media} on={on ?? true} /> : <Clip media={media} />;
+  return media.kind === "photo" ? <Photo media={media} on={on ?? true} bare={bare} /> : <Clip media={media} bare={bare} />;
 }
 
-function Frame({ aspect, children }: { aspect?: number; children: React.ReactNode }) {
+function Frame({ aspect, bare, children }: { aspect?: number; bare?: boolean; children: React.ReactNode }) {
   const colors = useColors();
   return (
-    <View style={[styles.frame, { aspectRatio: aspect ?? 16 / 9, backgroundColor: colors.borderStrong }]}>
+    <View style={[styles.frame, bare && styles.bare, { aspectRatio: aspect ?? 16 / 9, backgroundColor: colors.borderStrong }]}>
       {children}
     </View>
   );
 }
 
-function Photo({ media, on }: { media: Extract<SettingMedia, { kind: "photo" }>; on: boolean }) {
+function Photo({ media, on, bare }: { media: Extract<SettingMedia, { kind: "photo" }>; on: boolean; bare?: boolean }) {
   return (
-    <Frame aspect={media.aspect}>
+    <Frame aspect={media.aspect} bare={bare}>
       <Image
         source={on ? media.on : (media.off ?? media.on)}
         style={StyleSheet.absoluteFill}
@@ -39,7 +39,7 @@ function Photo({ media, on }: { media: Extract<SettingMedia, { kind: "photo" }>;
   );
 }
 
-function Clip({ media }: { media: Extract<SettingMedia, { kind: "video" }> }) {
+function Clip({ media, bare }: { media: Extract<SettingMedia, { kind: "video" }>; bare?: boolean }) {
   const player = useVideoPlayer(media.source, (p) => {
     p.loop = false;
     p.muted = true;
@@ -47,7 +47,7 @@ function Clip({ media }: { media: Extract<SettingMedia, { kind: "video" }> }) {
   });
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
   return (
-    <Frame aspect={media.aspect}>
+    <Frame aspect={media.aspect} bare={bare}>
       <Pressable style={StyleSheet.absoluteFill} onPress={() => !isPlaying && player.replay()}>
         <VideoView player={player} nativeControls={false} contentFit="cover" style={StyleSheet.absoluteFill} />
       </Pressable>
@@ -56,6 +56,7 @@ function Clip({ media }: { media: Extract<SettingMedia, { kind: "video" }> }) {
 }
 
 const styles = StyleSheet.create({
+  bare: { marginHorizontal: 0 },
   frame: {
     marginHorizontal: 20,
     marginBottom: 14,

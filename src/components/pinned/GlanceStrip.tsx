@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react
 import { Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { PageId } from '@/consts/pages';
 import { messagesVeil, useMessagesStore } from '@/data/messagesStore';
@@ -17,7 +17,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { launchApp } from '@/native/apps';
-import { getActiveNotifications, onNotificationsChanged, openNotification, replyToNotification, type NativeActiveNotification, type NativeMessageNotification } from '@/native/notifications';
+import { chatPicture, getActiveNotifications, onNotificationsChanged, openNotification, replyToNotification, type NativeActiveNotification, type NativeMessageNotification } from '@/native/notifications';
 import { refreshCalendarCache, useCalendarCache } from '@/root/widgets/calendar/upcoming';
 import { toast } from '@/ui/toast';
 import { Surface } from '@/ui/Surface';
@@ -27,6 +27,7 @@ import { haptics } from '@/utils/haptics';
 const SPRING = { duration: 900, dampingRatio: 0.45 };
 /** How far the front card is pulled up (px) for the one behind to be fully in front. */
 const SWAP_PX = 44;
+const SOLID = { opacity: 1 };
 
 /**
  * At a Glance on Tiles (Settings → At a Glance): one slim card for what matters now - a chat, a verification code, a parcel,
@@ -93,13 +94,23 @@ export function GlanceStrip() {
   const item = items[index];
   const behind = count > 1 ? items[(index + 1) % count] : null;
 
-  // The new front card is already in place (the card behind rose into it): put the swipe back to rest.
-  useEffect(() => {
-    y.value = 0;
-  }, [turn, y]);
+  // The card that was just swiped away, still sinking behind the stack.
+  const [leaving, setLeaving] = useState<GlanceItem | null>(null);
+  const leave = useSharedValue(1);
+  const leaveFrom = useSharedValue(0);
+  // 1 at rest; the new front starts where the card behind was and rises into place.
+  const enter = useSharedValue(1);
 
-  const next = () => {
+  // Commits at release, not when the spring ends: the next swipe can start straight away.
+  const commit = (fromY: number) => {
     haptics.step();
+    setLeaving(item ?? null);
+    leaveFrom.value = fromY;
+    leave.value = 0;
+    leave.value = withTiming(1, { duration: 380 });
+    enter.value = Math.min(1, -fromY / SWAP_PX);
+    enter.value = withSpring(1, SPRING);
+    y.value = 0;
     setTurn((t) => t + 1);
   };
   const swipe = Gesture.Pan()
@@ -109,25 +120,29 @@ export function GlanceStrip() {
       y.value = count > 1 ? Math.max(-SWAP_PX * 1.3, Math.min(0, e.translationY * 0.8)) : Math.min(0, e.translationY * 0.2);
     })
     .onEnd((e) => {
-      if (count > 1 && (e.translationY < -40 || e.velocityY < -500)) {
-        // Settles exactly where the card behind is fully in front (p = 1), bouncing past it on the way.
-        y.value = withSpring(-SWAP_PX, SPRING, (done) => {
-          if (done) runOnJS(next)();
-        });
-      } else {
-        y.value = withSpring(0, SPRING);
-      }
+      if (count > 1 && (e.translationY < -40 || e.velocityY < -500)) runOnJS(commit)(y.value);
+      else y.value = withSpring(0, SPRING);
     });
   // 0 at rest, 1 once the card behind has fully taken over.
   const frontStyle = useAnimatedStyle(() => {
     const p = Math.min(1, -y.value / SWAP_PX);
-    return { opacity: 1 - p * 0.85, transform: [{ translateY: y.value }, { scale: 1 - p * 0.04 }] };
+    // enter < 1: this card was the one behind a moment ago.
+    const e = enter.value;
+    return {
+      opacity: (1 - p * 0.85) * (0.55 + 0.45 * Math.min(1, e)),
+      transform: [{ translateY: y.value + 7 * (1 - e) }, { scale: (1 - p * 0.04) * (0.9 + 0.1 * e) }],
+    };
   });
   const behindStyle = useAnimatedStyle(() => {
     // Not capped at 1: the bounce shows as it grows a little past full size.
     const p = Math.max(0, -y.value / SWAP_PX);
     return { opacity: Math.min(1, 0.55 + 0.45 * p), transform: [{ translateY: 7 * (1 - p) }, { scale: 0.9 + 0.1 * p }] };
   });
+  // The swiped-away card: shrinks and slips back behind the stack, fading out.
+  const leavingStyle = useAnimatedStyle(() => ({
+    opacity: 1 - leave.value,
+    transform: [{ translateY: leaveFrom.value * (1 - leave.value) + 10 * leave.value }, { scale: 1 - 0.14 * leave.value }],
+  }));
   const behindTextStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, -y.value / SWAP_PX) }));
 
   if (!item || paneOpen) return null;
@@ -136,6 +151,11 @@ export function GlanceStrip() {
       {behind ? (
         <Animated.View style={[StyleSheet.absoluteFill, behindStyle]} pointerEvents="none">
           <GlanceCard item={behind} contentStyle={behindTextStyle} />
+        </Animated.View>
+      ) : null}
+      {leaving ? (
+        <Animated.View key={leaving.id} style={[StyleSheet.absoluteFill, leavingStyle]} pointerEvents="none">
+          <GlanceCard item={leaving} contentStyle={SOLID} />
         </Animated.View>
       ) : null}
       <GestureDetector gesture={swipe}>
@@ -155,7 +175,9 @@ function GlanceCard({ item, count, contentStyle }: { item: GlanceItem; count?: n
   return (
     <Surface material="card" radius={18} style={[styles.card, contentStyle ? styles.fill : null]}>
       <Pressable style={styles.row} disabled={!item.onPress} onPress={item.onPress}>
-          {item.iconUri ? (
+          {item.chat ? (
+            <ChatAvatar chat={item.chat} />
+          ) : item.iconUri ? (
             <Image source={{ uri: item.iconUri }} style={styles.avatar} />
           ) : (
             <View style={[styles.avatar, styles.initial, { backgroundColor: colors.accent }]}>
@@ -175,6 +197,20 @@ function GlanceCard({ item, count, contentStyle }: { item: GlanceItem; count?: n
           </Animated.View>
       </Pressable>
     </Surface>
+  );
+}
+
+/** A chat's picture, else the app's icon, else an initial - the same on the front card and the ones behind it. */
+function ChatAvatar({ chat }: { chat: NativeMessageNotification }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const appIcon = useInstalledAppsStore((s) => s.apps.find((app) => app.packageName === chat.packageName)?.iconUri ?? null);
+  const source = chat.iconUri ? chatPicture(chat.iconUri) : appIcon ? { uri: appIcon } : null;
+  if (source) return <Image source={source} style={styles.avatar} />;
+  return (
+    <View style={[styles.avatar, styles.initial, { backgroundColor: colors.accent }]}>
+      <Text style={[styles.initialText, { color: colors.backgroundSolid, fontFamily: fonts.heavy }]}>{(chat.title ?? chat.appLabel).slice(0, 1).toUpperCase()}</Text>
+    </View>
   );
 }
 
@@ -233,13 +269,7 @@ function StripCard({ chat, count }: { chat: NativeMessageNotification; count: nu
             else void openNotification(chat.key);
           }}
         >
-          {chat.iconUri ? (
-            <Image source={{ uri: chat.iconUri }} style={styles.avatar} />
-          ) : (
-            <View style={[styles.avatar, styles.initial, { backgroundColor: colors.accent }]}>
-              <Text style={[styles.initialText, { color: colors.backgroundSolid, fontFamily: fonts.heavy }]}>{name.slice(0, 1).toUpperCase()}</Text>
-            </View>
-          )}
+          <ChatAvatar chat={chat} />
           <View style={styles.text}>
             <Text style={[styles.name, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
               {name}
