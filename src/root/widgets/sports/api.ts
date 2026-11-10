@@ -10,6 +10,8 @@ export interface League {
   /** ESPN path: sport/league. */
   path: string;
   name: string;
+  /** Cricket: every current match comes from one all-cricket feed instead of a league's own scoreboard. */
+  cricket?: boolean;
 }
 
 export const LEAGUES: League[] = [
@@ -24,6 +26,7 @@ export const LEAGUES: League[] = [
   { key: 'mlb', path: 'baseball/mlb', name: 'MLB' },
   { key: 'nhl', path: 'hockey/nhl', name: 'NHL' },
   { key: 'afl', path: 'australian-football/afl', name: 'AFL' },
+  { key: 'cricket', path: 'cricket', name: 'Cricket', cricket: true },
 ];
 
 export interface Side {
@@ -45,6 +48,8 @@ export interface Game {
   detail: string;
   home: Side;
   away: Side;
+  /** Scores are runs/wickets, and a match can run for days. */
+  cricket?: boolean;
 }
 
 export interface Team {
@@ -95,6 +100,64 @@ function toGame(e: RawEvent): Game {
   };
 }
 
+/**
+ * Cricket has no single league to ask: internationals, domestic and T20 leagues each have their own id, and a new series gets
+ * a new one. ESPN's scoreboard header lists every cricket match around now in one request, so that is what is read.
+ */
+const CRICKET_FEED = 'https://site.web.api.espn.com/apis/v2/scoreboard/header?sport=cricket&lang=en&region=au';
+
+type RawCricketTeam = { id?: string; displayName?: string; name?: string; abbreviation?: string; logo?: string; score?: string; winner?: boolean; homeAway?: string };
+type RawCricketEvent = {
+  id: string;
+  date: string;
+  status?: string;
+  summary?: string;
+  fullStatus?: { summary?: string };
+  competitors?: RawCricketTeam[];
+};
+
+function cricketSide(c: RawCricketTeam | undefined, home: boolean): Side {
+  // "42/4 (9.5/20 ov, target 121)": the runs and wickets, without the bracket (the status line says the rest).
+  const score = c?.score?.split(' (')[0].trim();
+  return {
+    id: c?.id ?? '',
+    name: c?.displayName ?? c?.name ?? '-',
+    short: c?.abbreviation ?? c?.name ?? '-',
+    logo: c?.logo ?? null,
+    score: score || null,
+    home,
+    winner: !!c?.winner,
+  };
+}
+
+function toCricketGame(e: RawCricketEvent): Game {
+  const teams = e.competitors ?? [];
+  const home = cricketSide(teams.find((c) => c.homeAway === 'home') ?? teams[0], true);
+  const away = cricketSide(teams.find((c) => c.homeAway === 'away') ?? teams[1], false);
+  const summary = e.fullStatus?.summary || e.summary || '';
+  let state: Game['state'] = e.status === 'in' || e.status === 'post' ? e.status : 'pre';
+  // The feed marks some matches "live" before the first ball: no scores and a start time is not live.
+  if (state === 'in' && !home.score && !away.score && /starts at|scheduled to begin/i.test(summary)) state = 'pre';
+  return { id: e.id, date: e.date, state, detail: summary, home, away, cricket: true };
+}
+
+/** Every cricket match in the feed (live, recent and coming up) as games. */
+async function fetchCricket(): Promise<Game[]> {
+  const json = await getJson<{ sports?: { leagues?: { events?: RawCricketEvent[] }[] }[] }>(CRICKET_FEED);
+  return (json.sports?.[0]?.leagues ?? []).flatMap((l) => l.events ?? []).map(toCricketGame);
+}
+
+/** "SL 35/3 · PAK 434/9d" for cricket, "AWAY 2–1 HOME" for everything else. */
+export function scoreLine(game: Game): string {
+  if (game.state === 'pre') return `${game.away.short} v ${game.home.short}`;
+  if (game.cricket) {
+    // Both innings, runs and wickets as the feed gives them ("434/9d", "214 & 72/1"); a side yet to bat says so.
+    const side = (s: Side) => `${s.short} ${s.score ?? 'yet to bat'}`;
+    return `${side(game.away)} · ${side(game.home)}`;
+  }
+  return `${game.away.short} ${game.away.score ?? '–'}–${game.home.score ?? '–'} ${game.home.short}`;
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Sports failed (${res.status})`);
@@ -103,12 +166,15 @@ async function getJson<T>(url: string): Promise<T> {
 
 /** The league's current round / week, live games included. */
 export async function fetchScoreboard(league: League): Promise<Game[]> {
+  if (league.cricket) return fetchCricket();
   const json = await getJson<{ events?: RawEvent[] }>(`${API}/${league.path}/scoreboard`);
   return (json.events ?? []).map(toGame);
 }
 
 /** One team: its recent results and upcoming fixtures, merged with any live game on the scoreboard. */
 export async function fetchTeamGames(league: League, teamId: string): Promise<Game[]> {
+  // Cricket has no per-team schedule: the matches in the feed that include the team.
+  if (league.cricket) return (await fetchCricket()).filter((g) => g.home.id === teamId || g.away.id === teamId).sort((a, b) => a.date.localeCompare(b.date));
   const [results, fixtures, board] = await Promise.all([
     getJson<{ events?: RawEvent[] }>(`${API}/${league.path}/teams/${teamId}/schedule`).catch(() => ({ events: [] })),
     getJson<{ events?: RawEvent[] }>(`${API}/${league.path}/teams/${teamId}/schedule?fixture=true`).catch(() => ({ events: [] })),
@@ -122,6 +188,12 @@ export async function fetchTeamGames(league: League, teamId: string): Promise<Ga
 }
 
 export async function fetchTeams(league: League): Promise<Team[]> {
+  if (league.cricket) {
+    // The teams in matches around now (there is no list of every cricket team).
+    const seen = new Map<string, Team>();
+    for (const g of await fetchCricket()) for (const t of [g.home, g.away]) if (t.id && !seen.has(t.id)) seen.set(t.id, { id: t.id, name: t.name, short: t.short, logo: t.logo });
+    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
   const json = await getJson<{
     sports?: { leagues?: { teams?: { team: { id: string; displayName: string; abbreviation?: string; logos?: { href?: string }[] } }[] }[] }[];
   }>(`${API}/${league.path}/teams`);

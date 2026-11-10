@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.15',
+    date: '2026-11-10',
+    changes: [
+      { kind: 'new', text: 'Cricket on the Sports card: Tests, one-dayers, T20s and domestic matches from around the world, with runs and wickets, pick a team to follow. Live games show in At a Glance too.' },
+    ],
+  },
+  {
     version: '1.11.14',
     date: '2026-11-10',
     changes: [

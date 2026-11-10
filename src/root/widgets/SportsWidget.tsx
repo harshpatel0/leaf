@@ -17,6 +17,7 @@ import {
   fetchTeamGames,
   fetchTeams,
   LEAGUES,
+  scoreLine,
   pickGames,
   type Game,
   type League,
@@ -255,8 +256,7 @@ export const sportsWidget: WidgetDefinition = {
     const data = card.data as SportsData;
     const game = pickGames(data.games ?? [], 1)[0];
     if (!game) return leagueOf(data).name;
-    const score = game.state === 'pre' ? 'v' : `${game.away.score ?? '–'}–${game.home.score ?? '–'}`;
-    return `${game.away.short} ${score} ${game.home.short} · ${when(game)}`;
+    return `${scoreLine(game)} · ${when(game)}`;
   },
 };
 

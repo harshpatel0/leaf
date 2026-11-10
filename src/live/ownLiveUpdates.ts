@@ -27,7 +27,7 @@ import { activeRide, rideHeadline, tickRide } from '@/root/widgets/commute/ride'
 import { stationLabel } from '@/root/widgets/commute/trains';
 import { flightProgress, isAirborne } from '@/root/widgets/flight/api';
 import { isWaiting, type FlightData } from '@/root/widgets/flight/checkin';
-import { fetchScoreboard, fetchTeamGames, LEAGUES, pickGames, type Game, type Team } from '@/root/widgets/sports/api';
+import { fetchScoreboard, fetchTeamGames, LEAGUES, pickGames, scoreLine, type Game, type Team } from '@/root/widgets/sports/api';
 import { formatClock, pad } from '@/utils/formatTime';
 import { ensureNotificationPermission } from '@/utils/timerAlarm';
 
@@ -132,10 +132,10 @@ function sportsSpec(card: RootCard, now: number): LiveUpdateSpec | null {
   if (!game) return null;
   const data = card.data as { league?: string };
   const league = LEAGUES.find((l) => l.key === data.league) ?? LEAGUES[0];
-  const score = `${game.away.score ?? '0'}–${game.home.score ?? '0'}`;
+  const score = game.cricket ? (game.away.score ?? game.home.score ?? 'Live') : `${game.away.score ?? '0'}–${game.home.score ?? '0'}`;
   return {
     kind: 'sports',
-    title: `${game.away.short} ${score} ${game.home.short}`,
+    title: scoreLine(game),
     text: `${game.detail} · ${league.name}`,
     chip: score,
   };
