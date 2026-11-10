@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.10',
+    date: '2026-11-10',
+    changes: [
+      { kind: 'fixed', text: 'Pinned app shortcuts no longer lose their icon: Leaf refreshes it from the app, and keeps a saved copy to fall back on.' },
+    ],
+  },
+  {
     version: '1.11.9',
     date: '2026-11-09',
     changes: [
