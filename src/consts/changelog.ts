@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.17',
+    date: '2026-11-11',
+    changes: [
+      { kind: 'fixed', text: 'At a Glance with a single item shows just that card, with no copies behind it, and swiping up no longer moves it.' },
+    ],
+  },
+  {
     version: '1.11.16',
     date: '2026-11-11',
     changes: [

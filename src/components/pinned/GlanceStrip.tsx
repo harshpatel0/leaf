@@ -80,7 +80,7 @@ export function GlanceStrip() {
     })
     .onUpdate((e) => {
       peak.value = Math.min(peak.value, e.translationY);
-      progress.value = startAt.value + Math.min(1.3, Math.max(0, -e.translationY) / PER_CARD);
+      progress.value = startAt.value + (count > 1 ? Math.min(1.3, Math.max(0, -e.translationY) / PER_CARD) : 0);
       drop.value = peak.value > -6 ? Math.min(DROP_MAX, Math.max(0, e.translationY)) : 0;
     })
     .onEnd((e) => {
@@ -101,7 +101,7 @@ export function GlanceStrip() {
   return (
     <GestureDetector gesture={swipe}>
       <View style={styles.wrap}>
-        {[base, base + 1, base + 2].map((k) => (
+        {[base, base + 1, base + 2].slice(0, Math.min(3, count)).map((k) => (
           <StackCard key={k} k={k} progress={progress} drop={drop} item={items[k % count]} count={count} front={k === base} />
         ))}
       </View>
