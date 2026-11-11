@@ -1,4 +1,3 @@
-import * as Clipboard from 'expo-clipboard';
 import { ChevronRight, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
@@ -6,20 +5,16 @@ import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
-import { PageId } from '@/consts/pages';
 import { messagesVeil, useMessagesStore } from '@/data/messagesStore';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
-import { useRootStore } from '@/data/rootStore';
-import { useUiStore } from '@/data/uiStore';
-import { useAppActive } from '@/hooks/useAppActive';
-import { buildGlance, type GlanceItem } from '@/glance/sources';
+import { type GlanceItem } from '@/glance/sources';
+import { dismissGlance, glanceSig, useDismissed } from '@/glance/dismissed';
+import { useGlanceItems } from '@/glance/useGlanceItems';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { useNow } from '@/hooks/useNow';
+import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
 import { launchApp } from '@/native/apps';
-import { chatPicture, getActiveNotifications, onNotificationsChanged, openNotification, replyToNotification, type NativeActiveNotification, type NativeMessageNotification } from '@/native/notifications';
-import { refreshCalendarCache, useCalendarCache } from '@/root/widgets/calendar/upcoming';
-import { toast } from '@/ui/toast';
+import { chatPicture, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -28,6 +23,11 @@ const PER_CARD = 90;
 /** How high a card lifts as it is swiped, before it slips back behind the stack. */
 const LIFT_PX = 44;
 /** A soft spring that settles without bouncing back across a card (that would flick a card in and out), so the next swipe can start at once. */
+/** How far (px) the front card can be pulled down toward the search bar; by then it is small and gone. */
+const DROP_MAX = 140;
+/** A gentle pull must go this far to let go of the card; a flick needs this much speed (px/s). */
+const DROP_AT = 70;
+const DROP_FLICK = 900;
 const SPRING = { duration: 600, dampingRatio: 0.9, overshootClamping: true };
 
 /**
@@ -36,61 +36,14 @@ const SPRING = { duration: 600, dampingRatio: 0.9, overshootClamping: true };
  * smaller card behind hints there is more. Chats can be replied to right here. Read live; nothing is saved.
  */
 export function GlanceStrip() {
-  const chats = useMessagesStore((s) => s.chats);
-  const cards = useRootStore((s) => s.cards);
-  const events = useCalendarCache((s) => s.events);
-  const off = useUiStore((s) => s.glanceOff);
-  const glanceApps = useUiStore((s) => s.glanceApps);
-  const installed = useInstalledAppsStore((s) => s.apps);
-  const active = useAppActive();
-  const onTiles = useUiStore((s) => s.settledPage === PageId.Tiles);
   const paneOpen = useMessagesStore((s) => s.open);
-  const now = useNow();
-  const [notifs, setNotifs] = useState<NativeActiveNotification[]>([]);
+  const all = useGlanceItems(!paneOpen);
+  // Swiped away (here or on the shelf): gone until it changes or the launcher restarts.
+  const dismissed = useDismissed((s) => s.sigs);
+  const items = useMemo(() => all.filter((it) => !dismissed.includes(glanceSig(it))), [all, dismissed]);
   // How many cards have been swiped past, as a continuous number: 2.4 is a card and a bit. Never reset, so swiping can go on for ever.
   const progress = useSharedValue(0);
   const [base, setBase] = useState(0);
-
-  const wantsShade = !off.includes('messages') || !off.includes('codes') || !off.includes('parcels') || !off.includes('calls') || (!off.includes('apps') && glanceApps.length > 0);
-  const wantsCalendar = !off.includes('calendar');
-  const hiddenCalendars = (cards.find((c) => c.type === 'calendar')?.data as { hiddenCalendarIds?: string[] } | undefined)?.hiddenCalendarIds;
-  // Keep the shade's notifications current while Tiles is showing (the pane does its own while it's open).
-  useEffect(() => {
-    if (!active || !onTiles || !wantsShade) return;
-    const load = () => {
-      void useMessagesStore.getState().refresh();
-      void getActiveNotifications().then(setNotifs);
-    };
-    load();
-    return onNotificationsChanged(load);
-  }, [active, onTiles, wantsShade]);
-  useEffect(() => {
-    if (active && onTiles && wantsCalendar) void refreshCalendarCache(hiddenCalendars ?? []);
-  }, [active, onTiles, wantsCalendar, hiddenCalendars, now]);
-
-  const items = useMemo(
-    () =>
-      buildGlance({
-        now,
-        off,
-        cards,
-        events,
-        notifs,
-        chats,
-        apps: glanceApps,
-        appInfo: (pkg) => {
-          const app = installed.find((a) => a.packageName === pkg);
-          return { label: app?.label ?? pkg, iconUri: app?.iconUri ?? null };
-        },
-        copy: (code) => {
-          haptics.step();
-          void Clipboard.setStringAsync(code);
-          toast('Code copied');
-        },
-        open: (key) => void openNotification(key),
-      }),
-    [now, off, cards, events, notifs, chats, glanceApps, installed],
-  );
   const count = items.length;
   // Only three cards exist: the one in front and the two behind it. The one arriving at the back fades in as it mounts.
   useAnimatedReaction(
@@ -101,22 +54,45 @@ export function GlanceStrip() {
   );
 
   const tick = () => haptics.step();
+  const dismiss = () => {
+    haptics.step();
+    const front = items[base % count];
+    if (front) dismissGlance(front);
+  };
   const startAt = useSharedValue(0);
+  // A downward pull on the front card (shrinking as it goes), and the highest the finger has been this gesture: a swipe up and then
+  // back down is not a dismissal.
+  const drop = useSharedValue(0);
+  const peak = useSharedValue(0);
+  // The dismissed card is gone and the next is in front: bring the front back to rest.
+  useEffect(() => {
+    drop.value = 0;
+  }, [dismissed, drop]);
   const swipe = Gesture.Pan()
-    .enabled(count > 1)
-    .activeOffsetY(-12)
+    .enabled(count > 0)
+    .activeOffsetY([-12, 12])
     .failOffsetX([-24, 24])
     .onStart(() => {
+      peak.value = 0;
       // Caught mid-spring: carry on from where the stack is.
       cancelAnimation(progress);
       startAt.value = progress.value;
     })
     .onUpdate((e) => {
+      peak.value = Math.min(peak.value, e.translationY);
       progress.value = startAt.value + Math.min(1.3, Math.max(0, -e.translationY) / PER_CARD);
+      drop.value = peak.value > -6 ? Math.min(DROP_MAX, Math.max(0, e.translationY)) : 0;
     })
     .onEnd((e) => {
       const rest = Math.round(startAt.value);
-      const go = e.translationY < -40 || e.velocityY < -500;
+      if (peak.value > -6 && (e.translationY > DROP_AT || e.velocityY > DROP_FLICK)) {
+        drop.value = withTiming(DROP_MAX + 20, { duration: 160 }, (done) => {
+          if (done) runOnJS(dismiss)();
+        });
+      } else {
+        drop.value = withSpring(0, SPRING);
+      }
+      const go = count > 1 && (e.translationY < -40 || e.velocityY < -500);
       if (go) runOnJS(tick)();
       progress.value = withSpring(go ? rest + 1 : rest, { ...SPRING, velocity: -e.velocityY / PER_CARD });
     });
@@ -126,7 +102,7 @@ export function GlanceStrip() {
     <GestureDetector gesture={swipe}>
       <View style={styles.wrap}>
         {[base, base + 1, base + 2].map((k) => (
-          <StackCard key={k} k={k} progress={progress} item={items[k % count]} count={count} front={k === base} />
+          <StackCard key={k} k={k} progress={progress} drop={drop} item={items[k % count]} count={count} front={k === base} />
         ))}
       </View>
     </GestureDetector>
@@ -137,7 +113,7 @@ export function GlanceStrip() {
  * One card of the stack, placed by how far it is from the front (d): 0 in front, 1 just behind and 2 behind that (each smaller and
  * fainter, text hidden), and below 0 a card swiped away, which lifts, then shrinks and slips behind the new front as it fades.
  */
-function StackCard({ k, progress, item, count, front }: { k: number; progress: SharedValue<number>; item: GlanceItem; count: number; front: boolean }) {
+function StackCard({ k, progress, drop, item, count, front }: { k: number; progress: SharedValue<number>; drop: SharedValue<number>; item: GlanceItem; count: number; front: boolean }) {
   // A card that mounts behind the front (the next one, once a swipe lands) fades in rather than popping.
   const shown = useSharedValue(front ? 1 : 0);
   useEffect(() => {
@@ -148,10 +124,12 @@ function StackCard({ k, progress, item, count, front }: { k: number; progress: S
     if (d >= 0) {
       // Each step back: a little lower, smaller and fainter. Past the second card it fades out entirely.
       const e = Math.min(d, 2);
+      // Being pulled down toward the search: lower, smaller and fainter the further it goes.
+      const dr = front ? Math.min(1, drop.value / DROP_MAX) : 0;
       return {
         zIndex: 2 - Math.min(2, Math.floor(d + 0.5)),
-        opacity: (d <= 1 ? 1 - 0.45 * d : d <= 2 ? 0.55 - 0.25 * (d - 1) : Math.max(0, 0.3 * (3 - d))) * shown.value,
-        transform: [{ translateY: 7 * e }, { scale: 1 - 0.07 * e }],
+        opacity: (d <= 1 ? 1 - 0.45 * d : d <= 2 ? 0.55 - 0.25 * (d - 1) : Math.max(0, 0.3 * (3 - d))) * shown.value * (1 - 0.9 * dr),
+        transform: [{ translateY: 7 * e + dr * DROP_MAX }, { scale: (1 - 0.07 * e) * (1 - 0.4 * dr) }],
       };
     }
     const p = Math.min(1, -d);
@@ -188,10 +166,16 @@ function GlanceCard({ item, count, fade, fill }: { item: GlanceItem; count?: num
             </View>
           )}
           <Animated.View style={[styles.text, fade]}>
-            <Text style={[styles.name, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
-              {item.title}
-              {count && count > 1 ? <Text style={{ color: colors.textFaint, fontFamily: fonts.medium }}>{`  +${count - 1}`}</Text> : null}
-            </Text>
+            {item.code ? (
+              <View style={styles.line}>
+                <BoxedFigures text={item.code} ink={colors.accent} size="small" />
+              </View>
+            ) : (
+              <Text style={[styles.name, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+                {item.title}
+                {count && count > 1 ? <Text style={{ color: colors.textFaint, fontFamily: fonts.medium }}>{`  +${count - 1}`}</Text> : null}
+              </Text>
+            )}
             {item.text ? (
               <Text style={[styles.msg, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
                 {item.text}

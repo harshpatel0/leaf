@@ -1,4 +1,4 @@
-import { Clock, Send, Trash2 } from 'lucide-react-native';
+import { BellOff, Clock, Send, Trash2 } from 'lucide-react-native';
 import { memo, type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
@@ -9,10 +9,16 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { attachmentLabel, clearChat, messagesVeil, queueMessage, useMessagesStore } from '@/data/messagesStore';
 import { useUiStore } from '@/data/uiStore';
+import { GLANCE_SOURCES, type GlanceItem } from '@/glance/sources';
+import { dismissGlance, glanceSig, useDismissed } from '@/glance/dismissed';
+import { useGlanceItems } from '@/glance/useGlanceItems';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useNow } from '@/hooks/useNow';
+import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
 import { chatPicture, invokeNotificationAction, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
 import { BlurActiveContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
+import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
 
 /** Same spring as a card expanding (CardFrame's BODY_SPRING). */
@@ -187,11 +193,25 @@ function PaneBody() {
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const cheeky = useUiStore((state) => state.cheekyEmpty);
   const [roll] = useState(() => Math.random());
+  // Chats as full cards, the rest of At a Glance as small ones, all by time with the newest at the bottom.
+  const dismissed = useDismissed((s) => s.sigs);
+  const glance = useGlanceItems(true).filter((g) => !dismissed.includes(glanceSig(g)));
+  const now = useNow();
+  const entries = useMemo(() => {
+    const at = (t?: number) => t ?? now;
+    const rows = [
+      ...chats.map((chat) => ({ chat, time: chat.messages[chat.messages.length - 1]?.time ?? 0 })),
+      ...glance.filter((g) => !g.chat).map((item) => ({ item, time: at(item.time) })),
+    ];
+    return rows.sort((a, b) => a.time - b.time);
+  }, [chats, glance, now]);
   const pool = cheeky ? [...NO_MESSAGES, ...CHEEKY_NO_MESSAGES] : NO_MESSAGES;
   const quip = pool[Math.floor(roll * pool.length)];
   return (
     <View style={[styles.pane, { paddingTop: insets.top + 8 }]}>
-      <Text style={[styles.heading, { color: colors.onPage, fontFamily: fonts.heavy }]}>Conversations</Text>
+      <Text style={[styles.heading, { color: colors.onPage, fontFamily: fonts.heavy }]} numberOfLines={1}>
+        At a Glance
+      </Text>
       {/* Keyboard-aware: opening a reply scrolls its card up above the keyboard. */}
       <KeyboardAwareScrollView
         ScrollViewComponent={ScrollView as unknown as ComponentProps<typeof KeyboardAwareScrollView>['ScrollViewComponent']}
@@ -203,15 +223,98 @@ function PaneBody() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {chats.length === 0 ? (
+        {entries.length === 0 ? (
           <Text style={[styles.empty, { color: colors.onPageMuted, fontFamily: fonts.medium }]}>
             {access ? quip : 'Turn on notification access in Settings to see your messages here.'}
           </Text>
         ) : null}
-        {chats.map((chat) => (
-          <ChatCard key={chat.key} chat={chat} />
-        ))}
+        {entries.map((e) => ('chat' in e ? <ChatCard key={e.chat.key} chat={e.chat} /> : <SmallCard key={e.item.id} item={e.item} />))}
       </KeyboardAwareScrollView>
+    </View>
+  );
+}
+
+/** An At a Glance item that is not a chat: a slim card, newest at the bottom like the chats. */
+function SmallCard({ item }: { item: GlanceItem }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const { width } = useWindowDimensions();
+  const x = useSharedValue(0);
+  const Icon = item.Icon;
+  // Swipe right to clear this one; left to switch the whole source off (they cannot be queued as reminders).
+  const pan = Gesture.Pan()
+    .activeOffsetX([-14, 14])
+    .failOffsetY([-12, 12])
+    .onUpdate((e) => {
+      x.value = e.translationX;
+    })
+    .onEnd((e) => {
+      if (Math.abs(e.translationX) > COMMIT_PX) {
+        const dir = e.translationX > 0 ? 'clear' : 'off';
+        x.value = withTiming(Math.sign(e.translationX) * width, { duration: 180 }, (done) => {
+          if (done) runOnJS(finish)(dir);
+        });
+      } else {
+        x.value = withSpring(0, SPRING);
+      }
+    });
+  const finish = (dir: 'clear' | 'off') => {
+    haptics.step();
+    dismissGlance(item);
+    if (dir === 'off') {
+      useUiStore.getState().toggleGlance(item.source);
+      toast(`${GLANCE_SOURCES.find((g) => g.id === item.source)?.label ?? 'This'} turned off. Turn it back on in Settings → At a Glance`);
+    }
+  };
+  const cardStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  const hint = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, x.value / COMMIT_PX)) }));
+  const offHint = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, -x.value / COMMIT_PX)) }));
+  return (
+    <View style={styles.smallWrap}>
+      <Animated.View style={[styles.hint, styles.hintLeft, hint]} pointerEvents="none">
+        <Trash2 size={22} color={colors.onPage} />
+      </Animated.View>
+      <Animated.View style={[styles.hint, styles.hintRight, offHint]} pointerEvents="none">
+        <BellOff size={22} color={colors.onPage} />
+      </Animated.View>
+      <GestureDetector gesture={pan}>
+        <Animated.View style={cardStyle}>
+          <Surface material="card" radius={18} style={styles.small}>
+            <Pressable
+              style={styles.smallRow}
+              disabled={!item.onPress}
+              onPress={() => {
+                item.onPress?.();
+                if (item.onPress && item.source !== 'codes') useMessagesStore.getState().setOpen(false);
+              }}
+            >
+              {item.iconUri ? (
+                <Image source={{ uri: item.iconUri }} style={styles.smallIcon} />
+              ) : (
+                <View style={[styles.smallIcon, styles.initial, { backgroundColor: colors.accent }]}>
+                  <Icon size={15} color={colors.backgroundSolid} />
+                </View>
+              )}
+              <View style={styles.who}>
+                {item.code ? (
+                  <View style={styles.smallRow}>
+                    <BoxedFigures text={item.code} ink={colors.accent} size="small" />
+                  </View>
+                ) : (
+                  <Text style={[styles.smallTitle, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                )}
+                {item.text ? (
+                  <Text style={[styles.smallText, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
+                    {item.text}
+                  </Text>
+                ) : null}
+              </View>
+            </Pressable>
+          </Surface>
+        </Animated.View>
+      </GestureDetector>
     </View>
   );
 }
@@ -379,6 +482,12 @@ const styles = StyleSheet.create({
   hintLeft: { left: 0 },
   hintRight: { right: 0 },
   card: { padding: 14, gap: 10 },
+  smallWrap: { width: '88%', alignSelf: 'center' },
+  small: { paddingHorizontal: 12, paddingVertical: 8 },
+  smallRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  smallIcon: { width: 28, height: 28, borderRadius: 14 },
+  smallTitle: { fontSize: 14 },
+  smallText: { fontSize: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: { width: 44, height: 44, borderRadius: 22 },
   initial: { alignItems: 'center', justifyContent: 'center' },

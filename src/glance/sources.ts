@@ -39,6 +39,10 @@ export interface GlanceItem {
   iconUri?: string | null;
   /** Tap does this (default: nothing). */
   onPress?: () => void;
+  /** A verification code: shown on boxed digits instead of the title. */
+  code?: string;
+  /** When it happened (ms), for ordering on the Conversations shelf; none means now. */
+  time?: number;
   /** A chat: the front card lets you reply. */
   chat?: NativeMessageNotification;
 }
@@ -66,15 +70,23 @@ const PARCEL_WORDS = /out for delivery|arriving today|arrives today|has been del
 const COURIERS = /auspost|dhl|fedex|\.ups|amazon\.shopping|aliexpress|temu|shein|sendle|startrack|aramex|royalmail|usps/i;
 const TEN_MIN = 10 * MIN;
 
+/** Android itself (USB connected, charging, debugging...): never news. */
+const SYSTEM = /^(android|com\.android\.(systemui|settings|providers\.\w+|shell|bluetooth|nfc))$/;
+const LIVE_CATEGORIES = ['transport', 'progress', 'service', 'status', 'sys', 'navigation', 'alarm', 'stopwatch', 'workout'];
+/** An ordinary one-off notification: not ongoing, not a media/progress/live-update one (those are not news). */
+const plain = (n: NativeActiveNotification) =>
+  !SYSTEM.test(n.packageName) &&
+  !n.isOngoing && !LIVE_CATEGORIES.includes(n.category ?? '') && n.progress == null && !n.progressIndeterminate && Object.keys(n.liveUpdateExtras ?? {}).length === 0;
+
 /** The notification's text, joined. */
 const body = (n: NativeActiveNotification) => `${n.title ?? ''} ${n.text ?? ''}`;
 
 function codes(i: GlanceInput): GlanceItem[] {
   return i.notifs
-    .filter((n) => !n.isOngoing && i.now - n.postTime < TEN_MIN && CODE_WORDS.test(body(n)))
+    .filter((n) => plain(n) && i.now - n.postTime < TEN_MIN && CODE_WORDS.test(body(n)))
     .flatMap((n) => {
       const code = CODE_DIGITS.exec(n.text ?? '')?.[1] ?? CODE_DIGITS.exec(body(n))?.[1];
-      return code ? [{ id: `code:${n.key}`, source: 'codes' as const, title: code, text: `${n.title ?? 'Verification code'} · tap to copy`, Icon: KeyRound, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.copy(code.replace(/[- ]/g, '')) }] : [];
+      return code ? [{ id: `code:${n.key}`, source: 'codes' as const, title: code, code, text: `${n.title ?? 'Verification code'} · tap to copy`, Icon: KeyRound, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.copy(code.replace(/[- ]/g, '')) }] : [];
     });
 }
 
@@ -90,14 +102,14 @@ function calls(i: GlanceInput): GlanceItem[] {
       const who = (MISSED.test(n.title ?? '') ? n.text : n.title) || 'Unknown caller';
       const mins = Math.max(0, Math.round((i.now - n.postTime) / MIN));
       const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
-      return { id: `call:${n.key}`, source: 'calls' as const, title: who, text: `Missed call · ${ago}`, Icon: PhoneMissed, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) };
+      return { id: `call:${n.key}`, source: 'calls' as const, title: who, text: `Missed call · ${ago}`, Icon: PhoneMissed, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) };
     });
 }
 
 function parcels(i: GlanceInput): GlanceItem[] {
   return i.notifs
-    .filter((n) => !n.isOngoing && n.category !== 'msg' && n.category !== 'call' && (COURIERS.test(n.packageName) || PARCEL_WORDS.test(body(n))) && (n.title || n.text))
-    .map((n) => ({ id: `parcel:${n.key}`, source: 'parcels' as const, title: n.title ?? 'Parcel', text: n.text ?? undefined, Icon: Package, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) }));
+    .filter((n) => plain(n) && n.category !== 'msg' && n.category !== 'call' && (COURIERS.test(n.packageName) || PARCEL_WORDS.test(body(n))) && (n.title || n.text))
+    .map((n) => ({ id: `parcel:${n.key}`, source: 'parcels' as const, title: n.title ?? 'Parcel', text: n.text ?? undefined, Icon: Package, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) }));
 }
 
 /** The weather card to use: one following you, else the first. Skips a stale forecast. */
@@ -135,7 +147,7 @@ function calendar(i: GlanceInput): GlanceItem[] {
   return i.events
     .filter((e) => !e.allDay && e.end > i.now && e.start - i.now <= 15 * MIN)
     .slice(0, 2)
-    .map((e) => ({ id: `cal:${e.title}:${e.start}`, source: 'calendar' as const, title: e.title, text: eventWhen(e, i.now), Icon: CalendarDays }));
+    .map((e) => ({ id: `cal:${e.title}:${e.start}`, source: 'calendar' as const, title: e.title, text: eventWhen(e, i.now), Icon: CalendarDays, time: e.start }));
 }
 
 function todos(i: GlanceInput): GlanceItem[] {
@@ -145,7 +157,7 @@ function todos(i: GlanceInput): GlanceItem[] {
     .filter((t) => !t.done && t.at !== undefined && t.at - i.now < HOUR && i.now - t.at < 12 * HOUR)
     .sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
     .slice(0, 2)
-    .map((t) => ({ id: `todo:${t.id}`, source: 'todos' as const, title: t.text, text: t.at! <= i.now ? `Was due ${todoWhen(t.at!, i.now)}` : `Due ${todoWhen(t.at!, i.now)}`, Icon: ListChecks }));
+    .map((t) => ({ id: `todo:${t.id}`, source: 'todos' as const, title: t.text, text: t.at! <= i.now ? `Was due ${todoWhen(t.at!, i.now)}` : `Due ${todoWhen(t.at!, i.now)}`, Icon: ListChecks, time: t.at }));
 }
 
 function countdowns(i: GlanceInput): GlanceItem[] {
@@ -174,11 +186,11 @@ function fromSpecs(i: GlanceInput, type: 'commute' | 'sports', source: 'leave' |
 /** Notifications from the apps the user picked, whatever they are. Ones already shown as a code, parcel or chat are left out. */
 function fromApps(i: GlanceInput, shown: Set<string>): GlanceItem[] {
   return i.notifs
-    .filter((n) => i.apps.includes(n.packageName) && !n.isOngoing && (n.title || n.text) && !shown.has(`${n.key}`))
+    .filter((n) => i.apps.includes(n.packageName) && plain(n) && (n.title || n.text) && !shown.has(`${n.key}`))
     .sort((a, b) => b.postTime - a.postTime)
     .map((n) => {
       const app = i.appInfo(n.packageName);
-      return { id: `app:${n.key}`, source: 'apps' as const, title: n.title ?? app.label, text: n.title ? [app.label, n.text].filter(Boolean).join(' · ') : (n.text ?? undefined), Icon: AppWindow, iconUri: app.iconUri, chat: i.chats.find((c) => c.key === n.key), onPress: () => i.open(n.key) };
+      return { id: `app:${n.key}`, source: 'apps' as const, title: n.title ?? app.label, text: n.title ? [app.label, n.text].filter(Boolean).join(' · ') : (n.text ?? undefined), Icon: AppWindow, time: n.postTime, iconUri: app.iconUri, chat: i.chats.find((c) => c.key === n.key), onPress: () => i.open(n.key) };
     });
 }
 
@@ -188,7 +200,7 @@ function messages(i: GlanceInput, skip: Set<string>): GlanceItem[] {
     .filter((c) => !skip.has(c.key))
     .map((chat) => {
       const last = chat.messages[chat.messages.length - 1];
-      return { id: `chat:${chat.key}`, source: 'messages' as const, title: chat.title ?? chat.appLabel, text: last?.text || undefined, Icon: MessageCircle, chat };
+      return { id: `chat:${chat.key}`, source: 'messages' as const, title: chat.title ?? chat.appLabel, text: last?.text || undefined, Icon: MessageCircle, time: last?.time, chat };
     });
 }
 

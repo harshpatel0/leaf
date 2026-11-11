@@ -9,6 +9,34 @@ const NOW_MS = 45_000;
 /** This close, the figures light up in the accent. */
 const SOON_MS = 2 * 60_000;
 
+/** Text as boxed figures, each character on its own split tile (":" bare, a space or dash a gap). Shared by the Commute times and At a Glance codes. */
+export function BoxedFigures({ text, ink, size = 'regular' }: { text: string; ink?: string; size?: 'regular' | 'small' }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const small = size === 'small';
+  const digit = small ? styles.digitSmall : styles.digit;
+  const color = ink ?? colors.text;
+  return (
+    <>
+      {[...text].map((ch, i) =>
+        ch === ':' ? (
+          <Text key={i} style={[digit, styles.colon, { color, fontFamily: fonts.heavy }]}>
+            :
+          </Text>
+        ) : /[\s-]/.test(ch) ? (
+          <View key={i} style={{ width: small ? 5 : 8 }} />
+        ) : (
+          <Surface key={i} material="inset" radius={small ? 5 : 7} style={small ? styles.boxSmall : styles.box}>
+            <Text style={[digit, { color, fontFamily: fonts.heavy }]}>{ch}</Text>
+            {/* The board's split line. */}
+            <View pointerEvents="none" style={[styles.split, { backgroundColor: colors.backgroundSolid + '66' }]} />
+          </Surface>
+        ),
+      )}
+    </>
+  );
+}
+
 /**
  * How long until a departure, as boxed figures - each digit on its own tile,
  * split across the middle like a station board: "4 min", or the clock time
@@ -45,19 +73,7 @@ export function BoxedTime({ at, now, approx = false, size = 'regular' }: { at: n
           <Text style={[digit, styles.nowText, { color: soon ? colors.accentInk : colors.text, fontFamily: fonts.heavy }]}>NOW</Text>
         </Surface>
       ) : (
-        [...figures].map((ch, i) =>
-          ch === ':' ? (
-            <Text key={i} style={[digit, styles.colon, { color: ink, fontFamily: fonts.heavy }]}>
-              :
-            </Text>
-          ) : (
-            <Surface key={i} material="inset" radius={small ? 5 : 7} style={box}>
-              <Text style={[digit, { color: ink, fontFamily: fonts.heavy }]}>{ch}</Text>
-              {/* The board's split line. */}
-              <View pointerEvents="none" style={[styles.split, { backgroundColor: colors.backgroundSolid + '66' }]} />
-            </Surface>
-          ),
-        )
+        <BoxedFigures text={figures} ink={ink} size={size} />
       )}
       {unit ? <Text style={[small ? styles.unitSmall : styles.unit, { color: colors.textMuted, fontFamily: fonts.medium }]}>{unit}</Text> : null}
     </View>

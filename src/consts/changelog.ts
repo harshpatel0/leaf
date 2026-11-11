@@ -21,6 +21,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.16',
+    date: '2026-11-11',
+    changes: [
+      { kind: 'new', text: 'At a Glance now sits on the pull-down shelf too, as smaller cards in time order with your chats. Swipe one right to clear it, or left to turn that source off.' },
+      { kind: 'new', text: 'Swipe an At a Glance card down to dismiss it: pull gently toward the search bar (it shrinks as it goes) or flick it. A swipe up then back down no longer dismisses.' },
+      { kind: 'improved', text: 'Verification codes show on boxed digits, like the Commute times.' },
+      { kind: 'fixed', text: 'Media, progress and Android system notifications (such as USB connected) no longer show in At a Glance.' },
+    ],
+  },
+  {
     version: '1.11.15',
     date: '2026-11-10',
     changes: [
