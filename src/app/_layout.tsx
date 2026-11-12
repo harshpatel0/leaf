@@ -32,6 +32,7 @@ import { startInstalledAppsSync } from '@/data/installedAppsStore';
 import { startLiveSync } from '@/data/liveStore';
 import { useAppSheetStore } from '@/data/appSheetStore';
 import { useUiStore } from '@/data/uiStore';
+import { setUiScale } from '@/native/apps';
 import { startUsageSync } from '@/data/usageStore';
 import { startWellbeingSync } from '@/data/wellbeingStore';
 import { startDragResetSync } from '@/drag/dragActions';
@@ -98,6 +99,8 @@ export default function RootLayout() {
   const drawsPicture = THEME_SHOWS_WALLPAPER[theme] && backgroundUri !== null;
 
   useEffect(() => {
+    // The native side applies the UI scale before anything draws; keep its copy matching what is saved (a restore changes it).
+    setUiScale(useUiStore.getState().uiScale);
     startInstalledAppsSync();
     startNotificationBadgeSync();
     startIconPackSync();

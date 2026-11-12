@@ -1,4 +1,4 @@
-const { withAndroidManifest, withAndroidStyles, withMainActivity, AndroidConfig } = require('expo/config-plugins');
+const { withAndroidManifest, withAndroidStyles, withMainActivity, withMainApplication, AndroidConfig } = require('expo/config-plugins');
 
 /**
  * Makes MainActivity behave like a home screen:
@@ -81,6 +81,30 @@ function withLauncherWindow(config) {
       throw new Error('withLauncherWindow: could not find MainActivity.onCreate to patch');
     }
     mod.modResults.contents = source;
+    return mod;
+  });
+
+  // Settings -> UI scale: Leaf draws at its own density, chosen before anything is created (see LeafScale in apps-module).
+  const scaleMarker = '// leaf-ui-scale';
+  const scaled = (source, anchor) => {
+    if (source.includes(scaleMarker)) return source;
+    if (!source.includes(anchor)) throw new Error(`withLauncherWindow: could not find ${anchor} to patch`);
+    return source.replace(
+      anchor,
+      `${scaleMarker}
+  override fun attachBaseContext(base: android.content.Context) {
+    super.attachBaseContext(expo.modules.appsmodule.LeafScale.wrap(base))
+  }
+
+  ${anchor}`,
+    );
+  };
+  config = withMainActivity(config, (mod) => {
+    mod.modResults.contents = scaled(mod.modResults.contents, 'override fun onCreate(');
+    return mod;
+  });
+  config = withMainApplication(config, (mod) => {
+    mod.modResults.contents = scaled(mod.modResults.contents, 'override fun onCreate()');
     return mod;
   });
 
