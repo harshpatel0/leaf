@@ -1,6 +1,6 @@
-import { ChevronRight, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
+import { ChevronRight, ChevronUp, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, LayoutAnimation, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -12,6 +12,7 @@ import { dismissGlance, glanceSig, useDismissed } from '@/glance/dismissed';
 import { useGlanceItems } from '@/glance/useGlanceItems';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { ExpandVeil } from '@/root/ExpandVeil';
 import { LiveNotificationView, LiveProgressBar } from '@/root/live/LiveNotificationView';
 import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
 import { launchApp } from '@/native/apps';
@@ -53,6 +54,23 @@ export function GlanceStrip() {
       if (now !== before) runOnJS(setBase)(now);
     },
   );
+
+  // The front card opened out: the whole strip widens, and the frost veil plays over it as it opens or closes.
+  const [open, setOpen] = useState(false);
+  const [veilRun, setVeilRun] = useState(0);
+  const toggle = () => {
+    haptics.step();
+    LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'));
+    setVeilRun((n) => n + 1);
+    setOpen((o) => !o);
+  };
+  // A different card in front (swiped past, or dismissed) closes it.
+  useEffect(() => {
+    LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'));
+    setOpen(false);
+  }, [base, count]);
+  // The cards behind keep the closed card's height while the front one is open (only the front opens out).
+  const [slimH, setSlimH] = useState<number | null>(null);
 
   const tick = () => haptics.step();
   const dismiss = () => {
@@ -101,9 +119,9 @@ export function GlanceStrip() {
   if (!count || paneOpen) return null;
   return (
     <GestureDetector gesture={swipe}>
-      <View style={styles.wrap}>
+      <View style={styles.wrap} onLayout={(e) => !open && setSlimH(e.nativeEvent.layout.height)}>
         {[base, base + 1, base + 2].slice(0, Math.min(3, count)).map((k) => (
-          <StackCard key={k} k={k} progress={progress} drop={drop} item={items[k % count]} count={count} front={k === base} />
+          <StackCard key={k} k={k} progress={progress} drop={drop} item={items[k % count]} count={count} front={k === base} open={open && k === base} onToggle={toggle} veilRun={veilRun} slimH={slimH} />
         ))}
       </View>
     </GestureDetector>
@@ -114,7 +132,7 @@ export function GlanceStrip() {
  * One card of the stack, placed by how far it is from the front (d): 0 in front, 1 just behind and 2 behind that (each smaller and
  * fainter, text hidden), and below 0 a card swiped away, which lifts, then shrinks and slips behind the new front as it fades.
  */
-function StackCard({ k, progress, drop, item, count, front }: { k: number; progress: SharedValue<number>; drop: SharedValue<number>; item: GlanceItem; count: number; front: boolean }) {
+function StackCard({ k, progress, drop, item, count, front, open, onToggle: toggle, veilRun, slimH }: { k: number; progress: SharedValue<number>; drop: SharedValue<number>; item: GlanceItem; count: number; front: boolean; open: boolean; onToggle: () => void; veilRun: number; slimH: number | null }) {
   // A card that mounts behind the front (the next one, once a swipe lands) fades in rather than popping.
   const shown = useSharedValue(front ? 1 : 0);
   useEffect(() => {
@@ -143,18 +161,33 @@ function StackCard({ k, progress, drop, item, count, front }: { k: number; progr
   // Text and buttons appear as the card arrives at the front.
   const fade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, k - progress.value)) }));
   return (
-    <Animated.View style={[front ? null : StyleSheet.absoluteFill, style]} pointerEvents={front ? 'auto' : 'none'}>
-      {item.live && front ? <LiveFullCard item={item} /> : item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front} />}
+    <Animated.View style={[front ? (open ? styles.wide : null) : [StyleSheet.absoluteFill, slimH ? { height: slimH } : null], style]} pointerEvents={front ? 'auto' : 'none'}>
+      {item.live && front && open ? <LiveFullCard item={item} onClose={toggle} /> : item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front} open={open} onToggle={toggle} />}
+      {front ? (
+        <View pointerEvents="none" style={styles.veilClip}>
+          <ExpandVeil run={veilRun} expanding={open} />
+        </View>
+      ) : null}
     </Animated.View>
   );
 }
 
+/** Hold a card: go to the At a Glance listing, where everything is laid out. */
+function showListing() {
+  haptics.grow();
+  useMessagesStore.getState().setOpen(true);
+}
+
 /** A live notification in front: the whole card (title, text, buttons), its progress bar running along the bottom edge. */
-function LiveFullCard({ item }: { item: GlanceItem }) {
+function LiveFullCard({ item, onClose }: { item: GlanceItem; onClose: () => void }) {
+  const colors = useColors();
   if (!item.live) return null;
   return (
     <Surface material="card" radius={18} style={styles.liveCard}>
       <LiveNotificationView item={item.live} barBelow />
+      <Pressable hitSlop={12} style={styles.collapse} onPress={onClose}>
+        <ChevronUp size={18} color={colors.textMuted} />
+      </Pressable>
       <View style={styles.bottomBar} pointerEvents="none">
         <LiveProgressBar item={item.live} />
       </View>
@@ -163,13 +196,15 @@ function LiveFullCard({ item }: { item: GlanceItem }) {
 }
 
 /** Anything but a chat: an icon, a headline, one line under it. */
-function GlanceCard({ item, count, fade, fill }: { item: GlanceItem; count?: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean }) {
+function GlanceCard({ item, count, fade, fill, open, onToggle }: { item: GlanceItem; count?: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean; open?: boolean; onToggle?: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const Icon = item.Icon;
+  // Worth opening: a live one, one with something to do, or text too long for a line.
+  const expandable = !!onToggle && !!(item.live || item.onPress || (item.text && item.text.length > 30));
   return (
-    <Surface material="card" radius={18} style={[styles.card, fill ? styles.fill : null]}>
-      <Pressable style={styles.row} disabled={!item.onPress} onPress={item.onPress}>
+    <Surface material="card" radius={18} style={[styles.card, fill ? styles.fill : null, item.live ? styles.clip : null]}>
+      <Pressable style={styles.row} onPress={expandable ? onToggle : undefined} onLongPress={showListing}>
           {item.chat ? (
             <ChatAvatar chat={item.chat} />
           ) : item.iconUri ? (
@@ -185,18 +220,34 @@ function GlanceCard({ item, count, fade, fill }: { item: GlanceItem; count?: num
                 <BoxedFigures text={item.code} ink={colors.accent} size="small" />
               </View>
             ) : (
-              <Text style={[styles.name, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+              <Text style={[styles.name, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={open ? 3 : 1}>
                 {item.title}
                 {count && count > 1 ? <Text style={{ color: colors.textFaint, fontFamily: fonts.medium }}>{`  +${count - 1}`}</Text> : null}
               </Text>
             )}
             {item.text ? (
-              <Text style={[styles.msg, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
+              <Text style={[styles.msg, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={open ? undefined : 1}>
                 {item.text}
               </Text>
             ) : null}
           </Animated.View>
       </Pressable>
+      {open && item.onPress ? (
+        <Pressable
+          style={[styles.openBtn, { backgroundColor: colors.accent }]}
+          onPress={() => {
+            haptics.step();
+            item.onPress?.();
+          }}
+        >
+          <Text style={[styles.openLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>{item.source === 'codes' ? 'Copy code' : 'Open'}</Text>
+        </Pressable>
+      ) : null}
+      {item.live ? (
+        <View style={styles.bottomBar} pointerEvents="none">
+          <LiveProgressBar item={item.live} />
+        </View>
+      ) : null}
     </Surface>
   );
 }
@@ -268,6 +319,7 @@ function StripCard({ chat, count, fade, fill }: { chat: NativeMessageNotificatio
       <View style={styles.row}>
         <Pressable
           style={styles.main}
+          onLongPress={showListing}
           onPress={() => {
             haptics.step();
             if (chat.canReply) setReplying((r) => !r);
@@ -343,7 +395,14 @@ function attachmentIcon(mime: string, color: string) {
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: 14, width: '80%', alignSelf: 'center' },
+  // Opened, the front card reaches 94% of the screen width (the strip is 80%: 7% more each side of it, as a share of the strip).
+  wide: { marginHorizontal: '-8.75%' },
+  veilClip: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 18, overflow: 'hidden' },
   fill: { flex: 1 },
+  clip: { overflow: 'hidden' },
+  collapse: { position: 'absolute', top: 10, right: 10 },
+  openBtn: { marginTop: 8, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  openLabel: { fontSize: 13 },
   liveCard: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 16, overflow: 'hidden' },
   // Flush with the card's bottom edge; the card's rounded corners clip its ends.
   bottomBar: { position: 'absolute', left: 0, right: 0, bottom: 0 },

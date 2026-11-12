@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.19',
+    date: '2026-11-12',
+    changes: [
+      { kind: 'new', text: 'Tap an At a Glance card to open it out for more: the full text, and a button to copy or open. It widens to 94% with the frost veil; the cards behind stay as they were.' },
+      { kind: 'improved', text: 'Live notifications stay slim on the At a Glance bar (progress along the bottom) and open to the full card when tapped.' },
+      { kind: 'new', text: 'Hold an At a Glance card to go to its listing.' },
+    ],
+  },
+  {
     version: '1.11.18',
     date: '2026-11-12',
     changes: [
