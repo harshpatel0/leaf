@@ -219,9 +219,10 @@ async function locate(): Promise<LatLon> {
 
 /**
  * Brings whatever the card shows up to date - each part only when it's gone
- * stale. Called every minute while the card is on screen.
+ * stale. Called every minute while the card is on screen. `drivesOnly` stops after the drive times (what At a Glance needs for
+ * its traffic alert), leaving the graph and weather to the card.
  */
-export async function refreshTraffic(cardId: string): Promise<void> {
+export async function refreshTraffic(cardId: string, drivesOnly = false): Promise<void> {
   let data = dataOf(cardId);
   if (!data) return;
   const now = Date.now();
@@ -280,6 +281,7 @@ export async function refreshTraffic(cardId: string): Promise<void> {
     data = dataOf(cardId);
     if (!data?.to) return;
   }
+  if (drivesOnly) return;
 
   const way = pickedWay(data);
   if (source !== 'osm' && (!data.outlook || data.outlook.wayId !== way.id || now - data.outlook.fetchedAt > OUTLOOK_MS[source])) {

@@ -1,6 +1,7 @@
 import { ChevronRight, ChevronUp, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Image, LayoutAnimation, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { PageId } from '@/consts/pages';
 import { usePagerGesture } from '@/context/PagerGestureContext';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -8,12 +9,15 @@ import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedSty
 
 import { messagesVeil, useMessagesStore } from '@/data/messagesStore';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
+import { useRootStore } from '@/data/rootStore';
+import { useUiStore } from '@/data/uiStore';
 import { type GlanceItem } from '@/glance/sources';
 import { dismissGlance, glanceSig, useDismissed } from '@/glance/dismissed';
 import { useGlanceItems } from '@/glance/useGlanceItems';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { ExpandVeil } from '@/root/ExpandVeil';
+import { MediaPlayer } from '@/root/live/MediaPlayer';
 import { LiveNotificationView, LiveProgressBar } from '@/root/live/LiveNotificationView';
 import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
 import { launchApp } from '@/native/apps';
@@ -180,7 +184,7 @@ function StackCard({ k, progress, drop, item, count, front, open, onToggle: togg
   const fade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, k - progress.value)) }));
   return (
     <Animated.View style={[front ? (open ? styles.wide : null) : [StyleSheet.absoluteFill, slimH ? { height: slimH } : null], style]} pointerEvents={front ? 'auto' : 'none'}>
-      {item.live && front && open ? <LiveFullCard item={item} onClose={toggle} /> : item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front} open={open} onToggle={toggle} />}
+      {item.live && front && open ? <LiveFullCard item={item} onClose={toggle} /> : item.media && front && open ? <MediaFullCard item={item} onClose={toggle} /> : item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front} open={open} onToggle={toggle} />}
       {front ? (
         <View pointerEvents="none" style={styles.veilClip}>
           <ExpandVeil run={veilRun} expanding={open} />
@@ -194,6 +198,45 @@ function StackCard({ k, progress, drop, item, count, front, open, onToggle: togg
 function showListing() {
   haptics.grow();
   useMessagesStore.getState().setOpen(true);
+}
+
+/** Hold the now-playing card: go to the Media card in Root (adding one if there is none). */
+function goToMediaCard() {
+  haptics.grow();
+  const store = useRootStore.getState();
+  const id = store.cards.find((c) => c.type === 'media')?.id ?? store.addCard('media');
+  store.setFocusCard(id);
+  useUiStore.getState().setCurrentPage(PageId.Root);
+}
+
+/** What is playing, opened out: the Media card's player (cover, controls, seek bar; its arrow shows the lyrics), a chevron to close. */
+function MediaFullCard({ item, onClose }: { item: GlanceItem; onClose: () => void }) {
+  const colors = useColors();
+  const [lyrics, setLyrics] = useState(false);
+  const card = useRootStore((s) => s.cards.find((c) => c.type === 'media'));
+  const updateCardData = useRootStore((s) => s.updateCardData);
+  if (!item.media) return null;
+  const data = (card?.data ?? {}) as { autoLyrics?: boolean; autoLyricsApps?: string[] };
+  const apps = data.autoLyricsApps ?? [];
+  return (
+    <Surface material="card" radius={18} style={styles.mediaCard}>
+      <Pressable hitSlop={12} style={styles.grab} onPress={onClose}>
+        <ChevronUp size={18} color={colors.textMuted} />
+      </Pressable>
+      <MediaPlayer
+        session={item.media}
+        expanded={lyrics}
+        autoLyrics={!!data.autoLyrics || apps.includes(item.media.packageName)}
+        onAllowApp={() => {
+          if (card && item.media) updateCardData(card.id, { autoLyricsApps: [...apps.filter((pkg) => pkg !== item.media!.packageName), item.media.packageName] });
+        }}
+        onToggleExpanded={() => {
+          LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
+          setLyrics((v) => !v);
+        }}
+      />
+    </Surface>
+  );
 }
 
 /** A live notification in front: the whole card (title, text, buttons), its progress bar running along the bottom edge. */
@@ -219,10 +262,10 @@ function GlanceCard({ item, count, fade, fill, open, onToggle }: { item: GlanceI
   const fonts = useFontFamily();
   const Icon = item.Icon;
   // Worth opening: a live one, one with something to do, or text too long for a line.
-  const expandable = !!onToggle && !!(item.live || item.onPress || (item.text && item.text.length > 30));
+  const expandable = !!onToggle && !!(item.live || item.media || item.onPress || (item.text && item.text.length > 30));
   return (
     <Surface material="card" radius={18} style={[styles.card, fill ? styles.fill : null, item.live ? styles.clip : null]}>
-      <Pressable style={styles.row} onPress={expandable ? onToggle : undefined} onLongPress={showListing}>
+      <Pressable style={styles.row} onPress={expandable ? onToggle : undefined} onLongPress={item.media ? goToMediaCard : showListing}>
           {item.chat ? (
             <ChatAvatar chat={item.chat} />
           ) : item.iconUri ? (
@@ -418,6 +461,8 @@ const styles = StyleSheet.create({
   veilClip: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 18, overflow: 'hidden' },
   fill: { flex: 1 },
   clip: { overflow: 'hidden' },
+  mediaCard: { paddingHorizontal: 14, paddingTop: 26, paddingBottom: 14 },
+  grab: { position: 'absolute', top: 6, alignSelf: 'center' },
   collapse: { position: 'absolute', top: 10, right: 10 },
   openBtn: { marginTop: 8, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   openLabel: { fontSize: 13 },

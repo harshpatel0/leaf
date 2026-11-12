@@ -1,13 +1,15 @@
-import { AppWindow, CalendarDays, CloudLightning, CloudRain, Hourglass, KeyRound, ListChecks, MessageCircle, Package, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
+import { AppWindow, CalendarDays, Car, CloudLightning, CloudRain, Hourglass, KeyRound, ListChecks, MessageCircle, Package, Music, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 
 import type { RootCard } from '@/data/rootStore';
 import { specFor } from '@/live/ownLiveUpdates';
-import type { NativeActiveNotification, NativeLiveNotification, NativeMessageNotification } from '@/native/notifications';
+import type { NativeActiveNotification, NativeLiveNotification, NativeMediaSession, NativeMessageNotification } from '@/native/notifications';
 import { daysLabel, daysUntil } from '@/root/widgets/CountdownWidget';
+import { pickedWay, type TrafficData } from '@/root/widgets/traffic/model';
 import { whenLabel as todoWhen, todoLists } from '@/root/widgets/TodoWidget';
 import { whenLabel as eventWhen, type UpcomingEvent } from '@/root/widgets/calendar/upcoming';
 import type { Forecast, Place } from '@/root/widgets/weather/api';
+import { cleanArtist } from '@/utils/mediaArtist';
 import { formatClock } from '@/utils/formatTime';
 
 type Icon = ComponentType<{ size: number; color: string }>;
@@ -26,6 +28,8 @@ export const GLANCE_SOURCES = [
   { id: 'apps', label: 'Other apps', description: 'Notifications from apps you choose, even ones that do not work with Leaf', Icon: AppWindow },
   { id: 'sports', label: 'Sports', description: 'A live game on your Sports card', Icon: Trophy },
   { id: 'live', label: 'Live notifications', description: 'Downloads, timers, rides and other live updates as full cards, with their progress along the bottom. Off: they stay in Root', Icon: Radio },
+  { id: 'traffic', label: 'Traffic', description: 'Heavy traffic or a road closure on the route set on your Traffic card', Icon: Car },
+  { id: 'media', label: 'Now playing', description: 'What is playing, with its cover: tap for the player, hold to go to the Media card in Root', Icon: Music },
 ] as const;
 
 export type GlanceSourceId = (typeof GLANCE_SOURCES)[number]['id'];
@@ -48,6 +52,8 @@ export interface GlanceItem {
   chat?: NativeMessageNotification;
   /** A live notification: the front card is shown in full, with its buttons and progress bar. */
   live?: NativeLiveNotification;
+  /** What is playing: the front card opens out into the player. */
+  media?: NativeMediaSession;
 }
 
 export interface GlanceInput {
@@ -60,6 +66,9 @@ export interface GlanceInput {
   /** Live notifications, and whether they are shown here (Settings) rather than in Root. */
   live: NativeLiveNotification[];
   liveInGlance: boolean;
+  /** What is playing, and whether it is shown here (Settings). */
+  media: NativeMediaSession | null;
+  mediaInGlance: boolean;
   /** Apps forwarded by the user (package names), and how to show one. */
   apps: string[];
   appInfo: (packageName: string) => { label: string; iconUri: string | null };
@@ -215,6 +224,44 @@ function liveItems(i: GlanceInput): GlanceItem[] {
   }));
 }
 
+/** What is playing (or last paused), with its cover. */
+function nowPlaying(i: GlanceInput): GlanceItem[] {
+  const m = i.media;
+  if (!m) return [];
+  const { artist } = cleanArtist(m.artist);
+  return [{ id: 'media', source: 'media', title: m.title, text: artist ?? m.appLabel, Icon: Music, iconUri: m.artUri ?? i.appInfo(m.packageName).iconUri, media: m }];
+}
+
+/** Drive times older than this are not news (the card, or At a Glance on Tiles, refreshes them every few minutes). */
+const TRAFFIC_FRESH_MS = 20 * MIN;
+
+/**
+ * A Traffic card with a route, when the drive on its way is slowed enough to matter: ten minutes or more, or five and a third
+ * longer than with no traffic. Or a closed road along it. Needs live traffic (TomTom or Google); the free route has none.
+ */
+function traffic(i: GlanceInput): GlanceItem[] {
+  return i.cards
+    .filter((c) => c.type === 'traffic' && !c.deactivated)
+    .flatMap((c) => {
+      const data = c.data as TrafficData;
+      const drive = data.to ? data.drives?.find((d) => d.wayId === pickedWay(data).id) : undefined;
+      if (!data.to || !drive || drive.source === 'osm' || drive.freeSeconds == null || i.now - drive.fetchedAt > TRAFFIC_FRESH_MS) return [];
+      const delay = Math.round((drive.seconds - drive.freeSeconds) / 60);
+      const closed = drive.jams.some((j) => j.kind === 'closed');
+      const heavy = delay >= 10 || (delay >= 5 && drive.seconds >= drive.freeSeconds * 1.33);
+      if (!heavy && !closed) return [];
+      const via = drive.via ? ` · ${drive.via}` : '';
+      return [{
+        id: `traffic:${c.id}`,
+        source: 'traffic' as const,
+        title: closed ? `Road closed on the way to ${data.to.name}` : `Heavy traffic to ${data.to.name}`,
+        text: `${delay >= 2 ? `+${delay} min` : 'Delays'} on your route${via}`,
+        Icon: Car,
+        time: drive.fetchedAt,
+      }];
+    });
+}
+
 function messages(i: GlanceInput, skip: Set<string>): GlanceItem[] {
   return [...i.chats]
     .reverse()
@@ -237,6 +284,8 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
   const shown = new Set([...codeKeys, ...missed.map((c) => c.id.slice(5)), ...par.map((p) => p.id.slice(7)), ...msgs.map((m) => m.id.slice(5))]);
   return [
     ...(i.liveInGlance && on('live') ? liveItems(i) : []),
+    ...(i.mediaInGlance && on('media') ? nowPlaying(i) : []),
+    ...(on('traffic') ? traffic(i) : []),
     ...(on('leave') ? fromSpecs(i, 'commute', 'leave', TrainFront) : []),
     ...code,
     ...missed,

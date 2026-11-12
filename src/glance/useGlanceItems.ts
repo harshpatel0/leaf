@@ -5,12 +5,13 @@ import { PageId } from '@/consts/pages';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { useMessagesStore } from '@/data/messagesStore';
 import { useRootStore } from '@/data/rootStore';
-import { useLivePolling, useVisibleLive } from '@/data/liveStore';
+import { useCurrentMedia, useLivePolling, useVisibleLive } from '@/data/liveStore';
 import { useUiStore } from '@/data/uiStore';
 import { buildGlance, type GlanceItem } from '@/glance/sources';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useNow } from '@/hooks/useNow';
 import { getActiveNotifications, onNotificationsChanged, openNotification, type NativeActiveNotification } from '@/native/notifications';
+import { refreshTraffic } from '@/root/widgets/traffic/model';
 import { refreshCalendarCache, useCalendarCache } from '@/root/widgets/calendar/upcoming';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
@@ -24,6 +25,8 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
   const glanceApps = useUiStore((s) => s.glanceApps);
   const liveInGlance = useUiStore((s) => s.liveInGlance);
   const liveNow = useVisibleLive();
+  const mediaInGlance = useUiStore((s) => s.mediaInGlance);
+  const media = useCurrentMedia();
   const installed = useInstalledAppsStore((s) => s.apps);
   const active = useAppActive();
   const onTiles = useUiStore((s) => s.settledPage === PageId.Tiles);
@@ -45,6 +48,12 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
   }, [live, wantsShade]);
   // Keep progress and timers current while a live card can be seen.
   useLivePolling(live && liveInGlance && liveNow.length > 0);
+  // A Traffic card with a route: its drive times are looked at (paced by the card, every five minutes at most) while Tiles is showing.
+  const trafficIds = off.includes('traffic') ? '' : cards.filter((c) => c.type === 'traffic' && !c.deactivated && (c.data as { to?: unknown }).to).map((c) => c.id).join(',');
+  useEffect(() => {
+    if (!live || !trafficIds) return;
+    for (const id of trafficIds.split(',')) void refreshTraffic(id, true);
+  }, [live, trafficIds, now]);
   useEffect(() => {
     if (live && wantsCalendar) void refreshCalendarCache(hiddenCalendars ?? []);
   }, [live, wantsCalendar, hiddenCalendars, now]);
@@ -60,6 +69,8 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
         chats,
         live: liveNow,
         liveInGlance,
+        media,
+        mediaInGlance,
         apps: glanceApps,
         appInfo: (pkg) => {
           const app = installed.find((a) => a.packageName === pkg);
@@ -72,6 +83,6 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
         },
         open: (key) => void openNotification(key),
       }),
-    [now, off, cards, events, notifs, chats, liveNow, liveInGlance, glanceApps, installed],
+    [now, off, cards, events, notifs, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed],
   );
 }

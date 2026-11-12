@@ -342,6 +342,7 @@ export default function SettingsScreen() {
   const accentTone = useUiStore((state) => state.accentTone);
   const autoPinLive = useUiStore((state) => state.autoPinLive);
   const liveInGlance = useUiStore((state) => state.liveInGlance);
+  const mediaInGlance = useUiStore((state) => state.mediaInGlance);
   const useDrawers = useUiStore((state) => state.useDrawers);
   const doubleTapLock = useUiStore((state) => state.doubleTapLock);
   const [lockAccess, setLockAccess] = useState(() => isLockAccessEnabled());
@@ -1137,12 +1138,13 @@ export default function SettingsScreen() {
               label={source.label}
               description={source.description}
               keywords={`at a glance ${source.label}`}
-              value={source.id === 'live' ? liveInGlance && !glanceOff.includes('live') : !glanceOff.includes(source.id)}
+              value={source.id === 'live' ? liveInGlance && !glanceOff.includes('live') : source.id === 'media' ? mediaInGlance && !glanceOff.includes('media') : !glanceOff.includes(source.id)}
               onValueChange={(on) => {
-                if (source.id !== 'live') return useUiStore.getState().toggleGlance(source.id);
-                // Live notifications move here from Root; on makes sure the source itself is not switched off.
-                useUiStore.getState().setLiveInGlance(on);
-                if (on && glanceOff.includes('live')) useUiStore.getState().toggleGlance('live');
+                if (source.id !== 'live' && source.id !== 'media') return useUiStore.getState().toggleGlance(source.id);
+                // Live notifications (they move here from Root) and Now playing are opt-in; on also makes sure the source is not switched off.
+                if (source.id === 'live') useUiStore.getState().setLiveInGlance(on);
+                else useUiStore.getState().setMediaInGlance(on);
+                if (on && glanceOff.includes(source.id)) useUiStore.getState().toggleGlance(source.id);
               }}
             />
           ))}

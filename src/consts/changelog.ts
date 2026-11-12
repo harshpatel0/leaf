@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.21',
+    date: '2026-11-12',
+    changes: [
+      { kind: 'new', text: 'Now playing in At a Glance (Settings → At a Glance, off by default): tap for the player, hold to go to the Media card in Root.' },
+      { kind: 'new', text: 'Traffic in At a Glance: an alert when the route on your Traffic card has heavy traffic or a closed road.' },
+    ],
+  },
+  {
     version: '1.11.20',
     date: '2026-11-12',
     changes: [
