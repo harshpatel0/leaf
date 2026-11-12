@@ -16,6 +16,21 @@ import { refreshCalendarCache, useCalendarCache } from '@/root/widgets/calendar/
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
 
+/** The last list handed out. Card data churns (timers, refreshes) without changing what shows, and a new list re-renders the whole stack. */
+let previous: GlanceItem[] = [];
+
+/** `next`, unless it says the same as the last list (same items, text and live data): then that list, so nothing downstream re-renders. */
+function steady(next: GlanceItem[]): GlanceItem[] {
+  const same =
+    next.length === previous.length &&
+    next.every((n, i) => {
+      const p = previous[i];
+      return n.id === p.id && n.source === p.source && n.title === p.title && n.text === p.text && n.code === p.code && n.time === p.time && n.iconUri === p.iconUri && n.chat === p.chat && n.live === p.live && n.media === p.media;
+    });
+  if (!same) previous = next;
+  return previous;
+}
+
 /** Everything worth a glance now (see buildGlance). While `enabled` and Tiles is showing it keeps the shade and calendar current. */
 export function useGlanceItems(enabled: boolean): GlanceItem[] {
   const chats = useMessagesStore((s) => s.chats);
@@ -60,7 +75,7 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
 
   return useMemo(
     () =>
-      buildGlance({
+      steady(buildGlance({
         now,
         off,
         cards,
@@ -82,7 +97,7 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
           toast('Code copied');
         },
         open: (key) => void openNotification(key),
-      }),
+      })),
     [now, off, cards, events, notifs, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed],
   );
 }
