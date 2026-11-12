@@ -1,5 +1,8 @@
 import {
   accentParts,
+  baseStyle,
+  colourfulParts,
+  isColourful,
   isLightTheme,
   type AccentTone,
   BASE_PALETTE_BY_THEME,
@@ -34,10 +37,12 @@ export function paletteFor(theme: ThemeId, surfaceStyle: SurfaceStyle, accent: s
   let palette = cache.get(key);
   if (!palette) {
     const you = theme === 'you' ? youParts(seed) : theme === 'accent' ? accentParts(accent, seed as AccentTone) : null;
+    const base = baseStyle(surfaceStyle);
+    const colourful = isColourful(surfaceStyle) ? colourfulParts(surfaceStyle, accent, isLightTheme(theme, seed as AccentTone)).tile : undefined;
     const tinted = seeThrough && surfaceStyle === 'glass' ? (you?.seeThroughTiles ?? SEE_THROUGH_GLASS_TILES[theme]) : undefined;
     palette = {
       ...(you?.base ?? BASE_PALETTE_BY_THEME[theme]),
-      ...(tinted ?? you?.tiles[surfaceStyle] ?? TILE_FILLS[theme][surfaceStyle]),
+      ...(colourful ?? tinted ?? you?.tiles[base] ?? TILE_FILLS[theme][base]),
       // Glass leaves the picture untouched, Classic tints it - as for Dark.
       background: theme === 'you' && surfaceStyle === 'glass' ? 'transparent' : (you?.base.background ?? pageBackground(theme, surfaceStyle)),
       accent,

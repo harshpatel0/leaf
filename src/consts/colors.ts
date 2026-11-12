@@ -49,12 +49,23 @@ export interface ColorPalette {
 /** A theme's palette minus the user-driven bits (accent, surface style). */
 export type BasePalette = Omit<ColorPalette, 'accent' | 'accentText' | 'accentInk' | 'tile' | 'tilePressed' | 'tileBorder' | 'tileBright'>;
 
-export type SurfaceStyle = 'classic' | 'glass';
+/** The two looks every theme defines by hand. */
+export type BaseStyle = 'classic' | 'glass';
+
+/** Aurora and Pastel are coloured from the accent instead (see colourfulParts); the rest of the theme is Classic's. */
+export type SurfaceStyle = BaseStyle | 'aurora' | 'pastel';
 
 export const SURFACE_STYLE_LABEL: Record<SurfaceStyle, string> = {
   classic: 'Classic',
   glass: 'Glass',
+  aurora: 'Aurora',
+  pastel: 'Pastel',
 };
+
+/** The hand-made style a surface style is built on (Aurora and Pastel start from Classic). */
+export const baseStyle = (style: SurfaceStyle): BaseStyle => (style === 'glass' ? 'glass' : 'classic');
+
+export const isColourful = (style: SurfaceStyle): style is 'aurora' | 'pastel' => style === 'aurora' || style === 'pastel';
 
 interface TileFills {
   tile: string;
@@ -190,8 +201,8 @@ function fromHsl(h: number, s: number, l: number): string {
 
 interface YouParts {
   base: BasePalette;
-  tiles: Record<SurfaceStyle, TileFills>;
-  card: Record<SurfaceStyle, CardFill>;
+  tiles: Record<BaseStyle, TileFills>;
+  card: Record<BaseStyle, CardFill>;
   /** Cards and Glass tiles over the bare system wallpaper (nothing to blur): a firm tint. */
   seeThroughCard: string;
   seeThroughTiles: TileFills;
@@ -312,6 +323,47 @@ export function accentParts(accent: string, tone: AccentTone): YouParts {
   return parts;
 }
 
+/** What Aurora and Pastel paint: tiles and cards tinted from the accent, deep on dark themes and soft on light ones. */
+export interface ColourfulParts {
+  tile: TileFills;
+  /** Aurora: a gradient laid over the solid fill (top left to bottom right). */
+  tileGradient?: [string, string];
+  card: { fill: string; gradient?: [string, string]; border: string };
+}
+
+const colourfulCache = new Map<string, ColourfulParts>();
+
+/**
+ * Pastel is one soft tint of the accent; Aurora is the same tint drifting into a neighbouring hue. Lightness is set by the theme
+ * (so the theme's own text colours always read on it); the hue comes from the accent, so changing the accent recolours everything.
+ */
+export function colourfulParts(style: 'aurora' | 'pastel', accent: string, light: boolean): ColourfulParts {
+  const key = `${style}|${accent}|${light ? 1 : 0}`;
+  let parts = colourfulCache.get(key);
+  if (parts) return parts;
+  const [h, sat] = toHsl(accent);
+  const s = Math.min(sat, 0.9);
+  const at = (hue: number, chroma: number, l: number) => fromHsl((hue + 360) % 360, s * chroma, l);
+  const drift = style === 'aurora' ? 48 : 0;
+  const tileA = light ? at(h, 0.8, 0.88) : at(h, 0.55, 0.2);
+  const tileB = light ? at(h + drift, 0.8, 0.82) : at(h + drift, 0.6, 0.14);
+  const cardA = light ? at(h, 0.7, 0.93) : at(h, 0.5, 0.14);
+  const cardB = light ? at(h + drift, 0.7, 0.9) : at(h + drift, 0.55, 0.1);
+  const hairline = light ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.12)';
+  parts = {
+    tile: {
+      tile: tileA,
+      tilePressed: light ? at(h, 0.85, 0.8) : at(h, 0.6, 0.28),
+      tileBorder: hairline,
+      tileBright: light ? at(h, 0.6, 0.97) : at(h, 0.5, 0.4),
+    },
+    tileGradient: style === 'aurora' ? [tileA, tileB] : undefined,
+    card: { fill: cardA, gradient: style === 'aurora' ? [cardA, cardB] : undefined, border: hairline },
+  };
+  colourfulCache.set(key, parts);
+  return parts;
+}
+
 /** Light themes: Light, Sun, and the Accent theme when lightened. */
 export function isLightTheme(theme: ThemeId, tone: AccentTone): boolean {
   return theme === 'light' || theme === 'sun' || (theme === 'accent' && tone === 'light');
@@ -353,7 +405,7 @@ export const THEME_SHOWS_WALLPAPER: Record<ThemeId, boolean> = {
  * Classic = Ratio v2/v3's flat opaque tiles. Glass = v4+'s frosted look: a
  * translucent fill plus a hairline highlight, reading as glass over the wallpaper.
  */
-export const TILE_FILLS: Record<ThemeId, Record<SurfaceStyle, TileFills>> = {
+export const TILE_FILLS: Record<ThemeId, Record<BaseStyle, TileFills>> = {
   dark: {
     classic: { tile: '#1C1C1C', tilePressed: '#2A2A2A', tileBorder: 'transparent', tileBright: '#4A4A4A' },
     glass: {
@@ -425,7 +477,7 @@ const SUN_CARD: CardFill = { blurTint: null, tint: '#F4F4F2', fallback: '#F4F4F2
  * Glass (Ratio 4) is just the blur with a faint tint and a light edge - and in
  * Glass the page itself has no tint over the picture (see `pageBackground`).
  */
-export const CARD_FILLS: Record<ThemeId, Record<SurfaceStyle, CardFill>> = {
+export const CARD_FILLS: Record<ThemeId, Record<BaseStyle, CardFill>> = {
   dark: {
     classic: { blurTint: 'dark', tint: 'rgba(0, 0, 0, 0.35)', fallback: 'rgba(0, 0, 0, 0.45)', border: 'rgba(255, 255, 255, 0.07)' },
     glass: { blurTint: 'default', tint: 'rgba(0, 0, 0, 0.14)', fallback: 'rgba(0, 0, 0, 0.3)', border: 'rgba(255, 255, 255, 0.12)' },

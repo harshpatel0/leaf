@@ -10,7 +10,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { accentParts, CARD_FILLS, youParts, type AccentTone, SEE_THROUGH_CARD, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+
+import { accentParts, baseStyle, CARD_FILLS, colourfulParts, isColourful, isLightTheme, youParts, type AccentTone, SEE_THROUGH_CARD, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 import { useBlurTarget } from '@/context/BlurTargetContext';
 import { useBackgroundUri } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
@@ -28,6 +30,8 @@ interface Paint {
   border: string;
   /** Extra layer shown while pressed (for fills that can't just swap color). */
   pressedOverlay?: string;
+  /** Aurora: two colours drifting from the top left to the bottom right, over `color`. */
+  gradient?: [string, string];
 }
 
 /**
@@ -72,11 +76,20 @@ function paintFor(
   const cached = paintCache.get(key);
   if (cached) return cached;
   const colors = paletteFor(theme, surfaceStyle, accent, seeThrough, seed);
+  const base = baseStyle(surfaceStyle);
+  // Aurora and Pastel: tinted from the accent, no blur (so they are also lighter to draw than Glass).
+  const light = isLightTheme(theme, seed as AccentTone);
+  const colourful = isColourful(surfaceStyle) ? colourfulParts(surfaceStyle, accent, light) : null;
+  const press = light ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)';
   let paint: Paint;
   switch (material) {
     case 'card': {
+      if (colourful) {
+        paint = { color: colourful.card.fill, blurTint: null, border: colourful.card.border, gradient: colourful.card.gradient, pressedOverlay: pressed ? press : undefined };
+        break;
+      }
       const you = theme === 'you' ? youParts(seed) : theme === 'accent' ? accentParts(accent, seed as AccentTone) : null;
-      const fill = you ? you.card[surfaceStyle] : CARD_FILLS[theme][surfaceStyle];
+      const fill = you ? you.card[base] : CARD_FILLS[theme][base];
       const blur = fill.blurTint !== null && canFrost;
       // See-through: nothing to blur, so a firm tint keeps text on it readable.
       const seeThroughTint = seeThrough ? (you?.seeThroughCard ?? SEE_THROUGH_CARD[theme]) : undefined;
@@ -91,7 +104,7 @@ function paintFor(
     case 'tile':
       // Never a live blur: grids put dozens of tiles on screen and each blur view
       // re-blurs the background every frame. Glass tiles are translucent instead.
-      paint = { color: pressed ? colors.tilePressed : colors.tile, blurTint: null, border: colors.tileBorder };
+      paint = { color: pressed ? colors.tilePressed : colors.tile, blurTint: null, border: colors.tileBorder, gradient: pressed ? undefined : colourful?.tileGradient };
       break;
     case 'sheet':
       paint = { color: colors.surface, blurTint: null, border: 'transparent' };
@@ -160,11 +173,27 @@ export function SurfaceFill({
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, shape]}>
       {paint.blurTint ? <Frost tint={paint.blurTint} active={frostActive} /> : null}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: color ?? paint.color }]} />
+      {paint.gradient && !color ? <Drift from={paint.gradient[0]} to={paint.gradient[1]} /> : null}
       {paint.pressedOverlay ? <View style={[StyleSheet.absoluteFill, { backgroundColor: paint.pressedOverlay }]} /> : null}
       {paint.border !== 'transparent' ? (
         <View style={[StyleSheet.absoluteFill, shape, styles.edge, { borderColor: paint.border }]} />
       ) : null}
     </View>
+  );
+}
+
+/** Aurora's colour drifting corner to corner. One svg per surface; only drawn in the Aurora style. */
+function Drift({ from, to }: { from: string; to: string }) {
+  return (
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
+      <Defs>
+        <LinearGradient id="aurora" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={from} />
+          <Stop offset="1" stopColor={to} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#aurora)" />
+    </Svg>
   );
 }
 

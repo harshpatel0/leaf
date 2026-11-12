@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.24',
+    date: '2026-11-12',
+    changes: [
+      { kind: 'new', text: 'Two new surface styles in Settings → Look & feel: Aurora (tiles and cards tinted from your accent, drifting from one hue into the next) and Pastel (soft, flat tints of your accent). Both follow your accent and theme, and neither uses blur.' },
+      { kind: 'improved', text: 'At a Glance is one name now: the Conversations section in Settings is folded into it, and Cheeky empty lines lives there.' },
+      { kind: 'improved', text: 'At a Glance stays still when card data changes behind it, and the pinned strip only updates for its own cards.' },
+    ],
+  },
+  {
     version: '1.11.23',
     date: '2026-11-12',
     changes: [

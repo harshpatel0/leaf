@@ -229,6 +229,16 @@ const SURFACE_OPTIONS: SheetOption<SurfaceStyle>[] = [
     label: "Glass",
     description: "Frosted, see-through tiles - Ratio 4",
   },
+  {
+    value: "aurora",
+    label: "Aurora",
+    description: "Tiles and cards tinted from your accent, drifting from one hue into the next",
+  },
+  {
+    value: "pastel",
+    label: "Pastel",
+    description: "Soft, flat tints of your accent - no blur, so it is also light to draw",
+  },
 ];
 
 const ICON_SOURCE_LABEL: Record<IconSource, string> = {
