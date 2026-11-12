@@ -1,6 +1,5 @@
 package expo.modules.appsmodule
 
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import com.facebook.react.ReactActivity
@@ -13,10 +12,6 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate
  * pulls you out of that app. It runs the same JS as the launcher, as the "LeafShare" component, handed the shared text.
  */
 class ShareActivity : ReactActivity() {
-  override fun attachBaseContext(base: Context) {
-    super.attachBaseContext(LeafScale.wrap(base))
-  }
-
   override fun getMainComponentName(): String = "LeafShare"
 
   override fun createReactActivityDelegate(): ReactActivityDelegate =
