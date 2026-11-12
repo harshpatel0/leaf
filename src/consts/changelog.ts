@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.20',
+    date: '2026-11-12',
+    changes: [
+      { kind: 'improved', text: 'At a Glance on Tiles: swipe right on a card to dismiss it (swiping left or off the card still changes page), and swipe down to go back to the previous card.' },
+    ],
+  },
+  {
     version: '1.11.19',
     date: '2026-11-12',
     changes: [

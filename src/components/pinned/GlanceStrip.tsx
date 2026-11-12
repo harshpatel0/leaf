@@ -1,6 +1,7 @@
 import { ChevronRight, ChevronUp, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Image, LayoutAnimation, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { usePagerGesture } from '@/context/PagerGestureContext';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -20,21 +21,24 @@ import { chatPicture, openNotification, replyToNotification, type NativeMessageN
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
+/** k modulo count, for any whole k (the stack goes round in both directions). */
+const wrap = (k: number, count: number) => ((k % count) + count) % count;
+
 /** How far the finger travels (px) to bring the next card all the way to the front. */
 const PER_CARD = 90;
 /** How high a card lifts as it is swiped, before it slips back behind the stack. */
 const LIFT_PX = 44;
 /** A soft spring that settles without bouncing back across a card (that would flick a card in and out), so the next swipe can start at once. */
-/** How far (px) the front card can be pulled down toward the search bar; by then it is small and gone. */
-const DROP_MAX = 140;
-/** A gentle pull must go this far to let go of the card; a flick needs this much speed (px/s). */
-const DROP_AT = 70;
-const DROP_FLICK = 900;
+/** How far (px) the front card is dragged right before it is fully faded. */
+const SLIDE_FADE = 220;
+/** A gentle drag must go this far to send the card away; a flick needs this much speed (px/s). */
+const SLIDE_AT = 90;
+const SLIDE_FLICK = 800;
 const SPRING = { duration: 600, dampingRatio: 0.9, overshootClamping: true };
 
 /**
  * At a Glance on Tiles (Settings → At a Glance): one slim card for what matters now - a chat, a verification code, a parcel,
- * rain on the way, the leave alert... each source can be switched off. Swipe up and the card below rises into place while a
+ * rain on the way, the leave alert... each source can be switched off. Swipe up and the card below rises into place, swipe down to go back (swipe right to dismiss one) while a
  * smaller card behind hints there is more. Chats can be replied to right here. Read live; nothing is saved.
  */
 export function GlanceStrip() {
@@ -49,7 +53,7 @@ export function GlanceStrip() {
   const count = items.length;
   // Only three cards exist: the one in front and the two behind it. The one arriving at the back fades in as it mounts.
   useAnimatedReaction(
-    () => Math.max(0, Math.floor(progress.value + 0.001)),
+    () => Math.floor(progress.value + 0.001),
     (now, before) => {
       if (now !== before) runOnJS(setBase)(now);
     },
@@ -75,53 +79,66 @@ export function GlanceStrip() {
   const tick = () => haptics.step();
   const dismiss = () => {
     haptics.step();
-    const front = items[base % count];
+    const front = items[wrap(base, count)];
     if (front) dismissGlance(front);
   };
   const startAt = useSharedValue(0);
-  // A downward pull on the front card (shrinking as it goes), and the highest the finger has been this gesture: a swipe up and then
-  // back down is not a dismissal.
+  // The front card dragged to the right (fading as it goes) to dismiss it.
   const drop = useSharedValue(0);
-  const peak = useSharedValue(0);
+  const { width: screenW } = useWindowDimensions();
   // The dismissed card is gone and the next is in front: bring the front back to rest.
   useEffect(() => {
     drop.value = 0;
   }, [dismissed, drop]);
+  // Up: the next card. Down: the previous one, the same motion in reverse (the front card slips to the back).
   const swipe = Gesture.Pan()
     .enabled(count > 0)
     .activeOffsetY([-12, 12])
     .failOffsetX([-24, 24])
     .onStart(() => {
-      peak.value = 0;
       // Caught mid-spring: carry on from where the stack is.
       cancelAnimation(progress);
       startAt.value = progress.value;
     })
     .onUpdate((e) => {
-      peak.value = Math.min(peak.value, e.translationY);
-      progress.value = startAt.value + (count > 1 ? Math.min(1.3, Math.max(0, -e.translationY) / PER_CARD) : 0);
-      drop.value = peak.value > -6 ? Math.min(DROP_MAX, Math.max(0, e.translationY)) : 0;
+      progress.value = startAt.value + (count > 1 ? Math.min(1.3, Math.max(-1.3, -e.translationY / PER_CARD)) : 0);
     })
     .onEnd((e) => {
       const rest = Math.round(startAt.value);
-      if (peak.value > -6 && (e.translationY > DROP_AT || e.velocityY > DROP_FLICK)) {
-        drop.value = withTiming(DROP_MAX + 20, { duration: 160 }, (done) => {
+      const next = count > 1 && (e.translationY < -40 || e.velocityY < -500);
+      const back = count > 1 && !next && (e.translationY > 40 || e.velocityY > 500);
+      if (next || back) runOnJS(tick)();
+      progress.value = withSpring(next ? rest + 1 : back ? rest - 1 : rest, { ...SPRING, velocity: -e.velocityY / PER_CARD });
+    });
+  // Right: dismiss, as on the At a Glance page. Only rightward, and it holds the pager back, so a swipe left on the card still pages
+  // to the Drawer and a swipe right anywhere off the card still pages to Root.
+  const pager = usePagerGesture();
+  let slide = Gesture.Pan()
+    .enabled(count > 0)
+    .activeOffsetX(14)
+    .failOffsetX(-14)
+    .failOffsetY([-14, 14])
+    .onUpdate((e) => {
+      drop.value = Math.max(0, e.translationX);
+    })
+    .onEnd((e) => {
+      if (e.translationX > SLIDE_AT || e.velocityX > SLIDE_FLICK) {
+        drop.value = withTiming(screenW, { duration: 180 }, (done) => {
           if (done) runOnJS(dismiss)();
         });
       } else {
         drop.value = withSpring(0, SPRING);
       }
-      const go = count > 1 && (e.translationY < -40 || e.velocityY < -500);
-      if (go) runOnJS(tick)();
-      progress.value = withSpring(go ? rest + 1 : rest, { ...SPRING, velocity: -e.velocityY / PER_CARD });
     });
+  if (pager) slide = slide.blocksExternalGesture(pager);
+  const gesture = Gesture.Race(slide, swipe);
 
   if (!count || paneOpen) return null;
   return (
-    <GestureDetector gesture={swipe}>
+    <GestureDetector gesture={gesture}>
       <View style={styles.wrap} onLayout={(e) => !open && setSlimH(e.nativeEvent.layout.height)}>
         {[base, base + 1, base + 2].slice(0, Math.min(3, count)).map((k) => (
-          <StackCard key={k} k={k} progress={progress} drop={drop} item={items[k % count]} count={count} front={k === base} open={open && k === base} onToggle={toggle} veilRun={veilRun} slimH={slimH} />
+          <StackCard key={k} k={k} progress={progress} drop={drop} item={items[wrap(k, count)]} count={count} front={k === base} open={open && k === base} onToggle={toggle} veilRun={veilRun} slimH={slimH} />
         ))}
       </View>
     </GestureDetector>
@@ -143,12 +160,13 @@ function StackCard({ k, progress, drop, item, count, front, open, onToggle: togg
     if (d >= 0) {
       // Each step back: a little lower, smaller and fainter. Past the second card it fades out entirely.
       const e = Math.min(d, 2);
-      // Being pulled down toward the search: lower, smaller and fainter the further it goes.
-      const dr = front ? Math.min(1, drop.value / DROP_MAX) : 0;
+      // Dragged right to dismiss: it follows the finger and fades.
+      const dr = front ? Math.min(1, drop.value / SLIDE_FADE) : 0;
+      const dx = front ? drop.value : 0;
       return {
         zIndex: 2 - Math.min(2, Math.floor(d + 0.5)),
-        opacity: (d <= 1 ? 1 - 0.45 * d : d <= 2 ? 0.55 - 0.25 * (d - 1) : Math.max(0, 0.3 * (3 - d))) * shown.value * (1 - 0.9 * dr),
-        transform: [{ translateY: 7 * e + dr * DROP_MAX }, { scale: (1 - 0.07 * e) * (1 - 0.4 * dr) }],
+        opacity: (d <= 1 ? 1 - 0.45 * d : d <= 2 ? 0.55 - 0.25 * (d - 1) : Math.max(0, 0.3 * (3 - d))) * shown.value * (1 - dr),
+        transform: [{ translateX: dx }, { translateY: 7 * e }, { scale: 1 - 0.07 * e }],
       };
     }
     const p = Math.min(1, -d);
