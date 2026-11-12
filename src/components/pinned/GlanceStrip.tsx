@@ -1,6 +1,7 @@
-import { ChevronRight, ChevronUp, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
+import { ChevronRight, ChevronUp, Settings, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { Image, LayoutAnimation, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
+import { Image, LayoutAnimation, Pressable, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { PageId } from '@/consts/pages';
 import { usePagerGesture } from '@/context/PagerGestureContext';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
@@ -27,6 +28,14 @@ import { haptics } from '@/utils/haptics';
 
 /** k modulo count, for any whole k (the stack goes round in both directions). */
 const wrap = (k: number, count: number) => ((k % count) + count) % count;
+
+/** A card opening or closing grows and shrinks gently (its height eases, the contents fade over it). */
+const GROW = {
+  duration: 480,
+  create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+  update: { type: LayoutAnimation.Types.easeInEaseOut },
+  delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+};
 
 /** How far the finger travels (px) to bring the next card all the way to the front. */
 const PER_CARD = 90;
@@ -68,13 +77,13 @@ export function GlanceStrip() {
   const [veilRun, setVeilRun] = useState(0);
   const toggle = () => {
     haptics.step();
-    LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'));
+    LayoutAnimation.configureNext(GROW);
     setVeilRun((n) => n + 1);
     setOpen((o) => !o);
   };
   // A different card in front (swiped past, or dismissed) closes it.
   useEffect(() => {
-    LayoutAnimation.configureNext(LayoutAnimation.create(260, 'easeInEaseOut', 'opacity'));
+    LayoutAnimation.configureNext(GROW);
     setOpen(false);
   }, [base, count]);
   // The cards behind keep the closed card's height while the front one is open (only the front opens out).
@@ -184,7 +193,7 @@ function StackCard({ k, progress, drop, item, count, front, open, onToggle: togg
   const fade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, k - progress.value)) }));
   return (
     <Animated.View style={[front ? (open ? styles.wide : null) : [StyleSheet.absoluteFill, slimH ? { height: slimH } : null], style]} pointerEvents={front ? 'auto' : 'none'}>
-      {item.live && front && open ? <LiveFullCard item={item} onClose={toggle} /> : item.media && front && open ? <MediaFullCard item={item} onClose={toggle} /> : item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front} open={open} onToggle={toggle} />}
+      {item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front} open={open} onToggle={toggle} />}
       {front ? (
         <View pointerEvents="none" style={styles.veilClip}>
           <ExpandVeil run={veilRun} expanding={open} />
@@ -209,50 +218,100 @@ function goToMediaCard() {
   useUiStore.getState().setCurrentPage(PageId.Root);
 }
 
-/** What is playing, opened out: the Media card's player (cover, controls, seek bar; its arrow shows the lyrics), a chevron to close. */
-function MediaFullCard({ item, onClose }: { item: GlanceItem; onClose: () => void }) {
+/** The cover as the card's background, when the Media card has that on (its Background setting): blurred, under a veil of the card's colour. */
+export function useMediaBackdrop(item: GlanceItem): boolean {
+  const own = useUiStore((s) => s.glanceMedia.backdrop);
+  const cards = useRootStore((s) => !!s.cards.find((c) => c.type === 'media')?.data.backdrop);
+  // The cog can set it either way; left alone it follows the Media card in Root.
+  return (own ?? cards) && !!item.media?.artUri;
+}
+
+export function MediaBackdropFill({ uri }: { uri: string }) {
   const colors = useColors();
-  const [lyrics, setLyrics] = useState(false);
-  const card = useRootStore((s) => s.cards.find((c) => c.type === 'media'));
-  const updateCardData = useRootStore((s) => s.updateCardData);
-  if (!item.media) return null;
-  const data = (card?.data ?? {}) as { autoLyrics?: boolean; autoLyricsApps?: string[] };
-  const apps = data.autoLyricsApps ?? [];
   return (
-    <Surface material="card" radius={18} style={styles.mediaCard}>
-      <Pressable hitSlop={12} style={styles.grab} onPress={onClose}>
-        <ChevronUp size={18} color={colors.textMuted} />
-      </Pressable>
-      <MediaPlayer
-        session={item.media}
-        expanded={lyrics}
-        autoLyrics={!!data.autoLyrics || apps.includes(item.media.packageName)}
-        onAllowApp={() => {
-          if (card && item.media) updateCardData(card.id, { autoLyricsApps: [...apps.filter((pkg) => pkg !== item.media!.packageName), item.media.packageName] });
-        }}
-        onToggleExpanded={() => {
-          LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
-          setLyrics((v) => !v);
-        }}
-      />
-    </Surface>
+    <View style={styles.veilClip} pointerEvents="none">
+      <ExpoImage source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} blurRadius={24} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid, opacity: 0.3 }]} />
+    </View>
   );
 }
 
-/** A live notification in front: the whole card (title, text, buttons), its progress bar running along the bottom edge. */
-function LiveFullCard({ item, onClose }: { item: GlanceItem; onClose: () => void }) {
+/** What is playing, opened out: title, artist, the line being sung, previous / play / next and the seek bar; a chevron closes it. */
+export function MediaFullBody({ item, onClose }: { item: GlanceItem; onClose?: () => void }) {
+  const colors = useColors();
+  const card = useRootStore((s) => s.cards.find((c) => c.type === 'media'));
+  const updateCardData = useRootStore((s) => s.updateCardData);
+  const fonts = useFontFamily();
+  const settings = useUiStore((s) => s.glanceMedia);
+  const backdropNow = useMediaBackdrop(item);
+  const [cog, setCog] = useState(false);
+  if (!item.media) return null;
+  const data = (card?.data ?? {}) as { autoLyrics?: boolean; autoLyricsApps?: string[] };
+  const apps = data.autoLyricsApps ?? [];
+  const pkg = item.media.packageName;
+  const blocked = settings.lyricsBlocked.includes(pkg);
+  const set = useUiStore.getState().setGlanceMedia;
+  const toggleCog = () => {
+    LayoutAnimation.configureNext(GROW);
+    setCog((v) => !v);
+  };
+  const row = (label: string, hint: string, value: boolean, onChange: (on: boolean) => void) => (
+    <View style={styles.cogRow}>
+      <View style={styles.cogText}>
+        <Text style={[styles.cogLabel, { color: colors.text, fontFamily: fonts.medium }]}>{label}</Text>
+        <Text style={[styles.cogHint, { color: colors.textFaint, fontFamily: fonts.regular }]}>{hint}</Text>
+      </View>
+      <Switch value={value} onValueChange={onChange} trackColor={{ false: colors.borderStrong, true: colors.accent }} thumbColor={value ? colors.accentInk : colors.text} />
+    </View>
+  );
+  return (
+    <>
+      {onClose ? (
+        <Pressable hitSlop={12} style={styles.grab} onPress={onClose}>
+          <ChevronUp size={18} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
+      <Pressable hitSlop={12} style={styles.cog} onPress={toggleCog} accessibilityLabel="Now playing settings">
+        <Settings size={16} color={cog ? colors.accent : colors.textMuted} />
+      </Pressable>
+      <MediaPlayer
+        session={item.media}
+        expanded={false}
+        glance
+        glanceButtons={settings.extraButtons}
+        autoLyrics={!blocked && (settings.fetchLyrics || !!data.autoLyrics || apps.includes(pkg))}
+        onAllowApp={() => {
+          if (card && item.media) updateCardData(card.id, { autoLyricsApps: [...apps.filter((pkg) => pkg !== item.media!.packageName), item.media.packageName] });
+        }}
+        onToggleExpanded={() => {}}
+      />
+      {cog ? (
+        <View style={styles.cogPanel}>
+          {row('Album art background', 'Blurred behind the card. Starts as the Media card in Root has it', backdropNow, (on) => set({ backdrop: on }))}
+          {row('Extra buttons', 'Like, Shuffle and Repeat, when the app has them', settings.extraButtons, (on) => set({ extraButtons: on }))}
+          {row('Fetch and save lyrics', 'Looks songs up on LRCLIB as they play and keeps the lyrics on this phone', settings.fetchLyrics, (on) => set({ fetchLyrics: on }))}
+          {row(`Never look up lyrics for ${item.media.appLabel}`, 'Blocks any request for this app from here. Lyrics already saved still show', blocked, (on) =>
+            set({ lyricsBlocked: on ? [...settings.lyricsBlocked, pkg] : settings.lyricsBlocked.filter((p) => p !== pkg) }),
+          )}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/** A live notification opened out: the whole card (title, text, buttons); its progress bar runs along the bottom edge (drawn by GlanceCard). */
+export function LiveFullBody({ item, onClose }: { item: GlanceItem; onClose?: () => void }) {
   const colors = useColors();
   if (!item.live) return null;
   return (
-    <Surface material="card" radius={18} style={styles.liveCard}>
+    <>
       <LiveNotificationView item={item.live} barBelow />
-      <Pressable hitSlop={12} style={styles.collapse} onPress={onClose}>
-        <ChevronUp size={18} color={colors.textMuted} />
-      </Pressable>
-      <View style={styles.bottomBar} pointerEvents="none">
-        <LiveProgressBar item={item.live} />
-      </View>
-    </Surface>
+      {onClose ? (
+        <Pressable hitSlop={12} style={styles.collapse} onPress={onClose}>
+          <ChevronUp size={18} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
+    </>
   );
 }
 
@@ -261,11 +320,17 @@ function GlanceCard({ item, count, fade, fill, open, onToggle }: { item: GlanceI
   const colors = useColors();
   const fonts = useFontFamily();
   const Icon = item.Icon;
+  const backdrop = useMediaBackdrop(item);
   // Worth opening: a live one, one with something to do, or text too long for a line.
   const expandable = !!onToggle && !!(item.live || item.media || item.onPress || (item.text && item.text.length > 30));
+  // A live or now-playing card opened out is the same card, grown (so its height can ease), with its own contents.
+  const full = !!open && !!onToggle && !!(item.live || item.media);
   return (
-    <Surface material="card" radius={18} style={[styles.card, fill ? styles.fill : null, item.live ? styles.clip : null]}>
-      <Pressable style={styles.row} onPress={expandable ? onToggle : undefined} onLongPress={item.media ? goToMediaCard : showListing}>
+    <Surface material="card" radius={18} style={[styles.card, full && item.live ? styles.liveCard : null, full && item.media ? styles.mediaCard : null, fill ? styles.fill : null, item.live ? styles.clip : null]}>
+      {backdrop && item.media?.artUri ? <MediaBackdropFill uri={item.media.artUri} /> : null}
+      {full && item.live ? <LiveFullBody item={item} onClose={onToggle} /> : null}
+      {full && item.media ? <MediaFullBody item={item} onClose={onToggle} /> : null}
+      {full ? null : <Pressable style={styles.row} onPress={expandable ? onToggle : undefined} onLongPress={item.media ? goToMediaCard : showListing}>
           {item.chat ? (
             <ChatAvatar chat={item.chat} />
           ) : item.iconUri ? (
@@ -292,8 +357,8 @@ function GlanceCard({ item, count, fade, fill, open, onToggle }: { item: GlanceI
               </Text>
             ) : null}
           </Animated.View>
-      </Pressable>
-      {open && item.onPress ? (
+      </Pressable>}
+      {open && !full && item.onPress ? (
         <Pressable
           style={[styles.openBtn, { backgroundColor: colors.accent }]}
           onPress={() => {
@@ -463,6 +528,12 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   mediaCard: { paddingHorizontal: 14, paddingTop: 26, paddingBottom: 14 },
   grab: { position: 'absolute', top: 6, alignSelf: 'center' },
+  cog: { position: 'absolute', top: 8, right: 8, zIndex: 2 },
+  cogPanel: { gap: 10, paddingTop: 4 },
+  cogRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cogText: { flex: 1 },
+  cogLabel: { fontSize: 14 },
+  cogHint: { fontSize: 11.5 },
   collapse: { position: 'absolute', top: 10, right: 10 },
   openBtn: { marginTop: 8, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   openLabel: { fontSize: 13 },

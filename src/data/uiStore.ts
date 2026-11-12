@@ -55,6 +55,7 @@ interface UiState {
   liveInGlance: boolean;
   /** What is playing shows in At a Glance (tap for the player, hold for the Media card in Root). */
   mediaInGlance: boolean;
+  glanceMedia: GlanceMediaSettings;
   /** Off: Tiles shows only pinned tiles and pinned cards - no drawers. */
   useDrawers: boolean;
   /** A double tap on a blank spot of a home page locks the screen (needs accessibility access). */
@@ -141,6 +142,7 @@ interface UiState {
   setProgressAsLive: (progressAsLive: boolean) => void;
   setLiveInGlance: (liveInGlance: boolean) => void;
   setMediaInGlance: (mediaInGlance: boolean) => void;
+  setGlanceMedia: (patch: Partial<GlanceMediaSettings>) => void;
   hideFromLive: (packageName: string) => void;
   unhideFromLive: (packageName: string) => void;
   setFolderOpen: (folderOpen: FolderOpenStyle) => void;
@@ -174,6 +176,18 @@ interface UiState {
   setConnectionLogAutoOff: (ms: number) => void;
 }
 
+/** How the Now playing card in At a Glance is set up (its cog). */
+export interface GlanceMediaSettings {
+  /** Album art behind the card; none means as the Media card in Root has it. */
+  backdrop: boolean | null;
+  /** The app's Like, Shuffle and Repeat buttons under the seek bar. */
+  extraButtons: boolean;
+  /** Look songs up on LRCLIB when they play and keep the lyrics on the phone (else only lyrics already there, or the Media card's own auto-fetch). */
+  fetchLyrics: boolean;
+  /** Apps (package names) that never trigger a lyrics lookup from here. */
+  lyricsBlocked: string[];
+}
+
 export const useUiStore = create<UiState>()(
   persist(
     (set) => ({
@@ -196,6 +210,7 @@ export const useUiStore = create<UiState>()(
       progressAsLive: false,
       liveInGlance: false,
       mediaInGlance: false,
+      glanceMedia: { backdrop: null, extraButtons: false, fetchLyrics: false, lyricsBlocked: [] },
       useDrawers: true,
       doubleTapLock: false,
       folderOpen: 'full',
@@ -252,6 +267,7 @@ export const useUiStore = create<UiState>()(
       setProgressAsLive: (progressAsLive) => set({ progressAsLive }),
       setLiveInGlance: (liveInGlance) => set({ liveInGlance }),
       setMediaInGlance: (mediaInGlance) => set({ mediaInGlance }),
+      setGlanceMedia: (patch) => set((state) => ({ glanceMedia: { ...state.glanceMedia, ...patch } })),
       hideFromLive: (packageName) =>
         set((state) =>
           state.liveHiddenPackages.includes(packageName) ? state : { liveHiddenPackages: [...state.liveHiddenPackages, packageName] },
@@ -324,6 +340,7 @@ export const useUiStore = create<UiState>()(
         progressAsLive: state.progressAsLive,
         liveInGlance: state.liveInGlance,
         mediaInGlance: state.mediaInGlance,
+        glanceMedia: state.glanceMedia,
         useDrawers: state.useDrawers,
         doubleTapLock: state.doubleTapLock,
         folderOpen: state.folderOpen,

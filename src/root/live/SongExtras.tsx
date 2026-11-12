@@ -127,6 +127,26 @@ function FetchPrompt({ onFetch, missing, appLabel, onAllowApp }: { onFetch: () =
   );
 }
 
+/**
+ * One line of lyrics, the one being sung (At a Glance). Only what the Media card itself would show: lyrics already on the phone,
+ * or fetched because auto-fetch is on for this app. Nothing is ever sent from here (no prompt either). Not for lyrics that are
+ * not timed, nor an instrumental gap.
+ */
+export function OneLyric({ session, auto }: { session: NativeMediaSession; auto: boolean }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const { info } = useSongInfo(session, true, auto);
+  const position = usePlaybackPosition(session);
+  const lines = info?.lyrics;
+  if (!lines || lines.length === 0 || lines[0].at === null) return null;
+  const line = lines[currentLine(lines, position)]?.text;
+  return line ? (
+    <Text style={[styles.oneLine, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
+      {line}
+    </Text>
+  ) : null;
+}
+
 /** How long the window takes to glide to the next line, and a line to fade between plain and highlighted. */
 const GLIDE_MS = 550;
 const FADE_MS = 350;
@@ -267,6 +287,10 @@ function Lyrics({ session, lines, fullscreen }: { session: NativeMediaSession; l
 }
 
 const styles = StyleSheet.create({
+  oneLine: {
+    fontSize: 14,
+    textAlign: 'center',
+  },
   gap: {
     gap: 12,
   },

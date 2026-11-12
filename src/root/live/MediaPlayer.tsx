@@ -7,6 +7,7 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 
 import { usePagerGesture } from '@/context/PagerGestureContext';
 import { PageId } from '@/consts/pages';
+import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -14,7 +15,7 @@ import { useNowSeconds } from '@/hooks/useNow';
 import { invokeNotificationAction, mediaCommand, mediaCustomAction, type NativeMediaSession } from '@/native/notifications';
 import { refreshMediaSoon, useMediaExtras, type MediaAction } from '@/data/liveStore';
 import { useCardGesture } from '@/root/CardGestureContext';
-import { SongExtras } from '@/root/live/SongExtras';
+import { OneLyric, SongExtras } from '@/root/live/SongExtras';
 import { Marquee } from '@/ui/Marquee';
 import { cleanArtist } from '@/utils/mediaArtist';
 import { haptics } from '@/utils/haptics';
@@ -59,6 +60,8 @@ export function MediaPlayer({
   expanded,
   fullscreen = false,
   narrow = false,
+  glance = false,
+  glanceButtons = false,
   autoLyrics = false,
   onAllowApp,
   onToggleExpanded,
@@ -69,6 +72,10 @@ export function MediaPlayer({
   fullscreen?: boolean;
   /** Half a row wide: the cover on top, then title, artist, one row of controls and the seek bar. Lyrics wait for full width. */
   narrow?: boolean;
+  /** At a Glance: title, artist, the line being sung, previous / play / next and the seek bar. No Like or other buttons, no summary. */
+  glance?: boolean;
+  /** With `glance`: also the app's Like / Shuffle / Repeat buttons. */
+  glanceButtons?: boolean;
   /** Lyrics and the Genius summary are looked up without asking (this card's setting, or this app is on its list). */
   autoLyrics?: boolean;
   /** "Always fetch when this app plays": adds it to the card's list. */
@@ -83,6 +90,8 @@ export function MediaPlayer({
     void mediaCommand(session.key, command);
   };
   const Arrow = expanded ? ArrowDown : ArrowRight;
+  // The app playing it (At a Glance shows its icon: tap to go to the app).
+  const appIcon = useInstalledAppsStore((state) => state.apps.find((app) => app.packageName === session.packageName)?.iconUri ?? null);
   const { artist, recommended } = cleanArtist(session.artist);
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   // The app's own Like button and where it's playing, borrowed from its notification.
@@ -94,6 +103,70 @@ export function MediaPlayer({
     if (action.source === 'session' && action.action) void mediaCustomAction(session.key, action.action).then(refreshMediaSoon);
     else if (extras.key) void invokeNotificationAction(extras.key, action.index).then(refreshMediaSoon);
   };
+
+  if (glance) {
+    return (
+      <View style={styles.gap}>
+        <View>
+          <View style={styles.top}>
+            <View style={styles.titleRow}>
+              <Marquee text={session.title} active style={[styles.title, styles.titleNarrow, { color: colors.text, fontFamily: fonts.heavy }]} />
+            </View>
+            <View style={styles.controls}>
+              <Pressable onPress={() => send('previous')} disabled={!session.canPrevious} hitSlop={10}>
+                <SkipBack size={22} color={session.canPrevious ? colors.text : colors.textFaint} strokeWidth={2.2} />
+              </Pressable>
+              <Pressable onPress={() => send('toggle')} hitSlop={10}>
+                {playing ? (
+                  <Pause size={30} color={colors.accent} fill={colors.accent} strokeWidth={0} />
+                ) : (
+                  <Play size={30} color={colors.accent} fill={colors.accent} strokeWidth={0} />
+                )}
+              </Pressable>
+              <Pressable onPress={() => send('next')} disabled={!session.canNext} hitSlop={10}>
+                <SkipForward size={22} color={session.canNext ? colors.text : colors.textFaint} strokeWidth={2.2} />
+              </Pressable>
+            </View>
+          </View>
+          <View style={styles.artistRow}>
+            {artist ? (
+              <Text style={[styles.artist, styles.artistText, { color: colors.textFaint, fontFamily: fonts.semibold }]} numberOfLines={1}>
+                {artist}
+              </Text>
+            ) : (
+              <View style={styles.artistText} />
+            )}
+            {appIcon ? (
+              <Pressable onPress={() => send('open')} hitSlop={10} accessibilityLabel={`Open ${session.appLabel}`}>
+                <Image source={{ uri: appIcon }} style={styles.appIcon} contentFit="cover" transition={0} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+        <OneLyric session={session} auto={autoLyrics} />
+        {session.durationMs ? <SeekBar session={session} /> : null}
+        {glanceButtons && extras && extras.actions.length > 0 ? (
+          <View style={styles.actionsRow}>
+            {extras.actions.slice(0, 4).map((action) => {
+              const active = action.on === true;
+              const tint = active ? colors.accent : colors.textMuted;
+              return (
+                <Pressable key={`${action.source}-${action.index}-${action.title}`} onPress={() => press(action)} hitSlop={10} accessibilityLabel={action.title} style={styles.action}>
+                  {action.kind === 'like' ? (
+                    <Heart size={20} color={tint} fill={active ? colors.accent : 'none'} strokeWidth={2.2} />
+                  ) : action.kind === 'shuffle' ? (
+                    <Shuffle size={19} color={tint} strokeWidth={2.2} />
+                  ) : action.kind === 'repeat' ? (
+                    action.one ? <Repeat1 size={19} color={tint} strokeWidth={2.2} /> : <Repeat size={19} color={tint} strokeWidth={2.2} />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
 
   if (narrow) {
     return (
@@ -403,6 +476,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     maxWidth: 140,
+  },
+  appIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    marginTop: 4,
+    marginLeft: 'auto',
   },
   sparkle: {
     marginTop: 4,

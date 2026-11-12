@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.22',
+    date: '2026-11-12',
+    changes: [
+      { kind: 'improved', text: 'Now playing in At a Glance: one line of lyrics (only when the Media card would show it), just previous, play and next, the app icon to jump to the app, and the album art background if the Media card has it.' },
+      { kind: 'new', text: 'A cog on the Now playing card: album art background, extra buttons, fetch and save lyrics, and blocking an app from lyric lookups.' },
+      { kind: 'improved', text: 'At a Glance cards grow open gently instead of swapping, and on the At a Glance screen they are opened out by default.' },
+    ],
+  },
+  {
     version: '1.11.21',
     date: '2026-11-12',
     changes: [

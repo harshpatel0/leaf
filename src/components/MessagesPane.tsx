@@ -15,6 +15,8 @@ import { useGlanceItems } from '@/glance/useGlanceItems';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
+import { LiveFullBody, MediaBackdropFill, MediaFullBody, useMediaBackdrop } from '@/components/pinned/GlanceStrip';
+import { LiveProgressBar } from '@/root/live/LiveNotificationView';
 import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
 import { chatPicture, invokeNotificationAction, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
 import { BlurActiveContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
@@ -241,6 +243,7 @@ function SmallCard({ item }: { item: GlanceItem }) {
   const { width } = useWindowDimensions();
   const x = useSharedValue(0);
   const Icon = item.Icon;
+  const backdrop = useMediaBackdrop(item);
   const finish = (dir: 'clear' | 'off') => {
     haptics.step();
     dismissGlance(item);
@@ -283,7 +286,20 @@ function SmallCard({ item }: { item: GlanceItem }) {
       </Animated.View>
       <GestureDetector gesture={pan}>
         <Animated.View style={cardStyle}>
-          <Surface material="card" radius={18} style={styles.small}>
+          <Surface material="card" radius={18} style={[styles.small, item.live ? styles.smallLive : null, item.media ? styles.smallMedia : null]}>
+            {backdrop && item.media?.artUri ? <MediaBackdropFill uri={item.media.artUri} /> : null}
+            {/* On this screen cards are opened out already: a live one in full, what is playing as its player, the rest with all their text. */}
+            {item.live ? (
+              <>
+                <LiveFullBody item={item} />
+                <View style={styles.smallBar} pointerEvents="none">
+                  <LiveProgressBar item={item.live} />
+                </View>
+              </>
+            ) : item.media ? (
+              <MediaFullBody item={item} />
+            ) : (
+            <>
             <Pressable
               style={styles.smallRow}
               disabled={!item.onPress}
@@ -305,17 +321,25 @@ function SmallCard({ item }: { item: GlanceItem }) {
                     <BoxedFigures text={item.code} ink={colors.accent} size="small" />
                   </View>
                 ) : (
-                  <Text style={[styles.smallTitle, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
-                    {item.title}
-                  </Text>
+                  <Text style={[styles.smallTitle, { color: colors.text, fontFamily: fonts.bold }]}>{item.title}</Text>
                 )}
-                {item.text ? (
-                  <Text style={[styles.smallText, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
-                    {item.text}
-                  </Text>
-                ) : null}
+                {item.text ? <Text style={[styles.smallText, { color: colors.textMuted, fontFamily: fonts.regular }]}>{item.text}</Text> : null}
               </View>
             </Pressable>
+            {item.onPress ? (
+              <Pressable
+                style={[styles.smallBtn, { backgroundColor: colors.accent }]}
+                onPress={() => {
+                  haptics.step();
+                  item.onPress?.();
+                  if (item.source !== 'codes') useMessagesStore.getState().setOpen(false);
+                }}
+              >
+                <Text style={[styles.smallBtnLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>{item.source === 'codes' ? 'Copy code' : 'Open'}</Text>
+              </Pressable>
+            ) : null}
+            </>
+            )}
           </Surface>
         </Animated.View>
       </GestureDetector>
@@ -489,6 +513,11 @@ const styles = StyleSheet.create({
   card: { padding: 14, gap: 10 },
   smallWrap: { width: '88%', alignSelf: 'center' },
   small: { paddingHorizontal: 12, paddingVertical: 8 },
+  smallLive: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 16, overflow: 'hidden' },
+  smallMedia: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },
+  smallBar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  smallBtn: { marginTop: 8, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  smallBtnLabel: { fontSize: 13 },
   smallRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   smallIcon: { width: 28, height: 28, borderRadius: 14 },
   smallTitle: { fontSize: 14 },
