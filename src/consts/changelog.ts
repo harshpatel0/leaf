@@ -26,7 +26,7 @@ export const CHANGELOG: Release[] = [
     changes: [
       { kind: 'new', text: 'Live notifications can show in At a Glance instead of Root (Settings → At a Glance → Live notifications): a full card with its buttons, and the progress bar, segmented ones too, along the bottom edge.' },
       { kind: 'fixed', text: 'Swiping away an At a Glance card that is not a chat no longer crashes the launcher.' },
-      { kind: 'fixed', text: 'WhatsApp's doubled "Mark as read" button shows once.' },
+      { kind: 'fixed', text: 'The doubled "Mark as read" button from WhatsApp shows once.' },
     ],
   },
   {
