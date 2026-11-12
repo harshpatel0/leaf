@@ -46,7 +46,7 @@ export interface GlanceItem {
   onPress?: () => void;
   /** A verification code: shown on boxed digits instead of the title. */
   code?: string;
-  /** When it happened (ms), for ordering on the At a Glance screen; none means now. */
+  /** When it happened (ms), for ordering on the pulled-down At a Glance; none means now. */
   time?: number;
   /** A chat: the front card lets you reply. */
   chat?: NativeMessageNotification;

@@ -48,7 +48,7 @@ One name per thing, in UI copy, code comments, commits and chat. Agreed 2026-11-
 | **At a Glance card** | The slim stack above the search bar on Tiles | `GlanceStrip` |
 | **Glance item** | One thing in it (a message, code, parcel, game...) | `GlanceItem` |
 | **Glance source** | A kind of item you can switch on or off ("What shows up") | `GLANCE_SOURCES` |
-| **At a Glance screen** | The full listing you pull down to, or reach by holding the card | `MessagesPane` (the UI no longer says "Conversations") |
+| **Pulled down** | At a Glance is one thing in two sizes: this is the full list you pull down to, or reach by holding the card. It is still just "At a Glance", never a separate screen | `MessagesPane` |
 | **Opened out** | An At a Glance card tapped open (wider, with its contents) | `open` |
 
 ## Overlays
@@ -62,7 +62,7 @@ One name per thing, in UI copy, code comments, commits and chat. Agreed 2026-11-
 
 ## Decisions
 
-- The At a Glance screen replaces "Conversations" everywhere.
+- "Conversations" is gone, and there is no separate "At a Glance screen": the card and the pulled-down list are both just At a Glance.
 - "Cards menu" replaces "flyout menu" and "jump menu" in the UI (code names stay).
 - "Drawer" is a group on Tiles; the all-apps page is always "Drawer page".
 - "Live notifications" are the things; "Live card" is only the Root card.

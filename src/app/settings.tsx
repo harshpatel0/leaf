@@ -141,7 +141,7 @@ type SheetId =
   | "connectionLog";
 
 /** "manage" is a sub-page of Cards & data, so it isn't in PAGES (the list on the front). */
-type PageId = "home" | "look" | "root" | "cards" | "apps" | "assistant" | "glance" | "conversations" | "backup" | "about" | "manage";
+type PageId = "home" | "look" | "root" | "cards" | "apps" | "assistant" | "glance" | "backup" | "about" | "manage";
 
 const PAGES: {
   id: PageId;
@@ -155,8 +155,7 @@ const PAGES: {
   { id: "cards", title: "Cards & data", description: "Connections, which cards are on, saved data, idle cards", Icon: ListChecks },
   { id: "apps", title: "Apps & access", description: "Hidden apps, Digital Wellbeing, permissions", Icon: EyeOff },
   { id: "assistant", title: "Leaf Assistant", description: "Voice, search, pull down and lookups", Icon: Sparkles },
-  { id: "glance", title: "At a Glance", description: "The card on Tiles and what shows up in it", Icon: Layers },
-  { id: "conversations", title: "At a Glance screen", description: "The swipe-down screen and funny empty lines", Icon: MessageCircle },
+  { id: "glance", title: "At a Glance", description: "The card on Tiles, what shows up in it and the pulled-down list", Icon: Layers },
   { id: "backup", title: "Backup & advanced", description: "Back up, restore and the connection log", Icon: Database },
   { id: "about", title: "About Leaf", description: "What’s new, tour, restart", Icon: History },
 ];
@@ -1145,17 +1144,11 @@ export default function SettingsScreen() {
             value={glanceApps.length === 0 ? "None" : String(glanceApps.length)}
             onPress={() => setSheet("glanceApps")}
           />
-            </>
-          ) : null}
-
-          {on("conversations") ? (
-            <>
-          <Row variant="header" label="At a Glance screen" />
           <Row
             variant="toggle"
             icon={<MessageCircle size={18} color={colors.textMuted} />}
             label="Cheeky empty lines"
-            description="When the At a Glance screen is empty, allow a few jokes that poke at you a little (like “very unpopular”)"
+            description="When the pulled-down At a Glance is empty, allow a few jokes that poke at you a little (like “very unpopular”)"
             keywords="messages empty no messages jokes funny cheeky humour"
             value={cheekyEmpty}
             onValueChange={(on) => useUiStore.getState().setCheekyEmpty(on)}

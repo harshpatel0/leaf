@@ -106,7 +106,7 @@ export const SLIDES: Slide[] = [
   {
     id: 'messages',
     Icon: MessageCircle,
-    title: 'The At a Glance screen',
+    title: 'Pull down for everything',
     sub: 'Swipe down on Tiles and your message notifications slide down as cards.',
     points: [
       { how: 'Reply', what: 'Tap a card and answer without opening the app.' },
