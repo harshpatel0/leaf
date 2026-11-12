@@ -78,16 +78,8 @@ import { pullGate } from '@/assistant/PullDownInvoke';
 
 const COLUMNS = 5;
 const CELL_PAD = 4;
-/** Swipe-down held this long (without lifting) peeks every drawer open. */
-const HOLD_MS = 420;
 /** Pulled this far (px), letting go opens the pulled-down At a Glance; less and the veil slides back up. */
 const PULL_COMMIT_PX = 110;
-/** The hold counts from when the finger stops moving (this much or less between updates, px), so a slow swipe isn't mistaken for it. */
-const STILL_PX = 4;
-/** A swipe has to have gone this far down before holding still peeks. */
-const PEEK_MIN_DISTANCE = 30;
-/** If the touch was taken away mid-peek (cancelled, so no lift is ever seen), the peek closes by itself after this. */
-const PEEK_SAFETY_MS = 8000;
 const PINNED_SOURCE: DragSource = { kind: 'pinned' };
 
 /** A drawer holds apps, and shortcut tiles moved into it. */
@@ -107,8 +99,7 @@ const VEIL_GLOW_HEIGHT = 56;
 /**
  * Tiles - the home page. Pinned widgets at the top; drawers as big heavy names
  * in the lower-middle of the screen; pinned apps beneath them, above the bar. Tap a name to open it inline as a 5-column grid
- * of tiles. Swipe down to close everything (again to restore); swipe down and
- * hold to peek every drawer until you let go.
+ * of tiles. Swipe down from the top to pull down At a Glance.
  */
 export function TilesPage() {
   const drawers = useTilesStore((state) => state.drawers);
@@ -320,7 +311,7 @@ export function TilesPage() {
     [insets.top],
   );
 
-  // --- swipe down: collapse/restore; swipe down and hold: peek all ---
+  // --- swipe down from the top: pull down At a Glance; swipe up/down at the bottom: the pinned tray ---
   const pullingVeil = useRef(false);
   /** Let go early (or the touch was taken): the conversations veil slides back up. */
   const cancelPull = useCallback(() => {
@@ -329,8 +320,6 @@ export function TilesPage() {
     messagesVeil.progress.value = withTiming(0, { duration: 200 });
     setTimeout(() => useMessagesStore.getState().setPulling(false), 220);
   }, []);
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const peekSnapshot = useRef<string[] | null>(null);
   const startedAtTop = useRef(true);
   /** This swipe drives the pinned-tiles tray (up to reveal, down to tuck away). */
   const drivingTray = useRef(false);
@@ -342,35 +331,7 @@ export function TilesPage() {
     barTop.current = height - insets.bottom - BOTTOM_BAR_SPACE;
   }, [height, insets.bottom]);
 
-  const clearHold = useCallback(() => {
-    if (holdTimer.current) clearTimeout(holdTimer.current);
-    holdTimer.current = null;
-  }, []);
   const lastY = useRef(0);
-  const safetyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Close a peek: back to the drawers that were open before it. */
-  const endPeek = useCallback(() => {
-    if (safetyTimer.current) clearTimeout(safetyTimer.current);
-    safetyTimer.current = null;
-    if (!peekSnapshot.current) return;
-    useTilesStore.getState().endPeekAllDrawers(peekSnapshot.current);
-    peekSnapshot.current = null;
-  }, []);
-  /** Open every drawer (remembering what was open). */
-  const startPeek = useCallback(() => {
-    holdTimer.current = null;
-    if (peekSnapshot.current) return;
-    cancelPull();
-    peekSnapshot.current = useTilesStore.getState().openDrawerIds;
-    useTilesStore.getState().peekAllDrawers();
-    // Every drawer fades its own rows in at once: one run of pops for the lot, not one per drawer (a new buzz cuts the last off).
-    peekingAll = true;
-    setTimeout(() => {
-      peekingAll = false;
-    }, OPENING_MS);
-    haptics.expand(Math.min(FADE_ROWS, useTilesStore.getState().drawers.length), ROW_STAGGER_MS);
-  }, [cancelPull]);
-
   const swipe = useMemo(() => {
     const native = Gesture.Native();
     const pan = Gesture.Pan()
@@ -380,8 +341,6 @@ export function TilesPage() {
       .simultaneousWithExternalGesture(native)
       .onBegin((e) => {
         fromBar.current = e.absoluteY >= barTop.current;
-        // A peek whose touch was taken away is still open: the next touch closes it.
-        endPeek();
       })
       .onStart(() => {
         // Which way it's going isn't known yet at activation (translation
@@ -404,28 +363,19 @@ export function TilesPage() {
           // Up from the bottom of the page brings the tray up; down while it's up tucks it away.
           drivingTray.current = trayModeRef.current && (up ? !trayOpenRef.current && atBottom : trayOpenRef.current);
           if (!drivingTray.current && !up) {
-            // Down: collapse / restore drawers on release, or hold to peek them all.
+            // Down: from the top it pulls At a Glance.
             startedAtTop.current = scrollY.current <= 1;
             lastY.current = e.translationY;
           }
         }
         // Down from the top: the conversations veil follows the finger (one for one), like Leaf Assistant's pull-down.
-        if (!drivingTray.current && startedAtTop.current && !peekSnapshot.current && e.translationY > 0) {
+        if (!drivingTray.current && startedAtTop.current && e.translationY > 0) {
           if (!pullingVeil.current) {
             pullingVeil.current = true;
             useMessagesStore.getState().setPulling(true);
           }
           messagesVeil.drag.value = 0;
           messagesVeil.progress.value = Math.min(1, e.translationY / height);
-        }
-        // Down from the top and then held still: the hold is timed from the last movement, so only a pause peeks.
-        if (!drivingTray.current && startedAtTop.current && !peekSnapshot.current) {
-          const moved = Math.abs(e.translationY - lastY.current) > STILL_PX;
-          lastY.current = e.translationY;
-          if (moved || !holdTimer.current) {
-            clearHold();
-            if (e.translationY > PEEK_MIN_DISTANCE) holdTimer.current = setTimeout(startPeek, HOLD_MS);
-          }
         }
         if (!drivingTray.current) return;
         // Pulling it up: the frost rises with the finger. Pushing it down: no frost.
@@ -441,7 +391,6 @@ export function TilesPage() {
         tray.value = Math.min(1, Math.max(0, (trayOpenRef.current ? 1 : 0) + moved));
       })
       .onEnd((e) => {
-        clearHold();
         if (drivingTray.current) {
           drivingTray.current = false;
           const opening = !trayOpenRef.current;
@@ -451,9 +400,7 @@ export function TilesPage() {
           setTray(opening ? done : !done, false, flick ? e.velocityY : undefined);
           return;
         }
-        if (peekSnapshot.current) {
-          endPeek();
-        } else if (pullingVeil.current) {
+        if (pullingVeil.current) {
           // Pulled far enough (or flicked): the veil carries on down and opens. Otherwise it slides back up.
           if (e.translationY > PULL_COMMIT_PX || e.velocityY > 700) {
             haptics.grow();
@@ -466,24 +413,15 @@ export function TilesPage() {
         }
       })
       .onFinalize((_e, success) => {
-        clearHold();
         if (!success) cancelPull();
         // Cancelled mid-drag: settle back where it was.
         if (drivingTray.current) {
           drivingTray.current = false;
           setTray(trayOpenRef.current);
         }
-        // Cancelled (not lifted) while peeking: opening every drawer reshuffles the page under the finger and the touch can be
-        // taken away. Closing them then is what made the peek vanish at once; they stay until the next touch (or a safety timer).
-        if (peekSnapshot.current && !success) {
-          if (safetyTimer.current) clearTimeout(safetyTimer.current);
-          safetyTimer.current = setTimeout(endPeek, PEEK_SAFETY_MS);
-        } else {
-          endPeek();
-        }
       });
     return { native, pan };
-  }, [cancelPull, clearHold, endPeek, height, reconcileTray, setTray, startPeek, tray, veilFade]);
+  }, [cancelPull, height, reconcileTray, setTray, tray, veilFade]);
 
   const trayBottom = insets.bottom + BOTTOM_BAR_SPACE + 6;
   const showStrip = useUiStore((state) => state.messageStrip);
@@ -797,8 +735,8 @@ const DrawerSection = memo(function DrawerSection({
     clicks.current = [];
     if (!opening || members.length === 0) return;
     clicks.current.push(setTimeout(() => setOpening(false), OPENING_MS));
-    // A pop per row as each fades in (a peek of all the drawers plays its own).
-    if (!peekingAll) haptics.expand(Math.min(FADE_ROWS, Math.ceil(members.length / COLUMNS)), ROW_STAGGER_MS);
+    // A pop per row as each fades in.
+    haptics.expand(Math.min(FADE_ROWS, Math.ceil(members.length / COLUMNS)), ROW_STAGGER_MS);
   }, [opening, members.length]);
   useEffect(
     () => () => {
@@ -899,8 +837,6 @@ const DrawerSection = memo(function DrawerSection({
 
 /** Opening a drawer: its apps fade in from the top, a row at a time. Rows past this many just appear. */
 const FADE_ROWS = 4;
-/** True while swipe-down-and-hold opens every drawer, so each one doesn't play its own haptic run over the whole gesture's. */
-let peekingAll = false;
 const ROW_STAGGER_MS = 50;
 const ROW_FADE_MS = 170;
 const ROW_DROP = 12;

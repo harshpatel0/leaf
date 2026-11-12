@@ -16,6 +16,7 @@ import { ChangelogSheet, showChangelogAfterUpdate } from '@/components/Changelog
 import { CommuteAlertSheet } from '@/root/widgets/commute/AlertSheet';
 import { ExploreSettingsSheet } from '@/components/ExploreSettingsSheet';
 import { SuperchargeSheet } from '@/assistant/SuperchargeSheet';
+import '@/share/registerShare';
 import { pruneRemovedCards } from '@/root/pruneRemovedCards';
 import { RestoreArchiveSheet } from '@/root/RestoreArchiveSheet';
 import { BottomBar } from '@/components/BottomBar';
@@ -33,6 +34,7 @@ import { startLiveSync } from '@/data/liveStore';
 import { useAppSheetStore } from '@/data/appSheetStore';
 import { useUiStore } from '@/data/uiStore';
 import { setUiScale } from '@/native/apps';
+import { setSmsCodes } from '@/native/notifications';
 import { startUsageSync } from '@/data/usageStore';
 import { startWellbeingSync } from '@/data/wellbeingStore';
 import { startDragResetSync } from '@/drag/dragActions';
@@ -101,6 +103,8 @@ export default function RootLayout() {
   useEffect(() => {
     // The native side applies the UI scale before anything draws; keep its copy matching what is saved (a restore changes it).
     setUiScale(useUiStore.getState().uiScale);
+    // Reading codes from texts: the native side keeps its own copy of the switch (a restore can change it).
+    setSmsCodes(useUiStore.getState().smsCodes);
     startInstalledAppsSync();
     startNotificationBadgeSync();
     startIconPackSync();

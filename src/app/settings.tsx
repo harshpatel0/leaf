@@ -51,6 +51,8 @@ import {
   Alert,
   AppState,
   BackHandler,
+  Linking,
+  PermissionsAndroid,
   StyleSheet,
   Text,
   View,
@@ -107,7 +109,7 @@ import { useColors } from "@/hooks/useColors";
 import { useFontFamily } from "@/hooks/useFontFamily";
 import { backupToFile, confirmRestore } from "@/data/backup";
 import { isLockAccessEnabled, openAccessibilitySettings, restartApp } from "@/native/apps";
-import { hasNotificationAccess, setDemoMode } from "@/native/notifications";
+import { hasNotificationAccess, setDemoMode, setSmsCodes } from "@/native/notifications";
 import { hasUsageAccess } from "@/native/usageStats";
 import { OptionSheet, type SheetOption } from "@/ui/OptionSheet";
 import { Row } from "@/ui/Row";
@@ -264,6 +266,38 @@ const ICON_SOURCE_OPTIONS: SheetOption<IconSource>[] = [
   },
 ];
 
+/**
+ * Read verification codes from texts: Android hides codes from notifications, so Leaf reads the text itself. Asks for the
+ * SMS permission; on a sideloaded install Android can block that until "Allow restricted settings" is switched on.
+ */
+async function enableSmsCodes() {
+  const permission = "android.permission.RECEIVE_SMS" as const;
+  let granted = await PermissionsAndroid.check(permission);
+  if (!granted) {
+    granted =
+      (await PermissionsAndroid.request(permission, {
+        title: "Read codes from texts",
+        message:
+          "Android hides verification codes from notifications, so Leaf reads the text itself as it arrives. It keeps only the code, for ten minutes, and never the message.",
+        buttonPositive: "Allow",
+        buttonNegative: "Not now",
+      })) === PermissionsAndroid.RESULTS.GRANTED;
+  }
+  if (granted) {
+    useUiStore.getState().setSmsCodes(true);
+    setSmsCodes(true);
+    return;
+  }
+  Alert.alert(
+    "Texts aren’t allowed yet",
+    "Open Leaf’s app info, then Permissions → SMS → Allow. If Android says it is restricted, tap ⋮ at the top right and choose Allow restricted settings first.",
+    [
+      { text: "Not now", style: "cancel" },
+      { text: "Open app info", onPress: () => void Linking.openSettings() },
+    ],
+  );
+}
+
 /** Reloads Leaf (in release builds too), after asking. Settings and cards are saved, so nothing is lost. */
 function confirmRestart() {
   Alert.alert(
@@ -342,6 +376,7 @@ export default function SettingsScreen() {
   const compactCards = useUiStore((state) => state.compactCards);
   const cheekyEmpty = useUiStore((state) => state.cheekyEmpty);
   const messageStrip = useUiStore((state) => state.messageStrip);
+  const smsCodes = useUiStore((state) => state.smsCodes);
   const glanceOff = useUiStore((state) => state.glanceOff);
   const glanceApps = useUiStore((state) => state.glanceApps);
   const setPinnedStripOnRoot = useUiStore(
@@ -492,9 +527,12 @@ export default function SettingsScreen() {
       .catch(() => {});
   }, [setIsHomeApp]);
 
+  const [smsAccessGranted, setSmsAccessGranted] = useState(false);
+
   const refreshAccessStatus = useCallback(() => {
     hasUsageAccess().then(setUsageAccessGranted);
     hasNotificationAccess().then(setNotificationAccessGranted);
+    void PermissionsAndroid.check("android.permission.RECEIVE_SMS").then(setSmsAccessGranted);
   }, []);
 
   useEffect(() => {
@@ -1123,6 +1161,23 @@ export default function SettingsScreen() {
             value={notificationAccessGranted ? "Granted" : "Grant"}
             onPress={openNotificationAccessSettings}
           />
+          <Row
+            variant="nav"
+            icon={
+              <KeyRound
+                size={18}
+                color={smsAccessGranted ? colors.accent : colors.textMuted}
+              />
+            }
+            label="Text messages (for codes)"
+            description="Optional: lets Leaf read verification codes from texts, since Android hides them from notifications"
+            keywords="sms text messages codes otp verification permission bank"
+            value={smsAccessGranted ? "Granted" : "Grant"}
+            onPress={() => {
+              if (smsAccessGranted) void Linking.openSettings();
+              else void enableSmsCodes().then(refreshAccessStatus);
+            }}
+          />
 
             </>
           ) : null}
@@ -1157,6 +1212,19 @@ export default function SettingsScreen() {
               }}
             />
           ))}
+          <Row
+            variant="toggle"
+            icon={<KeyRound size={18} color={colors.textMuted} />}
+            label="Read codes from texts"
+            description="Android hides codes from notifications, so Leaf reads the text itself. Only the code is kept, for ten minutes"
+            keywords="at a glance verification codes sms text message otp bank westpac sensitive hidden permission"
+            value={smsCodes}
+            onValueChange={(on) => {
+              if (on) return void enableSmsCodes();
+              useUiStore.getState().setSmsCodes(false);
+              setSmsCodes(false);
+            }}
+          />
           <Row
             variant="nav"
             icon={<Layers size={18} color={colors.textMuted} />}

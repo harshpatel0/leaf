@@ -3,7 +3,7 @@ import type { ComponentType } from 'react';
 
 import type { RootCard } from '@/data/rootStore';
 import { specFor } from '@/live/ownLiveUpdates';
-import type { NativeActiveNotification, NativeLiveNotification, NativeMediaSession, NativeMessageNotification } from '@/native/notifications';
+import type { NativeActiveNotification, NativeLiveNotification, NativeMediaSession, NativeMessageNotification, SmsCode } from '@/native/notifications';
 import { daysLabel, daysUntil } from '@/root/widgets/CountdownWidget';
 import { pickedWay, type TrafficData } from '@/root/widgets/traffic/model';
 import { whenLabel as todoWhen, todoLists } from '@/root/widgets/TodoWidget';
@@ -62,6 +62,8 @@ export interface GlanceInput {
   cards: RootCard[];
   events: UpcomingEvent[];
   notifs: NativeActiveNotification[];
+  /** Codes read straight from incoming texts (Settings -> Read codes from texts), because Android hides them from notifications. */
+  smsCodes: SmsCode[];
   chats: NativeMessageNotification[];
   /** Live notifications, and whether they are shown here (Settings) rather than in Root. */
   live: NativeLiveNotification[];
@@ -95,6 +97,25 @@ const plain = (n: NativeActiveNotification) =>
 
 /** The notification's text, joined. */
 const body = (n: NativeActiveNotification) => `${n.title ?? ''} ${n.text ?? ''}`;
+
+/** What Android shows a listener in place of a one-time code it is hiding. */
+const REDACTED = /sensitive notification content hidden/i;
+
+/** Codes read from texts, except any a notification already showed. */
+function smsCodeItems(i: GlanceInput, seen: Set<string>): GlanceItem[] {
+  return i.smsCodes
+    .filter((c) => i.now - c.time < TEN_MIN && !seen.has(c.code.replace(/[- ]/g, '')))
+    .map((c) => ({
+      id: `sms:${c.time}:${c.code}`,
+      source: 'codes' as const,
+      title: c.code,
+      code: c.code,
+      text: `${c.sender || 'Text message'} · tap to copy`,
+      Icon: KeyRound,
+      time: c.time,
+      onPress: () => i.copy(c.code.replace(/[- ]/g, '')),
+    }));
+}
 
 function codes(i: GlanceInput): GlanceItem[] {
   return i.notifs
@@ -262,10 +283,12 @@ function traffic(i: GlanceInput): GlanceItem[] {
     });
 }
 
-function messages(i: GlanceInput, skip: Set<string>): GlanceItem[] {
+function messages(i: GlanceInput, skip: Set<string>, hideRedacted: boolean): GlanceItem[] {
   return [...i.chats]
     .reverse()
     .filter((c) => !skip.has(c.key))
+    // A text Android hid a code from: the code is shown above, so the empty placeholder is left out.
+    .filter((c) => !(hideRedacted && REDACTED.test(c.messages[c.messages.length - 1]?.text ?? "")))
     .map((chat) => {
       const last = chat.messages[chat.messages.length - 1];
       return { id: `chat:${chat.key}`, source: 'messages' as const, title: chat.title ?? chat.appLabel, text: last?.text || undefined, Icon: MessageCircle, time: last?.time, chat };
@@ -275,12 +298,14 @@ function messages(i: GlanceInput, skip: Set<string>): GlanceItem[] {
 /** Everything worth a glance now, most pressing first, without the sources switched off. */
 export function buildGlance(i: GlanceInput): GlanceItem[] {
   const on = (id: GlanceSourceId) => !i.off.includes(id);
-  const code = on('codes') ? codes(i) : [];
+  const fromNotifs = on('codes') ? codes(i) : [];
+  const fromTexts = on('codes') ? smsCodeItems(i, new Set(fromNotifs.map((c) => (c.code ?? '').replace(/[- ]/g, '')))) : [];
+  const code = [...fromNotifs, ...fromTexts];
   // A text that is a code is shown as the code, not again as a chat.
-  const codeKeys = new Set(code.map((c) => c.id.slice(5)));
+  const codeKeys = new Set(fromNotifs.map((c) => c.id.slice(5)));
   const par = on('parcels') ? parcels(i) : [];
   const missed = on('calls') ? calls(i) : [];
-  const msgs = on('messages') ? messages(i, codeKeys) : [];
+  const msgs = on('messages') ? messages(i, codeKeys, fromTexts.length > 0) : [];
   const shown = new Set([...codeKeys, ...missed.map((c) => c.id.slice(5)), ...par.map((p) => p.id.slice(7)), ...msgs.map((m) => m.id.slice(5))]);
   return [
     ...(i.liveInGlance && on('live') ? liveItems(i) : []),

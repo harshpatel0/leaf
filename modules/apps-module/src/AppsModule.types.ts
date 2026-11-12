@@ -18,7 +18,7 @@ export interface PackagesChangedEvent {
 }
 
 export type AppsModuleEvents = {
-  onPackagesChanged: (event: PackagesChangedEvent) => void;
+  onPackagesChanged: (event: PackagesChangedEvent) => void;
 };
 
 export interface ExportedWallpaper {

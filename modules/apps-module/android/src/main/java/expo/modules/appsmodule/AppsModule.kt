@@ -67,6 +67,7 @@ class AppsModule : Module() {
 
     Events("onPackagesChanged")
 
+
     OnCreate {
       val callback = object : LauncherApps.Callback() {
         override fun onPackageAdded(packageName: String, user: UserHandle) = emit(packageName, "added")
@@ -285,6 +286,11 @@ class AppsModule : Module() {
 
     Function("setWellbeingLimits") { json: String ->
       Wellbeing.setLimits(context, json)
+    }
+
+    // The Save to Leaf sheet is done: close its transparent window (the app that shared is underneath).
+    Function("finishShare") {
+      (appContext.currentActivity as? ShareActivity)?.finishQuietly()
     }
 
     // A block that couldn't open Leaf's screen by itself: the package, once, if it's fresh.

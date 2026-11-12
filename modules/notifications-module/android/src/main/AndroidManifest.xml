@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Optional (Settings -> At a Glance -> Read codes from texts): Android hides one-time codes from notification listeners, so the text itself is read as it arrives. Only a code is kept, for ten minutes. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+
     <application>
         <service
             android:name="expo.modules.notificationsmodule.CanopyNotificationListenerService"
@@ -10,6 +13,14 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <receiver
+            android:name="expo.modules.notificationsmodule.SmsCodeReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

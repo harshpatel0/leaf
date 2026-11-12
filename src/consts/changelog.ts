@@ -21,6 +21,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.25',
+    date: '2026-11-12',
+    changes: [
+      { kind: 'new', text: 'Share to Leaf: pick Leaf in any app’s share sheet and a small sheet opens right over that app. Save the text or link as a Note or a Task (into a card you already have, or a new one), or, when it looks like a movie or show, onto Popcorn’s watchlist if you choose. The movie check is one TMDB lookup, and needs your TMDB key.' },
+      { kind: 'new', text: 'Read codes from texts (Settings → At a Glance, off by default): Android now hides one-time codes from notifications, so Leaf can read them from the text itself instead. It keeps only the code, for ten minutes, and never the message. Needs the SMS permission (Settings → Apps & access shows it).' },
+      { kind: 'improved', text: 'Cards that make no sense twice (Popcorn, Media, Timer, Stopwatch, Calculator): adding one when you already have it takes you to the one you have.' },
+      { kind: 'removed', text: 'Tiles: swipe down and hold to peek every drawer is gone. Swiping down from the top still pulls down At a Glance.' },
+      { kind: 'improved', text: 'At a Glance screen: swipe up from the bottom edge (there is a small handle) to send it away, even when the list is long.' },
+      { kind: 'improved', text: 'At a Glance screen: the smaller cards are now as wide as the message cards.' },
+    ],
+  },
+  {
     version: '1.11.24',
     date: '2026-11-12',
     changes: [

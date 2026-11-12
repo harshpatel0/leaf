@@ -122,6 +122,11 @@ export function exportSystemWallpaper(): Promise<ExportedWallpaper | null> {
 
 export type WallpaperScreen = 'home' | 'lock' | 'both';
 
+/** Closes the Save to Leaf window (a no-op on a build from before sharing). */
+export function finishShare(): void {
+  if (typeof AppsModule.finishShare === 'function') AppsModule.finishShare();
+}
+
 /** Sets a picture (file:// URI) as the phone's own wallpaper. */
 export function setSystemWallpaper(uri: string, which: WallpaperScreen): Promise<boolean> {
   return AppsModule.setWallpaper(uri, which);

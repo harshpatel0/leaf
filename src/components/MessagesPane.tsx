@@ -126,6 +126,34 @@ export function MessagesPane() {
     [height],
   );
 
+  // The same swipe up, from a strip along the bottom edge: it does not share the touch with the list's own scrolling,
+  // so it always works however full the list is. A short pull is enough.
+  const pullUpEdge = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY(-6)
+        .failOffsetX([-40, 40])
+        .onUpdate((e) => {
+          drag.value = Math.min(0, e.translationY);
+        })
+        .onEnd((e) => {
+          if (e.translationY < -60 || e.velocityY < -500) {
+            progress.value = 1 + drag.value / height;
+            drag.value = 0;
+            runOnJS(close)();
+          } else {
+            drag.value = withSpring(0, SPRING);
+          }
+        })
+        .onFinalize(() => {
+          if (drag.value !== 0) drag.value = withSpring(0, SPRING);
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [height],
+  );
+  const insets = useSafeAreaInsets();
+  const colors = useColors();
+
   const veilStyle = useAnimatedStyle(() => ({
     opacity: Math.min(1, progress.value * 2),
     transform: [{ translateY: (progress.value - 1) * height + drag.value }],
@@ -143,6 +171,12 @@ export function MessagesPane() {
           <Veil />
           <PaneBody />
         </Animated.View>
+      </GestureDetector>
+      {/* Swipe up from the bottom edge to send the veil back up. */}
+      <GestureDetector gesture={pullUpEdge}>
+        <View style={[styles.edgeZone, { height: 44 + insets.bottom }]}>
+          <View style={[styles.grabPill, { bottom: insets.bottom + 12, backgroundColor: colors.textFaint }]} />
+        </View>
       </GestureDetector>
     </View>
   );
@@ -505,13 +539,16 @@ const styles = StyleSheet.create({
   pane: { flex: 1 },
   heading: { fontSize: 34, paddingHorizontal: 20, paddingBottom: 4 },
   edge: { position: 'absolute', left: 0, right: 0 },
+  edgeZone: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  grabPill: { position: 'absolute', alignSelf: 'center', width: 36, height: 4, borderRadius: 2, opacity: 0.6 },
   list: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 14, gap: 12 },
   empty: { textAlign: 'center', fontSize: 15, paddingVertical: 24 },
   hint: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', paddingHorizontal: 22 },
   hintLeft: { left: 0 },
   hintRight: { right: 0 },
   card: { padding: 14, gap: 10 },
-  smallWrap: { width: '88%', alignSelf: 'center' },
+  // Same width as the message cards: the list's own padding sets it.
+  smallWrap: { alignSelf: 'stretch' },
   small: { paddingHorizontal: 12, paddingVertical: 8 },
   smallLive: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 16, overflow: 'hidden' },
   smallMedia: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },

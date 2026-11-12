@@ -46,6 +46,23 @@ export function setDemoMode(on: boolean): void {
   pokeNotificationListeners();
 }
 
+/** One code read from a text (see setSmsCodes). */
+export interface SmsCode {
+  sender: string;
+  code: string;
+  time: number;
+}
+
+/** Switch reading codes from incoming texts on or off. Off also forgets what was kept. Does nothing on a build from before it. */
+export function setSmsCodes(on: boolean): void {
+  if (typeof NotificationsModule.setSmsCodes === 'function') NotificationsModule.setSmsCodes(on);
+}
+
+/** The codes from texts still fresh (ten minutes); none when off, not allowed, or on an older build. */
+export function getSmsCodes(): SmsCode[] {
+  return typeof NotificationsModule.getSmsCodes === 'function' ? NotificationsModule.getSmsCodes() : [];
+}
+
 export function hasNotificationAccess(): Promise<boolean> {
   return demo() ? Promise.resolve(true) : NotificationsModule.hasNotificationAccess();
 }

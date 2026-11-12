@@ -3,6 +3,12 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { mmkvStorage } from '@/data/storage';
 
+/**
+ * Cards where a second copy makes no sense (one library, one player, one calculator): adding one brings back the
+ * card you already have instead. Cards from before this rule that already come in twos are left alone.
+ */
+export const SOLO_WIDGETS: readonly string[] = ['popcorn', 'media', 'timer', 'stopwatch', 'calculator'];
+
 /** Canopy's own Root widgets. (The Live Notification card isn't one - it appears on its own.) */
 export type WidgetType =
   | 'weather'
@@ -128,7 +134,7 @@ const makeId = () => `card_${Date.now()}_${nextId++}`;
 
 export const useRootStore = create<RootState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       cards: [],
       disabledWidgets: [],
       foldedGroups: [],

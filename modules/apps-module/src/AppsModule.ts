@@ -31,6 +31,8 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   /** Saves Leaf's UI scale (1 = normal); it applies from the next start. */
   setUiScale(scale: number): void;
   setWellbeingLimits(json: string): void;
+  /** Closes the Save to Leaf window (when that is the one showing). */
+  finishShare(): void;
   /** A block the limiter couldn't show by itself: the package, once, if fresh. */
   takePendingBlock(): string | null;
   /** Today's use of one app, when strict mode next lets it open (epoch ms, 0 = now), and its gentle wait. */

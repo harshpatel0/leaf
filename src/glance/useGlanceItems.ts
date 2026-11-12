@@ -10,7 +10,7 @@ import { useUiStore } from '@/data/uiStore';
 import { buildGlance, type GlanceItem } from '@/glance/sources';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useNow } from '@/hooks/useNow';
-import { getActiveNotifications, onNotificationsChanged, openNotification, type NativeActiveNotification } from '@/native/notifications';
+import { getActiveNotifications, getSmsCodes, onNotificationsChanged, openNotification, type NativeActiveNotification, type SmsCode } from '@/native/notifications';
 import { refreshTraffic } from '@/root/widgets/traffic/model';
 import { refreshCalendarCache, useCalendarCache } from '@/root/widgets/calendar/upcoming';
 import { toast } from '@/ui/toast';
@@ -47,6 +47,8 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
   const onTiles = useUiStore((s) => s.settledPage === PageId.Tiles);
   const now = useNow();
   const [notifs, setNotifs] = useState<NativeActiveNotification[]>([]);
+  const smsOn = useUiStore((s) => s.smsCodes);
+  const [smsCodes, setSmsCodes] = useState<SmsCode[]>([]);
 
   const wantsShade = !off.includes('messages') || !off.includes('codes') || !off.includes('parcels') || !off.includes('calls') || (!off.includes('apps') && glanceApps.length > 0);
   const wantsCalendar = !off.includes('calendar');
@@ -57,10 +59,11 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
     const load = () => {
       void useMessagesStore.getState().refresh();
       void getActiveNotifications().then(setNotifs);
+      setSmsCodes(smsOn ? getSmsCodes() : []);
     };
     load();
     return onNotificationsChanged(load);
-  }, [live, wantsShade]);
+  }, [live, wantsShade, smsOn]);
   // Keep progress and timers current while a live card can be seen.
   useLivePolling(live && liveInGlance && liveNow.length > 0);
   // A Traffic card with a route: its drive times are looked at (paced by the card, every five minutes at most) while Tiles is showing.
@@ -81,6 +84,7 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
         cards,
         events,
         notifs,
+        smsCodes,
         chats,
         live: liveNow,
         liveInGlance,
@@ -98,6 +102,6 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
         },
         open: (key) => void openNotification(key),
       })),
-    [now, off, cards, events, notifs, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed],
+    [now, off, cards, events, notifs, smsCodes, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed],
   );
 }

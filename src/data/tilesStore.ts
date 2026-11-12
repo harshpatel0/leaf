@@ -54,9 +54,6 @@ interface TilesState {
   /** Quick swipe-down: close all open drawers (remembering them) - or, if none are open, restore the remembered set. */
   collapseOrRestoreDrawers: () => void;
   /** Swipe-and-hold: temporarily show every drawer without touching the remembered set. */
-  peekAllDrawers: () => void;
-  /** Undo peekAllDrawers, returning to whatever was open before the peek. */
-  endPeekAllDrawers: (previouslyOpenIds: string[]) => void;
 }
 
 let nextId = 0;
@@ -184,9 +181,7 @@ export const useTilesStore = create<TilesState>()(
         }
       },
 
-      peekAllDrawers: () => set((state) => ({ openDrawerIds: state.drawers.map((d) => d.id) })),
 
-      endPeekAllDrawers: (previouslyOpenIds) => set({ openDrawerIds: previouslyOpenIds }),
     }),
     {
       name: 'canopy.tiles',

@@ -11,6 +11,10 @@ import type {
 } from './NotificationsModule.types';
 
 declare class NotificationsModule extends NativeModule<NotificationsModuleEvents> {
+  /** Read verification codes from incoming texts (needs the SMS permission): only the code is kept, for ten minutes. */
+  setSmsCodes(on: boolean): void;
+  /** Codes from texts that are still fresh: sender, digits, time (ms). */
+  getSmsCodes(): { sender: string; code: string; time: number }[];
   hasNotificationAccess(): Promise<boolean>;
   getActiveNotifications(): Promise<NativeActiveNotification[]>;
   getPackagesWithNotifications(): Promise<string[]>;

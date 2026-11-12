@@ -15,6 +15,37 @@ const { withAndroidManifest, withAndroidStyles, withMainActivity, withMainApplic
  *   an install's "Open" and then Home there were briefly two MainActivity
  *   instances at once. Each new window now closes any older one.
  */
+/**
+ * "Save to Leaf" in other apps' share sheets: ShareActivity (apps-module) is a small transparent window of its own,
+ * so the sheet opens over the app you shared from and you never leave it. It is declared here, not in the module's
+ * manifest, because its theme (LeafShareTheme, below) lives in the app's styles.
+ */
+function declareShareActivity(manifest, main) {
+  const app = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
+  const name = 'expo.modules.appsmodule.ShareActivity';
+  app.activity = (app.activity ?? []).filter((a) => a.$['android:name'] !== name);
+  app.activity.push({
+    $: {
+      'android:name': name,
+      'android:exported': 'true',
+      'android:theme': '@style/LeafShareTheme',
+      'android:excludeFromRecents': 'true',
+      'android:taskAffinity': '',
+      'android:launchMode': 'standard',
+      'android:label': 'Leaf',
+      'android:configChanges': main.$['android:configChanges'],
+      'android:windowSoftInputMode': main.$['android:windowSoftInputMode'] ?? 'adjustResize',
+    },
+    'intent-filter': [
+      {
+        action: [{ $: { 'android:name': 'android.intent.action.SEND' } }],
+        category: [{ $: { 'android:name': 'android.intent.category.DEFAULT' } }],
+        data: [{ $: { 'android:mimeType': 'text/plain' } }],
+      },
+    ],
+  });
+}
+
 function withLauncherWindow(config) {
   config = withAndroidStyles(config, (mod) => {
     const appTheme = AndroidConfig.Styles.getAppThemeGroup();
@@ -29,6 +60,25 @@ function withLauncherWindow(config) {
     setItem('android:windowShowWallpaper', 'true');
     setItem('android:windowBackground', '@android:color/transparent');
     setItem('android:windowIsTranslucent', 'false');
+
+    // The Save to Leaf window: see declareShareActivity.
+    const styles = mod.modResults.resources.style ?? (mod.modResults.resources.style = []);
+    if (!styles.some((st) => st.$.name === 'LeafShareTheme')) {
+      const item = (itemName, value) => ({ $: { name: itemName }, _: value });
+      styles.push({
+        $: { name: 'LeafShareTheme', parent: 'Theme.AppCompat.DayNight.NoActionBar' },
+        item: [
+          item('android:windowIsTranslucent', 'true'),
+          item('android:windowBackground', '@android:color/transparent'),
+          item('android:windowShowWallpaper', 'false'),
+          item('android:backgroundDimEnabled', 'false'),
+          item('android:windowNoTitle', 'true'),
+          item('android:statusBarColor', '@android:color/transparent'),
+          item('android:navigationBarColor', '@android:color/transparent'),
+          item('android:windowAnimationStyle', '@null'),
+        ],
+      });
+    }
     return mod;
   });
 
@@ -39,6 +89,7 @@ function withLauncherWindow(config) {
     activity.$['android:clearTaskOnLaunch'] = 'true';
     activity.$['android:resizeableActivity'] = 'true';
     activity.$['android:excludeFromRecents'] = 'true';
+    declareShareActivity(mod.modResults, activity);
     return mod;
   });
 

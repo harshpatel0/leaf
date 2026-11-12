@@ -102,6 +102,8 @@ interface UiState {
   messageStrip: boolean;
   /** At a Glance sources switched off (ids from src/glance/sources.ts); everything else is on. */
   glanceOff: string[];
+  /** Read verification codes from incoming texts (Android hides them from notifications). Needs the SMS permission; off by default. */
+  smsCodes: boolean;
   /** Apps whose notifications are forwarded to At a Glance (the Apps source). */
   glanceApps: string[];
   /** Cards that poll a source switch themselves off after this many idle minutes; 0 = never. */
@@ -173,6 +175,7 @@ interface UiState {
   setCheekyEmpty: (cheekyEmpty: boolean) => void;
   setMessageStrip: (messageStrip: boolean) => void;
   toggleGlance: (id: string) => void;
+  setSmsCodes: (on: boolean) => void;
   toggleGlanceApp: (packageName: string) => void;
   setPauseIdleMinutes: (pauseIdleMinutes: number) => void;
   setWakeAtMinutes: (wakeAtMinutes: number) => void;
@@ -244,6 +247,7 @@ export const useUiStore = create<UiState>()(
       cheekyEmpty: false,
       messageStrip: false,
       glanceOff: [],
+      smsCodes: false,
       glanceApps: [],
       pauseIdleMinutes: 0,
       wakeAtMinutes: -1,
@@ -303,6 +307,7 @@ export const useUiStore = create<UiState>()(
       setMessageStrip: (messageStrip) => set({ messageStrip }),
       toggleGlanceApp: (pkg) => set((state) => ({ glanceApps: state.glanceApps.includes(pkg) ? state.glanceApps.filter((g) => g !== pkg) : [...state.glanceApps, pkg] })),
       toggleGlance: (id) => set((state) => ({ glanceOff: state.glanceOff.includes(id) ? state.glanceOff.filter((g) => g !== id) : [...state.glanceOff, id] })),
+      setSmsCodes: (smsCodes) => set({ smsCodes }),
       setPauseIdleMinutes: (pauseIdleMinutes) => set({ pauseIdleMinutes }),
       setWakeAtMinutes: (wakeAtMinutes) => set({ wakeAtMinutes }),
       setConnectionLog: (connectionLog) =>
@@ -374,6 +379,7 @@ export const useUiStore = create<UiState>()(
         cheekyEmpty: state.cheekyEmpty,
         messageStrip: state.messageStrip,
         glanceOff: state.glanceOff,
+        smsCodes: state.smsCodes,
         glanceApps: state.glanceApps,
         pauseIdleMinutes: state.pauseIdleMinutes,
         wakeAtMinutes: state.wakeAtMinutes,

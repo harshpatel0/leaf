@@ -83,13 +83,19 @@ class NotificationsModule : Module() {
 
     OnCreate {
       CanopyNotificationListenerService.listeners.add(notificationListener)
+      SmsCodes.onChange = notificationListener
       startMediaWatch()
     }
 
     OnDestroy {
       CanopyNotificationListenerService.listeners.remove(notificationListener)
+      if (SmsCodes.onChange === notificationListener) SmsCodes.onChange = null
       stopMediaWatch()
     }
+
+    // Verification codes read from incoming texts (see SmsCodes): the switch, and what is still fresh.
+    Function("setSmsCodes") { on: Boolean -> SmsCodes.setEnabled(context, on) }
+    Function("getSmsCodes") { SmsCodes.recent(context, System.currentTimeMillis()) }
 
     AsyncFunction("hasNotificationAccess") {
       hasNotificationAccess()
