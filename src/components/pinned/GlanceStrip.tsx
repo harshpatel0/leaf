@@ -242,7 +242,7 @@ function StackCard({ k, progress, drop, item, count, front, open, onToggle: togg
   const fade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, k - progress.value)) }));
   return (
     <Animated.View style={[front ? growStyle : [StyleSheet.absoluteFill, slimH ? { height: slimH } : null], style]} pointerEvents={front ? 'auto' : 'none'}>
-      {item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front || resizing} open={open} onToggle={toggleHere} onNatural={onNatural} />}
+      {item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} open={open} onToggle={toggleHere} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front || resizing} open={open} onToggle={toggleHere} onNatural={onNatural} />}
       {front ? (
         <View pointerEvents="none" style={styles.veilClip}>
           <ExpandVeil run={veilRun} expanding={open} />
@@ -447,7 +447,8 @@ function ChatAvatar({ chat }: { chat: NativeMessageNotification }) {
   );
 }
 
-function StripCard({ chat, count, fade, fill }: { chat: NativeMessageNotification; count: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean }) {
+/** A chat: one line and the latest message. Tapped, it opens out to the whole message and the reply box (an Open button instead, when it can't be replied to here). */
+function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMessageNotification; count: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean; open?: boolean; onToggle?: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const appIcon = useInstalledAppsStore((s) => s.apps.find((app) => app.packageName === chat.packageName)?.iconUri ?? null);
@@ -464,6 +465,10 @@ function StripCard({ chat, count, fade, fill }: { chat: NativeMessageNotificatio
       // Measured where it sits now, lift included: take the lift back out.
       bottom.value = y + h + messagesVeil.lift.value;
     });
+  // Closing the card puts the reply box away too.
+  useEffect(() => {
+    if (!open) setReplying(false);
+  }, [open]);
   useEffect(() => {
     active.value = replying ? 1 : 0;
     if (replying) measure();
@@ -499,21 +504,20 @@ function StripCard({ chat, count, fade, fill }: { chat: NativeMessageNotificatio
           style={styles.main}
           onLongPress={showListing}
           onPress={() => {
-            haptics.step();
-            if (chat.canReply) setReplying((r) => !r);
-            else void openNotification(chat.key);
+            if (onToggle) onToggle();
+            else haptics.step();
           }}
         >
           <ChatAvatar chat={chat} />
           <Animated.View style={[styles.text, fade]}>
-            <Text style={[styles.name, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+            <Text style={[styles.name, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={open ? 2 : 1}>
               {name}
               {count > 1 ? <Text style={{ color: colors.textFaint, fontFamily: fonts.medium }}>{`  +${count - 1}`}</Text> : null}
             </Text>
             <View style={styles.line}>
               {last?.mime ? attachmentIcon(last.mime, colors.textMuted) : null}
               {last?.text ? (
-                <Text style={[styles.msg, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
+                <Text style={[styles.msg, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={open ? undefined : 1}>
                   {last.text}
                 </Text>
               ) : null}
@@ -541,13 +545,24 @@ function StripCard({ chat, count, fade, fill }: { chat: NativeMessageNotificatio
         </Pressable>
         </Animated.View>
       </View>
-      {replying ? (
+      {open && !chat.canReply ? (
+        <Pressable
+          style={[styles.openBtn, { backgroundColor: colors.accent }]}
+          onPress={() => {
+            haptics.step();
+            void openNotification(chat.key);
+          }}
+        >
+          <Text style={[styles.openLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>Open</Text>
+        </Pressable>
+      ) : null}
+      {open && chat.canReply ? (
         <Surface material="inset" radius={16} style={styles.reply}>
           <TextInput
-            autoFocus
             value={text}
             onChangeText={setText}
             onSubmitEditing={() => void send()}
+            onFocus={() => setReplying(true)}
             onBlur={() => setReplying(false)}
             returnKeyType="send"
             placeholder="Reply"
