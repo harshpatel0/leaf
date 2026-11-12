@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import { Pencil, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
@@ -33,14 +34,15 @@ const GAP_SLIM = 5;
 export function PinnedWidgets({ fold }: { fold?: SharedValue<number> }) {
   const items = usePinnedStore((state) => state.items);
   const autoPinLive = useUiStore((state) => state.autoPinLive);
-  const rootCards = useRootStore((state) => state.cards);
+  // Only each card's id and type matter here, so a card's data changing (a timer, a refresh) doesn't re-render the strip.
+  const cardTypes = useRootStore(useShallow((state) => state.cards.map((card) => `${card.id}|${card.type}`)));
   const disabledWidgets = useRootStore((state) => state.disabledWidgets);
   const cards = items.filter(
     (item) =>
       item.kind === 'card' &&
       item.cardId !== LIVE_CARD_ID &&
       // A switched-off widget's pinned card waits out of sight too.
-      !disabledWidgets.includes(rootCards.find((card) => card.id === item.cardId)?.type as WidgetType),
+      !disabledWidgets.includes(cardTypes.find((entry) => entry.startsWith(`${item.cardId}|`))?.split('|')[1] as WidgetType),
   );
   // Live things pin themselves (setting on by default), or when pinned by hand.
   const showLive = autoPinLive || items.some((item) => item.kind === 'card' && item.cardId === LIVE_CARD_ID);
