@@ -30,7 +30,7 @@ function useChronometer(item: NativeLiveNotification): string | null {
  * bar with a percentage, a timer → a ticking clock. Tap to open it; its action
  * buttons sit underneath.
  */
-export function LiveNotificationView({ item, compact = false }: { item: NativeLiveNotification; compact?: boolean }) {
+export function LiveNotificationView({ item, compact = false, barBelow = false }: { item: NativeLiveNotification; compact?: boolean; /** The caller draws the progress bar (see LiveProgressBar), e.g. along the card's bottom edge. */ barBelow?: boolean }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const appIcon = useInstalledAppsStore((state) => state.apps.find((app) => app.packageName === item.packageName)?.iconUri ?? null);
@@ -92,17 +92,7 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
         <Text style={[styles.clock, { color: colors.accentText, fontFamily: fonts.bold }]}>{clock ?? `${percent}%`}</Text>
       ) : null}
 
-      {item.segments && item.segments.length > 1 ? (
-        <SegmentBar item={item} />
-      ) : hasProgress ? (
-        <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>
-          {item.progressIndeterminate ? (
-            <View style={[styles.fill, { backgroundColor: colors.accent, width: '35%' }]} />
-          ) : (
-            <ProgressFill fraction={(percent ?? 0) / 100} color={colors.accent} style={styles.fill} />
-          )}
-        </View>
-      ) : null}
+      {barBelow ? null : <LiveProgressBar item={item} />}
 
       {confirmHide ? (
         <View style={styles.actions}>
@@ -143,6 +133,25 @@ export function LiveNotificationView({ item, compact = false }: { item: NativeLi
           ))}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** The progress bar: segmented for Android 16 live updates, else a single bar. Nothing when there is no progress. */
+export function LiveProgressBar({ item }: { item: NativeLiveNotification }) {
+  const colors = useColors();
+  const max = item.progressMax ?? 0;
+  const hasProgress = item.progressIndeterminate || (item.progress !== null && max > 0);
+  if (item.segments && item.segments.length > 1) return <SegmentBar item={item} />;
+  if (!hasProgress) return null;
+  const fraction = item.progressIndeterminate ? 0 : (item.progress ?? 0) / max;
+  return (
+    <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>
+      {item.progressIndeterminate ? (
+        <View style={[styles.fill, { backgroundColor: colors.accent, width: '35%' }]} />
+      ) : (
+        <ProgressFill fraction={fraction} color={colors.accent} style={styles.fill} />
+      )}
     </View>
   );
 }

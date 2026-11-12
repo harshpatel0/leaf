@@ -51,6 +51,8 @@ interface UiState {
   liveHiddenPackages: string[];
   /** Notifications with a progress bar count as live (even when not ongoing); hiding an app still hides them. */
   progressAsLive: boolean;
+  /** Live notifications show in At a Glance (full cards) instead of Root and the pinned strip. */
+  liveInGlance: boolean;
   /** Off: Tiles shows only pinned tiles and pinned cards - no drawers. */
   useDrawers: boolean;
   /** A double tap on a blank spot of a home page locks the screen (needs accessibility access). */
@@ -135,6 +137,7 @@ interface UiState {
   setUseDrawers: (useDrawers: boolean) => void;
   setDoubleTapLock: (doubleTapLock: boolean) => void;
   setProgressAsLive: (progressAsLive: boolean) => void;
+  setLiveInGlance: (liveInGlance: boolean) => void;
   hideFromLive: (packageName: string) => void;
   unhideFromLive: (packageName: string) => void;
   setFolderOpen: (folderOpen: FolderOpenStyle) => void;
@@ -188,6 +191,7 @@ export const useUiStore = create<UiState>()(
       autoPinLive: true,
       liveHiddenPackages: [],
       progressAsLive: false,
+      liveInGlance: false,
       useDrawers: true,
       doubleTapLock: false,
       folderOpen: 'full',
@@ -242,6 +246,7 @@ export const useUiStore = create<UiState>()(
       setUseDrawers: (useDrawers) => set({ useDrawers }),
       setDoubleTapLock: (doubleTapLock) => set({ doubleTapLock }),
       setProgressAsLive: (progressAsLive) => set({ progressAsLive }),
+      setLiveInGlance: (liveInGlance) => set({ liveInGlance }),
       hideFromLive: (packageName) =>
         set((state) =>
           state.liveHiddenPackages.includes(packageName) ? state : { liveHiddenPackages: [...state.liveHiddenPackages, packageName] },
@@ -312,6 +317,7 @@ export const useUiStore = create<UiState>()(
         autoPinLive: state.autoPinLive,
         liveHiddenPackages: state.liveHiddenPackages,
         progressAsLive: state.progressAsLive,
+        liveInGlance: state.liveInGlance,
         useDrawers: state.useDrawers,
         doubleTapLock: state.doubleTapLock,
         folderOpen: state.folderOpen,

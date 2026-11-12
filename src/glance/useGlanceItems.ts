@@ -5,6 +5,7 @@ import { PageId } from '@/consts/pages';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { useMessagesStore } from '@/data/messagesStore';
 import { useRootStore } from '@/data/rootStore';
+import { useLivePolling, useVisibleLive } from '@/data/liveStore';
 import { useUiStore } from '@/data/uiStore';
 import { buildGlance, type GlanceItem } from '@/glance/sources';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -21,6 +22,8 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
   const events = useCalendarCache((s) => s.events);
   const off = useUiStore((s) => s.glanceOff);
   const glanceApps = useUiStore((s) => s.glanceApps);
+  const liveInGlance = useUiStore((s) => s.liveInGlance);
+  const liveNow = useVisibleLive();
   const installed = useInstalledAppsStore((s) => s.apps);
   const active = useAppActive();
   const onTiles = useUiStore((s) => s.settledPage === PageId.Tiles);
@@ -40,6 +43,8 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
     load();
     return onNotificationsChanged(load);
   }, [live, wantsShade]);
+  // Keep progress and timers current while a live card can be seen.
+  useLivePolling(live && liveInGlance && liveNow.length > 0);
   useEffect(() => {
     if (live && wantsCalendar) void refreshCalendarCache(hiddenCalendars ?? []);
   }, [live, wantsCalendar, hiddenCalendars, now]);
@@ -53,6 +58,8 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
         events,
         notifs,
         chats,
+        live: liveNow,
+        liveInGlance,
         apps: glanceApps,
         appInfo: (pkg) => {
           const app = installed.find((a) => a.packageName === pkg);
@@ -65,6 +72,6 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
         },
         open: (key) => void openNotification(key),
       }),
-    [now, off, cards, events, notifs, chats, glanceApps, installed],
+    [now, off, cards, events, notifs, chats, liveNow, liveInGlance, glanceApps, installed],
   );
 }

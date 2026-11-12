@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.18',
+    date: '2026-11-12',
+    changes: [
+      { kind: 'new', text: 'Live notifications can show in At a Glance instead of Root (Settings → At a Glance → Live notifications): a full card with its buttons, and the progress bar, segmented ones too, along the bottom edge.' },
+      { kind: 'fixed', text: 'Swiping away an At a Glance card that is not a chat no longer crashes the launcher.' },
+      { kind: 'fixed', text: 'WhatsApp's doubled "Mark as read" button shows once.' },
+    ],
+  },
+  {
     version: '1.11.17',
     date: '2026-11-11',
     changes: [

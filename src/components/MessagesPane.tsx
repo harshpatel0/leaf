@@ -241,6 +241,18 @@ function SmallCard({ item }: { item: GlanceItem }) {
   const { width } = useWindowDimensions();
   const x = useSharedValue(0);
   const Icon = item.Icon;
+  const finish = (dir: 'clear' | 'off') => {
+    haptics.step();
+    dismissGlance(item);
+    if (dir === 'off' && item.live) {
+      // Live things have their own switch: left-swipe keeps just this app off the live cards.
+      useUiStore.getState().hideFromLive(item.live.packageName);
+      toast(`${item.live.appLabel} hidden from Live. Bring it back in Settings → Hidden from Live`);
+    } else if (dir === 'off') {
+      useUiStore.getState().toggleGlance(item.source);
+      toast(`${GLANCE_SOURCES.find((g) => g.id === item.source)?.label ?? 'This'} turned off. Turn it back on in Settings → At a Glance`);
+    }
+  };
   // Swipe right to clear this one; left to switch the whole source off (they cannot be queued as reminders).
   const pan = Gesture.Pan()
     .activeOffsetX([-14, 14])
@@ -258,14 +270,6 @@ function SmallCard({ item }: { item: GlanceItem }) {
         x.value = withSpring(0, SPRING);
       }
     });
-  const finish = (dir: 'clear' | 'off') => {
-    haptics.step();
-    dismissGlance(item);
-    if (dir === 'off') {
-      useUiStore.getState().toggleGlance(item.source);
-      toast(`${GLANCE_SOURCES.find((g) => g.id === item.source)?.label ?? 'This'} turned off. Turn it back on in Settings → At a Glance`);
-    }
-  };
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const hint = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, x.value / COMMIT_PX)) }));
   const offHint = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, -x.value / COMMIT_PX)) }));
@@ -411,7 +415,8 @@ const ChatCard = memo(function ChatCard({ chat }: { chat: NativeMessageNotificat
 
             {chat.actions.length > 0 ? (
               <View style={styles.actions}>
-                {chat.actions.map((a) => (
+                {/* WhatsApp lists "Mark as read" twice: show each title once. */}
+                {chat.actions.filter((a, i, all) => all.findIndex((o) => o.title === a.title) === i).map((a) => (
                   <PressableSurface
                     key={a.index}
                     material="inset"

@@ -1,9 +1,9 @@
-import { AppWindow, CalendarDays, CloudLightning, CloudRain, Hourglass, KeyRound, ListChecks, MessageCircle, Package, PhoneMissed, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
+import { AppWindow, CalendarDays, CloudLightning, CloudRain, Hourglass, KeyRound, ListChecks, MessageCircle, Package, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 
 import type { RootCard } from '@/data/rootStore';
 import { specFor } from '@/live/ownLiveUpdates';
-import type { NativeActiveNotification, NativeMessageNotification } from '@/native/notifications';
+import type { NativeActiveNotification, NativeLiveNotification, NativeMessageNotification } from '@/native/notifications';
 import { daysLabel, daysUntil } from '@/root/widgets/CountdownWidget';
 import { whenLabel as todoWhen, todoLists } from '@/root/widgets/TodoWidget';
 import { whenLabel as eventWhen, type UpcomingEvent } from '@/root/widgets/calendar/upcoming';
@@ -25,6 +25,7 @@ export const GLANCE_SOURCES = [
   { id: 'weather', label: 'Weather', description: 'Rain or a thunderstorm coming, high UV, strong wind', Icon: CloudRain },
   { id: 'apps', label: 'Other apps', description: 'Notifications from apps you choose, even ones that do not work with Leaf', Icon: AppWindow },
   { id: 'sports', label: 'Sports', description: 'A live game on your Sports card', Icon: Trophy },
+  { id: 'live', label: 'Live notifications', description: 'Downloads, timers, rides and other live updates as full cards, with their progress along the bottom. Off: they stay in Root', Icon: Radio },
 ] as const;
 
 export type GlanceSourceId = (typeof GLANCE_SOURCES)[number]['id'];
@@ -45,6 +46,8 @@ export interface GlanceItem {
   time?: number;
   /** A chat: the front card lets you reply. */
   chat?: NativeMessageNotification;
+  /** A live notification: the front card is shown in full, with its buttons and progress bar. */
+  live?: NativeLiveNotification;
 }
 
 export interface GlanceInput {
@@ -54,6 +57,9 @@ export interface GlanceInput {
   events: UpcomingEvent[];
   notifs: NativeActiveNotification[];
   chats: NativeMessageNotification[];
+  /** Live notifications, and whether they are shown here (Settings) rather than in Root. */
+  live: NativeLiveNotification[];
+  liveInGlance: boolean;
   /** Apps forwarded by the user (package names), and how to show one. */
   apps: string[];
   appInfo: (packageName: string) => { label: string; iconUri: string | null };
@@ -194,6 +200,21 @@ function fromApps(i: GlanceInput, shown: Set<string>): GlanceItem[] {
     });
 }
 
+/** Live notifications (downloads, timers, rides), each shown in full when in front. */
+function liveItems(i: GlanceInput): GlanceItem[] {
+  return i.live.map((n) => ({
+    id: `live:${n.key}`,
+    source: 'live' as const,
+    title: n.title || n.appLabel,
+    text: n.text ?? undefined,
+    Icon: Radio,
+    iconUri: i.appInfo(n.packageName).iconUri,
+    time: n.postTime,
+    onPress: () => i.open(n.key),
+    live: n,
+  }));
+}
+
 function messages(i: GlanceInput, skip: Set<string>): GlanceItem[] {
   return [...i.chats]
     .reverse()
@@ -215,6 +236,7 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
   const msgs = on('messages') ? messages(i, codeKeys) : [];
   const shown = new Set([...codeKeys, ...missed.map((c) => c.id.slice(5)), ...par.map((p) => p.id.slice(7)), ...msgs.map((m) => m.id.slice(5))]);
   return [
+    ...(i.liveInGlance && on('live') ? liveItems(i) : []),
     ...(on('leave') ? fromSpecs(i, 'commute', 'leave', TrainFront) : []),
     ...code,
     ...missed,

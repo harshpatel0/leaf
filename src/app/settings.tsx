@@ -341,6 +341,7 @@ export default function SettingsScreen() {
   const widgetsMatchTheme = useUiStore((state) => state.widgetsMatchTheme);
   const accentTone = useUiStore((state) => state.accentTone);
   const autoPinLive = useUiStore((state) => state.autoPinLive);
+  const liveInGlance = useUiStore((state) => state.liveInGlance);
   const useDrawers = useUiStore((state) => state.useDrawers);
   const doubleTapLock = useUiStore((state) => state.doubleTapLock);
   const [lockAccess, setLockAccess] = useState(() => isLockAccessEnabled());
@@ -1136,8 +1137,13 @@ export default function SettingsScreen() {
               label={source.label}
               description={source.description}
               keywords={`at a glance ${source.label}`}
-              value={!glanceOff.includes(source.id)}
-              onValueChange={() => useUiStore.getState().toggleGlance(source.id)}
+              value={source.id === 'live' ? liveInGlance && !glanceOff.includes('live') : !glanceOff.includes(source.id)}
+              onValueChange={(on) => {
+                if (source.id !== 'live') return useUiStore.getState().toggleGlance(source.id);
+                // Live notifications move here from Root; on makes sure the source itself is not switched off.
+                useUiStore.getState().setLiveInGlance(on);
+                if (on && glanceOff.includes('live')) useUiStore.getState().toggleGlance('live');
+              }}
             />
           ))}
           <Row

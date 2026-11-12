@@ -29,7 +29,8 @@ export function LiveCard() {
   const fonts = useFontFamily();
   const now = useNow();
 
-  const hiddenHere = pinned && !showPinnedInRoot;
+  const inGlance = useUiStore((state) => state.liveInGlance);
+  const hiddenHere = (pinned && !showPinnedInRoot) || inGlance;
   const items = hiddenHere ? [] : live.slice(0, MAX_LIVE);
   // Keep what's shown current (progress, text, timers) while it's on screen.
   // (Only while Root is showing - it isn't drawn anywhere else.)

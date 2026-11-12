@@ -12,6 +12,7 @@ import { dismissGlance, glanceSig, useDismissed } from '@/glance/dismissed';
 import { useGlanceItems } from '@/glance/useGlanceItems';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { LiveNotificationView, LiveProgressBar } from '@/root/live/LiveNotificationView';
 import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
 import { launchApp } from '@/native/apps';
 import { chatPicture, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
@@ -143,8 +144,21 @@ function StackCard({ k, progress, drop, item, count, front }: { k: number; progr
   const fade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, k - progress.value)) }));
   return (
     <Animated.View style={[front ? null : StyleSheet.absoluteFill, style]} pointerEvents={front ? 'auto' : 'none'}>
-      {item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front} />}
+      {item.live && front ? <LiveFullCard item={item} /> : item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front} />}
     </Animated.View>
+  );
+}
+
+/** A live notification in front: the whole card (title, text, buttons), its progress bar running along the bottom edge. */
+function LiveFullCard({ item }: { item: GlanceItem }) {
+  if (!item.live) return null;
+  return (
+    <Surface material="card" radius={18} style={styles.liveCard}>
+      <LiveNotificationView item={item.live} barBelow />
+      <View style={styles.bottomBar} pointerEvents="none">
+        <LiveProgressBar item={item.live} />
+      </View>
+    </Surface>
   );
 }
 
@@ -330,6 +344,9 @@ function attachmentIcon(mime: string, color: string) {
 const styles = StyleSheet.create({
   wrap: { marginBottom: 14, width: '80%', alignSelf: 'center' },
   fill: { flex: 1 },
+  liveCard: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 16, overflow: 'hidden' },
+  // Flush with the card's bottom edge; the card's rounded corners clip its ends.
+  bottomBar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   card: { paddingHorizontal: 10, paddingVertical: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },

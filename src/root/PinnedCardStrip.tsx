@@ -96,7 +96,8 @@ function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
 function PinnedLiveStrip() {
   // Media never pins here - pin the Media widget for that.
   const live = useVisibleLive();
-  const items = live.slice(0, MAX_PINNED_LIVE);
+  const inGlance = useUiStore((state) => state.liveInGlance);
+  const items = inGlance ? [] : live.slice(0, MAX_PINNED_LIVE);
   useLivePolling(items.length > 0);
   if (items.length === 0) return null;
 
