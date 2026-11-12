@@ -80,7 +80,7 @@ const COLUMNS = 5;
 const CELL_PAD = 4;
 /** Swipe-down held this long (without lifting) peeks every drawer open. */
 const HOLD_MS = 420;
-/** Pulled this far (px), letting go opens Conversations; less and the veil slides back up. */
+/** Pulled this far (px), letting go opens the At a Glance screen; less and the veil slides back up. */
 const PULL_COMMIT_PX = 110;
 /** The hold counts from when the finger stops moving (this much or less between updates, px), so a slow swipe isn't mistaken for it. */
 const STILL_PX = 4;

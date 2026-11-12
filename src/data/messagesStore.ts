@@ -18,7 +18,7 @@ import {
 export const messagesVeil = {
   progress: makeMutable(0),
   drag: makeMutable(0),
-  /** How far Tiles is lifted (px) so the Conversations card you're replying on clears the keyboard. */
+  /** How far Tiles is lifted (px) so the At a Glance card you're replying on clears the keyboard. */
   lift: makeMutable(0),
 };
 

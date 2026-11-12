@@ -156,7 +156,7 @@ const PAGES: {
   { id: "apps", title: "Apps & access", description: "Hidden apps, Digital Wellbeing, permissions", Icon: EyeOff },
   { id: "assistant", title: "Leaf Assistant", description: "Voice, search, pull down and lookups", Icon: Sparkles },
   { id: "glance", title: "At a Glance", description: "The card on Tiles and what shows up in it", Icon: Layers },
-  { id: "conversations", title: "Conversations", description: "Swipe-down pane and funny empty lines", Icon: MessageCircle },
+  { id: "conversations", title: "At a Glance screen", description: "The swipe-down screen and funny empty lines", Icon: MessageCircle },
   { id: "backup", title: "Backup & advanced", description: "Back up, restore and the connection log", Icon: Database },
   { id: "about", title: "About Leaf", description: "What’s new, tour, restart", Icon: History },
 ];
@@ -623,7 +623,7 @@ export default function SettingsScreen() {
             description={
               doubleTapLock && !lockAccess
                 ? "Needs Accessibility access - switch Leaf on in Android’s settings (toggle off and on to open them)"
-                : "Double tap a blank spot on a home page to lock the screen"
+                : undefined
             }
             keywords="lock screen sleep double tap accessibility"
             value={doubleTapLock}
@@ -649,7 +649,6 @@ export default function SettingsScreen() {
               variant="nav"
               icon={<Droplet size={18} color={colors.textMuted} />}
               label="Accent theme"
-              description="Darken your accent for a dark theme, or lighten it for a light one"
               keywords="accent theme dark light darken lighten tone"
               value={accentTone === "light" ? "Lightened" : "Darkened"}
               onPress={() => setSheet("accentTone")}
@@ -659,7 +658,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<LayoutGrid size={18} color={colors.textMuted} />}
             label="Surface style"
-            description="How tiles and cards are drawn"
             keywords="classic glass frosted tile"
             value={SURFACE_STYLE_LABEL[surfaceStyle]}
             onPress={() => setSheet("surface")}
@@ -707,7 +705,6 @@ export default function SettingsScreen() {
               variant="nav"
               icon={<Wallpaper size={18} color={colors.textMuted} />}
               label="Change wallpaper"
-              description="Opens Android's wallpaper picker · Leaf updates when you're back"
               keywords="system wallpaper"
               onPress={() =>
                 void IntentLauncher.startActivityAsync(
@@ -736,7 +733,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<LayoutPanelLeft size={18} color={colors.textMuted} />}
             label="Drawer position"
-            description="Top, middle or bottom · left, centre or right"
             keywords="align layout place drawers"
             value={DRAWER_POSITION_LABEL(drawerVertical, drawerHorizontal)}
             onPress={() => setSheet("drawerPosition")}
@@ -763,7 +759,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Wand2 size={18} color={colors.textMuted} />}
             label="Auto-categorise"
-            description="Sort apps into Productivity, Creativity, Social, Entertainment, Lifestyle and Games"
             keywords="drawers sort organise organize categories"
             onPress={() => setSheet("autoCategorise")}
           />
@@ -822,7 +817,6 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Rows3 size={18} color={colors.textMuted} />}
             label="Slim pinned cards"
-            description="Shorter pinned strips with smaller text, one line each"
             keywords="pinned strip compact small thin"
             value={slimPinned}
             onValueChange={(on) => useUiStore.getState().setSlimPinned(on)}
@@ -830,7 +824,7 @@ export default function SettingsScreen() {
           <Row
             variant="toggle"
             icon={<Rows3 size={18} color={colors.textMuted} />}
-            label="Pinned cards in the flyout menu"
+            label="Pinned cards in the Cards menu"
             description="The menu on Root’s left edge lists each card as its pinned strip, with live info · off: just each widget’s name"
             keywords="cards menu jump flyout pinned strip list names root"
             value={jumpPinnedLook}
@@ -840,7 +834,6 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Shrink size={18} color={colors.textMuted} />}
             label="Compact cards"
-            description="Root cards with less padding and a smaller title"
             keywords="root cards small smaller compact dense"
             value={compactCards}
             onValueChange={(on) => useUiStore.getState().setCompactCards(on)}
@@ -884,7 +877,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<EyeOff size={18} color={colors.textMuted} />}
             label="Hidden from Live"
-            description="Apps kept off the Live card"
             keywords="live notification hide"
             value={liveHiddenCount === 0 ? "None" : String(liveHiddenCount)}
             onPress={() => setSheet("liveHidden")}
@@ -899,7 +891,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Layers size={18} color={colors.textMuted} />}
             label="Manage cards"
-            description="Every card on Root and its settings, all on one page"
             keywords="cards settings manage all widgets configure position name"
             value={String(rootCards.length)}
             onPress={() => goTo("manage")}
@@ -1047,7 +1038,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<EyeOff size={18} color={colors.textMuted} />}
             label="Hidden apps"
-            description="Pick apps to keep out of Tiles, the Drawer and search"
             keywords="hide"
             value={hiddenCount === 0 ? "None" : String(hiddenCount)}
             onPress={() => setSheet("hidden")}
@@ -1079,7 +1069,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Timer size={18} color={colors.textMuted} />}
             label="Digital Wellbeing"
-            description="Limit how much you use an app, gently or strictly"
             keywords="app limiter limit screen time block focus"
             onPress={() => router.push("/wellbeing")}
           />
@@ -1124,7 +1113,6 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Layers size={18} color={colors.textMuted} />}
             label="At a Glance card on Tiles"
-            description="A slim card just above the search bar for what matters now. Swipe up for the next one"
             keywords="at a glance messages strip card tiles home slim notification reply chat"
             value={messageStrip}
             onValueChange={(on) => useUiStore.getState().setMessageStrip(on)}
@@ -1162,12 +1150,12 @@ export default function SettingsScreen() {
 
           {on("conversations") ? (
             <>
-          <Row variant="header" label="Conversations" />
+          <Row variant="header" label="At a Glance screen" />
           <Row
             variant="toggle"
             icon={<MessageCircle size={18} color={colors.textMuted} />}
             label="Cheeky empty lines"
-            description="When Conversations is empty, allow a few jokes that poke at you a little (like “very unpopular”)"
+            description="When the At a Glance screen is empty, allow a few jokes that poke at you a little (like “very unpopular”)"
             keywords="messages empty no messages jokes funny cheeky humour"
             value={cheekyEmpty}
             onValueChange={(on) => useUiStore.getState().setCheekyEmpty(on)}
@@ -1182,7 +1170,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Download size={18} color={colors.textMuted} />}
             label="Back up to a file"
-            description="Your settings, cards, drawers and pinned tiles, saved as one file in a folder you pick"
             keywords="backup export save file"
             onPress={confirmBackup}
           />
@@ -1209,7 +1196,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<ScrollText size={18} color={colors.textMuted} />}
             label="View the connection log"
-            description="Requests, filtered by service, card or purpose, with a summary of who asks the most"
             keywords="connection log requests view summary filter service purpose debug"
             value={connectionLog ? "On" : "Off"}
             onPress={() => setSheet("connectionLog")}
@@ -1236,7 +1222,6 @@ export default function SettingsScreen() {
                 variant="nav"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Ask Leaf Assistant"
-                description="Or tap the sparkle in a search bar, or find it in the Leaf menu"
                 keywords="assistant try ask question"
                 onPress={() => useAssistantSheet.getState().show()}
               />
@@ -1244,7 +1229,6 @@ export default function SettingsScreen() {
                 variant="nav"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Pull down to ask"
-                description="Pull a blob down and let go: it drops into Leaf Assistant"
                 keywords="assistant pull down swipe camera blob gesture invoke"
                 value={PULL_DOWN_OPTIONS.find((o) => o.value === assistantPullDown)?.label ?? "Off"}
                 onPress={() => setSheet("pullDown")}
@@ -1332,7 +1316,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<History size={18} color={colors.textMuted} />}
             label="What’s new"
-            description="Every change, version by version"
             keywords="changelog whats new updates release notes versions history changes"
             onPress={() => useChangelogStore.getState().setOpen(true)}
           />
@@ -1340,7 +1323,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Compass size={18} color={colors.textMuted} />}
             label="Take the tour"
-            description="An overview of everything Leaf can do"
             keywords="tour features overview guide help tips walkthrough gestures"
             onPress={() => router.push("/tour")}
           />
@@ -1348,7 +1330,6 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Sparkles size={18} color={colors.textMuted} />}
             label="Show the overview again"
-            description="How Leaf works, then the setup - background, colour, drawers - once more"
             keywords="overview onboarding setup tour intro welcome walkthrough"
             onPress={() => router.push("/onboarding")}
           />

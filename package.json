@@ -1,6 +1,6 @@
 {
   "name": "canopy",
-  "version": "1.11.22",
+  "version": "1.11.23",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/cascadia-code": "^0.4.1",

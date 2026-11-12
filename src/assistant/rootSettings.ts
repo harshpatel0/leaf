@@ -19,7 +19,7 @@ const ui = () => useUiStore.getState();
 export const ROOT_SETTINGS: RootSetting[] = [
   { id: 'pinnedStripOnRoot', label: 'Keep pinned cards on screen', words: ['pinned strip', 'pinned cards on screen', 'keep pinned cards', 'pinned strip on root', 'strip on root'], get: () => ui().pinnedStripOnRoot, set: (on) => ui().setPinnedStripOnRoot(on) },
   { id: 'slimPinned', label: 'Slim pinned cards', words: ['slim pinned cards', 'slim pinned', 'slim strip', 'slim pinned strip', 'thin pinned cards'], get: () => ui().slimPinned, set: (on) => ui().setSlimPinned(on) },
-  { id: 'jumpPinnedLook', label: 'Pinned cards in the flyout menu', words: ['flyout menu', 'flyout', 'cards menu', 'jump menu', 'pinned cards in the menu'], get: () => ui().jumpPinnedLook, set: (on) => ui().setJumpPinnedLook(on) },
+  { id: 'jumpPinnedLook', label: 'Pinned cards in the Cards menu', words: ['flyout menu', 'flyout', 'cards menu', 'jump menu', 'pinned cards in the menu'], get: () => ui().jumpPinnedLook, set: (on) => ui().setJumpPinnedLook(on) },
   { id: 'compactCards', label: 'Compact cards', words: ['compact cards', 'compact root', 'compact mode', 'compact', 'smaller cards', 'dense cards'], get: () => ui().compactCards, set: (on) => ui().setCompactCards(on) },
   { id: 'ownLiveUpdates', label: 'Live notifications for running cards', words: ['live notifications', 'live updates', 'ongoing notifications', 'running card notifications', 'live notification'], get: () => ui().ownLiveUpdates, set: (on) => ui().setOwnLiveUpdates(on) },
   { id: 'showPinnedInRoot', label: 'Show pinned widgets in Root', words: ['pinned widgets in root', 'pinned in root', 'pinned widgets', 'pinned cards in the feed'], get: () => ui().showPinnedInRoot, set: (on) => ui().setShowPinnedInRoot(on) },

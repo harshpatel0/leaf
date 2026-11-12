@@ -29,6 +29,9 @@ import { haptics } from '@/utils/haptics';
 /** k modulo count, for any whole k (the stack goes round in both directions). */
 const wrap = (k: number, count: number) => ((k % count) + count) % count;
 
+/** The opened card's width and height ease on this spring (driven per frame, so the contents follow the frame). */
+const GROW_SPRING = { duration: 520, dampingRatio: 0.9 };
+
 /** A card opening or closing grows and shrinks gently (its height eases, the contents fade over it). */
 const GROW = {
   duration: 480,
@@ -75,9 +78,14 @@ export function GlanceStrip() {
   // The front card opened out: the whole strip widens, and the frost veil plays over it as it opens or closes.
   const [open, setOpen] = useState(false);
   const [veilRun, setVeilRun] = useState(0);
+  // While the front card is changing size, its height must not be taken as the closed height.
+  const holdSlim = useRef(false);
   const toggle = () => {
     haptics.step();
-    LayoutAnimation.configureNext(GROW);
+    holdSlim.current = true;
+    setTimeout(() => {
+      holdSlim.current = false;
+    }, 800);
     setVeilRun((n) => n + 1);
     setOpen((o) => !o);
   };
@@ -149,7 +157,7 @@ export function GlanceStrip() {
   if (!count || paneOpen) return null;
   return (
     <GestureDetector gesture={gesture}>
-      <View style={styles.wrap} onLayout={(e) => !open && setSlimH(e.nativeEvent.layout.height)}>
+      <View style={styles.wrap} onLayout={(e) => !open && !holdSlim.current && setSlimH(e.nativeEvent.layout.height)}>
         {[base, base + 1, base + 2].slice(0, Math.min(3, count)).map((k) => (
           <StackCard key={k} k={k} progress={progress} drop={drop} item={items[wrap(k, count)]} count={count} front={k === base} open={open && k === base} onToggle={toggle} veilRun={veilRun} slimH={slimH} />
         ))}
@@ -189,11 +197,52 @@ function StackCard({ k, progress, drop, item, count, front, open, onToggle: togg
       transform: [{ translateY: -LIFT_PX * Math.sin(Math.PI * p) + 10 * p }, { scale: 1 - 0.14 * p }],
     };
   });
+  // Opening or closing, the front card's frame eases from its old size to its new one. The wrapper's width (margins) and height are
+  // driven here each frame and the card fills it, so the contents follow the frame rather than jumping to the final size first.
+  const grow = useSharedValue(open ? 1 : 0);
+  const animH = useSharedValue(-1);
+  const [resizing, setResizing] = useState(false);
+  const natural = useRef(0);
+  const waiting = useRef(false);
+  useEffect(() => {
+    grow.value = withSpring(open ? 1 : 0, GROW_SPRING);
+  }, [open, grow]);
+  const growStyle = useAnimatedStyle(() => ({
+    marginHorizontal: `${-8.75 * grow.value}%`,
+    height: animH.value === -1 ? 'auto' : animH.value,
+  }));
+  const onNatural = (h: number) => {
+    if (h <= 0) return;
+    natural.current = h;
+    if (!waiting.current) return;
+    waiting.current = false;
+    animH.value = withSpring(h, GROW_SPRING, (done) => {
+      if (!done) return;
+      animH.value = -1;
+      runOnJS(setResizing)(false);
+    });
+  };
+  const toggleHere = () => {
+    // Hold the current height; the new contents' measured height then says where it goes.
+    if (natural.current > 0) {
+      animH.value = natural.current;
+      waiting.current = true;
+      setResizing(true);
+      // Same height either way (no new layout comes): let go.
+      setTimeout(() => {
+        if (!waiting.current) return;
+        waiting.current = false;
+        animH.value = -1;
+        setResizing(false);
+      }, 400);
+    }
+    toggle();
+  };
   // Text and buttons appear as the card arrives at the front.
   const fade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, k - progress.value)) }));
   return (
-    <Animated.View style={[front ? (open ? styles.wide : null) : [StyleSheet.absoluteFill, slimH ? { height: slimH } : null], style]} pointerEvents={front ? 'auto' : 'none'}>
-      {item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front} open={open} onToggle={toggle} />}
+    <Animated.View style={[front ? growStyle : [StyleSheet.absoluteFill, slimH ? { height: slimH } : null], style]} pointerEvents={front ? 'auto' : 'none'}>
+      {item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front || resizing} open={open} onToggle={toggleHere} onNatural={onNatural} />}
       {front ? (
         <View pointerEvents="none" style={styles.veilClip}>
           <ExpandVeil run={veilRun} expanding={open} />
@@ -316,7 +365,7 @@ export function LiveFullBody({ item, onClose }: { item: GlanceItem; onClose?: ()
 }
 
 /** Anything but a chat: an icon, a headline, one line under it. */
-function GlanceCard({ item, count, fade, fill, open, onToggle }: { item: GlanceItem; count?: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean; open?: boolean; onToggle?: () => void }) {
+function GlanceCard({ item, count, fade, fill, open, onToggle, onNatural }: { item: GlanceItem; count?: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean; open?: boolean; onToggle?: () => void; onNatural?: (h: number) => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const Icon = item.Icon;
@@ -326,8 +375,10 @@ function GlanceCard({ item, count, fade, fill, open, onToggle }: { item: GlanceI
   // A live or now-playing card opened out is the same card, grown (so its height can ease), with its own contents.
   const full = !!open && !!onToggle && !!(item.live || item.media);
   return (
-    <Surface material="card" radius={18} style={[styles.card, full && item.live ? styles.liveCard : null, full && item.media ? styles.mediaCard : null, fill ? styles.fill : null, item.live ? styles.clip : null]}>
+    <Surface material="card" radius={18} style={[fill ? styles.fill : null, fill || item.live ? styles.clip : null]}>
       {backdrop && item.media?.artUri ? <MediaBackdropFill uri={item.media.artUri} /> : null}
+      {/* The padding lives here, not on the Surface, so this view's height is the card's natural height whatever size the Surface is mid-grow. */}
+      <View style={[styles.card, full && item.live ? styles.liveCard : null, full && item.media ? styles.mediaCard : null]} onLayout={(e) => onNatural?.(e.nativeEvent.layout.height)}>
       {full && item.live ? <LiveFullBody item={item} onClose={onToggle} /> : null}
       {full && item.media ? <MediaFullBody item={item} onClose={onToggle} /> : null}
       {full ? null : <Pressable style={styles.row} onPress={expandable ? onToggle : undefined} onLongPress={item.media ? goToMediaCard : showListing}>
@@ -369,6 +420,7 @@ function GlanceCard({ item, count, fade, fill, open, onToggle }: { item: GlanceI
           <Text style={[styles.openLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>{item.source === 'codes' ? 'Copy code' : 'Open'}</Text>
         </Pressable>
       ) : null}
+      </View>
       {item.live ? (
         <View style={styles.bottomBar} pointerEvents="none">
           <LiveProgressBar item={item.live} />
@@ -521,8 +573,7 @@ function attachmentIcon(mime: string, color: string) {
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: 14, width: '80%', alignSelf: 'center' },
-  // Opened, the front card reaches 94% of the screen width (the strip is 80%: 7% more each side of it, as a share of the strip).
-  wide: { marginHorizontal: '-8.75%' },
+  // Opened, the front card reaches 94% of the screen width (the strip is 80%: 7% more each side of it, as a share of the strip = 8.75%, see growStyle).
   veilClip: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 18, overflow: 'hidden' },
   fill: { flex: 1 },
   clip: { overflow: 'hidden' },

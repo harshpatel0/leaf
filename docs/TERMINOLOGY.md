@@ -1,0 +1,68 @@
+# Leaf terminology
+
+One name per thing, in UI copy, code comments, commits and chat. Agreed 2026-11-12.
+
+## Pages (the pager, left to right)
+
+| Term | What it is | Code |
+|---|---|---|
+| **Root** | Left page: the feed of cards | `PageId.Root`, `RootPage` |
+| **Tiles** | Middle page, the default home: pinned tiles, drawers, the pinned strip, the At a Glance card | `PageId.Tiles`, `TilesPage` |
+| **Drawer page** | Right page: every app, A to Z | `PageId.Drawer`, `DrawerPage` |
+
+"Page" always means one of these three. Anything that slides over a page is a **screen**, **sheet** or **menu**.
+
+## Always on screen
+
+| Term | What it is | Code |
+|---|---|---|
+| **Search bar** | The bottom pill. Tap = search, hold = Leaf menu | `BottomBar`, `SearchOverlay` |
+| **Leaf button** | The button at the right end of the search bar | `BottomBar` |
+| **Leaf menu** | The list that opens when you hold the search bar | `BottomBar` |
+| **Cards menu** | The menu on Root's left edge that jumps to a card | `RootJumpMenu` (UI: "flyout menu") |
+| **Pinned strip** | Slim strips of pinned cards at the top | `PinnedStrip`, `StickyPinnedStrip` |
+
+## Tiles and drawers
+
+| Term | What it is |
+|---|---|
+| **Tile** | An app, shortcut or folder icon |
+| **Pinned tile** | A tile kept on Tiles (the tray that tucks away) |
+| **Folder** | A group of tiles that opens as a unit |
+| **Drawer** | A named group of apps on Tiles (a category) that you open. It is NOT the Drawer page. Say "Drawer page" for the all-apps page |
+
+## Cards
+
+| Term | What it is | Code |
+|---|---|---|
+| **Card** | A widget on Root | `WidgetDefinition`, `CardFrame` |
+| **Pinned card** | A Root card shown as a strip in the pinned strip | `pinnedStore` |
+| **Expanded / collapsed** | A Root card open or folded to its title | `card.collapsed` |
+| **Full screen card** | A Root card given the whole screen | `CardFrame` fullscreen |
+| **Live card** | The Root card for live notifications (downloads, timers, rides) | |
+
+## At a Glance
+
+| Term | What it is | Code |
+|---|---|---|
+| **At a Glance card** | The slim stack above the search bar on Tiles | `GlanceStrip` |
+| **Glance item** | One thing in it (a message, code, parcel, game...) | `GlanceItem` |
+| **Glance source** | A kind of item you can switch on or off ("What shows up") | `GLANCE_SOURCES` |
+| **At a Glance screen** | The full listing you pull down to, or reach by holding the card | `MessagesPane` (the UI no longer says "Conversations") |
+| **Opened out** | An At a Glance card tapped open (wider, with its contents) | `open` |
+
+## Overlays
+
+| Term | What it is |
+|---|---|
+| **Settings** | The Settings screen (`/settings`), made of **sections** (Home & Tiles, Look & feel...) holding **rows** |
+| **Sheet** | A panel from the bottom: option pickers, Connections, Card data |
+| **Leaf Assistant** | The ask-anything sheet. Rules plus a classifier, never generative |
+| **Setup** | First-run onboarding (`/onboarding`); the **Tour** is the feature overview (`/tour`) |
+
+## Decisions
+
+- The At a Glance screen replaces "Conversations" everywhere.
+- "Cards menu" replaces "flyout menu" and "jump menu" in the UI (code names stay).
+- "Drawer" is a group on Tiles; the all-apps page is always "Drawer page".
+- "Live notifications" are the things; "Live card" is only the Root card.

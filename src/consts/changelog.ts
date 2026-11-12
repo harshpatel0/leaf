@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.23',
+    date: '2026-11-12',
+    changes: [
+      { kind: 'fixed', text: 'At a Glance cards now ease open and shut: the frame grows smoothly in width and height with its contents, instead of stepping.' },
+      { kind: 'improved', text: 'Settings: removed subtext that only repeated the label. The Conversations section is now called At a Glance screen, and the flyout menu is the Cards menu.' },
+    ],
+  },
+  {
     version: '1.11.22',
     date: '2026-11-12',
     changes: [
