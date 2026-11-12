@@ -16,7 +16,6 @@ import { ChangelogSheet, showChangelogAfterUpdate } from '@/components/Changelog
 import { CommuteAlertSheet } from '@/root/widgets/commute/AlertSheet';
 import { ExploreSettingsSheet } from '@/components/ExploreSettingsSheet';
 import { SuperchargeSheet } from '@/assistant/SuperchargeSheet';
-import '@/share/registerShare';
 import { pruneRemovedCards } from '@/root/pruneRemovedCards';
 import { RestoreArchiveSheet } from '@/root/RestoreArchiveSheet';
 import { BottomBar } from '@/components/BottomBar';

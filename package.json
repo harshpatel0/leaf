@@ -1,7 +1,7 @@
 {
   "name": "canopy",
   "version": "1.11.25",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "dependencies": {
     "@expo-google-fonts/cascadia-code": "^0.4.1",
     "@expo-google-fonts/fira-code": "^0.4.1",
