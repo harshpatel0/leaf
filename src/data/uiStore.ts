@@ -6,9 +6,6 @@ import { DEFAULT_PAGE, PageId } from '@/consts/pages';
 import type { FontFamilyId } from '@/consts/fonts';
 import { DEFAULT_ACCENT, type AccentTone, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 
-export const MIN_UI_SCALE = 0.7;
-export const MAX_UI_SCALE = 1.5;
-
 export type IconSource = 'system' | 'lineart' | 'iconpack';
 
 /** Where drawers sit on Tiles: vertical band × horizontal alignment. */
@@ -45,8 +42,6 @@ interface UiState {
   /** Classic (flat, Ratio v2/v3) or Glass (frosted, Ratio v4+) tiles and cards. */
   surfaceStyle: SurfaceStyle;
   /** Global haptic strength, 0 (off) to 1. Subtle by default. */
-  /** 1 = normal; Leaf draws at this multiple of its usual size, from the next start (see LeafScale). */
-  uiScale: number;
   hapticStrength: number;
   /** Whether cards pinned to Tiles also stay in the Root feed. */
   showPinnedInRoot: boolean;
@@ -141,7 +136,6 @@ interface UiState {
   setAccent: (accent: string) => void;
   setAccentTone: (accentTone: AccentTone) => void;
   setSurfaceStyle: (surfaceStyle: SurfaceStyle) => void;
-  setUiScale: (uiScale: number) => void;
   setHapticStrength: (hapticStrength: number) => void;
   setShowPinnedInRoot: (showPinnedInRoot: boolean) => void;
   setAutoPinLive: (autoPinLive: boolean) => void;
@@ -212,7 +206,6 @@ export const useUiStore = create<UiState>()(
       accent: DEFAULT_ACCENT,
       accentTone: 'dark',
       surfaceStyle: 'classic',
-      uiScale: 1,
       hapticStrength: 0.4,
       showPinnedInRoot: true,
       autoPinLive: true,
@@ -270,7 +263,6 @@ export const useUiStore = create<UiState>()(
       setAccent: (accent) => set({ accent }),
       setAccentTone: (accentTone) => set({ accentTone }),
       setSurfaceStyle: (surfaceStyle) => set({ surfaceStyle }),
-      setUiScale: (uiScale) => set({ uiScale: Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, Math.round(uiScale * 20) / 20)) }),
       setHapticStrength: (hapticStrength) => set({ hapticStrength: Math.min(1, Math.max(0, hapticStrength)) }),
       setShowPinnedInRoot: (showPinnedInRoot) => set({ showPinnedInRoot }),
       setAutoPinLive: (autoPinLive) => set({ autoPinLive }),
@@ -347,7 +339,6 @@ export const useUiStore = create<UiState>()(
         accentTone: state.accentTone,
         surfaceStyle: state.surfaceStyle,
         hapticStrength: state.hapticStrength,
-        uiScale: state.uiScale,
         showPinnedInRoot: state.showPinnedInRoot,
         autoPinLive: state.autoPinLive,
         liveHiddenPackages: state.liveHiddenPackages,

@@ -28,8 +28,6 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   /** Whether the App Limiter's accessibility service is switched on in Android's settings. */
   isWellbeingAccessEnabled(): boolean;
   /** Hands the limiter its limits (JSON: package -> { mode, minutes, waitSeconds }). */
-  /** Saves Leaf's UI scale (1 = normal); it applies from the next start. */
-  setUiScale(scale: number): void;
   setWellbeingLimits(json: string): void;
   /** Closes the Save to Leaf window (when that is the one showing). */
   finishShare(): void;

@@ -8,7 +8,6 @@ import {
   EyeOff,
   Home,
   LayoutPanelLeft,
-  Maximize2,
   MessageCircle,
   Image as ImageIcon,
   KeyRound,
@@ -71,7 +70,6 @@ import {
   DrawerPositionSheet,
 } from "@/components/settings/DrawerPositionSheet";
 import { HapticsSheet } from "@/components/settings/HapticsSheet";
-import { UiScaleSheet } from "@/components/settings/UiScaleSheet";
 import { ConnectionLogSheet } from "@/components/settings/ConnectionLogSheet";
 import { SleepCardsSheet } from "@/components/settings/SleepCardsSheet";
 import { HiddenAppsSheet } from "@/components/settings/HiddenAppsSheet";
@@ -132,7 +130,6 @@ type SheetId =
   | "hidden"
   | "background"
   | "haptics"
-  | "uiScale"
   | "autoCategorise"
   | "liveHidden"
   | "glanceApps"
@@ -357,7 +354,6 @@ export default function SettingsScreen() {
   const backgroundSource = useBackgroundStore((state) => state.source);
   const presetId = useBackgroundStore((state) => state.presetId);
   const hapticStrength = useUiStore((state) => state.hapticStrength);
-  const uiScale = useUiStore((state) => state.uiScale);
   const demoMode = useUiStore((state) => state.demoMode);
   const showPinnedInRoot = useUiStore((state) => state.showPinnedInRoot);
   const pinnedStripOnRoot = useUiStore((state) => state.pinnedStripOnRoot);
@@ -723,14 +719,6 @@ export default function SettingsScreen() {
               <View style={[styles.swatch, { backgroundColor: accent }]} />
             }
             onPress={() => setSheet("accent")}
-          />
-          <Row
-            variant="nav"
-            icon={<Maximize2 size={18} color={colors.textMuted} />}
-            label="UI scale"
-            keywords="size zoom bigger smaller larger density display text scale"
-            value={`${Math.round(uiScale * 100)}%`}
-            onPress={() => setSheet("uiScale")}
           />
           <Row
             variant="nav"
@@ -1526,7 +1514,6 @@ export default function SettingsScreen() {
       />
       <BackgroundSheet visible={sheet === "background"} onClose={closeSheet} />
       <HapticsSheet visible={sheet === "haptics"} onClose={closeSheet} />
-      <UiScaleSheet visible={sheet === "uiScale"} onClose={closeSheet} />
       <AutoCategoriseSheet
         visible={sheet === "autoCategorise"}
         onClose={closeSheet}

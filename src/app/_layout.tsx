@@ -32,7 +32,6 @@ import { startInstalledAppsSync } from '@/data/installedAppsStore';
 import { startLiveSync } from '@/data/liveStore';
 import { useAppSheetStore } from '@/data/appSheetStore';
 import { useUiStore } from '@/data/uiStore';
-import { setUiScale } from '@/native/apps';
 import { setSmsCodes } from '@/native/notifications';
 import { startUsageSync } from '@/data/usageStore';
 import { startWellbeingSync } from '@/data/wellbeingStore';
@@ -100,8 +99,6 @@ export default function RootLayout() {
   const drawsPicture = THEME_SHOWS_WALLPAPER[theme] && backgroundUri !== null;
 
   useEffect(() => {
-    // The native side applies the UI scale before anything draws; keep its copy matching what is saved (a restore changes it).
-    setUiScale(useUiStore.getState().uiScale);
     // Reading codes from texts: the native side keeps its own copy of the switch (a restore can change it).
     setSmsCodes(useUiStore.getState().smsCodes);
     startInstalledAppsSync();

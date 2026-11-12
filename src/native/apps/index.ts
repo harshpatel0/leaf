@@ -55,11 +55,6 @@ export function isWellbeingAccessEnabled(): boolean {
   return typeof AppsModule.isWellbeingAccessEnabled === 'function' && AppsModule.isWellbeingAccessEnabled();
 }
 
-/** Hands the saved UI scale to the native side, which applies it when Leaf next starts (older builds: nothing). */
-export function setUiScale(scale: number): void {
-  if (typeof AppsModule.setUiScale === 'function') AppsModule.setUiScale(scale);
-}
-
 export function setWellbeingLimits(json: string): void {
   if (typeof AppsModule.setWellbeingLimits === 'function') AppsModule.setWellbeingLimits(json);
 }

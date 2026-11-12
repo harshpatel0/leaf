@@ -279,11 +279,6 @@ class AppsModule : Module() {
       enabled.split(':').any { it.equals(name.flattenToString(), true) || it.equals(name.flattenToShortString(), true) }
     }
 
-    // Settings -> UI scale: saved here, applied by the next start (see LeafScale).
-    Function("setUiScale") { scale: Double ->
-      LeafScale.write(context, scale.toFloat())
-    }
-
     Function("setWellbeingLimits") { json: String ->
       Wellbeing.setLimits(context, json)
     }
