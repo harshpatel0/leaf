@@ -6,6 +6,7 @@
       "name": "launcher",
       "dependencies": {
         "@expo-google-fonts/cascadia-code": "^0.4.1",
+        "@expo-google-fonts/comic-neue": "^0.4.1",
         "@expo-google-fonts/fira-code": "^0.4.1",
         "@expo-google-fonts/jost": "^0.4.2",
         "@expo-google-fonts/lexend": "^0.4.1",
@@ -238,6 +239,8 @@
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.4.1", "", { "dependencies": { "@eslint/core": "^0.17.0", "levn": "^0.4.1" } }, "sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA=="],
 
     "@expo-google-fonts/cascadia-code": ["@expo-google-fonts/cascadia-code@0.4.1", "", {}, "sha512-od96PdcTrJ38MlIQaej+U5nt6eB3Ovk1epseZNTJ+cIoPeJ4kUX1YcHBWUCAlzQDn7lYAZZGi2Z0WG0MVJgYwg=="],
+
+    "@expo-google-fonts/comic-neue": ["@expo-google-fonts/comic-neue@0.4.1", "", {}, "sha512-1kYFjZeSQnGFeMnwk/B7M3p+og5eW6QZLxjMeMiZ/7TnP2IEAdYo0Gjy3XH2TpoiBHS9PAwEHaETVthVPsF09Q=="],
 
     "@expo-google-fonts/fira-code": ["@expo-google-fonts/fira-code@0.4.1", "", {}, "sha512-b0fx07WCnZoM1epBJUfZQX36zs2W3ASfVneIsn1hNGc8xNHMBRDnI0vUdNJsb8ix0wkcilwJknyYhCoX5a3lMA=="],
 

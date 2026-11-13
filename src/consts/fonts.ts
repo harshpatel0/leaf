@@ -1,4 +1,4 @@
-export type FontFamilyId = 'jost' | 'space-grotesk' | 'glacial-indifference' | 'fira-code' | 'plus-jakarta-sans' | 'lexend' | 'source-serif' | 'cascadia-code';
+export type FontFamilyId = 'jost' | 'space-grotesk' | 'glacial-indifference' | 'fira-code' | 'plus-jakarta-sans' | 'lexend' | 'source-serif' | 'cascadia-code' | 'comic-neue';
 
 export interface FontWeights {
   regular: string;
@@ -18,9 +18,10 @@ export const FONT_FAMILY_LABEL: Record<FontFamilyId, string> = {
   lexend: 'Lexend',
   'source-serif': 'Source Serif 4',
   'cascadia-code': 'Cascadia Code',
+  'comic-neue': 'Comic Neue',
 };
 
-export const FONT_FAMILY_ORDER: FontFamilyId[] = ['jost', 'space-grotesk', 'glacial-indifference', 'plus-jakarta-sans', 'lexend', 'source-serif', 'fira-code', 'cascadia-code'];
+export const FONT_FAMILY_ORDER: FontFamilyId[] = ['jost', 'space-grotesk', 'glacial-indifference', 'plus-jakarta-sans', 'lexend', 'source-serif', 'fira-code', 'cascadia-code', 'comic-neue'];
 
 export const FONT_WEIGHTS: Record<FontFamilyId, FontWeights> = {
   jost: {
@@ -81,5 +82,13 @@ export const FONT_WEIGHTS: Record<FontFamilyId, FontWeights> = {
     semibold: 'CascadiaCode_600SemiBold',
     bold: 'CascadiaCode_700Bold',
     heavy: 'CascadiaCode_700Bold',
+  },
+  'comic-neue': {
+    // An open (OFL) take on Comic Sans. Regular + Bold used: medium falls back to Regular, the rest to Bold.
+    regular: 'ComicNeue_400Regular',
+    medium: 'ComicNeue_400Regular',
+    semibold: 'ComicNeue_700Bold',
+    bold: 'ComicNeue_700Bold',
+    heavy: 'ComicNeue_700Bold',
   },
 };

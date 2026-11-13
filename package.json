@@ -4,6 +4,7 @@
   "main": "index.js",
   "dependencies": {
     "@expo-google-fonts/cascadia-code": "^0.4.1",
+    "@expo-google-fonts/comic-neue": "^0.4.1",
     "@expo-google-fonts/fira-code": "^0.4.1",
     "@expo-google-fonts/jost": "^0.4.2",
     "@expo-google-fonts/lexend": "^0.4.1",

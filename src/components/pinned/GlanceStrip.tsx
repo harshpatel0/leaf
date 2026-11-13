@@ -1,14 +1,14 @@
 import { ChevronRight, ChevronUp, Settings, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Image as ExpoImage } from 'expo-image';
-import { Image, LayoutAnimation, Pressable, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, Keyboard, LayoutAnimation, Pressable, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { PageId } from '@/consts/pages';
 import { usePagerGesture } from '@/context/PagerGestureContext';
-import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
-import { messagesVeil, useMessagesStore } from '@/data/messagesStore';
+import { useMessagesStore } from '@/data/messagesStore';
+import { ReplyBox, type ReplyOrigin } from '@/components/pinned/ReplyBox';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { useRootStore } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
@@ -370,8 +370,8 @@ function GlanceCard({ item, count, fade, fill, open, onToggle, onNatural }: { it
   const fonts = useFontFamily();
   const Icon = item.Icon;
   const backdrop = useMediaBackdrop(item);
-  // Worth opening: a live one, one with something to do, or text too long for a line.
-  const expandable = !!onToggle && !!(item.live || item.media || item.onPress || (item.text && item.text.length > 30));
+  // Any card opens on a tap (to its whole text, and its button when it has one).
+  const expandable = !!onToggle;
   // A live or now-playing card opened out is the same card, grown (so its height can ease), with its own contents.
   const full = !!open && !!onToggle && !!(item.live || item.media);
   return (
@@ -454,36 +454,20 @@ function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMe
   const appIcon = useInstalledAppsStore((s) => s.apps.find((app) => app.packageName === chat.packageName)?.iconUri ?? null);
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState('');
-  // Replying: the page lifts so this card sits just above the keyboard.
-  const { height: windowH } = useWindowDimensions();
-  const { height: keyboard } = useReanimatedKeyboardAnimation();
-  const cardRef = useRef<View>(null);
-  const bottom = useSharedValue(0);
-  const active = useSharedValue(0);
-  const measure = () =>
-    cardRef.current?.measureInWindow((_x, y, _w, h) => {
-      // Measured where it sits now, lift included: take the lift back out.
-      bottom.value = y + h + messagesVeil.lift.value;
+  // Replying: the reply box lifts out of the card and floats over a darkened screen (ReplyBox) until the keyboard goes away.
+  const replyRef = useRef<View>(null);
+  const [origin, setOrigin] = useState<ReplyOrigin | null>(null);
+  const startReply = () => {
+    haptics.step();
+    replyRef.current?.measureInWindow((x, y, width, height) => {
+      setOrigin({ x, y, width, height });
+      setReplying(true);
     });
+  };
   // Closing the card puts the reply box away too.
   useEffect(() => {
     if (!open) setReplying(false);
   }, [open]);
-  useEffect(() => {
-    active.value = replying ? 1 : 0;
-    if (replying) measure();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [replying]);
-  useEffect(() => () => {
-    // Only the card being replied on holds the page up.
-    if (active.value) messagesVeil.lift.value = 0;
-  }, [active]);
-  useAnimatedReaction(
-    () => (active.value ? Math.max(0, bottom.value + 12 - (windowH + keyboard.value)) : 0),
-    (lift) => {
-      messagesVeil.lift.value = lift;
-    },
-  );
   const name = chat.title ?? chat.appLabel;
   const last = chat.messages[chat.messages.length - 1];
 
@@ -492,13 +476,15 @@ function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMe
     if (!body) return;
     setText('');
     haptics.step();
-    if (await replyToNotification(chat.key, body)) setReplying(false);
-    else haptics.error();
+    if (await replyToNotification(chat.key, body)) {
+      Keyboard.dismiss();
+      setReplying(false);
+    } else haptics.error();
   };
 
   return (
     <Surface material="card" radius={18} style={[styles.card, fill ? styles.fill : null]}>
-      <View ref={cardRef} collapsable={false} onLayout={() => replying && measure()}>
+      <View>
       <View style={styles.row}>
         <Pressable
           style={styles.main}
@@ -557,24 +543,15 @@ function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMe
         </Pressable>
       ) : null}
       {open && chat.canReply ? (
-        <Surface material="inset" radius={16} style={styles.reply}>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            onSubmitEditing={() => void send()}
-            onFocus={() => setReplying(true)}
-            onBlur={() => setReplying(false)}
-            returnKeyType="send"
-            placeholder="Reply"
-            placeholderTextColor={colors.textFaint}
-            style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
-          />
-          <Pressable hitSlop={8} onPress={() => void send()}>
-            <Send size={19} color={text.trim() ? colors.accent : colors.textFaint} />
-          </Pressable>
-        </Surface>
+        <Pressable ref={replyRef} collapsable={false} onPress={startReply} style={replying ? styles.hidden : null}>
+          <Surface material="inset" radius={16} style={styles.reply}>
+            <Text style={[styles.input, { color: colors.textFaint, fontFamily: fonts.regular }]}>Reply</Text>
+            <Send size={19} color={colors.textFaint} />
+          </Surface>
+        </Pressable>
       ) : null}
       </View>
+      <ReplyBox visible={replying} origin={origin} text={text} onChangeText={setText} onSend={() => void send()} onClose={() => setReplying(false)} />
     </Surface>
   );
 }
@@ -620,4 +597,5 @@ const styles = StyleSheet.create({
   appIcon: { width: 20, height: 20, borderRadius: 6 },
   reply: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, paddingHorizontal: 10, height: 34 },
   input: { flex: 1, fontSize: 14, padding: 0 },
+  hidden: { opacity: 0 },
 });

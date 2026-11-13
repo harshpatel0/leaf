@@ -40,6 +40,10 @@ const FILES: Record<FontFamilyId, { regular: number; bold: number }> = {
     regular: require('@expo-google-fonts/cascadia-code/400Regular/CascadiaCode_400Regular.ttf'),
     bold: require('@expo-google-fonts/cascadia-code/700Bold/CascadiaCode_700Bold.ttf'),
   },
+  'comic-neue': {
+    regular: require('@expo-google-fonts/comic-neue/400Regular/ComicNeue_400Regular.ttf'),
+    bold: require('@expo-google-fonts/comic-neue/700Bold/ComicNeue_700Bold.ttf'),
+  },
 };
 
 /** Which font the PDF is set in: the one Leaf is using, or Roboto (Android's own - always there). */

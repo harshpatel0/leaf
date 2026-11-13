@@ -93,7 +93,9 @@ const LIVE_CATEGORIES = ['transport', 'progress', 'service', 'status', 'sys', 'n
 /** An ordinary one-off notification: not ongoing, not a media/progress/live-update one (those are not news). */
 const plain = (n: NativeActiveNotification) =>
   !SYSTEM.test(n.packageName) &&
-  !n.isOngoing && !LIVE_CATEGORIES.includes(n.category ?? '') && n.progress == null && !n.progressIndeterminate && Object.keys(n.liveUpdateExtras ?? {}).length === 0;
+  !n.isOngoing && !LIVE_CATEGORIES.includes(n.category ?? '') && n.progress == null && !n.progressIndeterminate && !Object.keys(n.liveUpdateExtras ?? {}).some((k) => !LEGACY_PROGRESS_KEYS.test(k));
+/** Android's own progress extras, which can be on any notification (even Gmail's) without a bar: not a sign of a live update. */
+const LEGACY_PROGRESS_KEYS = /^android\.progress(Max|Indeterminate)?$/;
 
 /** The notification's text, joined. */
 const body = (n: NativeActiveNotification) => `${n.title ?? ''} ${n.text ?? ''}`;

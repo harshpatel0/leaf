@@ -174,9 +174,10 @@ export function MessagesPane() {
       </GestureDetector>
       {/* Swipe up from the bottom edge to send the veil back up. */}
       <GestureDetector gesture={pullUpEdge}>
-        <View style={[styles.edgeZone, { height: 44 + insets.bottom }]}>
+        {/* Rides with the veil (it is its bottom edge), so the handle slides in and out with it. */}
+        <Animated.View style={[styles.edgeZone, { height: 44 + insets.bottom }, veilStyle]}>
           <View style={[styles.grabPill, { bottom: insets.bottom + 12, backgroundColor: colors.textFaint }]} />
-        </View>
+        </Animated.View>
       </GestureDetector>
     </View>
   );

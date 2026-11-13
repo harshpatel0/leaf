@@ -83,7 +83,9 @@
             "./node_modules/@expo-google-fonts/cascadia-code/600SemiBold/CascadiaCode_600SemiBold.ttf",
             "./node_modules/@expo-google-fonts/cascadia-code/700Bold/CascadiaCode_700Bold.ttf",
             "./assets/fonts/GlacialIndifference-Regular.ttf",
-            "./assets/fonts/GlacialIndifference-Bold.ttf"
+            "./assets/fonts/GlacialIndifference-Bold.ttf",
+            "./node_modules/@expo-google-fonts/comic-neue/400Regular/ComicNeue_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/comic-neue/700Bold/ComicNeue_700Bold.ttf"
           ]
         }
       ],
