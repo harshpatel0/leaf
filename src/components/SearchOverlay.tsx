@@ -137,8 +137,13 @@ function AppResults({ query, onDone }: { query: string; onDone: () => void }) {
     const q = query.trim().toLowerCase();
     if (!q) return [];
     // Apps: prefix matches first, then anywhere in the name.
-    const starts = apps.filter((app) => app.label.toLowerCase().startsWith(q));
-    const contains = apps.filter((app) => !app.label.toLowerCase().startsWith(q) && app.label.toLowerCase().includes(q));
+    const starts: InstalledApp[] = [];
+    const contains: InstalledApp[] = [];
+    for (const app of apps) {
+      const label = app.label.toLowerCase();
+      if (label.startsWith(q)) starts.push(app);
+      else if (label.includes(q)) contains.push(app);
+    }
     const appHits: AppResult[] = [...starts, ...contains].slice(0, 16).map((app) => ({ kind: 'app', app }));
 
     // Shortcuts of visible apps whose label - or app name + label - matches ("chrome incog").

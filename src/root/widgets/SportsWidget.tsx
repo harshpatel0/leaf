@@ -1,13 +1,11 @@
 import { Image } from 'expo-image';
 import { Trophy } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { PageId } from '@/consts/pages';
 import type { RootCard } from '@/data/rootStore';
-import { useUiStore } from '@/data/uiStore';
 import { SETTLE_DELAY } from '@/root/settleDelay';
-import { useAppActive } from '@/hooks/useAppActive';
+import { usePolledRefresh } from '@/root/widgets/usePolledRefresh';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
@@ -53,44 +51,30 @@ function SportsBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
   const league = leagueOf(data);
   const colors = useColors();
   const fonts = useFontFamily();
-  const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
-  const appActive = useAppActive();
   const [error, setError] = useState<string | null>(null);
-  const updateRef = useRef(update);
-  const dataRef = useRef(data);
-  useEffect(() => {
-    updateRef.current = update;
-    dataRef.current = data;
-  });
 
   const games = data.games ?? [];
   const live = games.some((g) => g.state === 'in');
   const teamId = data.team?.id ?? null;
   const interval = live ? LIVE_MS : IDLE_MS;
 
-  useEffect(() => {
-    if (!(appActive && (onRoot || fullscreen))) return;
-    let cancelled = false;
-    const refresh = async () => {
+  usePolledRefresh({
+    fullscreen,
+    intervalMs: interval,
+    settleMs: SETTLE_DELAY.sports,
+    checkedAt: data.checkedAt,
+    resetKey: `${league.path}|${teamId}`,
+    refresh: async (cancelled) => {
       try {
         const next = teamId ? await fetchTeamGames(league, teamId) : await fetchScoreboard(league);
-        if (cancelled) return;
+        if (cancelled()) return;
         setError(null);
-        updateRef.current({ games: next, checkedAt: Date.now() });
+        update({ games: next, checkedAt: Date.now() });
       } catch {
-        if (!cancelled) setError('Couldn’t reach scores');
+        if (!cancelled()) setError('Couldn’t reach scores');
       }
-    };
-    const fresh = dataRef.current.checkedAt && Date.now() - dataRef.current.checkedAt < interval;
-    // A beat after landing, so the cards' first fetches don't all fire in the settle frame.
-    const first = fresh ? null : setTimeout(() => void refresh(), SETTLE_DELAY.sports);
-    const id = setInterval(refresh, interval);
-    return () => {
-      cancelled = true;
-      if (first) clearTimeout(first);
-      clearInterval(id);
-    };
-  }, [league, teamId, interval, appActive, onRoot, fullscreen]);
+    },
+  });
 
   const shown = pickGames(games, expanded || fullscreen ? 10 : 2);
 

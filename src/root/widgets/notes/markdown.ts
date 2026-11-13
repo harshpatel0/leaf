@@ -10,7 +10,7 @@
 
 export type BlockKind = 'text' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'bullet' | 'number' | 'todo' | 'done' | 'quote';
 
-export interface Block {
+interface Block {
   kind: BlockKind;
   /** Length of the marker at the start of the line ("- [ ] ", "## "). */
   prefix: number;
@@ -38,7 +38,7 @@ export function blockOf(line: string): Block {
   return { kind: 'text', prefix: 0 };
 }
 
-export type SpanStyle = 'bold' | 'italic' | 'strike' | 'code' | 'link';
+type SpanStyle = 'bold' | 'italic' | 'strike' | 'code' | 'link';
 
 export interface Span {
   text: string;

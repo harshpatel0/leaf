@@ -62,12 +62,12 @@ export interface TrafficData {
   weather?: RoadWeather | null;
 }
 
-export const DEFAULT_WAYS: Way[] = [{ id: 'direct', via: [] }];
+const DEFAULT_WAYS: Way[] = [{ id: 'direct', via: [] }];
 export const MAX_WAYS = 3;
 export const MAX_VIA = 3;
 export const NEARBY_RADIUS_M = 4000;
 /** Graph steps. */
-export const STEP_MIN = 20;
+const STEP_MIN = 20;
 
 const HERE_MS = 5 * 60_000;
 const DRIVES_MS = 5 * 60_000;
@@ -140,7 +140,7 @@ export function wayLabel(way: Way, drive?: Drive | null): string {
 }
 
 /** The departure times the graph asks about: now, then every STEP_MIN minutes. */
-export function outlookTimes(data: TrafficData, now: number): number[] {
+function outlookTimes(data: TrafficData, now: number): number[] {
   const hours = data.aheadHours ?? 3;
   const step = STEP_MIN * 60_000;
   // On the :00 / :20 / :40, skipping one that's only a moment after now.

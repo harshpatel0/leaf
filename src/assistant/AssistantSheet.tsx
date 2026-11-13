@@ -19,11 +19,11 @@ import { haptics } from '@/utils/haptics';
 
 
 /** The note that goes wherever the assistant is introduced. */
-export const ASSISTANT_NOTE =
+const ASSISTANT_NOTE =
   'Leaf Assistant is not an AI or an LLM. It matches your words against a short fixed list of things it can do, entirely on this phone. It never connects to the internet by itself, and it only reads what’s already on your cards.';
 
 /** With the embedding model on, the plain "not an AI" wording is no longer the whole story: it's a tiny natural language processor. */
-export const ASSISTANT_NOTE_NLP =
+const ASSISTANT_NOTE_NLP =
   'Leaf Assistant is a small, hyper-specific natural language processor - not a chatbot or an LLM, and it can’t write anything. It turns your words into numbers and matches them against a short fixed list of things it can do, entirely on this phone. It never connects to the internet by itself, and it only reads what’s already on your cards.';
 
 /** The note to show: the embedding model's wording while that's on, the plain one otherwise. */

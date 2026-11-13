@@ -88,8 +88,6 @@ export const useAssistantStore = create<AssistantState>()(
   ),
 );
 
-export const isAssistantOn = () => useAssistantStore.getState().enabled;
-
 /** Whether deleted cards' saved data may be used to answer (the setting is on). */
 export const assistantUsesDeleted = () => useAssistantStore.getState().enabled && useAssistantStore.getState().useDeleted;
 

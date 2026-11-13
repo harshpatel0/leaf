@@ -733,7 +733,7 @@ export async function refreshTimetableStatus(): Promise<void> {
 export async function clearDownloadedTimetable(): Promise<void> {
   try {
     const status = await clearTimetable();
-    useCommuteStore.setState((s) => ({
+    useCommuteStore.setState(() => ({
       buses: {},
       timetable: { busy: false, error: null, hasData: status.hasData, syncedAt: status.syncedAt, bytes: status.bytes },
     }));

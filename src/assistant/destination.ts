@@ -16,7 +16,7 @@ import { curtinBentley, letters, resolveSuggestion, searchTermFor, suggestPlaces
  * `near` wins. Without a position, the best match as ranked. Google's results only get coordinates when picked, so those are
  * looked up for the few being compared.
  */
-export async function closestMatch(found: Suggestion[], near: LatLon | null, googleKey: string | null, session: string): Promise<Spot | null> {
+async function closestMatch(found: Suggestion[], near: LatLon | null, googleKey: string | null, session: string): Promise<Spot | null> {
   const best = found[0];
   if (!best) return null;
   const bestName = letters(best.name);
@@ -32,7 +32,7 @@ export async function closestMatch(found: Suggestion[], near: LatLon | null, goo
 }
 
 /** Where you are, without asking for anything new: null unless Leaf already has location permission. */
-export async function hereNow(): Promise<LatLon | null> {
+async function hereNow(): Promise<LatLon | null> {
   try {
     const fix = await currentFix();
     return fix ? [fix.lat, fix.lon] : null;

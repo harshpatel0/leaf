@@ -17,7 +17,7 @@ export interface LyricLine {
   text: string;
 }
 
-export interface SongInfo {
+interface SongInfo {
   lyrics: LyricLine[] | null;
   /** Genius's description of the song, plain text. */
   overview: string | null;
@@ -62,7 +62,7 @@ function cleanTitle(title: string): string {
 }
 
 /** "[01:23.45] words" lines → timed lines; anything else is plain text, one line each. */
-export function parseLyrics(synced: string | null | undefined, plain: string | null | undefined): LyricLine[] | null {
+function parseLyrics(synced: string | null | undefined, plain: string | null | undefined): LyricLine[] | null {
   if (synced) {
     const timed: LyricLine[] = [];
     for (const raw of synced.split('\n')) {

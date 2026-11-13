@@ -4,7 +4,7 @@ import { useUiStore } from '@/data/uiStore';
  * The switches under Settings → Root that Leaf Assistant can turn on and off ("make cards compact", "hide the pinned strip").
  * Plain data and matching: each setting has the words people use for it; nothing is guessed.
  */
-export interface RootSetting {
+interface RootSetting {
   id: string;
   /** What Settings calls it. */
   label: string;
@@ -16,7 +16,7 @@ export interface RootSetting {
 
 const ui = () => useUiStore.getState();
 
-export const ROOT_SETTINGS: RootSetting[] = [
+const ROOT_SETTINGS: RootSetting[] = [
   { id: 'pinnedStripOnRoot', label: 'Keep pinned cards on screen', words: ['pinned strip', 'pinned cards on screen', 'keep pinned cards', 'pinned strip on root', 'strip on root'], get: () => ui().pinnedStripOnRoot, set: (on) => ui().setPinnedStripOnRoot(on) },
   { id: 'slimPinned', label: 'Slim pinned cards', words: ['slim pinned cards', 'slim pinned', 'slim strip', 'slim pinned strip', 'thin pinned cards'], get: () => ui().slimPinned, set: (on) => ui().setSlimPinned(on) },
   { id: 'jumpPinnedLook', label: 'Pinned cards in the Cards menu', words: ['flyout menu', 'flyout', 'cards menu', 'jump menu', 'pinned cards in the menu'], get: () => ui().jumpPinnedLook, set: (on) => ui().setJumpPinnedLook(on) },

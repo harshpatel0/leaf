@@ -10,7 +10,7 @@ type Row = RootCard | { header: string; count: number };
 /** Set to half width (switched-off cards keep their full width). */
 export const isHalf = (card: RootCard) => card.data.half === true && !card.deactivated;
 
-export type RootItem =
+type RootItem =
   | { kind: 'header'; header: string; count: number }
   | { kind: 'card'; card: RootCard }
   | { kind: 'pair'; a: RootCard; b: RootCard }

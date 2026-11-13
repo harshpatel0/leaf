@@ -18,7 +18,7 @@ import { haptics } from '@/utils/haptics';
 const HOLD_MS = 350;
 
 /** Where a held page can be sent: a card of the same kind. */
-export interface SpinOffTarget {
+interface SpinOffTarget {
   id: string;
   label: string;
 }

@@ -63,7 +63,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AccentSheet } from "@/components/settings/AccentSheet";
 import { AutoCategoriseSheet } from "@/components/settings/AutoCategoriseSheet";
 import { BackgroundSheet } from "@/components/settings/BackgroundSheet";
-import { CardDataSheet, useCardDataEntries } from "@/components/settings/CardDataSheet";
+import { CardDataSheet, useCardDataCount } from "@/components/settings/CardDataSheet";
 import { ConnectionsSheet } from "@/components/settings/ConnectionsSheet";
 import {
   DRAWER_POSITION_LABEL,
@@ -446,7 +446,7 @@ export default function SettingsScreen() {
   };
   // The No card (NaaS) being switched off turns the unresolved-question option off with it.
   const noCardOn = useRootStore((state) => !state.disabledWidgets.includes("no")) && isWidgetEnabled("no");
-  const cardDataCount = useCardDataEntries().length;
+  const cardDataCount = useCardDataCount();
   const connectedCount = useConnectionsStore(
     (state) => SERVICES.filter((s) => state.keys[s.id]).length,
   );

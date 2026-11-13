@@ -79,9 +79,9 @@ export function StopBlock({
   );
   // Transperth answered but listed no trains at all - a line that's down looks like this.
   const noneListed = useCommuteStore((state) => (stop.kind === 'train' ? state.trains[trainKey(stop)]?.departures.length === 0 : false));
-  // With the board empty: what Transperth says is wrong with the line, and when the timetable says the next train is.
-  const disruption = useCommuteStore((state) => (stop.kind === 'train' ? lineDisruption(stop, state.alerts, now) : null))?.title ?? null;
-  const nextTrain = useCommuteStore((state) => (stop.kind === 'train' ? nextScheduledTrain(stop, state, now) : null));
+  // With the board empty (only then worked out - these run on every store update): what Transperth says is wrong with the line, and when the timetable says the next train is.
+  const disruption = useCommuteStore((state) => (stop.kind === 'train' && state.trains[trainKey(stop)]?.departures.length === 0 ? lineDisruption(stop, state.alerts, now) : null))?.title ?? null;
+  const nextTrain = useCommuteStore((state) => (stop.kind === 'train' && state.trains[trainKey(stop)]?.departures.length === 0 ? nextScheduledTrain(stop, state, now) : null));
   // When the live data last arrived: trains' board, or (with realtime on) the bus feed.
   const fetchedAt = useCommuteStore((state) => (stop.kind === 'train' ? state.trains[trainKey(stop)]?.at : realtime ? state.busLive[stop.stopId]?.at : undefined));
   const age = fetchedAt == null ? null : now - fetchedAt;

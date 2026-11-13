@@ -25,7 +25,7 @@ const wordsOf = (s: string) =>
     .split(/\s+/)
     .filter((w) => w && !FILLER.has(w));
 
-export interface TaskHit {
+interface TaskHit {
   list: number;
   id: string;
   text: string;
@@ -190,7 +190,7 @@ const YEARLY: { names: string[]; label: string; month: number; day: number }[] =
   { names: ['anzac day', 'anzac'], label: 'Anzac Day', month: 4, day: 25 },
 ];
 
-export interface UntilResult {
+interface UntilResult {
   name: string;
   days: number;
   date: Date;

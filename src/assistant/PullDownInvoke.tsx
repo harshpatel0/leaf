@@ -75,7 +75,7 @@ const thud = () => haptics.grow();
  * The pull itself. `anywhere` listens on whatever it's attached to (the whole pager) and only takes a downward drag that began on
  * a page scrolled to its top; otherwise it's the camera spot's own pan. Either way it drives the one veil.
  */
-export function usePullDownGesture(anywhere: boolean, page?: SharedValue<number>) {
+function usePullDownGesture(anywhere: boolean, page?: SharedValue<number>) {
   const { height } = useWindowDimensions();
   // Far enough to cover the screen and its feathered edge.
   const sweepTo = height + GLOW_HEIGHT + FEATHER_HEIGHT;

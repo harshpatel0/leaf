@@ -53,6 +53,37 @@ export interface Command {
   assistant?: { icon: LucideIcon };
 }
 
+// Regexes are built once here, not on every keystroke (none is global except RE_DURATION_PART, which matchAll copies).
+const RE_DURATION_PLAIN = /^\d+(\.\d+)?$/;
+const RE_DURATION_PART = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?)\b/g;
+const RE_WEATHER = /^(?:weather|w)\s+(?:in\s+)?(.+)$/i;
+const RE_FLIGHT = /^(flight|track|check\s*-?\s*in|checkin)\s+(.+)$/i;
+const RE_CHECK = /check/i;
+const RE_TIMER = /^(?:timer|t)\s+(.+)$/i;
+const RE_STOPWATCH = /^(stopwatch|sw)$/i;
+const RE_DICT_PLAIN = /^(?:dict|dictionary|define|translate|meaning of)\s+(.+)$/i;
+const RE_WIKI = /^(?:wiki|wikipedia)\s+(.+)$/i;
+const RE_WEBSEARCH = /^(?:tavily|websearch|web search|search the web(?: for)?)\s+(.+)$/i;
+const RE_DDG = /^(?:ddg|duck|duckduckgo|ask|web|find)\s+(.+)$/i;
+const RE_SCREENTIME = /^(screen ?time|usage)$/i;
+const RE_CALC_PREFIX = /^(?:calc|calculator|=)\s*(.+)$/i;
+const RE_MATHS_ONLY = /^[\d\s.+\-*/x×÷%()]+$/i;
+const RE_MATHS_OP = /\d\s*[+\-*/x×÷%]\s*[\d(]/i;
+const RE_CONVERT = /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*([a-z°$€£¥/]+(?:\s[a-z]+)?)\s+(?:to|in|into|->|→)\s+([a-z°$€£¥/²]+(?:\s[a-z]+)?)$/i;
+const RE_TIME_START = /^(what\s+)?time\b/i;
+const RE_TIME_PREFIX = /^(what\s+)?time(\s+is\s+it)?/i;
+const RE_TIME_SPLIT = /\s*(?:,|&|\band\b|\btime\b|\bin\b)\s*/i;
+const RE_NOTE = /^note\s+(.+)$/i;
+const RE_TODO = /^(?:todo|to do|task|remind me to)\s+(.+)$/i;
+const RE_STOCK = /^(?:(?:stock|stocks|ticker)\s+|\$\s*)([a-z0-9.^=-]{1,12})$/i;
+const RE_WEB = /^(google|g|youtube|yt)\s+(.+)$/i;
+const RE_NO = /^(?:no|nope|say no|give me a no|how (?:do i|to|can i) say no|an? excuse)[?.!]*$/i;
+const RE_NEWS = /^(?:news|headlines)(?:\s+(?:from\s+|on\s+)?(.+))?$/i;
+const RE_POPCORN = /^(?:movie|film|show|tv|series|anime|popcorn|watch|look up)\s+(.+)$/i;
+const RE_SPORTS = /^(?:scores?|sports?|results?|fixtures?)(?:\s+(?:for\s+)?(.+))?$|^(.+?)\s+(?:scores?|results?|fixtures?|game|match)$/i;
+const RE_ADD_CARD = /^(?:add|new)\s+(?:a\s+|an\s+|the\s+|my\s+)?(.+?)$/i;
+const RE_ASSISTANT_SHORT = /^(help|hi|hello|hey|thanks)$/i;
+
 // --- helpers ---------------------------------------------------------------
 
 /** Open an existing card that fits (`pick`), updated with `patch`; or add one. Then bring it into view. */
@@ -67,12 +98,12 @@ function openCard(type: WidgetType, patch: Record<string, unknown>, pick?: (card
 }
 
 /** "5m", "1h30m", "90s", "1.5 h", "10 min", "5" (minutes) → ms. */
-export function parseDuration(text: string): number | null {
+function parseDuration(text: string): number | null {
   const t = text.trim().toLowerCase();
-  if (/^\d+(\.\d+)?$/.test(t)) return parseFloat(t) * 60_000;
+  if (RE_DURATION_PLAIN.test(t)) return parseFloat(t) * 60_000;
   let total = 0;
   let found = false;
-  for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?)\b/g)) {
+  for (const m of t.matchAll(RE_DURATION_PART)) {
     const n = parseFloat(m[1]);
     const unit = m[2][0];
     total += unit === 'h' ? n * 3_600_000 : unit === 'm' ? n * 60_000 : n * 1000;
@@ -145,7 +176,7 @@ function findZone(name: string): string | null {
 type Parser = (input: string) => Command | null;
 
 const weather: Parser = (input) => {
-  const m = /^(?:weather|w)\s+(?:in\s+)?(.+)$/i.exec(input);
+  const m = RE_WEATHER.exec(input);
   if (!m) return null;
   const place = m[1].trim();
   return {
@@ -165,10 +196,10 @@ const weather: Parser = (input) => {
 };
 
 const flight: Parser = (input) => {
-  const m = /^(flight|track|check\s*-?\s*in|checkin)\s+(.+)$/i.exec(input);
+  const m = RE_FLIGHT.exec(input);
   if (!m || !parseQuery(m[2])) return null;
   const code = m[2].trim().toUpperCase();
-  const checkin = /check/i.test(m[1]);
+  const checkin = RE_CHECK.test(m[1]);
   return {
     key: `flight:${code}:${checkin}`,
     type: 'flight',
@@ -184,7 +215,7 @@ const flight: Parser = (input) => {
 };
 
 const timer: Parser = (input) => {
-  const m = /^(?:timer|t)\s+(.+)$/i.exec(input);
+  const m = RE_TIMER.exec(input);
   const ms = m ? parseDuration(m[1]) : null;
   if (!ms) return null;
   return {
@@ -204,7 +235,7 @@ const timer: Parser = (input) => {
 };
 
 const stopwatch: Parser = (input) => {
-  if (!/^(stopwatch|sw)$/i.test(input)) return null;
+  if (!RE_STOPWATCH.test(input)) return null;
   return {
     key: 'stopwatch',
     type: 'stopwatch',
@@ -223,7 +254,7 @@ const stopwatch: Parser = (input) => {
  */
 const dictionary: Parser = (input) => {
   const asked = dictionaryAsk(input);
-  const plain = /^(?:dict|dictionary|define|translate|meaning of)\s+(.+)$/i.exec(input);
+  const plain = RE_DICT_PLAIN.exec(input);
   if (!asked && !plain) return null;
   const packs = usePackStore.getState().packs.map((p) => p.language);
   if (packs.length === 0) void refreshPacks();
@@ -248,7 +279,7 @@ const dictionary: Parser = (input) => {
 };
 
 const wikipedia: Parser = (input) => {
-  const m = /^(?:wiki|wikipedia)\s+(.+)$/i.exec(input);
+  const m = RE_WIKI.exec(input);
   if (!m) return null;
   const q = m[1].trim();
   return {
@@ -263,7 +294,7 @@ const wikipedia: Parser = (input) => {
 };
 
 const webSearch: Parser = (input) => {
-  const m = /^(?:tavily|websearch|web search|search the web(?: for)?)\s+(.+)$/i.exec(input);
+  const m = RE_WEBSEARCH.exec(input);
   if (!m) return null;
   const q = m[1].trim();
   return {
@@ -278,7 +309,7 @@ const webSearch: Parser = (input) => {
 };
 
 const duckDuckGo: Parser = (input) => {
-  const m = /^(?:ddg|duck|duckduckgo|ask|web|find)\s+(.+)$/i.exec(input);
+  const m = RE_DDG.exec(input);
   if (!m) return null;
   const q = m[1].trim();
   return {
@@ -294,7 +325,7 @@ const duckDuckGo: Parser = (input) => {
 
 
 const screenTime: Parser = (input) => {
-  if (!/^(screen ?time|usage)$/i.test(input)) return null;
+  if (!RE_SCREENTIME.test(input)) return null;
   return {
     key: 'screentime',
     type: 'screentime',
@@ -307,11 +338,11 @@ const screenTime: Parser = (input) => {
 };
 
 const calc: Parser = (input) => {
-  const m = /^(?:calc|calculator|=)\s*(.+)$/i.exec(input);
+  const m = RE_CALC_PREFIX.exec(input);
   const raw = m ? m[1] : input;
   // Bare maths only when it's clearly maths: digits with an operator, nothing else.
-  if (!m && !/^[\d\s.+\-*/x×÷%()]+$/i.test(raw)) return null;
-  if (!m && !/\d\s*[+\-*/x×÷%]\s*[\d(]/i.test(raw)) return null;
+  if (!m && !RE_MATHS_ONLY.test(raw)) return null;
+  if (!m && !RE_MATHS_OP.test(raw)) return null;
   const expr = toCalc(raw);
   const value = evaluate(expr);
   if (value === null) return null;
@@ -328,7 +359,7 @@ const calc: Parser = (input) => {
 };
 
 const convert: Parser = (input) => {
-  const m = /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*([a-z°$€£¥/]+(?:\s[a-z]+)?)\s+(?:to|in|into|->|→)\s+([a-z°$€£¥/²]+(?:\s[a-z]+)?)$/i.exec(input);
+  const m = RE_CONVERT.exec(input);
   if (!m) return null;
   const amount = parseFloat(m[1]);
   const fromUnit = findUnit(m[2]);
@@ -365,10 +396,10 @@ const convert: Parser = (input) => {
 };
 
 const time: Parser = (input) => {
-  if (!/^(what\s+)?time\b/i.test(input)) return null;
+  if (!RE_TIME_START.test(input)) return null;
   const names = input
-    .replace(/^(what\s+)?time(\s+is\s+it)?/i, '')
-    .split(/\s*(?:,|&|\band\b|\btime\b|\bin\b)\s*/i)
+    .replace(RE_TIME_PREFIX, '')
+    .split(RE_TIME_SPLIT)
     .map((s) => s.trim())
     .filter(Boolean);
   if (names.length === 0) return null;
@@ -401,7 +432,7 @@ const time: Parser = (input) => {
 };
 
 const note: Parser = (input) => {
-  const m = /^note\s+(.+)$/i.exec(input);
+  const m = RE_NOTE.exec(input);
   if (!m) return null;
   const text = m[1].trim();
   return {
@@ -418,7 +449,7 @@ const note: Parser = (input) => {
 };
 
 const todo: Parser = (input) => {
-  const m = /^(?:todo|to do|task|remind me to)\s+(.+)$/i.exec(input);
+  const m = RE_TODO.exec(input);
   if (!m) return null;
   const text = m[1].trim();
   return {
@@ -435,7 +466,7 @@ const todo: Parser = (input) => {
 
 const stock: Parser = (input) => {
   // "stocks" alone is the card (see `card`), not a ticker called S.
-  const m = /^(?:(?:stock|stocks|ticker)\s+|\$\s*)([a-z0-9.^=-]{1,12})$/i.exec(input);
+  const m = RE_STOCK.exec(input);
   if (!m) return null;
   const symbol = m[1].toUpperCase();
   return {
@@ -452,7 +483,7 @@ const stock: Parser = (input) => {
 };
 
 const web: Parser = (input) => {
-  const m = /^(google|g|youtube|yt)\s+(.+)$/i.exec(input);
+  const m = RE_WEB.exec(input);
   if (!m) return null;
   const yt = /^y/i.test(m[1]);
   const q = m[2].trim();
@@ -502,7 +533,7 @@ const media: Parser = (input) => {
 };
 
 const no: Parser = (input) => {
-  if (!/^(?:no|nope|say no|give me a no|how (?:do i|to|can i) say no|an? excuse)[?.!]*$/i.test(input)) return null;
+  if (!RE_NO.test(input)) return null;
   return {
     key: 'no',
     type: 'no',
@@ -516,7 +547,7 @@ const no: Parser = (input) => {
 };
 
 const news: Parser = (input) => {
-  const m = /^(?:news|headlines)(?:\s+(?:from\s+|on\s+)?(.+))?$/i.exec(input);
+  const m = RE_NEWS.exec(input);
   if (!m) return null;
   const card = useRootStore.getState().cards.find((c) => c.type === 'news');
   const sources = (card?.data as { sources?: FeedSource[] } | undefined)?.sources ?? PRESET_FEEDS;
@@ -533,7 +564,7 @@ const news: Parser = (input) => {
 };
 
 const popcorn: Parser = (input) => {
-  const m = /^(?:movie|film|show|tv|series|anime|popcorn|watch|look up)\s+(.+)$/i.exec(input);
+  const m = RE_POPCORN.exec(input);
   if (!m) return null;
   const q = m[1].trim();
   const apiKey = serviceKey('tmdb');
@@ -551,7 +582,7 @@ const popcorn: Parser = (input) => {
 };
 
 const sports: Parser = (input) => {
-  const m = /^(?:scores?|sports?|results?|fixtures?)(?:\s+(?:for\s+)?(.+))?$|^(.+?)\s+(?:scores?|results?|fixtures?|game|match)$/i.exec(input);
+  const m = RE_SPORTS.exec(input);
   if (!m) return null;
   const typed = (m[1] ?? m[2] ?? '').trim();
   const q = typed.toLowerCase();
@@ -608,7 +639,7 @@ const card: Parser = (input) => {
 
 /** "add trains", "add TransTrack", "add GPS": a new card of that kind on Root (switching the kind on if it was off). */
 const addCard: Parser = (input) => {
-  const m = /^(?:add|new)\s+(?:a\s+|an\s+|the\s+|my\s+)?(.+?)$/i.exec(input);
+  const m = RE_ADD_CARD.exec(input);
   const type = m ? cardKindNamed(m[1]) : null;
   if (!type || WIDGETS[type].hiddenFromPicker) return null;
   return {
@@ -644,7 +675,7 @@ const cardSearch: Parser = (input) => {
 /** Leaf Assistant (when switched on): a question put to the cards, answered from them. Last, so a real command always wins. */
 const assistant: Parser = (input) => {
   const text = input.trim();
-  if (text.split(/\s+/).length < 2 && !/^(help|hi|hello|hey|thanks)$/i.test(text)) return null;
+  if (text.split(/\s+/).length < 2 && !RE_ASSISTANT_SHORT.test(text)) return null;
   const answer = ask(text);
   if (!answer || !answer.understood) return null;
   return {

@@ -28,7 +28,7 @@ export async function backupToFile(): Promise<string | null> {
  * entries came back (0 = nothing picked); throws if the file isn't a backup.
  * The running app still has the old state in memory - restart to load it.
  */
-export async function restoreFromFile(): Promise<number> {
+async function restoreFromFile(): Promise<number> {
   const picked = await File.pickFileAsync({ mimeTypes: ['application/json', 'text/plain', '*/*'] });
   if (picked.canceled) return 0;
   const parsed = JSON.parse(await picked.result.text()) as { format?: string; data?: Record<string, unknown> };

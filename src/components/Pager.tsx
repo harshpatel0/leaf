@@ -5,14 +5,12 @@ import Animated, {
   cancelAnimation,
   runOnJS,
   useAnimatedStyle,
-  useDerivedValue,
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
 
 import { DEFAULT_PAGE, PageId, PAGE_ORDER } from '@/consts/pages';
 import { PagerGestureContext } from '@/context/PagerGestureContext';
-import { PagerNavContext } from '@/context/PagerNavContext';
 import { useUiStore } from '@/data/uiStore';
 import { BlurActiveContext } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
@@ -32,8 +30,7 @@ interface PagerProps {
  * and moved together as one wide row so drag-and-drop can hit-test across the
  * page boundary mid-swipe. Hand-rolled on reanimated + gesture-handler rather
  * than a pager library so it can share its pan gesture with page content
- * (see PagerGestureContext) and expose continuous progress (PagerNavContext)
- * to things like a parallax dot indicator.
+ * (see PagerGestureContext).
  */
 export function Pager({ pages }: PagerProps) {
   const { width } = useWindowDimensions();
@@ -63,12 +60,6 @@ export function Pager({ pages }: PagerProps) {
     [setSettledPage],
   );
 
-  const commitPage = useCallback(
-    (page: PageId) => {
-      setCurrentPage(page);
-    },
-    [setCurrentPage],
-  );
   /**
    * The page a swipe already sent its own spring to. The page change then
    * mustn't start another: that restarted the slide from standstill, throwing
@@ -188,35 +179,29 @@ export function Pager({ pages }: PagerProps) {
     return () => sub.remove();
   }, [translateX, width, lastNear, setNearPage, settle]);
 
-  const pageProgress = useDerivedValue(() => -translateX.value / width);
-
   const rowStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
   }));
 
-  const navContextValue = useMemo(() => ({ pageProgress, goToPage: commitPage }), [pageProgress, commitPage]);
-
   return (
     <PagerGestureContext.Provider value={panGesture}>
-      <PagerNavContext.Provider value={navContextValue}>
-        <GestureDetector gesture={panGesture}>
-          <View style={styles.viewport}>
-            <Animated.View style={[styles.row, { width: width * PAGE_ORDER.length }, rowStyle]}>
-              {PAGE_ORDER.map((pageId) => (
-                <View key={pageId} style={{ width }}>
-                  {/* Neighbours stay on even at rest: turning their blur on as a swipe began
-                      restarted every blur on the incoming page in the swipe's first frames (a
-                      stutter), and a swipe racing the last one's settle could switch it off
-                      while still on screen (a card losing its background). */}
-                  <BlurActiveContext.Provider value={Math.abs(pageId - restPage) <= 1}>
-                    {pages[pageId]}
-                  </BlurActiveContext.Provider>
-                </View>
-              ))}
-            </Animated.View>
-          </View>
-        </GestureDetector>
-      </PagerNavContext.Provider>
+      <GestureDetector gesture={panGesture}>
+        <View style={styles.viewport}>
+          <Animated.View style={[styles.row, { width: width * PAGE_ORDER.length }, rowStyle]}>
+            {PAGE_ORDER.map((pageId) => (
+              <View key={pageId} style={{ width }}>
+                {/* Neighbours stay on even at rest: turning their blur on as a swipe began
+                    restarted every blur on the incoming page in the swipe's first frames (a
+                    stutter), and a swipe racing the last one's settle could switch it off
+                    while still on screen (a card losing its background). */}
+                <BlurActiveContext.Provider value={Math.abs(pageId - restPage) <= 1}>
+                  {pages[pageId]}
+                </BlurActiveContext.Provider>
+              </View>
+            ))}
+          </Animated.View>
+        </View>
+      </GestureDetector>
     </PagerGestureContext.Provider>
   );
 }

@@ -7,7 +7,7 @@ import type { NavRoute } from '@/root/widgets/gps/nav/engine';
 import type { Spot } from '@/root/widgets/traffic/api';
 
 /** A drive being followed: where to, the way chosen, and the cameras on it. */
-export interface ActiveNav {
+interface ActiveNav {
   dest: Spot;
   route: NavRoute;
   cameras: CameraPoint[];
@@ -50,7 +50,7 @@ export const useNavStore = create<NavState>()(
 );
 
 /** Where you are on the way, updated with every fix (not saved). */
-export interface NavLive {
+interface NavLive {
   /** Metres along the route. */
   offset: number;
   metresLeft: number;

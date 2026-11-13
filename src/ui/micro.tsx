@@ -1,12 +1,11 @@
 import { Pin } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
@@ -16,42 +15,12 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 
 /** Small one-shot animations shared around the app. Each plays on a trigger, then rests. */
 
-/** Tiles in an opening drawer arrive one after another, this far apart. */
-const CASCADE_STEP_MS = 15;
-const CASCADE_MAX_DELAY_MS = 300;
-
 /*
  * These use plain animated styles (opacity / transform), never Reanimated
  * layout animations: `entering` animations inside the drawer sections (which
  * slide with a layout transition) left sections stuck in the wrong place.
  * Transforms can't move layout, so nothing overlaps.
  */
-
-/** Wraps the `index`th tile of an opening drawer: it rises and fades in, staggered. */
-export function CascadeIn({ index, children }: { index: number; children: React.ReactNode }) {
-  const p = useSharedValue(0);
-  /**
-   * Arrived: a plain style from here on. The tile starts invisible, and if the
-   * animation is lost (Leaf sent to the background mid-way) it would stay that
-   * way - gone, its space still held - so its end state never rests on it.
-   */
-  const [rested, setRested] = useState(false);
-  useEffect(() => {
-    const delay = Math.min(CASCADE_MAX_DELAY_MS, index * CASCADE_STEP_MS);
-    p.value = withDelay(delay, withTiming(1, { duration: CASCADE_MS, easing: Easing.out(Easing.cubic) }));
-    const timer = setTimeout(() => setRested(true), delay + CASCADE_MS + 60);
-    return () => clearTimeout(timer);
-    // Once, on mount - a reorder (new index) shouldn't replay it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p]);
-  const style = useAnimatedStyle(() => ({
-    opacity: p.value,
-    transform: [{ translateY: (1 - p.value) * 10 }, { scale: 0.94 + p.value * 0.06 }],
-  }));
-  return <Animated.View style={rested ? styles.rested : style}>{children}</Animated.View>;
-}
-
-const CASCADE_MS = 220;
 
 /** Grows in from nothing along its width when it mounts (the notification dash). */
 export function GrowInX({ style }: { style: StyleProp<ViewStyle> }) {
@@ -126,10 +95,6 @@ export function EdgePulse({ at, inset }: { at: number | null | undefined; inset:
 }
 
 const styles = StyleSheet.create({
-  rested: {
-    opacity: 1,
-    transform: [{ translateY: 0 }, { scale: 1 }],
-  },
   ghostWrap: {
     position: 'absolute',
     left: 24,

@@ -7,20 +7,21 @@ import { cardTitle, isWidgetEnabled, WIDGETS } from '@/root/registry';
  * stops...) - and nothing is sent anywhere.
  */
 
+const CARD_SEARCH_PATTERNS = [
+  // "search my cards for milk", "find in cards milk", "search through all cards: milk"
+  /^(?:search|find|look)\s+(?:through\s+|in\s+|across\s+)?(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+)?(?:cards?|leaf|notes?|lists?|to ?dos?)\s*(?:for\s+|:\s*)?(.+)$/i,
+  // "find milk in my cards", "where is my passport number in my notes"
+  /^(?:find|search(?:\s+for)?|where(?:'s|\s+is|\s+did\s+i\s+(?:put|write|save|add)))\s+(.+?)\s+(?:in|on|across|through)\s+(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+)?(?:cards?|notes?|lists?|to ?dos?|leaf)$/i,
+  // "do I have a dentist on my lists", "did I write down milk in my notes"
+  /^(?:do\s+i\s+have|is\s+there|did\s+i\s+(?:write(?:\s+down)?|save|add))\s+(?:a\s+|an\s+|any\s+|the\s+)?(.+?)\s+(?:in|on)\s+(?:my\s+|the\s+)?(?:cards?|notes?|lists?|to ?dos?)$/i,
+  // the command line's short form: "cards milk"
+  /^cards?\s+(.+)$/i,
+];
+
 /** The words searched for, when the text asks to search the cards; null for anything else. */
 export function cardSearchQuery(text: string): string | null {
   const t = text.trim().replace(/[?.!]+$/, '');
-  const patterns = [
-    // "search my cards for milk", "find in cards milk", "search through all cards: milk"
-    /^(?:search|find|look)\s+(?:through\s+|in\s+|across\s+)?(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+)?(?:cards?|leaf|notes?|lists?|to ?dos?)\s*(?:for\s+|:\s*)?(.+)$/i,
-    // "find milk in my cards", "where is my passport number in my notes"
-    /^(?:find|search(?:\s+for)?|where(?:'s|\s+is|\s+did\s+i\s+(?:put|write|save|add)))\s+(.+?)\s+(?:in|on|across|through)\s+(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+)?(?:cards?|notes?|lists?|to ?dos?|leaf)$/i,
-    // "do I have a dentist on my lists", "did I write down milk in my notes"
-    /^(?:do\s+i\s+have|is\s+there|did\s+i\s+(?:write(?:\s+down)?|save|add))\s+(?:a\s+|an\s+|any\s+|the\s+)?(.+?)\s+(?:in|on)\s+(?:my\s+|the\s+)?(?:cards?|notes?|lists?|to ?dos?)$/i,
-    // the command line's short form: "cards milk"
-    /^cards?\s+(.+)$/i,
-  ];
-  for (const pattern of patterns) {
+  for (const pattern of CARD_SEARCH_PATTERNS) {
     const m = pattern.exec(t);
     const q = m?.[1]?.trim().replace(/^["“']|["”']$/g, '').trim();
     if (q && q.length >= 2) return q;
@@ -54,7 +55,7 @@ function textsOf(value: unknown, where: string, out: { where: string; text: stri
   }
 }
 
-export interface CardHit {
+interface CardHit {
   card: RootCard;
   /** The words that matched, trimmed to a line. */
   snippet: string;

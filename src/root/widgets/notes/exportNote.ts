@@ -28,7 +28,7 @@ export const useExportFolderStore = create<ExportFolderState>()(
   ),
 );
 
-export type ExportResult = { ok: true; where: string } | { ok: false; reason: string };
+type ExportResult = { ok: true; where: string } | { ok: false; reason: string };
 
 /** Opens the folder picker and remembers the choice. Resolves false if they backed out. */
 export async function chooseExportFolder(): Promise<boolean> {

@@ -27,11 +27,6 @@ export function formatWeekdayDate(epochMs: number): string {
   return `${WEEKDAYS[d.getDay()]}, ${d.getDate()}`;
 }
 
-/** "Mon" */
-export function formatShortWeekday(epochMs: number): string {
-  return WEEKDAYS[new Date(epochMs).getDay()].slice(0, 3);
-}
-
 /** 5 -> "05" */
 export const pad = (n: number, width = 2) => String(n).padStart(width, '0');
 

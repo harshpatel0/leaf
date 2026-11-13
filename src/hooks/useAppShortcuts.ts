@@ -8,7 +8,8 @@ export function useAppShortcuts(packageName: string | null): NativeShortcut[] {
 
   useEffect(() => {
     if (!packageName) {
-      setShortcuts([]);
+      // Functional, so a tile with no shortcuts doesn't re-render for a fresh empty array.
+      setShortcuts((prev) => (prev.length === 0 ? prev : []));
       return;
     }
 

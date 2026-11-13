@@ -37,7 +37,6 @@ import { AppPickerSheet } from '@/components/tiles/AppPickerSheet';
 import { DrawerEditorSheet } from '@/components/tiles/DrawerEditorSheet';
 import { DEFAULT_DRAWER_ICON, DRAWER_ICONS } from '@/consts/drawerIcons';
 import { BOTTOM_BAR_SPACE, PAGE_GUTTER } from '@/consts/layout';
-import { useHiddenAppsStore } from '@/data/hiddenAppsStore';
 import {
   isShelfItem,
   isShortcutKey,
@@ -48,7 +47,7 @@ import {
   type PinnedShortcut,
   type ShortcutRef,
 } from '@/data/pinnedStore';
-import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
+import { type InstalledApp } from '@/data/installedAppsStore';
 import { messagesVeil, useMessagesStore } from '@/data/messagesStore';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { DEFAULT_TILE_SETTINGS, useTilesStore, type Drawer } from '@/data/tilesStore';
@@ -67,6 +66,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { usePageTextShadow } from '@/hooks/usePageTextShadow';
 import { useAnyHasNotification, useHasNotification } from '@/hooks/usePackagesWithNotifications';
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
+import { useVisibleApps } from '@/hooks/useVisibleApps';
 import { launchShortcut } from '@/native/shortcuts';
 import { AppTile, TILE_HEIGHT_RATIO, type TileChip } from '@/ui/AppTile';
 import { LockTapArea } from '@/ui/LockTapArea';
@@ -103,8 +103,7 @@ const VEIL_GLOW_HEIGHT = 56;
  */
 export function TilesPage() {
   const drawers = useTilesStore((state) => state.drawers);
-  const apps = useInstalledAppsStore((state) => state.apps);
-  const hidden = useHiddenAppsStore((state) => state.hiddenAppPackages);
+  const visibleApps = useVisibleApps();
   const openEditor = useTilesSheetStore((state) => state.openEditor);
   const drawerVertical = useUiStore((state) => state.drawerVertical);
   const drawerHorizontal = useUiStore((state) => state.drawerHorizontal);
@@ -280,10 +279,7 @@ export function TilesPage() {
   const cell = Math.floor(((width - 2 * (PAGE_GUTTER - CELL_PAD)) / COLUMNS) * 100) / 100 - 0.01;
 
   /** Launchable, visible apps by package - drawers skip anything uninstalled or hidden. */
-  const appsByPackage = useMemo(() => {
-    const hiddenSet = new Set(hidden);
-    return new Map(apps.filter((app) => !hiddenSet.has(app.packageName)).map((app) => [app.packageName, app]));
-  }, [apps, hidden]);
+  const appsByPackage = useMemo(() => new Map(visibleApps.map((app) => [app.packageName, app])), [visibleApps]);
 
   // --- scroll: bring a just-opened drawer into view ---
   const scrollRef = useRef<ScrollView>(null);

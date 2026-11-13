@@ -8,8 +8,8 @@ export function useVisibleApps(): InstalledApp[] {
   const apps = useInstalledAppsStore((state) => state.apps);
   const hiddenAppPackages = useHiddenAppsStore((state) => state.hiddenAppPackages);
 
-  return useMemo(
-    () => apps.filter((app) => !hiddenAppPackages.includes(app.packageName)),
-    [apps, hiddenAppPackages],
-  );
+  return useMemo(() => {
+    const hidden = new Set(hiddenAppPackages);
+    return apps.filter((app) => !hidden.has(app.packageName));
+  }, [apps, hiddenAppPackages]);
 }

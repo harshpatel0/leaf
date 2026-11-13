@@ -164,6 +164,7 @@ const BusMapBase = memo(function BusMapBase({ routes, width, height, scale, cx, 
   const first = Math.ceil(Math.min(west, north) / gridM);
   const last = Math.floor(Math.max(east, south) / gridM);
   const grid = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => (first + i) * gridM);
+  const named = new Set<string>();
   return (
     <>
           <G opacity={0.35}>
@@ -187,6 +188,8 @@ const BusMapBase = memo(function BusMapBase({ routes, width, height, scale, cx, 
             <Polyline key={`${r.route}-${r.headsign}`} points={points(r.path)} fill="none" stroke={r.color} strokeOpacity={0.55} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
           ))}
           {routes.map((r) => {
+            // Routes share stops: the same name at the same spot is drawn once (a second copy underneath is invisible, but costs a native text view).
+            // The "room" test below is unchanged, so which stops get a name doesn't move.
             // The route's stops: a dot each, named where there's room (not crowding the one before).
             let lastLabel: XY | null = null;
             return r.path.slice(0, -1).map((stop, i) => {
@@ -197,7 +200,7 @@ const BusMapBase = memo(function BusMapBase({ routes, width, height, scale, cx, 
               return (
                 <G key={`${r.route}-${r.headsign}-${i}`}>
                   <Circle cx={x} cy={y} r={2.5} fill={colors.backgroundSolid} stroke={r.color} strokeWidth={1.25} />
-                  {room && stop.name ? (
+                  {room && stop.name && !named.has(`${stop.name}|${x.toFixed(1)}|${y.toFixed(1)}`) && named.add(`${stop.name}|${x.toFixed(1)}|${y.toFixed(1)}`) ? (
                     <SvgText x={x + 5} y={y + 3} fontSize={8} fontFamily={fonts.medium} fill={colors.textMuted}>
                       {breakAtLandmark(stop.name)
                         .split('\n')

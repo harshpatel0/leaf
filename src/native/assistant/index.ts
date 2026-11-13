@@ -24,8 +24,6 @@ function load(): Engine | null {
   return engine;
 }
 
-export const assistantAvailable = () => load() !== null;
-
 /**
  * Sole app-level entry point for assistant-module: which of a fixed list of intents a question is, and which of
  * `entities` it names. Runs on the phone with no network; null when the engine isn't in this build.

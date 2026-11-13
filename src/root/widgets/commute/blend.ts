@@ -264,17 +264,3 @@ export function plannedBoard(planned: TrainDeparture[], ctx: Pick<BlendContext, 
     return plannedAs(p, p.time + shift, { estimated: shift !== 0, learned });
   });
 }
-
-/** Everything learned, for the debug screen: [bucket, usual seconds late, sightings, last seen]. */
-export function delayHistory(): [string, number, number, number][] {
-  return Object.entries(loadHistory()).map(([k, v]) => [k, v.avg, v.n, v.at]);
-}
-
-export function clearDelayHistory(): void {
-  history = {};
-  try {
-    mmkvStorage.setItem(HISTORY_KEY, '{}');
-  } catch {
-    // Cleared for this session only.
-  }
-}

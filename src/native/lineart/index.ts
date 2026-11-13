@@ -7,7 +7,3 @@ import LineartModule from 'lineart-module';
 export function generateLineArtForPackage(packageName: string): Promise<string | null> {
   return LineartModule.generateForPackage(packageName);
 }
-
-export function generateLineArtFromBase64(base64Png: string): Promise<string | null> {
-  return LineartModule.generateFromBase64(base64Png);
-}

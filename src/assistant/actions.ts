@@ -64,7 +64,7 @@ const SPOKEN_OPERATORS: [RegExp, string][] = [
 ];
 
 /** "5 times 6" → "5*6"; null when it isn't plain arithmetic. */
-export function spokenMaths(text: string): string | null {
+function spokenMaths(text: string): string | null {
   // "15% of 80", "20 percent of 150" → 80*15/100
   const percent = /^\s*(\d+(?:\.\d+)?)\s*(?:%|percent|per cent)\s+of\s+(\d+(?:\.\d+)?)\s*$/i.exec(text);
   if (percent) return `${percent[2]}*${percent[1]}/100`;
@@ -99,7 +99,7 @@ function clockWords(hourText: string, minuteText: string | undefined, meridiem: 
  * Finds when a reminder is for in free words - "in 20 minutes", "at 5pm", "tomorrow at 9", "tonight", "on friday at 3pm" -
  * and returns that time with the words left over. Null when the text names no time. `now` is passed in so it's testable.
  */
-export function parseWhen(text: string, now: number): { at: number; rest: string } | null {
+function parseWhen(text: string, now: number): { at: number; rest: string } | null {
   let rest = ` ${text} `;
   const take = (pattern: RegExp): RegExpExecArray | null => {
     const found = pattern.exec(rest);

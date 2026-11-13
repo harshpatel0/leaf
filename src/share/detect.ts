@@ -6,7 +6,7 @@ const WATCH_HOSTS =
 
 const URL_RE = /https?:\/\/[^\s]+/gi;
 
-export interface SharedText {
+interface SharedText {
   /** The words with the links taken out. */
   words: string;
   links: string[];

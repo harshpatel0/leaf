@@ -39,7 +39,7 @@ export interface RouteNow {
   jams: Jam[];
 }
 
-export interface Jam {
+interface Jam {
   kind: 'jam' | 'roadworks' | 'closed' | 'other';
   delaySeconds: number;
   speedKmh: number | null;

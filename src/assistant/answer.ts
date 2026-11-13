@@ -57,7 +57,7 @@ export interface Act {
 }
 
 /** What an act found out, to put in place of the question's reply. */
-export interface ActResult {
+interface ActResult {
   say: string;
   lines?: string[];
   /** What to offer next - "Keep it as a Weather card". */
@@ -91,7 +91,19 @@ export interface Reply {
   also: Reply[];
 }
 
-export const REFUSAL =
+// Regexes built once, not per keystroke.
+const RE_BUS = /\bbus(es)?\b/i;
+const RE_TRAIN = /\btrains?\b/i;
+const RE_TODO_LIST_NAME = /^(?:to[- ]?do|todo|tasks?|list|my list|the list|to[- ]?do list|task list)$/i;
+const RE_TIME_WORD = /\btime\b/i;
+const RE_PLAYBACK_WORD = /^(?:pause|play|next|previous)$/;
+const RE_FLIGHT_QUESTION = /\b(?:where|when|status|landed|landing|arrives?|arriving|departs?|delay|delayed|late|on time)\b/i;
+const RE_ENDS_QUESTION = /\?$/;
+const RE_OFF_WORDS = /\b(?:off|hide|disable|stop|without|no more|remove|deactivate|don'?t|do not)\b/i;
+const RE_ON_WORDS = /\b(?:on|show|enable|start|use|activate|add)\b/i;
+const RE_REMINDERS_LIST = /^reminders?$/i;
+
+const REFUSAL =
   'I can only work with your cards - your trains, lists and notes, the weather, the traffic, what’s playing, the time - and do things with them, like set a timer or add a task. I can’t search the web or write things.';
 
 const reply = (intent: string, say: string, rest: Partial<Reply> = {}): Reply => ({
@@ -271,8 +283,8 @@ function nextDeparture(question: string, matches: AssistantMatch[]): Reply {
   if ('reply' in gate) return gate.reply;
   const card = gate.card;
   let stop: CommuteStop | null = null;
-  const wantsBus = /\bbus(es)?\b/i.test(question);
-  const wantsTrain = /\btrains?\b/i.test(question);
+  const wantsBus = RE_BUS.test(question);
+  const wantsTrain = RE_TRAIN.test(question);
   if (named && namedCard?.id === card.id) stop = ((card.data as CommuteData).stops ?? []).find((s) => s.id === partOf(named.id)) ?? null;
   if (!stop) {
     const stops = visibleStops(card.data as CommuteData);
@@ -340,7 +352,7 @@ function addTask(text: string, listHint: string, matches: AssistantMatch[]): Rep
   const lists = todoLists(data);
   let index = Math.min(Math.max(0, data.list ?? 0), lists.length - 1);
   if (listMatch && findCard(cardIdOf(listMatch.id))?.id === card.id) index = Math.max(0, lists.findIndex((l) => l.id === partOf(listMatch.id)));
-  else if (listHint && !/^(?:to[- ]?do|todo|tasks?|list|my list|the list|to[- ]?do list|task list)$/i.test(listHint.trim())) {
+  else if (listHint && !RE_TODO_LIST_NAME.test(listHint.trim())) {
     return reply('add_task', `I can’t find a list called “${listHint.trim()}”.`, {
       lines: [`Your lists: ${lists.map((l, i) => l.name.trim() || `List ${i + 1}`).join(', ')}`],
       unresolved: true,
@@ -378,11 +390,14 @@ function commandReply(command: Command, auto: boolean): Reply {
   });
 }
 
+let parseCardCommand: ((input: string) => Command | null) | null = null;
+
 function cardCommand(text: string): Command | null {
   try {
-    // Loaded when needed: commands.ts imports this file, so a top-level import would be a cycle.
+    // Loaded when first needed: commands.ts imports this file, so a top-level import would be a cycle.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return (require('@/root/commands') as { parseCardCommand: (input: string) => Command | null }).parseCardCommand(text);
+    parseCardCommand ??= (require('@/root/commands') as { parseCardCommand: (input: string) => Command | null }).parseCardCommand;
+    return parseCardCommand(text);
   } catch {
     return null;
   }
@@ -977,7 +992,7 @@ function answerFor(question: string): Reply | null {
   // they go first, so the assistant can do whatever Root's search bar can.
   const searching = cardSearchQuery(text);
   if (searching) return searchReply(searching);
-  if (COMMAND_FORM.test(text) && !/\?$/.test(text)) {
+  if (COMMAND_FORM.test(text) && !RE_ENDS_QUESTION.test(text)) {
     const typed = cardCommand(text);
     if (typed) return commandReply(typed, false);
   }
@@ -1057,7 +1072,7 @@ function answerFromModel(text: string): Reply | null {
   if (plan?.kind === 'command') {
     const command = cardCommand(plan.command);
     if (command) return commandReply(command, plan.auto);
-    if (/^(?:pause|play|next|previous)$/.test(plan.command)) return reply('action', 'Nothing is playing right now.', { type: 'media' });
+    if (RE_PLAYBACK_WORD.test(plan.command)) return reply('action', 'Nothing is playing right now.', { type: 'media' });
   }
 
   switch (intent) {
@@ -1113,10 +1128,10 @@ function answerFromModel(text: string): Reply | null {
 
   // The engine didn't have a phrase for it. "Time in Kenya", a word that belongs to a card ("any good movies on?"),
   // or a command a card already understands - before giving up.
-  if (/\btime\b/i.test(text) && timePlace(text)) return timeNow(matches, text);
+  if (RE_TIME_WORD.test(text) && timePlace(text)) return timeNow(matches, text);
   // A word in a downloaded language ("hot in Swahili", "word of the day"): the Dictionary card's, answered offline.
-  const dictionary = dictionaryAsk(text);
-  if (dictionary) return dictionaryReply(dictionary.word, dictionary.language);
+  // (Already asked above: same text, same answer.)
+  if (inLanguage) return dictionaryReply(inLanguage.word, inLanguage.language);
   // YouTube: "videos about sourdough", "play lofi on youtube" - searched with the YouTube card's key, or opened on YouTube's own search.
   const video = videoQuery(text);
   if (video) return youtubeReply(video);
@@ -1133,7 +1148,7 @@ function answerFromModel(text: string): Reply | null {
   const busRoute = busRouteIn(text);
   if (busRoute) return lookupReply('bus_where', 'commute', busWhereLookup(busRoute));
   // A flight number with a flight question ("where is QF72", "is BA 15 late") is about the Flight card without saying so.
-  const topic = topicFor(text) ?? topicsFor(text).find((t) => useRootStore.getState().cards.some((c) => c.type === t.type))?.type ?? (flightCodeIn(text) && /\b(?:where|when|status|landed|landing|arrives?|arriving|departs?|delay|delayed|late|on time)\b/i.test(text) ? 'flight' : null);
+  const topic = topicFor(text) ?? topicsFor(text).find((t) => useRootStore.getState().cards.some((c) => c.type === t.type))?.type ?? (flightCodeIn(text) && RE_FLIGHT_QUESTION.test(text) ? 'flight' : null);
   if (topic) return aboutType('topic', topic, text, matches, cardFor(matches)?.type === topic ? cardFor(matches)!.card : null);
   const command = cardCommand(text);
   if (command) return commandReply(command, false);
@@ -1192,7 +1207,7 @@ function youtubeReply(query: string): Reply {
 }
 
 /** What sits at the bottom of an answer to something Leaf Assistant was never made for: it isn't the assistant's own, it comes from DuckDuckGo or Wikipedia (Settings → Leaf Assistant → search). */
-export const EXTERNAL_NOTE = 'From an external source';
+const EXTERNAL_NOTE = 'From an external source';
 
 function fromExternal(answer: Reply): Reply {
   return { ...answer, understood: true, source: answer.source ? `${answer.source} · ${EXTERNAL_NOTE.toLowerCase()}` : EXTERNAL_NOTE };
@@ -1218,8 +1233,8 @@ const hint = (intent: string, say: string, example: string) => reply(intent, say
 
 /** The `on`/`off` meant by a request's words. Null when it doesn't say. */
 function wantsOn(text: string): boolean | null {
-  if (/\b(?:off|hide|disable|stop|without|no more|remove|deactivate|don'?t|do not)\b/i.test(text)) return false;
-  if (/\b(?:on|show|enable|start|use|activate|add)\b/i.test(text)) return true;
+  if (RE_OFF_WORDS.test(text)) return false;
+  if (RE_ON_WORDS.test(text)) return true;
   return null;
 }
 
@@ -1244,7 +1259,7 @@ function fromModel(intent: string, text: string, matches: AssistantMatch[]): Rep
     if (intent === 'topic_reminders') {
       const todo = useRootStore.getState().cards.find((c) => c.type === 'todo');
       const lists = todo ? todoLists(todo.data as Parameters<typeof todoLists>[0]) : [];
-      const at = lists.findIndex((l) => /^reminders?$/i.test(l.name.trim()));
+      const at = lists.findIndex((l) => RE_REMINDERS_LIST.test(l.name.trim()));
       if (todo && at >= 0) return readList([{ kind: 'list', id: `${todo.id}|${lists[at].id}`, name: lists[at].name, score: 1 }]);
     }
     return aboutType('topic', topic, text, matches, cardFor(matches)?.type === topic ? cardFor(matches)!.card : null);

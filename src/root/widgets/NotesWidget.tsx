@@ -18,7 +18,7 @@ import { sharePdf } from '@/root/widgets/notes/pdf';
 import { pdfFontLabel } from '@/root/widgets/notes/pdfFont';
 import { toast } from '@/ui/toast';
 
-export interface NotePage {
+interface NotePage {
   id: string;
   text: string;
 }

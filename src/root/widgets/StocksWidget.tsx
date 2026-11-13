@@ -1,13 +1,11 @@
 import { ArrowDown, ArrowUp, Plus, Moon, ShoppingBag, Sun, Sunset, Search, TrendingUp, X } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 
-import { PageId } from '@/consts/pages';
 import type { RootCard } from '@/data/rootStore';
-import { useUiStore } from '@/data/uiStore';
 import { SETTLE_DELAY } from '@/root/settleDelay';
-import { useAppActive } from '@/hooks/useAppActive';
+import { usePolledRefresh } from '@/root/widgets/usePolledRefresh';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
@@ -56,28 +54,23 @@ function StocksBody({ card, expanded, fullscreen, narrow, header, update }: Widg
   const symbols = data.symbols ?? DEFAULT_SYMBOLS;
   const colors = useColors();
   const fonts = useFontFamily();
-  const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
-  const appActive = useAppActive();
   const [error, setError] = useState<string | null>(null);
   // The symbol whose details are open (tap a row once the card is open).
   const [picked, setPicked] = useState<string | null>(null);
   const [buying, setBuying] = useState<{ symbol: string; n: number } | null>(null);
-  const updateRef = useRef(update);
-  const dataRef = useRef(data);
-  useEffect(() => {
-    updateRef.current = update;
-    dataRef.current = data;
-  });
-
   const key = symbols.join(',');
-  useEffect(() => {
-    if (!(appActive && (onRoot || fullscreen)) || !key) return;
-    let cancelled = false;
-    const refresh = async () => {
+  usePolledRefresh({
+    enabled: !!key,
+    fullscreen,
+    intervalMs: REFRESH_MS,
+    settleMs: SETTLE_DELAY.stocks,
+    checkedAt: data.checkedAt,
+    resetKey: key,
+    refresh: async (cancelled) => {
       const list = key.split(',');
       const results = await Promise.allSettled(list.map((symbol) => fetchQuote(symbol)));
-      if (cancelled) return;
-      const quotes = { ...(dataRef.current.quotes ?? {}) };
+      if (cancelled()) return;
+      const quotes = { ...(data.quotes ?? {}) };
       let ok = 0;
       results.forEach((r, i) => {
         if (r.status === 'fulfilled') {
@@ -86,18 +79,9 @@ function StocksBody({ card, expanded, fullscreen, narrow, header, update }: Widg
         }
       });
       setError(ok === 0 ? 'Couldn’t reach market data' : null);
-      if (ok > 0) updateRef.current({ quotes, checkedAt: Date.now() });
-    };
-    const fresh = dataRef.current.checkedAt && Date.now() - dataRef.current.checkedAt < REFRESH_MS;
-    // A beat after landing, so the cards' first fetches don't all fire in the settle frame.
-    const first = fresh ? null : setTimeout(() => void refresh(), SETTLE_DELAY.stocks);
-    const id = setInterval(refresh, REFRESH_MS);
-    return () => {
-      cancelled = true;
-      if (first) clearTimeout(first);
-      clearInterval(id);
-    };
-  }, [key, appActive, onRoot, fullscreen]);
+      if (ok > 0) update({ quotes, checkedAt: Date.now() });
+    },
+  });
 
   const sell = (symbol: string) => {
     const holdings = { ...(data.holdings ?? {}) };

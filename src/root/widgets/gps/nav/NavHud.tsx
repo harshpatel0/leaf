@@ -11,7 +11,7 @@ import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
 /** The arrow for a TomTom manoeuvre code. */
-export function maneuverIcon(maneuver: string): LucideIcon {
+function maneuverIcon(maneuver: string): LucideIcon {
   const m = maneuver.toUpperCase();
   if (m.startsWith('ARRIVE')) return Flag;
   if (m.includes('ROUNDABOUT')) return m.includes('LEFT') ? RotateCcw : RotateCw;

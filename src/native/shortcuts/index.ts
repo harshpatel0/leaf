@@ -26,10 +26,6 @@ export function getAllShortcuts(): Promise<NativeShortcut[]> {
   return ShortcutsModule.getAllShortcuts();
 }
 
-export function clearShortcutsCache(): void {
-  shortcutsCache.clear();
-}
-
 export function hasShortcutHostPermission(): Promise<boolean> {
   return ShortcutsModule.hasShortcutHostPermission();
 }

@@ -38,7 +38,3 @@ export async function renderIconPackIcon(iconPackPackage: string, drawableName: 
   if (typeof IconpackModule.renderPackIcon !== 'function') return null;
   return IconpackModule.renderPackIcon(iconPackPackage, drawableName);
 }
-
-export function clearIconPackCache(): void {
-  IconpackModule.clearCache();
-}

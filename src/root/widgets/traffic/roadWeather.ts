@@ -7,7 +7,7 @@
 import { tagged } from '@/data/requestLog';
 import type { LatLon } from '@/root/widgets/traffic/geo';
 
-export interface WeatherSpot {
+interface WeatherSpot {
   label: string;
   at: LatLon;
   now: { temp: number; code: number; isDay: boolean };
@@ -21,7 +21,7 @@ export interface RoadWeather {
 }
 
 /** 0 fine, 1 take care, 2 slows you down, 3 dangerous. */
-export interface Condition {
+interface Condition {
   severity: 0 | 1 | 2 | 3;
   label: string;
 }
@@ -65,7 +65,7 @@ export async function fetchRoadWeather(places: { label: string; at: LatLon }[], 
 }
 
 /** What a WMO code (plus visibility, gusts, temperature) means for the road. */
-export function roadCondition(code: number, visibility = 99_999, gust = 0, temp = 10): Condition {
+function roadCondition(code: number, visibility = 99_999, gust = 0, temp = 10): Condition {
   if (code >= 95) return { severity: 3, label: 'Thunderstorms' };
   if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { severity: 3, label: 'Snow' };
   if (code === 56 || code === 57 || code === 66 || code === 67) return { severity: 3, label: 'Freezing rain' };

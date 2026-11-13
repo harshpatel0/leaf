@@ -51,7 +51,7 @@ export function cumulative(points: LatLon[]): number[] {
 
 const M_PER_DEG = 111_320;
 
-export interface Snap {
+interface Snap {
   /** Metres along the route of the nearest point on it. */
   offset: number;
   /** How far you are from the route, metres. */
@@ -125,7 +125,7 @@ export function arrived(metresLeft: number, speed: number): boolean {
 
 // ------------------------------------------------------------------ saying it
 
-export const roundDistance = (metres: number): string => {
+const roundDistance = (metres: number): string => {
   if (metres >= 1000) {
     const km = Math.round(metres / 100) / 10;
     return `${km} ${km === 1 ? 'kilometre' : 'kilometres'}`;

@@ -7,7 +7,7 @@ import { pdfFontCss, type PdfFont, type PdfFontCss } from '@/root/widgets/notes/
 import type { FontFamilyId } from '@/consts/fonts';
 
 /** The two colours of Leaf's accent surfaces: what fills a pill / checkbox, and the ink written on it. */
-export interface PdfPalette {
+interface PdfPalette {
   accent: string;
   accentInk: string;
 }
@@ -113,7 +113,7 @@ function bodyHtml(markdown: string): string {
  * The page: big heavy headings, soft grey insets, quotes with an accent bar, rounded checkboxes - on paper (white), so it
  * prints and reads anywhere. No branding: just the note.
  */
-export function noteHtml(markdown: string, palette: PdfPalette, font: PdfFontCss): string {
+function noteHtml(markdown: string, palette: PdfPalette, font: PdfFontCss): string {
   const { accent, accentInk } = palette;
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

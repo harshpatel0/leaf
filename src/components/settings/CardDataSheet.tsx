@@ -62,6 +62,27 @@ export function useCardDataEntries(): Entry[] {
 }
 
 /**
+ * How many widgets have something saved - the count on the Settings row. The same rule as
+ * `useCardDataEntries`, without sizing (JSON.stringify of every card's data) on each Settings render.
+ */
+export function useCardDataCount(): number {
+  const cards = useRootStore((state) => state.cards);
+  const archived = useRootStore((state) => state.archived);
+  const timetableBytes = useCommuteStore((state) => state.timetable.bytes);
+  const songBytes = useSongCacheStats((state) => state.bytes);
+  useEffect(() => {
+    void refreshTimetableStatus();
+    refreshSongCacheStats();
+  }, []);
+  let count = 0;
+  for (const type of WIDGET_ORDER) {
+    const timetable = type === 'commute' ? timetableBytes : type === 'media' ? songBytes : 0;
+    if (timetable > 0 || (archived[type]?.length ?? 0) > 0 || cards.some((card) => card.type === type && Object.keys(card.data).length > 0)) count += 1;
+  }
+  return count;
+}
+
+/**
  * Settings → Card data: every card that holds saved data - notes, lists, what you've watched, cached
  * results - on Root or kept from a deleted card, each with a button to clear it for good.
  */
