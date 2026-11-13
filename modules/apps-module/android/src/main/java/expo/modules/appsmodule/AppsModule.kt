@@ -222,7 +222,8 @@ class AppsModule : Module() {
         -1
       }
       val dir = File(context.filesDir, WALLPAPER_DIR).apply { mkdirs() }
-      val name = if (id >= 0) "system_$id.jpg" else "system_${System.currentTimeMillis()}.jpg"
+      // With no id (some devices), one fixed name: a new name each time would delete the picture that is still on screen.
+      val name = if (id >= 0) "system_$id.jpg" else "system_current.jpg"
       val target = File(dir, name)
 
       if (id < 0 || !target.exists()) {
@@ -232,8 +233,14 @@ class AppsModule : Module() {
           null
         } ?: return@AsyncFunction null
         val bitmap = drawableToBitmap(drawable) ?: return@AsyncFunction null
-        FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        // Written beside it and moved into place, so the file on screen is never half-written.
+        val temp = File(dir, "$name.tmp")
+        FileOutputStream(temp).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
         bitmap.recycle()
+        if (!temp.renameTo(target)) {
+          temp.delete()
+          return@AsyncFunction null
+        }
       }
       dir.listFiles()?.forEach { if (it.name != name) it.delete() }
 

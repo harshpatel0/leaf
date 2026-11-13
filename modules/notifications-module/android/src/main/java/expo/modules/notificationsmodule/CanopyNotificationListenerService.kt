@@ -24,6 +24,10 @@ data class ActiveNotification(
    * ("Live Updates") extras, as strings. Provisional until verified on-device.
    */
   val liveUpdateExtras: Map<String, String>,
+  /** The expanded (BigTextStyle) text, when there is one. */
+  val bigText: String? = null,
+  /** A bundle's summary notification; its children are separate entries. */
+  val isGroupSummary: Boolean = false,
 )
 
 /**
@@ -111,6 +115,8 @@ private fun StatusBarNotification.toActiveNotification(): ActiveNotification {
     progressMax = if (hasProgress) extras.getInt(Notification.EXTRA_PROGRESS_MAX) else null,
     progressIndeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false),
     liveUpdateExtras = if (Build.VERSION.SDK_INT >= ANDROID_16_SDK_INT) extractLiveUpdateExtras(extras) else emptyMap(),
+    bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+    isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
   )
 }
 

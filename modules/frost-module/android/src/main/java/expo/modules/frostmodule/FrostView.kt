@@ -51,6 +51,17 @@ class FrostView(context: Context, appContext: AppContext) : ExpoView(context, ap
     frost = null
     invalidate()
     if (uri == null) return
+    load()
+  }
+
+  /**
+   * Asks the cache for the blurred picture. A build that fails (low memory right after coming back, the file replaced at that
+   * moment) is never retried by the cache, so this is asked again whenever the view is attached, the window regains focus, or
+   * a draw finds its bitmap gone - otherwise that surface would stay flat for good.
+   */
+  private fun load() {
+    val uri = source ?: return
+    if (frost != null) return
     FrostCache.get(context, uri) { bitmap ->
       if (source == uri) {
         frost = bitmap
@@ -62,6 +73,12 @@ class FrostView(context: Context, appContext: AppContext) : ExpoView(context, ap
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     viewTreeObserver.addOnPreDrawListener(preDraw)
+    load()
+  }
+
+  override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+    super.onWindowFocusChanged(hasWindowFocus)
+    if (hasWindowFocus) load()
   }
 
   override fun onDetachedFromWindow() {
@@ -72,6 +89,11 @@ class FrostView(context: Context, appContext: AppContext) : ExpoView(context, ap
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     val bitmap = frost ?: return
+    if (bitmap.isRecycled) {
+      frost = null
+      load()
+      return
+    }
     getLocationInWindow(location)
     val root = rootView
     drawnX = location[0]

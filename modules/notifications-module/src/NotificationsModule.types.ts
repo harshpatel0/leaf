@@ -4,6 +4,10 @@ export interface NativeActiveNotification {
   title: string | null;
   text: string | null;
   subText: string | null;
+  /** The expanded text (BigTextStyle), when the app sets one; many apps leave `text` empty or cut short. */
+  bigText?: string | null;
+  /** The summary of a bundle (several emails under one heading): its children are listed too. */
+  isGroupSummary?: boolean;
   postTime: number;
   isOngoing: boolean;
   category: string | null;

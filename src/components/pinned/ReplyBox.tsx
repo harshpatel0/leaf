@@ -5,6 +5,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { Send } from 'lucide-react-native';
 
 import { useColors } from '@/hooks/useColors';
+import { useOnReturn } from '@/hooks/useOnReturn';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Portal } from '@/ui/Portal';
 import { Surface } from '@/ui/Surface';
@@ -61,12 +62,26 @@ export function ReplyBox({
     if (visible) {
       setMounted(true);
       progress.value = withTiming(1, { duration: MS, easing: EASE });
-    } else {
-      progress.value = withTiming(0, { duration: MS, easing: EASE }, (finished) => {
-        if (finished) runOnJS(setMounted)(false);
-      });
+      return;
     }
+    progress.value = withTiming(0, { duration: MS, easing: EASE }, (finished) => {
+      if (finished) runOnJS(setMounted)(false);
+    });
+    // The animation's own callback can be lost (Leaf sent to the background mid-close), which would leave an invisible box and
+    // scrim catching touches: a plain timer puts it away regardless.
+    const t = setTimeout(() => setMounted(false), MS + 250);
+    return () => clearTimeout(t);
   }, [visible, progress]);
+
+  // Back from another app: a closed box is put away, an open one snapped fully in.
+  useOnReturn(() => {
+    if (visible) {
+      progress.value = 1;
+    } else {
+      progress.value = 0;
+      setMounted(false);
+    }
+  });
 
   // The keyboard going away (the back button hides it without blurring the field) puts the box away.
   useEffect(() => {
@@ -102,7 +117,7 @@ export function ReplyBox({
 
   return (
     <Portal>
-      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'box-none' : 'none'}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim }, scrimStyle]}>
           <Pressable
             style={StyleSheet.absoluteFill}

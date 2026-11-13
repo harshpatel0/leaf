@@ -40,6 +40,7 @@ import { DragLayer } from '@/drag/DragLayer';
 import { CloseAnimation } from '@/launch/CloseAnimation';
 import { startLaunchReturnSync } from '@/launch/launchStore';
 import { useColors } from '@/hooks/useColors';
+import { usePageResume } from '@/hooks/usePageResume';
 import { startNotificationBadgeSync } from '@/hooks/usePackagesWithNotifications';
 import { MessagesPane } from '@/components/MessagesPane';
 import { PortalHost } from '@/ui/Portal';
@@ -92,6 +93,8 @@ export default function RootLayout() {
   const blurTargetRef = useRef<View>(null);
   const sheetApp = useAppSheetStore((state) => state.app);
   const closeSheet = useAppSheetStore((state) => state.close);
+  // Coming back to Leaf: drop any half-finished gesture state (see usePageResume).
+  usePageResume();
 
   // Light/Dark with a Canopy background: we draw the picture ourselves (sharp),
   // which is what lets the surfaces on top frost it (from a blurred copy of the

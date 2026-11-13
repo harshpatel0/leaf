@@ -665,5 +665,7 @@ class NotificationsModule : Module() {
     "progressMax" to notification.progressMax,
     "progressIndeterminate" to notification.progressIndeterminate,
     "liveUpdateExtras" to notification.liveUpdateExtras,
+    "bigText" to notification.bigText,
+    "isGroupSummary" to notification.isGroupSummary,
   )
 }

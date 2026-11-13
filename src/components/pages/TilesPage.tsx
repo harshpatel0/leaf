@@ -62,6 +62,7 @@ import { useAppShortcuts } from '@/hooks/useAppShortcuts';
 import { useColors } from '@/hooks/useColors';
 import { useIconEpoch } from '@/hooks/useIconEpoch';
 import { useOnReturn } from '@/hooks/useOnReturn';
+import { useOnResume } from '@/hooks/usePageResume';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { usePageTextShadow } from '@/hooks/usePageTextShadow';
 import { useAnyHasNotification, useHasNotification } from '@/hooks/usePackagesWithNotifications';
@@ -316,6 +317,12 @@ export function TilesPage() {
     messagesVeil.progress.value = withTiming(0, { duration: 200 });
     setTimeout(() => useMessagesStore.getState().setPulling(false), 220);
   }, []);
+  // A pull the pause cut off never got its release: forget it, so the next pull starts afresh (the store's `pulling` is cleared by usePageResume).
+  useOnResume(() => {
+    pullingVeil.current = false;
+    drivingTray.current = false;
+    directionDecided.current = false;
+  });
   const startedAtTop = useRef(true);
   /** This swipe drives the pinned-tiles tray (up to reveal, down to tuck away). */
   const drivingTray = useRef(false);
@@ -366,7 +373,8 @@ export function TilesPage() {
         }
         // Down from the top: the conversations veil follows the finger (one for one), like Leaf Assistant's pull-down.
         if (!drivingTray.current && startedAtTop.current && e.translationY > 0) {
-          if (!pullingVeil.current) {
+          // Also when the store lost the flag (e.g. a resume cleared it mid-pull): the pane needs `pulling` to draw.
+          if (!pullingVeil.current || !useMessagesStore.getState().pulling) {
             pullingVeil.current = true;
             useMessagesStore.getState().setPulling(true);
           }

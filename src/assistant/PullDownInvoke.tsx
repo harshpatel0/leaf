@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, makeMutable, runOnJS, useAnimatedStyle, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, makeMutable, runOnJS, useAnimatedStyle, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -65,6 +65,22 @@ export const pullGate = {
 /** The veil (and its blur) exists only while it's being pulled or sweeping. */
 const useVeilOn = create<{ on: boolean; set: (on: boolean) => void }>()((set) => ({ on: false, set: (on) => set({ on }) }));
 const setVeilOn = (on: boolean) => useVeilOn.getState().set(on);
+
+/**
+ * Back from another app: a sweep or pull cut off by the pause never runs its finish callbacks, which leaves `dropping` set (so no
+ * pull ever starts again) and the veil layer mounted. Put it all away. Only call it after the app was really away (a live
+ * sweep would lose the timer that opens the assistant).
+ */
+export function resetPullDownVeil() {
+  cancelAnimation(veil.pull);
+  cancelAnimation(veil.fade);
+  cancelAnimation(veil.trigger);
+  veil.pull.value = 0;
+  veil.fade.value = 0;
+  veil.armed.value = 0;
+  veil.dropping.value = 0;
+  setVeilOn(false);
+}
 
 const openAssistant = () => useAssistantSheet.getState().show();
 // Reaching the threshold snaps (align); letting go and opening is the transition (grow).

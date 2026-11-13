@@ -34,7 +34,7 @@ object FrostCache {
   /** Calls back on the main thread with the blurred picture (straight away if it's ready). */
   fun get(context: Context, uri: String, callback: (Bitmap) -> Unit) {
     val ready = cached
-    if (uri == cachedUri && ready != null) {
+    if (uri == cachedUri && ready != null && !ready.isRecycled) {
       callback(ready)
       return
     }

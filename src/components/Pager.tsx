@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
@@ -12,6 +12,7 @@ import Animated, {
 import { DEFAULT_PAGE, PageId, PAGE_ORDER } from '@/consts/pages';
 import { PagerGestureContext } from '@/context/PagerGestureContext';
 import { useUiStore } from '@/data/uiStore';
+import { useOnResume } from '@/hooks/usePageResume';
 import { BlurActiveContext } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -42,6 +43,9 @@ export function Pager({ pages }: PagerProps) {
   const lastNear = useSharedValue<number>(currentPage);
   // Set once a drag has pushed against the first or last page, so the bump comes once per drag.
   const edgeHit = useSharedValue(false);
+  /** currentPage mirrored for the UI thread (the pan's cancel path needs it), and whether the pan took over the row. */
+  const pageSV = useSharedValue<number>(currentPage);
+  const panActive = useSharedValue(false);
   const setNearPage = useUiStore((state) => state.setNearPage);
   /**
    * The page the row last came to rest on (or is being dragged from). Blur runs
@@ -95,6 +99,7 @@ export function Pager({ pages }: PagerProps) {
         .activeOffsetX([-10, 10])
         .failOffsetY([-10, 10])
         .onStart(() => {
+          panActive.value = true;
           startX.value = translateX.value;
           edgeHit.value = false;
           lastNear.value = Math.round(-translateX.value / width);
@@ -136,8 +141,21 @@ export function Pager({ pages }: PagerProps) {
             if (finished) runOnJS(settle)(targetPage);
           });
           runOnJS(commitSwipe)(targetPage as PageId);
+        })
+        .onFinalize((_event, success) => {
+          const wasActive = panActive.value;
+          panActive.value = false;
+          // A drag the system took away (touch cancelled, not released) never reaches onEnd: the row would stay between
+          // pages with nothing to finish it. Glide back to the page the store names.
+          if (success || !wasActive) return;
+          const page = pageSV.value;
+          lastNear.value = page;
+          runOnJS(setNearPage)(page as PageId);
+          translateX.value = withSpring(-page * width, SPRING_CONFIG, (finished) => {
+            if (finished) runOnJS(settle)(page);
+          });
         }),
-    [commitSwipe, settle, setNearPage, lastNear, edgeHit, startX, translateX, width],
+    [commitSwipe, settle, setNearPage, lastNear, edgeHit, startX, translateX, width, pageSV, panActive],
   );
 
   // Lets anything outside the gesture (e.g. Leaf's "add to tiles" jumping to Drawer)
@@ -146,6 +164,7 @@ export function Pager({ pages }: PagerProps) {
   useEffect(() => {
     const target = -currentPage * width;
     lastNear.value = currentPage;
+    pageSV.value = currentPage;
     setNearPage(currentPage);
     // A swipe already springing there (with its own speed): leave it be.
     if (swipedTo.current === currentPage) {
@@ -160,24 +179,23 @@ export function Pager({ pages }: PagerProps) {
     translateX.value = withSpring(target, SPRING_CONFIG, (finished) => {
       if (finished) runOnJS(settle)(currentPage);
     });
-  }, [currentPage, translateX, width, settle, lastNear, setNearPage]);
+  }, [currentPage, translateX, width, settle, lastNear, setNearPage, pageSV]);
 
   // Coming back from another app: a spring or drag cut off by the pause never finishes, leaving the
   // row parked between pages (or on another one) while the store - and so the dots, search and blur -
   // still name the old page. The store wins: drop whatever was running and sit exactly on its page.
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') return;
-      const page = currentPageRef.current;
-      cancelAnimation(translateX);
-      translateX.value = -page * width;
-      lastNear.value = page;
-      swipedTo.current = null;
-      setNearPage(page);
-      settle(page);
-    });
-    return () => sub.remove();
-  }, [translateX, width, lastNear, setNearPage, settle]);
+  // Also on window focus (shade / dialog): the bar's mode and page-bound work follow nearPage / settledPage, so
+  // those are recomputed from currentPage here too, whatever state a cut-off swipe left them in.
+  useOnResume(() => {
+    const page = currentPageRef.current;
+    cancelAnimation(translateX);
+    translateX.value = -page * width;
+    lastNear.value = page;
+    pageSV.value = page;
+    swipedTo.current = null;
+    setNearPage(page);
+    settle(page);
+  });
 
   const rowStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],

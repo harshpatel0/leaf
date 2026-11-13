@@ -3,7 +3,7 @@ import { memo, type ComponentProps, useEffect, useMemo, useRef, useState } from 
 import { BackHandler, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -15,6 +15,7 @@ import { useGlanceItems } from '@/glance/useGlanceItems';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
+import { useOnResume } from '@/hooks/usePageResume';
 import { LiveFullBody, MediaBackdropFill, MediaFullBody, useMediaBackdrop } from '@/components/pinned/GlanceStrip';
 import { LiveProgressBar } from '@/root/live/LiveNotificationView';
 import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
@@ -73,7 +74,8 @@ export function MessagesPane() {
 
   useEffect(() => {
     // A finger is pulling it down from Tiles: it is on screen and follows the finger (Tiles drives the progress).
-    if (pulling) {
+    // (If it is already open the open animation wins: a stale `pulling` must not strand it half-drawn.)
+    if (pulling && !open) {
       setMounted(true);
       return;
     }
@@ -87,6 +89,22 @@ export function MessagesPane() {
       });
     }
   }, [open, pulling, progress, drag]);
+
+  // Back from another app (or the shade): the open / close animation may have been cut off, and its finish callback (which
+  // unmounts the pane) never runs. Snap the shared values to what the store says, so the pane is either fully there or fully gone.
+  useOnResume(() => {
+    const isOpen = useMessagesStore.getState().open;
+    cancelAnimation(progress);
+    cancelAnimation(drag);
+    drag.value = 0;
+    progress.value = isOpen ? 1 : 0;
+    if (isOpen) {
+      setMounted(true);
+    } else {
+      messagesVeil.lift.value = 0;
+      setMounted(false);
+    }
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -162,7 +180,7 @@ export function MessagesPane() {
 
   if (!mounted) return null;
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={open && !pulling ? 'auto' : 'none'}>
+    <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
       <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => useMessagesStore.getState().setOpen(false)} />
       </Animated.View>

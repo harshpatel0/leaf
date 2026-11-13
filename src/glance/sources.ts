@@ -91,11 +91,18 @@ const TEN_MIN = 10 * MIN;
 const SYSTEM = /^(android|com\.android\.(systemui|settings|providers\.\w+|shell|bluetooth|nfc))$/;
 const LIVE_CATEGORIES = ['transport', 'progress', 'service', 'status', 'sys', 'navigation', 'alarm', 'stopwatch', 'workout'];
 /** An ordinary one-off notification: not ongoing, not a media/progress/live-update one (those are not news). */
-const plain = (n: NativeActiveNotification) =>
-  !SYSTEM.test(n.packageName) &&
-  !n.isOngoing && !LIVE_CATEGORIES.includes(n.category ?? '') && n.progress == null && !n.progressIndeterminate && !Object.keys(n.liveUpdateExtras ?? {}).some((k) => !LEGACY_PROGRESS_KEYS.test(k));
+const plain = (n: NativeActiveNotification) => !SYSTEM.test(n.packageName) && !n.isOngoing && !LIVE_CATEGORIES.includes(n.category ?? '') && !liveSignal(n);
 /** Android's own progress extras, which can be on any notification (even Gmail's) without a bar: not a sign of a live update. */
 const LEGACY_PROGRESS_KEYS = /^android\.progress(Max|Indeterminate)?$/;
+/** A real progress bar (a max above zero, or an indeterminate one) or an Android 16 live update. A progress of 0 with no max is just an unset extra. */
+const liveSignal = (n: NativeActiveNotification) =>
+  (n.progressMax ?? 0) > 0 || n.progressIndeterminate || Object.keys(n.liveUpdateExtras ?? {}).some((k) => !LEGACY_PROGRESS_KEYS.test(k));
+/** Categories that are never news, even from an app the user picked. Others (status, sys, ...) are common on ordinary banking and email alerts. */
+const NEVER_NEWS = ['transport', 'progress', 'service', 'navigation', 'alarm', 'stopwatch', 'workout'];
+/** A notification from an app the user picked: shown unless it is ongoing, media/progress-like or a live update. */
+const pickedPlain = (n: NativeActiveNotification) => !SYSTEM.test(n.packageName) && !n.isOngoing && !NEVER_NEWS.includes(n.category ?? '') && !liveSignal(n);
+/** The text to show: many apps leave `text` empty and use the expanded text or the sub-text. */
+const textOf = (n: NativeActiveNotification) => n.text || n.bigText || n.subText || null;
 
 /** The notification's text, joined. */
 const body = (n: NativeActiveNotification) => `${n.title ?? ''} ${n.text ?? ''}`;
@@ -223,12 +230,15 @@ function fromSpecs(i: GlanceInput, type: 'commute' | 'sports', source: 'leave' |
 
 /** Notifications from the apps the user picked, whatever they are. Ones already shown as a code, parcel or chat are left out. */
 function fromApps(i: GlanceInput, shown: Set<string>): GlanceItem[] {
+  // A bundle's summary ("3 new emails") would repeat its children, so it is left out when any child from that app is listed.
+  const hasChild = new Set(i.notifs.filter((n) => !n.isGroupSummary).map((n) => n.packageName));
   return i.notifs
-    .filter((n) => i.apps.includes(n.packageName) && plain(n) && (n.title || n.text) && !shown.has(`${n.key}`))
+    .filter((n) => i.apps.includes(n.packageName) && pickedPlain(n) && (n.title || textOf(n)) && !shown.has(`${n.key}`) && !(n.isGroupSummary && hasChild.has(n.packageName)))
     .sort((a, b) => b.postTime - a.postTime)
     .map((n) => {
       const app = i.appInfo(n.packageName);
-      return { id: `app:${n.key}`, source: 'apps' as const, title: n.title ?? app.label, text: n.title ? [app.label, n.text].filter(Boolean).join(' · ') : (n.text ?? undefined), Icon: AppWindow, time: n.postTime, iconUri: app.iconUri, chat: i.chats.find((c) => c.key === n.key), onPress: () => i.open(n.key) };
+      const text = textOf(n);
+      return { id: `app:${n.key}`, source: 'apps' as const, title: n.title || text || app.label, text: n.title ? [app.label, text].filter(Boolean).join(' · ') : (text ? app.label : undefined), Icon: AppWindow, time: n.postTime, iconUri: app.iconUri, chat: i.chats.find((c) => c.key === n.key), onPress: () => i.open(n.key) };
     });
 }
 

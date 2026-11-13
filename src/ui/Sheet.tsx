@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useOnReturn } from '@/hooks/useOnReturn';
 import { Portal } from '@/ui/Portal';
 import { SurfaceFill } from '@/ui/Surface';
 
@@ -55,26 +56,34 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, c
       setMounted(true);
       dragY.value = 0;
       progress.value = withTiming(1, { duration: OPEN_MS });
-    } else if (mounted) {
-      progress.value = withTiming(0, { duration: OPEN_MS }, (finished) => {
-        if (finished) runOnJS(setMounted)(false);
-      });
+      return;
     }
+    if (!mounted) return;
+    progress.value = withTiming(0, { duration: OPEN_MS }, (finished) => {
+      if (finished) runOnJS(setMounted)(false);
+    });
+    // The completion callback never fires if Leaf is backgrounded mid-close (frames pause or the
+    // animation is cancelled), which left an invisible full-screen sheet eating every touch. This
+    // timer does not depend on the UI thread.
+    const fallback = setTimeout(() => setMounted(false), OPEN_MS + 250);
+    return () => clearTimeout(fallback);
   }, [visible, mounted, progress, dragY]);
 
-  // A close that was mid-animation when Leaf went to the background (an app opened from a sheet)
-  // may never have finished: settle it on coming back, so no invisible sheet is left mounted.
+  // Coming back to the front: settle whatever was mid-flight (and again a moment later - a UI
+  // thread write right at the return can be lost). Closed sheets are unmounted; open ones are put
+  // fully open, so no half-open or invisible sheet is left over.
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active' || visibleRef.current) return;
-      cancelAnimation(progress);
+  useOnReturn(() => {
+    cancelAnimation(progress);
+    if (visibleRef.current) {
+      progress.value = 1;
+      dragY.value = 0;
+    } else {
       progress.value = 0;
       setMounted(false);
-    });
-    return () => sub.remove();
-  }, [progress]);
+    }
+  });
 
   // Back gesture / button closes the sheet instead of leaving the screen.
   useEffect(() => {
@@ -118,7 +127,7 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, c
 
   return (
     <Portal>
-      <View style={StyleSheet.absoluteFill}>
+      <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'auto' : 'none'}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim }, backdropStyle]}>
           <Pressable style={styles.fill} onPress={onClose} />
         </Animated.View>

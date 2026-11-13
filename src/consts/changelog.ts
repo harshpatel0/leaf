@@ -21,6 +21,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.11.26',
+    date: '2026-11-13',
+    changes: [
+      { kind: 'new', text: 'Replying in At a Glance: the reply box lifts out of the card and floats over a dimmed screen, and settles back when the keyboard goes. You can type while it moves.' },
+      { kind: 'new', text: 'Comic Neue is now one of the fonts (an open look-alike of Comic Sans).' },
+      { kind: 'improved', text: 'At a Glance: any card opens out when tapped.' },
+      { kind: 'fixed', text: 'Notifications from apps you pick under At a Glance (Gmail, banking apps, Brave, Home...) now show: they were being mistaken for progress notifications, or filtered by category. Apps that put their text in a longer body now show it too, and a group summary no longer sits beside the notifications it summarises.' },
+      { kind: 'fixed', text: 'After opening an app and coming back, sheets, the At a Glance pane, the pages and the drag layer are put right if a closing animation was cut short. Before, one could be left invisible but still catching touches, or half open, until a restart.' },
+      { kind: 'fixed', text: 'The wallpaper could vanish after returning from another app on phones that report no wallpaper id: the picture on screen was being deleted and replaced each time.' },
+      { kind: 'fixed', text: 'Frosted cards and sheets could lose their glass look after coming back from another app (the blurred copy failed to build once and was never tried again). They now retry when Leaf returns.' },
+      { kind: 'improved', text: 'Less wasted work in the background: duplicate polling merged, regexes built once, fewer needless re-renders in the app list, search and Settings.' },
+    ],
+  },
+  {
     version: '1.11.25',
     date: '2026-11-12',
     changes: [

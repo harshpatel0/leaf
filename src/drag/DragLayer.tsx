@@ -10,6 +10,7 @@ import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { DEFAULT_TILE_SETTINGS, findDrawerOf, useTilesStore } from '@/data/tilesStore';
 import { dragX, dragY, registerDropTarget, useDragStore, type DragItem } from '@/drag/dragStore';
 import { useColors } from '@/hooks/useColors';
+import { useOnReturn } from '@/hooks/useOnReturn';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { AppTile } from '@/ui/AppTile';
 import { Surface } from '@/ui/Surface';
@@ -23,6 +24,12 @@ const ZONE_PRIORITY = 2;
  */
 export function DragLayer() {
   const drag = useDragStore((state) => state.drag);
+  // A hold or drag cut short by Leaf going to the background (an app opened mid-gesture) would
+  // otherwise leave page swipes standing aside and a ghost tile on screen until restart.
+  useOnReturn(() => {
+    const { holding, drag: current, hover } = useDragStore.getState();
+    if (holding || current || hover) useDragStore.setState({ holding: false, drag: null, hover: null });
+  });
   if (!drag) return null;
   return <ActiveDrag drag={drag} />;
 }
