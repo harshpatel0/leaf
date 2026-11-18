@@ -17,6 +17,7 @@ import { refreshPacks, usePackStore } from '@/root/widgets/dictionary/packs';
 import { searchPack } from '@/native/dictionary';
 import { fetchNo } from '@/root/widgets/NoWidget';
 import { withNewPage } from '@/root/widgets/NotesWidget';
+import { withPocketItem } from '@/root/widgets/pocket/model';
 import { withNewTask } from '@/root/widgets/TodoWidget';
 import { trafficCommand } from '@/root/widgets/traffic/command';
 import { parseQuery } from '@/root/widgets/flight/api';
@@ -74,6 +75,7 @@ const RE_TIME_START = /^(what\s+)?time\b/i;
 const RE_TIME_PREFIX = /^(what\s+)?time(\s+is\s+it)?/i;
 const RE_TIME_SPLIT = /\s*(?:,|&|\band\b|\btime\b|\bin\b)\s*/i;
 const RE_NOTE = /^note\s+(.+)$/i;
+const RE_POCKET = /^pocket\s+(.+)$/i;
 const RE_TODO = /^(?:todo|to do|task|remind me to)\s+(.+)$/i;
 const RE_STOCK = /^(?:(?:stock|stocks|ticker)\s+|\$\s*)([a-z0-9.^=-]{1,12})$/i;
 const RE_WEB = /^(google|g|youtube|yt)\s+(.+)$/i;
@@ -431,6 +433,22 @@ const time: Parser = (input) => {
   };
 };
 
+const pocket: Parser = (input) => {
+  const m = RE_POCKET.exec(input);
+  if (!m) return null;
+  const text = m[1].trim();
+  return {
+    key: `pocket:${text}`,
+    type: 'pocket',
+    title: `Pocket: ${text}`,
+    sub: 'Save it to your Pocket',
+    run: () => {
+      const card = useRootStore.getState().cards.find((c) => c.type === 'pocket');
+      openCard('pocket', withPocketItem((card?.data ?? {}) as Parameters<typeof withPocketItem>[0], text));
+    },
+  };
+};
+
 const note: Parser = (input) => {
   const m = RE_NOTE.exec(input);
   if (!m) return null;
@@ -691,7 +709,7 @@ const assistant: Parser = (input) => {
 };
 
 // Order matters: specific keywords first, a card by name next to last, bare maths last.
-const CARD_PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, dictionary, wikipedia, webSearch, duckDuckGo, convert, time, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
+const CARD_PARSERS: Parser[] = [media, no, weather, flight, timer, stopwatch, screenTime, dictionary, wikipedia, webSearch, duckDuckGo, convert, time, pocket, note, todo, web, trafficCommand, news, popcorn, sports, stock, card, calc];
 const PARSERS: Parser[] = [cardSearch, addCard, ...CARD_PARSERS, assistant];
 
 /** A card's own command for this text, without Leaf Assistant's answer - what the assistant runs when asked to do something. */

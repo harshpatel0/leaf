@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Popcorn, StickyNote, SquareCheck } from 'lucide-react-native';
+import { Inbox, Popcorn, StickyNote, SquareCheck } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
@@ -8,14 +8,14 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { imageUrl, type TitleHit } from '@/root/widgets/popcorn/tmdb';
 import { guessTitle, splitShared } from '@/share/detect';
-import { activeCards, saveToNotes, saveToPopcorn, saveToTodo } from '@/share/save';
+import { activeCards, saveToNotes, saveToPocket, saveToPopcorn, saveToTodo } from '@/share/save';
 import { finishShare } from '@/native/apps';
 import { Sheet, SHEET_OPEN_MS } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
 /**
- * Save to Leaf, in its own transparent window over the app you shared from (see ShareRoot): what you shared from another app, with a place to put it - Notes, Tasks, or (when it looks like a
+ * Save to Leaf, in its own transparent window over the app you shared from (see ShareRoot): what you shared from another app, with a place to put it - the Pocket (the default: sort it later), Notes, Tasks, or (when it looks like a
  * film or a show) Popcorn's watchlist. The guess is one TMDB search, made only when it is worth it.
  */
 export function ShareSheet({ text }: { text: string }) {
@@ -147,6 +147,19 @@ function ShareBody({ text, onDone }: { text: string; onDone: () => void }) {
       ) : null}
 
       {error ? <Text style={[styles.error, { color: colors.danger, fontFamily: fonts.regular }]}>{error}</Text> : null}
+
+      <PressableSurface
+        material="accent"
+        radius={18}
+        style={styles.choice}
+        onPress={() => {
+          saveToPocket(text);
+          finish();
+        }}
+      >
+        <Inbox size={20} color={colors.accentInk} />
+        <Text style={[styles.btnLabel, { color: colors.accentInk, fontFamily: fonts.bold }]}>Save to Pocket</Text>
+      </PressableSurface>
 
       <View style={styles.row}>
         <PressableSurface

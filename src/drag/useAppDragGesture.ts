@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Gesture } from 'react-native-gesture-handler';
 import { runOnJS, useSharedValue } from 'react-native-reanimated';
 
@@ -46,6 +46,16 @@ export function useAppDragGesture({ pkg, label, iconUri, source, width, height, 
   const grabY = useSharedValue(0);
   const hover = useSharedValue<string | null>(null);
   const sourceKey = source.kind === 'drawer' ? `drawer:${source.drawerId}` : source.kind;
+
+  // A tile that goes away mid-hold or mid-drag (its list recycles the cell, its page re-renders) never sends the gesture's
+  // release, which would leave the list unscrollable, pages unswipeable and a ghost tile on screen. Put it away ourselves.
+  useEffect(
+    () => () => {
+      if (dragging.value) finishDrag(null);
+      else if (armed.value) onTileReleased();
+    },
+    [armed, dragging],
+  );
 
   return useMemo(() => {
     const src: DragSource = sourceKey.startsWith('drawer:')

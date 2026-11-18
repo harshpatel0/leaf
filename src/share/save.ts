@@ -3,6 +3,7 @@ import { useRootStore, type WidgetType } from '@/data/rootStore';
 import { cardTitle } from '@/root/registry';
 import { DEFAULT_REGION, onList, type PopcornData, type SavedTitle } from '@/root/widgets/PopcornWidget';
 import { withNewPage } from '@/root/widgets/NotesWidget';
+import { withPocketItem } from '@/root/widgets/pocket/model';
 import { withNewTask } from '@/root/widgets/TodoWidget';
 import { fetchDetails, type TitleHit } from '@/root/widgets/popcorn/tmdb';
 
@@ -28,6 +29,13 @@ function target(type: WidgetType, id: string | null): { id: string; data: Record
   }
   if (store.disabledWidgets.includes(type)) store.setWidgetEnabled(type, true);
   return { id: store.addCard(type, {}), data: {} };
+}
+
+/** Into the Pocket: its one card, made (or switched back on) if there isn't one yet. */
+export function saveToPocket(text: string): void {
+  const existing = useRootStore.getState().cards.find((card) => card.type === 'pocket');
+  const t = target('pocket', existing?.id ?? null);
+  useRootStore.getState().updateCardData(t.id, withPocketItem(t.data as Parameters<typeof withPocketItem>[0], text));
 }
 
 /** A new page in a Notes card (`id`), or in a new one. */

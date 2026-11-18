@@ -18,6 +18,7 @@ import { screenTimeWidget } from '@/root/widgets/ScreenTimeWidget';
 import { sportsWidget } from '@/root/widgets/SportsWidget';
 import { stocksWidget } from '@/root/widgets/StocksWidget';
 import { notesWidget } from '@/root/widgets/NotesWidget';
+import { pocketWidget } from '@/root/widgets/PocketWidget';
 import { popcornWidget } from '@/root/widgets/PopcornWidget';
 import { googleWidget, youtubeWidget } from '@/root/widgets/QuickSearchWidget';
 import { countdownWidget } from '@/root/widgets/CountdownWidget';
@@ -62,6 +63,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   websearch: webSearchWidget,
   android: androidWidget,
   messagereminders: messageRemindersWidget,
+  pocket: pocketWidget,
 };
 
 /** Chip row and Add widget order. */
@@ -76,6 +78,7 @@ export const WIDGET_ORDER: WidgetType[] = [
   'stocks',
   'sports',
   'notes',
+  'pocket',
   'todo',
   'countdown',
   'screentime',

@@ -7,7 +7,7 @@ import { mmkvStorage } from '@/data/storage';
  * Cards where a second copy makes no sense (one library, one player, one calculator): adding one brings back the
  * card you already have instead. Cards from before this rule that already come in twos are left alone.
  */
-export const SOLO_WIDGETS: readonly string[] = ['popcorn', 'media', 'timer', 'stopwatch', 'calculator'];
+export const SOLO_WIDGETS: readonly string[] = ['popcorn', 'media', 'timer', 'stopwatch', 'calculator', 'pocket'];
 
 /** Canopy's own Root widgets. (The Live Notification card isn't one - it appears on its own.) */
 export type WidgetType =
@@ -52,7 +52,9 @@ export type WidgetType =
   /** A real Android home-screen widget, hosted in a card. */
   | 'android'
   /** Messages queued from the conversations pane to answer later. Added on its own, gone when empty. */
-  | 'messagereminders';
+  | 'messagereminders'
+  /** Everything shared to Leaf from other apps, kept until you send it on: to a reminder (a time) or to To do (a due date). */
+  | 'pocket';
 
 /** What one deleted card held, kept aside (Card data, and offered back when the card is added again). */
 export interface ArchiveSet {

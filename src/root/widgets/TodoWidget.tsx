@@ -24,6 +24,8 @@ export interface TodoItem {
   at?: number;
   /** The system alarm that rings it, if one is scheduled. */
   alarmId?: string | null;
+  /** A due date with no time (start of that day, epoch ms): shown on the task, rings nothing. */
+  due?: number;
 }
 
 export interface TodoList {
@@ -44,7 +46,7 @@ const COLLAPSED_ITEMS = 3;
 const MIN_MS = 60_000;
 let nextId = 0;
 /** Unique ids for tasks and lists (made in event handlers, never while rendering). */
-const makeId = (prefix: string) => `${prefix}_${Date.now()}_${nextId++}`;
+export const makeId = (prefix: string) => `${prefix}_${Date.now()}_${nextId++}`;
 
 /** The card's lists - an old single list reads as list 1. */
 export function todoLists(data: TodoData): TodoList[] {
@@ -79,6 +81,22 @@ export function whenLabel(at: number, now: number): string {
   if (diff === 1) return `Tomorrow ${time}`;
   return `${formatWeekdayDate(at)} ${time}`;
 }
+
+const dayStart = (t: number) => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+
+/** "Today", "Tomorrow", "Wed 3 Oct" - for a due date. */
+export function dueLabel(due: number, now: number): string {
+  const diff = Math.round((dayStart(due) - dayStart(now)) / 86_400_000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  return formatWeekdayDate(due);
+}
+
+/** A due date that has passed (the day before today or earlier). */
+export const dueOverdue = (due: number, now: number) => dayStart(due) < dayStart(now);
 
 /** Tomorrow at `hour`:00 local. */
 function tomorrowAt(hour: number, now: number): number {
@@ -332,6 +350,10 @@ function TodoBody({ card, expanded, narrow, header, update }: WidgetBodyProps) {
             {item.at !== undefined ? (
               <Text style={[styles.when, { color: !item.done && item.at <= now ? colors.danger : colors.textFaint, fontFamily: fonts.medium }]}>
                 {!item.done && item.at <= now ? `Was due ${whenLabel(item.at, now)}` : whenLabel(item.at, now)}
+              </Text>
+            ) : item.due !== undefined ? (
+              <Text style={[styles.when, { color: !item.done && dueOverdue(item.due, now) ? colors.danger : colors.textFaint, fontFamily: fonts.medium }]}>
+                {!item.done && dueOverdue(item.due, now) ? `Was due ${dueLabel(item.due, now)}` : `Due ${dueLabel(item.due, now)}`}
               </Text>
             ) : null}
           </View>
