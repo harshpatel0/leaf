@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 
 import { PageId } from '@/consts/pages';
 import { useAppSheetStore } from '@/data/appSheetStore';
+import { uninstallWebApp } from '@/data/installedAppsStore';
 import { folderOf, isAppPinned, isShortcutKey, shelfKey, usePinnedStore, useShortcutRefsStore } from '@/data/pinnedStore';
 import { isFolderKey, openFolderEditor, useShelfStore } from '@/data/shelfUiStore';
 import { removeShortcutTile } from '@/data/shortcutTiles';
@@ -190,6 +191,7 @@ export function finishDrag(target: string | null) {
     else tiles.moveAppToDrawer(pkg, null);
   } else if (target === 'zone:uninstall') {
     if (isShortcut || isFolder) return;
+    if (uninstallWebApp(pkg)) return;
     void IntentLauncher.startActivityAsync('android.intent.action.UNINSTALL_PACKAGE', { data: `package:${pkg}` }).catch(() => {});
   } else {
     return;

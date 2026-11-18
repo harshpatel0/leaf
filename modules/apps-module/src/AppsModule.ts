@@ -1,10 +1,14 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
-import type { AppsModuleEvents, ExportedWallpaper, LiveUpdateSpec, NativeApp } from './AppsModule.types';
+import type { AppsModuleEvents, ExportedWallpaper, LiveUpdateSpec, NativeApp, NativeWebApp } from './AppsModule.types';
 
 declare class AppsModule extends NativeModule<AppsModuleEvents> {
   /** Every launchable activity, label-sorted. Renders missing icons to disk first. */
   getApps(): Promise<NativeApp[]>;
+  /** Web apps (PWAs) a browser added to the home screen, minus any it has since taken away. */
+  getWebApps(): Promise<NativeWebApp[]>;
+  /** Takes a web app off Leaf (the caller unpins its shortcut with Android). */
+  removeWebApp(packageName: string, shortcutId: string): void;
   /** Whether Canopy may read the system wallpaper (All-files access on Android 11+). */
   hasAllFilesAccess(): boolean;
   /** Whether the lock screen is up, and whether the screen is on. */

@@ -5,10 +5,11 @@ import AppsModule, {
   type LiveUpdateSpec,
   type NativeApp,
   type NativeAppCategory,
+  type NativeWebApp,
   type PackagesChangedEvent,
 } from 'apps-module';
 
-export type { ExportedWallpaper, LiveUpdateSpec, NativeApp, NativeAppCategory, PackagesChangedEvent };
+export type { ExportedWallpaper, LiveUpdateSpec, NativeApp, NativeAppCategory, NativeWebApp, PackagesChangedEvent };
 
 /**
  * Sole app-level entry point for the apps-module native calls - nothing
@@ -125,6 +126,22 @@ export function finishShare(): void {
 /** Sets a picture (file:// URI) as the phone's own wallpaper. */
 export function setSystemWallpaper(uri: string, which: WallpaperScreen): Promise<boolean> {
   return AppsModule.setWallpaper(uri, which);
+}
+
+/** Web apps (PWAs) browsers have added to Leaf. Empty on a build from before they existed. */
+export async function getWebApps(): Promise<NativeWebApp[]> {
+  if (typeof AppsModule.getWebApps !== 'function') return [];
+  return AppsModule.getWebApps().catch(() => []);
+}
+
+export function removeWebApp(packageName: string, shortcutId: string): void {
+  if (typeof AppsModule.removeWebApp === 'function') AppsModule.removeWebApp(packageName, shortcutId);
+}
+
+/** Fires when a browser adds a web app (or one is removed). Returns an unsubscribe fn. */
+export function onWebAppsChanged(listener: () => void): () => void {
+  const subscription = AppsModule.addListener('onWebAppsChanged', listener);
+  return () => subscription.remove();
 }
 
 /** Fires on install / uninstall / update / enable-disable. Returns an unsubscribe fn. */

@@ -72,6 +72,8 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
   const appLabel = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName)?.label);
   // System apps can't be uninstalled (and a launcher can't disable them): no Delete for those.
   const isSystemApp = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName)?.isSystem === true);
+  // A web app (PWA) is only taken off Leaf: the browser keeps the site.
+  const isWebApp = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName)?.webApp !== undefined);
   const actions = useAppActions(packageName);
   const settings = useTilesStore((state) => state.tileSettings[key] ?? DEFAULT_TILE_SETTINGS);
   const drawers = useTilesStore((state) => state.drawers);
@@ -183,7 +185,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
             {packageName === Application.applicationId || isSystemApp ? null : (
               <ActionButton
                 icon={<Trash2 size={20} color={colors.danger} />}
-                label="Delete"
+                label={isWebApp ? 'Remove' : 'Delete'}
                 labelColor={colors.danger}
                 onPress={() => run(actions.uninstallApp)}
               />

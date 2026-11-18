@@ -14,6 +14,8 @@ const CACHE_MS = 5 * 60 * 1000;
 const shortcutsCache = new Map<string, { at: number; shortcuts: NativeShortcut[] }>();
 
 export async function getAppShortcuts(packageName: string): Promise<NativeShortcut[]> {
+  // Not a package (a `web:` web app, a `sc:` tile): it has no shortcuts of its own.
+  if (packageName.includes(':')) return [];
   const cached = shortcutsCache.get(packageName);
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.shortcuts;
 

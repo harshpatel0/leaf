@@ -1,5 +1,6 @@
 import { AppState } from 'react-native';
 
+import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { isShortcutKey, shortcutKey, usePinnedStore, useShortcutRefsStore, type ShortcutRef } from '@/data/pinnedStore';
 import { useTilesStore } from '@/data/tilesStore';
 import { getAppShortcuts, setPinnedShortcuts } from '@/native/shortcuts';
@@ -53,7 +54,10 @@ export function removeShortcutTile(ref: ShortcutRef): void {
   useTilesStore.getState().moveAppToDrawer(key, null);
 }
 
-/** Package → the shortcut ids Leaf holds as tiles (shelf, folders, drawers). */
+/**
+ * Package → the shortcut ids Leaf holds: tiles (shelf, folders, drawers) and web apps. Android's pinned
+ * set is replaced per package, so a browser's web apps must be in here or a tile from that browser unpins them.
+ */
 function heldShortcuts(): Map<string, string[]> {
   const held = new Map<string, Set<string>>();
   const add = (pkg: string, id: string) => {
@@ -72,6 +76,7 @@ function heldShortcuts(): Map<string, string[]> {
     if (item.kind === 'folder') item.packageNames.forEach(addKey);
   }
   for (const drawer of useTilesStore.getState().drawers) drawer.packageNames.forEach(addKey);
+  for (const app of useInstalledAppsStore.getState().apps) if (app.webApp) add(app.webApp.packageName, app.webApp.shortcutId);
   return new Map([...held].map(([pkg, ids]) => [pkg, [...ids].sort()]));
 }
 
@@ -134,6 +139,9 @@ export function startShortcutPinSync(): void {
   });
   useTilesStore.subscribe((state, prev) => {
     if (state.drawers !== prev.drawers) sync();
+  });
+  useInstalledAppsStore.subscribe((state, prev) => {
+    if (state.apps !== prev.apps) sync();
   });
   sync();
   void refreshShortcutIcons();

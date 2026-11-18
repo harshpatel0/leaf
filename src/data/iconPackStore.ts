@@ -50,7 +50,8 @@ export const useIconPackStore = create<IconPackState>()(
         set({ isResolving: true });
         const targets = useInstalledAppsStore
           .getState()
-          .apps.map((app) => ({ packageName: app.packageName, activityName: app.activityName }));
+          .apps.filter((app) => !app.webApp)
+          .map((app) => ({ packageName: app.packageName, activityName: app.activityName }));
         try {
           const perPack = await Promise.all(
             selectedPacks.map((pack) => resolveIconPackIcons(pack, targets).catch(() => ({}))),

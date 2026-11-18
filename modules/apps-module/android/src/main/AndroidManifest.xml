@@ -10,6 +10,18 @@
     </queries>
 
     <application>
+        <!-- Web apps (PWAs) and other apps' "Add to home screen": Android asks the home app, here. See WebApps.kt. -->
+        <activity
+            android:name="expo.modules.appsmodule.PinShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+            </intent-filter>
+        </activity>
         <!-- Only used for "Double tap to lock" (Settings): it presses the lock button, nothing else. -->
         <service
             android:name="expo.modules.appsmodule.LockScreenService"

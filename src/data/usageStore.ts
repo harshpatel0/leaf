@@ -30,7 +30,8 @@ async function refresh(): Promise<void> {
   // Leaf is the home screen itself: its time is all the time, so it's not counted as an app.
   const packages = useInstalledAppsStore
     .getState()
-    .apps.map((app) => app.packageName)
+    .apps.filter((app) => !app.webApp)
+    .map((app) => app.packageName)
     .filter((pkg) => pkg !== Application.applicationId);
   if (packages.length === 0) return;
   const next = await getUsageMinutes(packages, startOfToday());

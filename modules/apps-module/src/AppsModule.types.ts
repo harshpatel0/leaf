@@ -17,8 +17,21 @@ export interface PackagesChangedEvent {
   change: 'added' | 'removed' | 'changed';
 }
 
+/** A web app (PWA) or other home-screen shortcut a browser or app asked Leaf to add. */
+export interface NativeWebApp {
+  /** The browser (or app) that owns the shortcut. */
+  packageName: string;
+  shortcutId: string;
+  label: string;
+  /** `file://` URI of the icon rendered when it was added, or null. */
+  iconUri: string | null;
+  /** Epoch ms. */
+  addedAt: number;
+}
+
 export type AppsModuleEvents = {
-  onPackagesChanged: (event: PackagesChangedEvent) => void;
+  onWebAppsChanged: () => void;
+  onPackagesChanged: (event: PackagesChangedEvent) => void;
 };
 
 export interface ExportedWallpaper {

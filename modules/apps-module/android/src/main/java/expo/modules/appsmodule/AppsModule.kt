@@ -65,7 +65,7 @@ class AppsModule : Module() {
     // to the front, since the window can be recreated.
     OnActivityEntersForeground { requestMaxRefreshRate() }
 
-    Events("onPackagesChanged")
+    Events("onPackagesChanged", "onWebAppsChanged")
 
 
     OnCreate {
@@ -80,9 +80,11 @@ class AppsModule : Module() {
       }
       launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
       packageCallback = callback
+      WebApps.onChange = { sendEvent("onWebAppsChanged", bundleOf()) }
     }
 
     OnDestroy {
+      WebApps.onChange = null
       packageCallback?.let { launcherApps.unregisterCallback(it) }
       packageCallback = null
     }
@@ -115,6 +117,24 @@ class AppsModule : Module() {
       iconDir.listFiles()?.forEach { if (it.name !in liveIconFiles) it.delete() }
 
       apps.sortedBy { (it["label"] as String).lowercase() }
+    }
+
+    // Web apps (PWAs) a browser added to the home screen, minus any it has since taken away. See WebApps.kt.
+    AsyncFunction("getWebApps") {
+      WebApps.current(context).map {
+        mapOf(
+          "packageName" to it.packageName,
+          "shortcutId" to it.shortcutId,
+          "label" to it.label,
+          "iconUri" to it.iconPath?.takeIf { path -> File(path).exists() }?.let { path -> "file://$path" },
+          "addedAt" to it.addedAt.toDouble(),
+        )
+      }
+    }
+
+    // Takes a web app off Leaf. JS then unpins the shortcut with Android (see shortcutTiles.ts).
+    Function("removeWebApp") { packageName: String, shortcutId: String ->
+      WebApps.remove(context, packageName, shortcutId)
     }
 
     // Whether the system will currently draw cross-window blur (off in battery

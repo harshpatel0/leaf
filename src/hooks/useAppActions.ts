@@ -4,10 +4,11 @@ import { router } from 'expo-router';
 import { useCallback } from 'react';
 import type { View } from 'react-native';
 import { useHiddenAppsStore } from '@/data/hiddenAppsStore';
-import { useInstalledAppsStore } from '@/data/installedAppsStore';
+import { uninstallWebApp, useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
 import { isAppPinned, usePinnedStore } from '@/data/pinnedStore';
 import { recordLaunch } from '@/launch/launchStore';
 import { launchApp as launchNativeApp, launchAppFrom } from '@/native/apps';
+import { launchShortcut } from '@/native/shortcuts';
 
 interface UseAppActionsResult {
   /** Open it - growing out of `from` (its tile) when given; `iconUri` is what the close animation shows. */
@@ -36,9 +37,14 @@ export function useAppActions(packageName: string): UseAppActionsResult {
         router.push('/settings');
         return;
       }
-      const app = useInstalledAppsStore.getState().apps.find((candidate) => candidate.packageName === packageName);
+      const app = findApp(packageName);
       const activity = app?.activityName ?? null;
       recordLaunch(packageName, iconUri ?? app?.iconUri ?? null);
+      // A web app opens through its browser's shortcut.
+      if (app?.webApp) {
+        void launchShortcut(app.webApp.packageName, app.webApp.shortcutId);
+        return;
+      }
       if (!from) {
         launchNativeApp(packageName, activity);
         return;
@@ -51,21 +57,21 @@ export function useAppActions(packageName: string): UseAppActionsResult {
     [packageName],
   );
 
+  // A web app has no page of its own in Android's settings: its browser's is the nearest.
   const openAppDetails = useCallback(
     () =>
       IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.APPLICATION_DETAILS_SETTINGS, {
-        data: `package:${packageName}`,
+        data: `package:${findApp(packageName)?.webApp?.packageName ?? packageName}`,
       }),
     [packageName],
   );
 
-  const uninstallApp = useCallback(
-    () =>
-      IntentLauncher.startActivityAsync('android.intent.action.UNINSTALL_PACKAGE', {
-        data: `package:${packageName}`,
-      }),
-    [packageName],
-  );
+  const uninstallApp = useCallback(async () => {
+    if (uninstallWebApp(packageName)) return;
+    await IntentLauncher.startActivityAsync('android.intent.action.UNINSTALL_PACKAGE', {
+      data: `package:${packageName}`,
+    });
+  }, [packageName]);
 
   const hideApp = useCallback(() => hideAppInStore(packageName), [hideAppInStore, packageName]);
   const unhideApp = useCallback(() => unhideAppInStore(packageName), [unhideAppInStore, packageName]);
@@ -87,3 +93,8 @@ export function useAppActions(packageName: string): UseAppActionsResult {
     isPinned,
   };
 }
+
+function findApp(packageName: string): InstalledApp | undefined {
+  return useInstalledAppsStore.getState().apps.find((candidate) => candidate.packageName === packageName);
+}
+
