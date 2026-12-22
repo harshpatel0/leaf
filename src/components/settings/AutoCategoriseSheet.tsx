@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CATEGORY_PRESETS } from '@/consts/appCategories';
 import { DRAWER_ICONS } from '@/consts/drawerIcons';
@@ -12,6 +12,7 @@ import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { applyCategories, planCategories } from '@/utils/categorize';
 import { haptics } from '@/utils/haptics';
+import { Toggle } from '@/ui/Toggle';
 
 const PREVIEW_ICONS = 6;
 
@@ -45,10 +46,6 @@ export function AutoCategoriseSheet({ visible, onClose }: { visible: boolean; on
   return (
     <Sheet visible={visible} onClose={close} title="Auto-categorise">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-        <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          Sorted on your phone from each app’s declared category, a built-in list of popular apps, and its name. Nothing is
-          sent anywhere.
-        </Text>
 
         {CATEGORY_PRESETS.map((preset) => {
           const members = plan.byCategory[preset.id];
@@ -81,19 +78,15 @@ export function AutoCategoriseSheet({ visible, onClose }: { visible: boolean; on
 
         {plan.unsorted.length > 0 ? (
           <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-            {plan.unsorted.length} {plan.unsorted.length === 1 ? 'app doesn’t' : 'apps don’t'} fit a category and will stay in
-            the Drawer page - add them to a drawer yourself any time.
+            {plan.unsorted.length} {plan.unsorted.length === 1 ? 'app doesn’t' : 'apps don’t'} fit a category
           </Text>
         ) : null}
 
         <View style={styles.toggle}>
           <View style={styles.rowText}>
             <Text style={[styles.toggleLabel, { color: colors.text, fontFamily: fonts.medium }]}>Re-sort apps already in drawers</Text>
-            <Text style={[styles.hintSmall, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-              Off: only apps not in any drawer are placed.
-            </Text>
           </View>
-          <Switch
+          <Toggle
             value={includeSorted}
             onValueChange={(on) => {
               setIncludeSorted(on);
@@ -143,9 +136,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     paddingHorizontal: 6,
     paddingBottom: 4,
-  },
-  hintSmall: {
-    fontSize: 12,
   },
   row: {
     flexDirection: 'row',

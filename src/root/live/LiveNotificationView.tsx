@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { useUiStore } from '@/data/uiStore';
@@ -12,6 +12,7 @@ import { ProgressFill } from '@/ui/ProgressFill';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 import { pad } from '@/utils/formatTime';
+import { createStyles } from '@/ui/styles';
 
 
 /** A notification chronometer (call length, stopwatch, countdown), ticking each second. */
@@ -178,7 +179,7 @@ function SegmentBar({ item }: { item: NativeLiveNotification }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   gap: {
     gap: 12,
   },

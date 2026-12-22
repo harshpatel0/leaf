@@ -201,7 +201,7 @@ export const converterWidget: WidgetDefinition = {
     const data = card.data as ConverterData;
     const category = data.category ?? 'currency';
     const [from, to] = data.units?.[category] ?? DEFAULT_UNITS[category];
-    return `${CATEGORY_LABEL[category]} · ${unitLabel(category, from)} → ${unitLabel(category, to)}`;
+    return `${unitLabel(category, from)} → ${unitLabel(category, to)}`;
   },
 };
 

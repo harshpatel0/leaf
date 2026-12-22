@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import { Check, Search } from 'lucide-react-native';
 import { memo, useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { useHiddenAppsStore } from '@/data/hiddenAppsStore';
 import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
@@ -11,6 +11,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { Sheet } from '@/ui/Sheet';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 /** Use the sheet to pick some other set of apps instead of the hidden ones. */
 export interface AppPicker {
@@ -64,7 +65,7 @@ export function HiddenAppsSheet({ visible, onClose, picker }: { visible: boolean
           />
         </Surface>
         <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          {picker ? picker.hint : `${hidden.length === 0 ? 'Nothing hidden.' : `${hidden.length} hidden.`} Checked apps stay out of Tiles, the Drawer and search.`}
+          {picker ? picker.hint : hidden.length === 0 ? 'Nothing hidden' : `${hidden.length} hidden`}
         </Text>
         <View style={{ height: height * 0.55 }}>
           <FlashList
@@ -100,7 +101,7 @@ const AppRow = memo(function AppRow({ app, hidden, onToggle }: { app: InstalledA
   );
 });
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   body: {
     paddingHorizontal: 12,
     gap: 8,

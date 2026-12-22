@@ -3,7 +3,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import { router } from 'expo-router';
 import { Accessibility, Plus, Timer, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { WellbeingAppPickerSheet } from '@/components/settings/WellbeingAppPickerSheet';
@@ -13,12 +13,13 @@ import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { useAllUsageMinutes, useAppUsageMinutes, useUsageShare } from '@/data/usageStore';
 import { useWellbeingStore, type AppLimit } from '@/data/wellbeingStore';
 import { useColors } from '@/hooks/useColors';
-import { useFontFamily } from '@/hooks/useFontFamily';
+import { useFontFamily, useHeadingStyle } from '@/hooks/useFontFamily';
 import { isWellbeingAccessEnabled, openAccessibilitySettings } from '@/native/apps';
 import { hasUsageAccess } from '@/native/usageStats';
 import { ProgressFill } from '@/ui/ProgressFill';
 import { Row } from '@/ui/Row';
 import { PressableSurface, Surface } from '@/ui/Surface';
+import { createStyles } from '@/ui/styles';
 
 function minutesText(minutes: number): string {
   const whole = Math.round(minutes);
@@ -30,6 +31,7 @@ function minutesText(minutes: number): string {
 export default function WellbeingScreen() {
   const colors = useColors();
   const fonts = useFontFamily();
+  const heading = useHeadingStyle();
   const enabled = useWellbeingStore((state) => state.enabled);
   const limits = useWellbeingStore((state) => state.limits);
   const packages = Object.keys(limits);
@@ -53,7 +55,7 @@ export default function WellbeingScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
-        <Text style={[styles.title, { fontFamily: fonts.heavy, color: colors.text }]}>Digital Wellbeing</Text>
+        <Text style={[styles.title, { fontFamily: fonts.heavy, color: colors.text }, heading]}>Digital Wellbeing</Text>
         <PressableSurface material="inset" radius={18} onPress={() => router.back()} hitSlop={12} style={styles.close}>
           <X size={18} color={colors.text} />
         </PressableSurface>
@@ -173,7 +175,7 @@ function LimitedApp({ packageName, limit, onPress }: { packageName: string; limi
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   container: { flex: 1 },
   topBar: {
     flexDirection: 'row',

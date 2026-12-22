@@ -26,6 +26,7 @@ import { Sheet } from '@/ui/Sheet';
 import { Portal } from '@/ui/Portal';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 /** Sizing shared with the grid's app tiles. */
 interface CellSize {
@@ -41,9 +42,9 @@ interface CellSize {
 export const folderStyleKey = folderKey;
 
 /** A folder or drawer member: an installed app, or a shortcut tile. */
-type Member = { kind: 'app'; key: string; app: InstalledApp } | { kind: 'shortcut'; key: string; ref: ShortcutRef };
+export type Member = { kind: 'app'; key: string; app: InstalledApp } | { kind: 'shortcut'; key: string; ref: ShortcutRef };
 
-function useMembers(keys: string[]): Member[] {
+export function useMembers(keys: string[]): Member[] {
   const apps = useInstalledAppsStore((state) => state.apps);
   const refs = useShortcutRefsStore((state) => state.refs);
   return keys.flatMap((key): Member[] => {
@@ -57,7 +58,7 @@ function useMembers(keys: string[]): Member[] {
 }
 
 /** Goes straight there; if the app has dropped the shortcut, offers to unpin it. */
-function openShortcut(ref: ShortcutRef, appLabel: string | undefined) {
+export function openShortcut(ref: ShortcutRef, appLabel: string | undefined) {
   haptics.step();
   void launchShortcut(ref.packageName, ref.shortcutId)
     .then((ok) => {
@@ -209,12 +210,12 @@ export function FolderTile({ folder, cell, pad, tileHeight, source }: { folder: 
   );
 }
 
-function MiniIcon({ member }: { member: Member }) {
+export function MiniIcon({ member, size = 20 }: { member: Member; size?: number }) {
   const packageName = member.kind === 'app' ? member.app.packageName : member.ref.packageName;
   const appIcon = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName)?.iconUri ?? null);
   const resolved = useResolvedAppIcon(packageName, appIcon);
   const icon = member.kind === 'shortcut' ? (member.ref.iconUri ?? resolved) : resolved;
-  return icon ? <Image source={{ uri: icon }} style={styles.miniIcon} contentFit="contain" transition={0} /> : <View style={styles.miniIcon} />;
+  return icon ? <Image source={{ uri: icon }} style={{ width: size, height: size }} contentFit="contain" transition={0} /> : <View style={{ width: size, height: size }} />;
 }
 
 // --- Opening a folder: its tiles slide in beside it, pushing the rest of the shelf along ---
@@ -238,7 +239,7 @@ export function toggleFolder(folderId: string, count: number): void {
 }
 
 /** Mounted once (on Tiles): keeps the open folder honest, and hosts the folder editor. */
-export function ShelfOverlays() {
+export function ShelfOverlays({ TileOptions }: { TileOptions?: React.ComponentType<{ tileKey: string }> }) {
   const openFolderId = useShelfStore((state) => state.openFolderId);
   const editing = useShelfStore((state) => state.editing);
   const count = usePinnedStore((state) => {
@@ -271,7 +272,7 @@ export function ShelfOverlays() {
   return (
     <>
       {burst ? <FolderBurst key={burst.folderId} {...burst} /> : null}
-      <FolderEditor folderId={editing} onClose={() => useShelfStore.setState({ editing: null })} />
+      <FolderEditor TileOptions={TileOptions} folderId={editing} onClose={() => useShelfStore.setState({ editing: null })} />
     </>
   );
 }
@@ -488,7 +489,16 @@ const STYLE_OPTIONS: { value: TileStyle; label: string }[] = [
   { value: 'marker', label: 'Marker' },
 ];
 
-function FolderEditor({ folderId, onClose }: { folderId: string | null; onClose: () => void }) {
+function FolderEditor({
+  folderId,
+  onClose,
+  TileOptions,
+}: {
+  folderId: string | null;
+  onClose: () => void;
+  /** The interface style's own tile options (Metro's sizes). */
+  TileOptions?: React.ComponentType<{ tileKey: string }>;
+}) {
   const folder = usePinnedStore((state) => state.items.find((i) => i.kind === 'folder' && i.id === folderId)) as PinnedFolder | undefined;
   const members = useMembers(folder?.packageNames ?? []);
   const style = useTilesStore((state) => (folderId ? (state.tileSettings[folderStyleKey(folderId)] ?? DEFAULT_TILE_SETTINGS).style : 'classic'));
@@ -557,9 +567,7 @@ function FolderEditor({ folderId, onClose }: { folderId: string | null; onClose:
             })}
           </View>
 
-          <Text style={[styles.editorHint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-            Add apps and shortcuts from their long-press sheet (Folder). Taking one out puts it back on the shelf.
-          </Text>
+          {TileOptions ? <TileOptions tileKey={folderStyleKey(folder.id)} /> : null}
           {members.map((member) => {
             const packageName = member.kind === 'app' ? member.app.packageName : member.ref.packageName;
             return (
@@ -589,7 +597,7 @@ function FolderEditor({ folderId, onClose }: { folderId: string | null; onClose:
               onClose();
             }}
           >
-            <Text style={[styles.ungroupLabel, { color: colors.text, fontFamily: fonts.medium }]}>Ungroup - put them back on the shelf</Text>
+            <Text style={[styles.ungroupLabel, { color: colors.text, fontFamily: fonts.medium }]}>Ungroup</Text>
           </PressableSurface>
         </ScrollView>
       ) : null}
@@ -597,7 +605,7 @@ function FolderEditor({ folderId, onClose }: { folderId: string | null; onClose:
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   lifted: {
     opacity: 0.3,
   },
@@ -618,10 +626,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 4,
-  },
-  miniIcon: {
-    width: 20,
-    height: 20,
   },
   folderName: {
     fontSize: 10.5,
@@ -692,11 +696,6 @@ const styles = StyleSheet.create({
   },
   styleLabel: {
     fontSize: 12,
-  },
-  editorHint: {
-    fontSize: 12,
-    lineHeight: 17,
-    paddingHorizontal: 4,
   },
   memberRow: {
     flexDirection: 'row',

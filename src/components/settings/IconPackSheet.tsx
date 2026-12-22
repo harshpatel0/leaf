@@ -12,6 +12,8 @@ import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { iconPackCoverage, listIconPacks, type IconPackSummary } from '@/native/iconpack';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface } from '@/ui/Surface';
+import { corner } from '@/interface/current';
+import { createStyles } from '@/ui/styles';
 
 /**
  * Choose any number of installed icon packs, in priority order: each app takes
@@ -88,7 +90,7 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
     <Sheet visible={visible} onClose={onClose} title="Icon packs">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          Pick one or more - they stack in order. Each app takes its icon from the highest pack that has one (raise a pack with ↑); packs lower down fill in the rest, and apps none cover keep their own icon.
+          Higher packs come first
         </Text>
 
         {knowsCoverage && selected.length > 0 ? (
@@ -179,7 +181,7 @@ function PackRow({
       {pack.previewIconUri ? (
         <Image source={{ uri: pack.previewIconUri }} style={styles.preview} contentFit="contain" transition={0} />
       ) : (
-        <View style={[styles.preview, { backgroundColor: colors.surfaceElevated, borderRadius: 20 }]} />
+        <View style={[styles.preview, { backgroundColor: colors.surfaceElevated, borderRadius: corner(20) }]} />
       )}
       <View style={styles.rowText}>
         <Text style={[styles.name, { color: colors.text, fontFamily: fonts.regular }]} numberOfLines={1}>
@@ -212,7 +214,7 @@ function PackRow({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   scroll: {
     flexShrink: 1,
   },

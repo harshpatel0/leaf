@@ -23,6 +23,7 @@ import { Radio, Sheet } from '@/ui/Sheet';
 import { PressableSurface } from '@/ui/Surface';
 import { UnsplashLogo } from '@/ui/UnsplashLogo';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 const CARD_GAP = 12;
 const SIDE = 20;
@@ -54,10 +55,10 @@ export function BackgroundPicker() {
   const colors = useColors();
   const fonts = useFontFamily();
 
-  const options: { value: BackgroundSource | 'pick'; label: string; description: string; Icon: typeof Layers }[] = [
-    { value: 'none', label: 'See-through', description: 'The system wallpaper behind Leaf · can’t be blurred', Icon: Layers },
-    { value: 'system', label: 'System wallpaper', description: 'Your wallpaper, drawn by Leaf so it can blur · needs All-files access', Icon: Smartphone },
-    { value: 'pick', label: 'Your photo', description: 'Pick any picture from your gallery', Icon: ImagePlus },
+  const options: { value: BackgroundSource | 'pick'; label: string; description?: string; Icon: typeof Layers }[] = [
+    { value: 'none', label: 'See-through', Icon: Layers },
+    { value: 'system', label: 'System wallpaper', description: 'Needs All-files access', Icon: Smartphone },
+    { value: 'pick', label: 'Your photo', Icon: ImagePlus },
   ];
 
   const isSelected = (value: BackgroundSource | 'pick') =>
@@ -83,7 +84,7 @@ export function BackgroundPicker() {
               <Icon size={20} color={colors.textMuted} />
               <View style={styles.optionText}>
                 <Text style={[styles.optionLabel, { color: colors.text, fontFamily: fonts.medium }]}>{label}</Text>
-                <Text style={[styles.optionSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>{description}</Text>
+                {description ? <Text style={[styles.optionSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>{description}</Text> : null}
               </View>
               <Radio selected={isSelected(value)} />
             </PressableSurface>
@@ -118,9 +119,6 @@ export function BackgroundPicker() {
             <UnsplashLogo size={18} color={colors.textMuted} />
             <View style={styles.optionText}>
               <Text style={[styles.optionLabel, { color: colors.text, fontFamily: fonts.medium }]}>Unsplash</Text>
-              <Text style={[styles.optionSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-                Search millions of free photos · use one here or as your phone’s wallpaper
-              </Text>
             </View>
             {source === 'photo' && fromUnsplash ? <Radio selected /> : <ChevronRight size={18} color={colors.textFaint} />}
           </PressableSurface>
@@ -318,7 +316,7 @@ function PresetCard({ preset, width }: { preset: PresetBackground; width: number
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   scroll: {
     flexShrink: 1,
   },

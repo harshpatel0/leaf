@@ -23,6 +23,7 @@ import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { calendarSummary, refreshCalendarCache } from '@/root/widgets/calendar/upcoming';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -431,7 +432,7 @@ export const calendarWidget: WidgetDefinition = {
   summary: () => calendarSummary(),
 };
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   gap: {
     gap: 12,
   },

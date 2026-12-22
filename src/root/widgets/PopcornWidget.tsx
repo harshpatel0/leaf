@@ -27,6 +27,7 @@ import {
 import { ChipScroll } from '@/ui/ChipScroll';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 export type ListKey = 'watching' | 'watchlist' | 'watched';
 
@@ -1015,7 +1016,7 @@ export const popcornWidget: WidgetDefinition = {
   },
 };
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   gap: {
     gap: 10,
   },

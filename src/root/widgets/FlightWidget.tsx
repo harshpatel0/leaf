@@ -1,6 +1,6 @@
 import { Plane, PlaneTakeoff, Search } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 
 import { PageId } from '@/consts/pages';
 import type { RootCard } from '@/data/rootStore';
@@ -37,6 +37,7 @@ import { ProgressFill, useSmoothFraction } from '@/ui/ProgressFill';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 /** Collapsed or off screen: a light check each minute keeps the card and its pin current. */
 const SLOW_MS = 60_000;
@@ -524,7 +525,7 @@ export const flightWidget: WidgetDefinition = {
   },
 };
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   gap: {
     gap: 12,
   },

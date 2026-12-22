@@ -6,7 +6,7 @@ import { TourDemo } from '@/components/TourDemo';
 import { CardPreviewSheet } from '@/components/CardPreviewSheet';
 import type { WidgetType } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
-import { useFontFamily } from '@/hooks/useFontFamily';
+import { useFontFamily, useHeadingStyle } from '@/hooks/useFontFamily';
 import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { PressableSurface, Surface } from '@/ui/Surface';
 
@@ -196,6 +196,7 @@ export const SLIDES: Slide[] = [
 export function TourSlide({ slide }: { slide: Slide }) {
   const colors = useColors();
   const fonts = useFontFamily();
+  const heading = useHeadingStyle();
   const [preview, setPreview] = useState<WidgetType | null>(null);
   return (
     <View style={styles.slide}>
@@ -203,7 +204,7 @@ export function TourSlide({ slide }: { slide: Slide }) {
       <Surface material="inset" radius={22} style={styles.iconBox}>
         <slide.Icon size={28} color={colors.accent} />
       </Surface>
-      <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]}>{slide.title}</Text>
+      <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }, heading]}>{slide.title}</Text>
       <Text style={[styles.sub, { color: colors.textMuted, fontFamily: fonts.regular }]}>{slide.sub}</Text>
 
       {slide.points ? (

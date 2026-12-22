@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PageId } from '@/consts/pages';
@@ -10,12 +10,13 @@ import { useUiStore } from '@/data/uiStore';
 import { useWellbeingStore } from '@/data/wellbeingStore';
 import { useAppUsageMinutes } from '@/data/usageStore';
 import { useColors } from '@/hooks/useColors';
-import { useFontFamily } from '@/hooks/useFontFamily';
+import { useFontFamily, useHeadingStyle } from '@/hooks/useFontFamily';
 import { useNowSeconds } from '@/hooks/useNow';
 import { launchApp, wellbeingGrant, wellbeingState } from '@/native/apps';
 import { ProgressFill } from '@/ui/ProgressFill';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 function minutesLabel(minutes: number): string {
   const whole = Math.round(minutes);
@@ -44,6 +45,7 @@ export default function BlockedScreen() {
   const packageName = pkg ?? '';
   const colors = useColors();
   const fonts = useFontFamily();
+  const heading = useHeadingStyle();
   const app = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName));
   const limit = useWellbeingStore((state) => state.limits[packageName]);
   const used = useAppUsageMinutes(packageName);
@@ -91,7 +93,7 @@ export default function BlockedScreen() {
         ) : (
           <View style={styles.icon} />
         )}
-        <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]}>{title}</Text>
+        <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }, heading]}>{title}</Text>
         <Text style={[styles.body, { color: colors.textMuted, fontFamily: fonts.regular }]}>{body}</Text>
 
         {allowance > 0 ? (
@@ -128,7 +130,7 @@ export default function BlockedScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   container: {
     flex: 1,
     paddingHorizontal: 24,

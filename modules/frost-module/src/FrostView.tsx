@@ -5,6 +5,8 @@ import type { ViewProps } from 'react-native';
 export interface FrostViewProps extends ViewProps {
   /** The background picture (file:// URI) to show a blurred slice of. */
   source: string | null;
+  /** Show the picture itself instead of a blurred copy - a cutout onto it. */
+  sharp?: boolean;
 }
 
 /**

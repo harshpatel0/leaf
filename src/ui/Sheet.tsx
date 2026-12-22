@@ -6,10 +6,11 @@ import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, w
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useColors } from '@/hooks/useColors';
-import { useFontFamily } from '@/hooks/useFontFamily';
+import { useFontFamily, useHeadingStyle } from '@/hooks/useFontFamily';
 import { useOnReturn } from '@/hooks/useOnReturn';
 import { Portal } from '@/ui/Portal';
 import { SurfaceFill } from '@/ui/Surface';
+import { createStyles } from '@/ui/styles';
 
 interface SheetProps {
   visible: boolean;
@@ -41,6 +42,7 @@ const DISMISS_DRAG = 90;
 export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, children }: SheetProps) {
   const colors = useColors();
   const fonts = useFontFamily();
+  const heading = useHeadingStyle();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
 
@@ -143,7 +145,7 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, c
             <View style={styles.handleZone}>
               <View style={[styles.handle, { backgroundColor: colors.textFaint }]} />
               {title ? (
-                <Text style={[styles.title, { color: colors.text, fontFamily: fonts.bold }]}>{title}</Text>
+                <Text style={[styles.title, { color: colors.text, fontFamily: fonts.bold }, heading]}>{title}</Text>
               ) : null}
             </View>
           </GestureDetector>
@@ -164,7 +166,7 @@ export function Radio({ selected }: { selected: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   fill: {
     flex: 1,
   },

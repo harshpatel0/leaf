@@ -9,6 +9,7 @@ import { create } from 'zustand';
 
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { useColors } from '@/hooks/useColors';
+import { useLook } from '@/interface/current';
 import { BlurActiveContext, SurfaceFill } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -192,6 +193,7 @@ export function PullDownInvoke() {
 
 function VeilLayer({ camera }: { camera: boolean }) {
   const colors = useColors();
+  const { glow } = useLook().features;
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const cx = width / 2;
@@ -213,6 +215,9 @@ function VeilLayer({ camera }: { camera: boolean }) {
         <BlurActiveContext.Provider value>
           <SurfaceFill material="card" />
         </BlurActiveContext.Provider>
+        {glow ? null : <View style={[styles.edge, { bottom: 0, height: 3, backgroundColor: colors.accent }]} />}
+        {glow ? (
+        <>
         {/* The lit edge: accent just inside the veil's lower edge... */}
         <View style={[styles.edge, { bottom: 0, height: GLOW_HEIGHT }]}>
           <Svg width="100%" height={GLOW_HEIGHT}>
@@ -238,7 +243,10 @@ function VeilLayer({ camera }: { camera: boolean }) {
             <Rect x="0" y="0" width="100%" height={FEATHER_HEIGHT} fill="url(#pullFeather)" />
           </Svg>
         </View>
+        </>
+        ) : null}
       </Animated.View>
+      {glow ? (
       <Animated.View style={[StyleSheet.absoluteFill, camGlow]} pointerEvents="none">
         <Svg width={width} height={height}>
           <Defs>
@@ -250,6 +258,7 @@ function VeilLayer({ camera }: { camera: boolean }) {
           <Circle cx={cx} cy={Math.max(12, insets.top / 2)} r={34} fill="url(#camGlow)" />
         </Svg>
       </Animated.View>
+      ) : null}
       </>
       ) : null}
       {camera ? (

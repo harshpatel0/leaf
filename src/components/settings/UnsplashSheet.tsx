@@ -26,6 +26,7 @@ import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { UnsplashLogo } from '@/ui/UnsplashLogo';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 const SIDE = 20;
 const GAP = 8;
@@ -425,7 +426,7 @@ function KeySetup() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   flex: {
     flexShrink: 1,
   },

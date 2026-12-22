@@ -1,25 +1,22 @@
 import { Check, Pipette } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { ACCENT_PRESETS, inkFor } from '@/consts/colors';
+import { inkFor } from '@/consts/colors';
 import { useUiStore } from '@/data/uiStore';
+import { useLook } from '@/interface/current';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { Sheet } from '@/ui/Sheet';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 /** Accent picker: a 4-column grid of named swatches. Picking applies live and closes. */
 export function AccentSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Accent">
-      <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-        Used only for notifications, what’s selected, Highlight and Marker tiles, and “now” in charts.
-      </Text>
       <AccentGrid onPicked={onClose} />
     </Sheet>
   );
@@ -31,13 +28,14 @@ export function AccentGrid({ onPicked }: { onPicked?: () => void }) {
   const setAccent = useUiStore((state) => state.setAccent);
   const colors = useColors();
   const fonts = useFontFamily();
-  const isPreset = ACCENT_PRESETS.some((preset) => preset.value.toLowerCase() === accent.toLowerCase());
+  const presets = useLook().accents;
+  const isPreset = presets.some((preset) => preset.value.toLowerCase() === accent.toLowerCase());
   const [customOpen, setCustomOpen] = useState(!isPreset);
 
   return (
     <>
       <View style={styles.grid}>
-        {ACCENT_PRESETS.map((preset) => {
+        {presets.map((preset) => {
           const swatch = preset.value;
           const selected = swatch.toLowerCase() === accent.toLowerCase();
           return (
@@ -87,14 +85,7 @@ export function AccentGrid({ onPicked }: { onPicked?: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
-  hint: {
-    fontSize: 13,
-    lineHeight: 18,
-    textAlign: 'center',
-    paddingHorizontal: 28,
-    paddingBottom: 16,
-  },
+const styles = createStyles({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

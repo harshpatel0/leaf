@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { useColors } from '@/hooks/useColors';
 import { Surface } from '@/ui/Surface';
+import { createStyles } from '@/ui/styles';
 
 const TRACK_HEIGHT = 30;
 const KNOB = 22;
@@ -59,7 +60,7 @@ export function Slider({ value, onChange, onStep, steps = 10 }: SliderProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   hit: {
     height: 44,
     justifyContent: 'center',

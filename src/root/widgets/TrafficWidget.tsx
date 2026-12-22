@@ -62,6 +62,7 @@ import { TempChart } from '@/root/widgets/weather/TempChart';
 import { Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 const mins = (seconds: number) => Math.max(1, Math.round(seconds / 60));
 const km = (meters: number) => (meters >= 10_000 ? `${Math.round(meters / 1000)} km` : `${(meters / 1000).toFixed(1)} km`);
@@ -863,7 +864,7 @@ export const trafficWidget: WidgetDefinition = {
   summary: trafficSummary,
 };
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   gap: {
     gap: 12,
   },

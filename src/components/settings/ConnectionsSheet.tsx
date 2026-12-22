@@ -16,14 +16,9 @@ import { PressableSurface, Surface } from '@/ui/Surface';
  * every card that uses it. Each says which cards (or Background) use it and for what.
  */
 export function ConnectionsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
   return (
     <Sheet visible={visible} onClose={onClose} title="Connections">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.intro, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          Keys for the services Root cards and Background connect to. Add one here and everything that uses it has it. Keys stay on this phone.
-        </Text>
         {SERVICES.map((service) => (
           <ServiceBlock key={service.id} service={service} />
         ))}
@@ -140,11 +135,6 @@ const styles = StyleSheet.create({
   },
   body: {
     paddingHorizontal: 20,
-    paddingBottom: 12,
-  },
-  intro: {
-    fontSize: 13,
-    lineHeight: 18,
     paddingBottom: 12,
   },
   service: {

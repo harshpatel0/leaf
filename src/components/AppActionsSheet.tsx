@@ -15,7 +15,7 @@ import {
 import * as Application from 'expo-application';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { AppShortcuts } from '@/components/AppShortcuts';
 import { IconBrowser } from '@/components/IconBrowser';
@@ -31,9 +31,12 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { listIconPacks, resolveIconPackIcons, type IconPackSummary } from '@/native/iconpack';
+import { useLook } from '@/interface/current';
+import { INTERFACES } from '@/interface/registry';
 import { Radio, Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 interface AppActionsSheetProps {
   app: SheetApp | null;
@@ -88,6 +91,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
   };
   const colors = useColors();
   const fonts = useFontFamily();
+  const { TileOptions } = INTERFACES[useLook().id];
 
   const run = (action: () => void) => {
     action();
@@ -108,8 +112,8 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
                 onPress={() => setTileStyle(key, option.value)}
               />
             ))}
-            {/* Wide shows the app's shortcut chips - not a thing for a shortcut tile. */}
-            {shortcutRef ? null : (
+            {/* Wide shows the app's shortcut chips - not a thing for a shortcut tile (or a style with its own sizes). */}
+            {shortcutRef || TileOptions ? null : (
             <Pressable style={styles.styleOption} onPress={() => setTileWide(packageName, !settings.wide)}>
               <View
                 style={[
@@ -129,6 +133,8 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
             </Pressable>
             )}
           </View>
+
+          {TileOptions ? <TileOptions tileKey={key} /> : null}
 
           {/* Your own name and icon for the app (not for a shortcut tile - those are the app's own). */}
           {shortcutRef ? null : (
@@ -513,7 +519,7 @@ function DrawerChoice({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   scroll: {
     flexShrink: 1,
   },

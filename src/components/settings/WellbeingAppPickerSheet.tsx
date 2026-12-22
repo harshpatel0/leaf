@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import { Search } from 'lucide-react-native';
 import { memo, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
 import { useWellbeingStore } from '@/data/wellbeingStore';
@@ -10,6 +10,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Sheet } from '@/ui/Sheet';
 import { Surface } from '@/ui/Surface';
+import { createStyles } from '@/ui/styles';
 
 /** Pick an app to limit. Apps that already have a limit are left out (edit those from the list). */
 export function WellbeingAppPickerSheet({
@@ -79,7 +80,7 @@ const PickRow = memo(function PickRow({ app, onPick }: { app: InstalledApp; onPi
   );
 });
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   body: { paddingHorizontal: 12, gap: 8 },
   search: {
     flexDirection: 'row',

@@ -13,8 +13,9 @@ import { GLANCE_SOURCES, type GlanceItem } from '@/glance/sources';
 import { dismissGlance, glanceSig, useDismissed } from '@/glance/dismissed';
 import { useGlanceItems } from '@/glance/useGlanceItems';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
-import { useFontFamily } from '@/hooks/useFontFamily';
+import { useFontFamily, useHeadingStyle } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
+import { useLook } from '@/interface/current';
 import { useOnResume } from '@/hooks/usePageResume';
 import { LiveFullBody, MediaBackdropFill, MediaFullBody, useMediaBackdrop } from '@/components/pinned/GlanceStrip';
 import { LiveProgressBar } from '@/root/live/LiveNotificationView';
@@ -23,6 +24,7 @@ import { chatPicture, invokeNotificationAction, openNotification, replyToNotific
 import { BlurActiveContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 /** Same spring as a card expanding (CardFrame's BODY_SPRING). */
 const SPRING = { duration: 540, dampingRatio: 0.9 };
@@ -206,12 +208,16 @@ function Veil() {
   const colors = useColors();
   // White on the dark themes, black on the light ones.
   const edge = useIsLightTheme() ? '#000000' : '#FFFFFF';
+  const { glow } = useLook().features;
   const { height } = useWindowDimensions();
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <BlurActiveContext.Provider value>
         <SurfaceFill material="card" />
       </BlurActiveContext.Provider>
+      {glow ? null : <View style={[styles.edge, { bottom: 0, height: 3, backgroundColor: colors.accent }]} />}
+      {glow ? (
+      <>
       <View style={[styles.edge, { bottom: 0, height: GLOW_HEIGHT }]}>
         <Svg width="100%" height={GLOW_HEIGHT}>
           <Defs>
@@ -235,6 +241,8 @@ function Veil() {
           <Rect x="0" y="0" width="100%" height={FEATHER_HEIGHT} fill="url(#msgFeather)" />
         </Svg>
       </View>
+      </>
+      ) : null}
     </View>
   );
 }
@@ -244,6 +252,7 @@ function PaneBody() {
   const access = useMessagesStore((s) => s.access);
   const colors = useColors();
   const fonts = useFontFamily();
+  const heading = useHeadingStyle();
   const insets = useSafeAreaInsets();
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const cheeky = useUiStore((state) => state.cheekyEmpty);
@@ -264,7 +273,7 @@ function PaneBody() {
   const quip = pool[Math.floor(roll * pool.length)];
   return (
     <View style={[styles.pane, { paddingTop: insets.top + 8 }]}>
-      <Text style={[styles.heading, { color: colors.onPage, fontFamily: fonts.heavy }]} numberOfLines={1}>
+      <Text style={[styles.heading, { color: colors.onPage, fontFamily: fonts.heavy }, heading]} numberOfLines={1}>
         At a Glance
       </Text>
       {/* Keyboard-aware: opening a reply scrolls its card up above the keyboard. */}
@@ -554,7 +563,7 @@ function Attachment({ mime, uri }: { mime: string; uri: string | null }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   pane: { flex: 1 },
   heading: { fontSize: 34, paddingHorizontal: 20, paddingBottom: 4 },
   edge: { position: 'absolute', left: 0, right: 0 },

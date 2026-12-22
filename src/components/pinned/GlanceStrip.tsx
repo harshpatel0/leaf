@@ -1,7 +1,7 @@
 import { ChevronRight, ChevronUp, Settings, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Image as ExpoImage } from 'expo-image';
-import { Image, Keyboard, LayoutAnimation, Pressable, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Keyboard, LayoutAnimation, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { PageId } from '@/consts/pages';
 import { usePagerGesture } from '@/context/PagerGestureContext';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -25,6 +25,8 @@ import { launchApp } from '@/native/apps';
 import { chatPicture, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
+import { Toggle } from '@/ui/Toggle';
 
 /** k modulo count, for any whole k (the stack goes round in both directions). */
 const wrap = (k: number, count: number) => ((k % count) + count) % count;
@@ -253,13 +255,13 @@ function StackCard({ k, progress, drop, item, count, front, open, onToggle: togg
 }
 
 /** Hold a card: go to the At a Glance listing, where everything is laid out. */
-function showListing() {
+export function showListing() {
   haptics.grow();
   useMessagesStore.getState().setOpen(true);
 }
 
 /** Hold the now-playing card: go to the Media card in Root (adding one if there is none). */
-function goToMediaCard() {
+export function goToMediaCard() {
   haptics.grow();
   const store = useRootStore.getState();
   const id = store.cards.find((c) => c.type === 'media')?.id ?? store.addCard('media');
@@ -310,7 +312,7 @@ export function MediaFullBody({ item, onClose }: { item: GlanceItem; onClose?: (
         <Text style={[styles.cogLabel, { color: colors.text, fontFamily: fonts.medium }]}>{label}</Text>
         <Text style={[styles.cogHint, { color: colors.textFaint, fontFamily: fonts.regular }]}>{hint}</Text>
       </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ false: colors.borderStrong, true: colors.accent }} thumbColor={value ? colors.accentInk : colors.text} />
+      <Toggle value={value} onValueChange={onChange} trackColor={{ false: colors.borderStrong, true: colors.accent }} thumbColor={value ? colors.accentInk : colors.text} />
     </View>
   );
   return (
@@ -365,7 +367,7 @@ export function LiveFullBody({ item, onClose }: { item: GlanceItem; onClose?: ()
 }
 
 /** Anything but a chat: an icon, a headline, one line under it. */
-function GlanceCard({ item, count, fade, fill, open, onToggle, onNatural }: { item: GlanceItem; count?: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean; open?: boolean; onToggle?: () => void; onNatural?: (h: number) => void }) {
+export function GlanceCard({ item, count, fade, fill, open, onToggle, onNatural }: { item: GlanceItem; count?: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean; open?: boolean; onToggle?: () => void; onNatural?: (h: number) => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const Icon = item.Icon;
@@ -448,7 +450,7 @@ function ChatAvatar({ chat }: { chat: NativeMessageNotification }) {
 }
 
 /** A chat: one line and the latest message. Tapped, it opens out to the whole message and the reply box (an Open button instead, when it can't be replied to here). */
-function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMessageNotification; count: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean; open?: boolean; onToggle?: () => void }) {
+export function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMessageNotification; count: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean; open?: boolean; onToggle?: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const appIcon = useInstalledAppsStore((s) => s.apps.find((app) => app.packageName === chat.packageName)?.iconUri ?? null);
@@ -563,7 +565,7 @@ function attachmentIcon(mime: string, color: string) {
   return <Paperclip size={14} color={color} />;
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   wrap: { marginBottom: 14, width: '80%', alignSelf: 'center' },
   // Opened, the front card reaches 94% of the screen width (the strip is 80%: 7% more each side of it, as a share of the strip = 8.75%, see growStyle).
   veilClip: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 18, overflow: 'hidden' },

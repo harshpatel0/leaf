@@ -1,10 +1,11 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { useUiStore, type DrawerHorizontal, type DrawerVertical } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Sheet } from '@/ui/Sheet';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 const VERTICAL: DrawerVertical[] = ['top', 'middle', 'bottom'];
 const HORIZONTAL: DrawerHorizontal[] = ['left', 'center', 'right'];
@@ -66,13 +67,13 @@ export function DrawerPositionGrid() {
           </View>
         ))}
         <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          {DRAWER_POSITION_LABEL(vertical, horizontal)} · pinned tiles stay at the bottom, pinned widgets at the top
+          {DRAWER_POSITION_LABEL(vertical, horizontal)}
         </Text>
       </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   grid: {
     paddingHorizontal: 28,
     gap: 14,

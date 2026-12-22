@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { memo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import type { TileStyle } from '@/data/tilesStore';
@@ -9,6 +9,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useIconEpoch } from '@/hooks/useIconEpoch';
 import { LockTexture } from '@/ui/LockTexture';
 import { PressableSurface, Surface } from '@/ui/Surface';
+import { createStyles } from '@/ui/styles';
 
 export interface TileChip {
   key: string;
@@ -173,7 +174,7 @@ const TILE_RADIUS = 14;
 /** Tiles are a little taller than wide. */
 export const TILE_HEIGHT_RATIO = 1.15;
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   tile: {
     alignItems: 'center',
     justifyContent: 'center',

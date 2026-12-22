@@ -53,14 +53,10 @@ export type BasePalette = Omit<ColorPalette, 'accent' | 'accentText' | 'accentIn
 export type BaseStyle = 'classic' | 'glass';
 
 /** Aurora and Pastel are coloured from the accent instead (see colourfulParts); the rest of the theme is Classic's. */
-export type SurfaceStyle = BaseStyle | 'aurora' | 'pastel';
-
-export const SURFACE_STYLE_LABEL: Record<SurfaceStyle, string> = {
-  classic: 'Classic',
-  glass: 'Glass',
-  aurora: 'Aurora',
-  pastel: 'Pastel',
-};
+export type RatioSurfaceStyle = BaseStyle | 'aurora' | 'pastel';
+export type MetroSurfaceStyle = 'wallpaper' | 'cutouts';
+/** How tiles and cards are drawn: each interface style offers its own (see `surfaceStyles` in its look). */
+export type SurfaceStyle = RatioSurfaceStyle | MetroSurfaceStyle;
 
 /** The hand-made style a surface style is built on (Aurora and Pastel start from Classic). */
 export const baseStyle = (style: SurfaceStyle): BaseStyle => (style === 'glass' ? 'glass' : 'classic');
@@ -447,7 +443,7 @@ export const TILE_FILLS: Record<ThemeId, Record<BaseStyle, TileFills>> = {
 };
 
 /**
- * What the base `Surface` paints, by material:
+ * What the base `Surface` paints, by material (as Ratio draws them; each interface style has its own `paint`):
  * - `card`: Root widgets, pinned strips, the bottom bar. Follows the theme - 
  *   Dark/Light blur Canopy's background under a black/white tint; Focus is fully
  *   black, Sun fully off-white.
@@ -518,7 +514,7 @@ export const SEE_THROUGH_GLASS_TILES: Partial<Record<ThemeId, TileFills>> = {
 };
 
 /** The page's tint over the background picture: Classic tints it, Glass leaves the picture untouched. */
-export function pageBackground(theme: ThemeId, style: SurfaceStyle): string {
+export function pageBackground(theme: ThemeId, style: RatioSurfaceStyle): string {
   if (THEME_SHOWS_WALLPAPER[theme] && style === 'glass') return 'transparent';
   return BASE_PALETTE_BY_THEME[theme].background;
 }
@@ -526,7 +522,12 @@ export function pageBackground(theme: ThemeId, style: SurfaceStyle): string {
 /** Ratio's signature lime. */
 export const DEFAULT_ACCENT = '#E4FF3A';
 
-export const ACCENT_PRESETS: { name: string; value: string }[] = [
+export interface AccentPreset {
+  name: string;
+  value: string;
+}
+
+export const ACCENT_PRESETS: AccentPreset[] = [
   { name: 'Lime', value: DEFAULT_ACCENT },
   { name: 'Amber', value: '#FFB930' },
   { name: 'Coral', value: '#FF6B5A' },

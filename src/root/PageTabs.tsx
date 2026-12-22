@@ -1,6 +1,6 @@
 import { ChevronLeft, CopyPlus, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
@@ -13,6 +13,7 @@ import { ChipScroll } from '@/ui/ChipScroll';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 // Shorter than the card's own hold, so a tab's menu is always the first to open.
 const HOLD_MS = 350;
@@ -313,7 +314,7 @@ export function pageLabel(text: string, index: number, fallback: string): string
   return first.length > 18 ? `${first.slice(0, 17)}…` : first;
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   row: {
     gap: 6,
   },

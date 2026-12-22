@@ -1,32 +1,24 @@
 import { Redirect } from 'expo-router';
 
 import { HomeAppPrompt } from '@/components/HomeAppPrompt';
-import { Pager } from '@/components/Pager';
-import { DrawerPage } from '@/components/pages/DrawerPage';
-import { RootPage } from '@/components/pages/RootPage';
-import { TilesPage } from '@/components/pages/TilesPage';
-import { PageId } from '@/consts/pages';
 import { useUiStore } from '@/data/uiStore';
+import { useLook } from '@/interface/current';
+import { InterfaceBoundary } from '@/interface/InterfaceBoundary';
+import { INTERFACES } from '@/interface/registry';
 
 /**
- * The only route. Root/Tiles/Drawer aren't separate navigable screens - they're
- * mounted together inside one swipeable strip (see Pager) so drag-and-drop can
- * cross the Drawer/Tiles boundary mid-gesture.
+ * The only route. What it shows is the active interface style's home - Root, Tiles and Drawer,
+ * mounted together inside one swipeable strip (see Pager).
  */
 export default function HomeScreen() {
   const onboarded = useUiStore((state) => state.onboarded);
+  const { Home } = INTERFACES[useLook().id];
   // First run: set things up before landing home.
   if (!onboarded) return <Redirect href="/onboarding" />;
   return (
-    <>
-      <Pager
-        pages={{
-          [PageId.Root]: <RootPage />,
-          [PageId.Tiles]: <TilesPage />,
-          [PageId.Drawer]: <DrawerPage />,
-        }}
-      />
+    <InterfaceBoundary>
+      <Home />
       <HomeAppPrompt />
-    </>
+    </InterfaceBoundary>
   );
 }

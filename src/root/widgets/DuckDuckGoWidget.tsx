@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { ChevronRight, Lightbulb, Search } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
 import type { RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -11,6 +11,7 @@ import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
 import { fetchAnswer, hasAnswer, searchUrl, type Answer } from '@/root/widgets/duckduckgo/api';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 interface DuckDuckGoData {
   /** The last question and what DuckDuckGo said. */
@@ -178,7 +179,7 @@ export const duckDuckGoWidget: WidgetDefinition = {
   },
 };
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   gap: {
     gap: 12,
   },

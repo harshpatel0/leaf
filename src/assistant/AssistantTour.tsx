@@ -1,12 +1,13 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { SuperchargeOptions } from '@/assistant/SuperchargeOptions';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 const ASK = [
   '“When’s my next train?”',
@@ -100,7 +101,7 @@ export function AssistantTour() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   card: { padding: 18, gap: 12 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   label: { fontSize: 12, letterSpacing: 0.4, textTransform: 'uppercase' },

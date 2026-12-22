@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { SETTING_MEDIA, type SettingMedia } from "@/consts/settingMedia";
 import { useColors } from "@/hooks/useColors";
+import { createStyles } from "@/ui/styles";
 
 /**
  * The picture or video under a settings row (see SETTING_MEDIA). `on` picks the
@@ -55,7 +56,7 @@ function Clip({ media, bare }: { media: Extract<SettingMedia, { kind: "video" }>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   // Tour clips are portrait phone recordings: narrower than the page, centred.
   bare: { marginHorizontal: 0, width: '62%', alignSelf: 'center' },
   frame: {

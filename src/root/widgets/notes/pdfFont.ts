@@ -32,6 +32,10 @@ const FILES: Record<FontFamilyId, { regular: number; bold: number }> = {
     regular: require('@expo-google-fonts/lexend/400Regular/Lexend_400Regular.ttf'),
     bold: require('@expo-google-fonts/lexend/700Bold/Lexend_700Bold.ttf'),
   },
+  'open-sans': {
+    regular: require('@expo-google-fonts/open-sans/400Regular/OpenSans_400Regular.ttf'),
+    bold: require('@expo-google-fonts/open-sans/700Bold/OpenSans_700Bold.ttf'),
+  },
   'source-serif': {
     regular: require('@expo-google-fonts/source-serif-4/400Regular/SourceSerif4_400Regular.ttf'),
     bold: require('@expo-google-fonts/source-serif-4/700Bold/SourceSerif4_700Bold.ttf'),

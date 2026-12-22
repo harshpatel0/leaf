@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import {
@@ -14,6 +14,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 const MINUTE_CHOICES = [0, 5, 10, 15, 30, 45, 60, 90, 120, 180];
 const WAIT_CHOICES = [10, 15, 30, 60];
@@ -150,7 +151,7 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   body: { maxHeight: 520 },
   content: { paddingHorizontal: 20, paddingBottom: 8 },
   header: {

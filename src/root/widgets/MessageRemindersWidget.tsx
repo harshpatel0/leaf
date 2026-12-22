@@ -1,5 +1,5 @@
 import { MessageCircle, X } from 'lucide-react-native';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 
 import { removeQueued, type QueuedMessage } from '@/data/messagesStore';
 import { useColors } from '@/hooks/useColors';
@@ -8,6 +8,7 @@ import { launchApp } from '@/native/apps';
 import { openNotification } from '@/native/notifications';
 import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
 import { haptics } from '@/utils/haptics';
+import { createStyles } from '@/ui/styles';
 
 const itemsOf = (card: { data: Record<string, unknown> }) => (card.data.items as QueuedMessage[] | undefined) ?? [];
 
@@ -70,7 +71,7 @@ export const messageRemindersWidget: WidgetDefinition = {
   hiddenFromPicker: true,
 };
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   gap: { gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },

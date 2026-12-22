@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Power, Sparkles } from 'lucide-react-native';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { create } from 'zustand';
 
 import { useAssistantNote } from '@/assistant/AssistantSheet';
@@ -15,6 +15,7 @@ import { WIDGETS } from '@/root/registry';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { Toggle } from '@/ui/Toggle';
 
 /** The "explore settings" prompt: opened once after the update to 1.5 (see showChangelogAfterUpdate). */
 export const useExploreSettings = create<{ open: boolean; setOpen: (open: boolean) => void }>()((set) => ({
@@ -70,7 +71,7 @@ export function ExploreSettingsSheet() {
                 Ask “when’s my next train?” or “what’s on my shopping list?” - it answers from your cards, or jumps to them.
               </Text>
             </View>
-            <Switch
+            <Toggle
               value={assistantOn}
               onValueChange={(on) => {
                 haptics.step();

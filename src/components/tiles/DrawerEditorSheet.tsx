@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { DEFAULT_DRAWER_ICON, DRAWER_ICON_ORDER, DRAWER_ICONS, type DrawerIconKey } from '@/consts/drawerIcons';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
@@ -9,6 +9,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface } from '@/ui/Surface';
+import { createStyles } from '@/ui/styles';
 
 /**
  * Create or edit a drawer: name, glyph, its apps, order, delete. Edits save
@@ -187,7 +188,7 @@ function SmallButton({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   body: {
     paddingHorizontal: 20,
     gap: 12,

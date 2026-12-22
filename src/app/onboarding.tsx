@@ -17,8 +17,6 @@ import {
   BackHandler,
   Pressable,
   ScrollView,
-  StyleSheet,
-  Switch,
   Text,
   View,
 } from "react-native";
@@ -57,6 +55,9 @@ import { SLIDES, TourSlide } from "@/components/TourSlide";
 import { PressableSurface, Surface, SurfaceFill } from "@/ui/Surface";
 import { applyCategories, planCategories } from "@/utils/categorize";
 import { haptics } from "@/utils/haptics";
+import { InterfaceBoundary } from "@/interface/InterfaceBoundary";
+import { createStyles } from "@/ui/styles";
+import { Toggle } from "@/ui/Toggle";
 
 const APP_NAME = "Leaf";
 
@@ -109,6 +110,14 @@ const enterFrom = (dir: 1 | -1) =>
  * all of it lives in Settings afterwards.
  */
 export default function Onboarding() {
+  return (
+    <InterfaceBoundary>
+      <OnboardingContent />
+    </InterfaceBoundary>
+  );
+}
+
+function OnboardingContent() {
   const colors = useColors();
   const fonts = useFontFamily();
   const [index, setIndex] = useState(0);
@@ -779,7 +788,7 @@ function HomeAppToggle() {
           {on ? "Android's picker opens once we’re home" : 'So the home button brings you here'}
         </Text>
       </View>
-      <Switch
+      <Toggle
         value={on}
         onValueChange={(next) => {
           haptics.step();
@@ -893,7 +902,7 @@ function Thanks() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   fill: {
     flex: 1,
   },

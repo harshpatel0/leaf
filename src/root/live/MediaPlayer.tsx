@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { ArrowDown, ArrowRight, Cast, Heart, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Sparkles } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -20,6 +20,7 @@ import { Marquee } from '@/ui/Marquee';
 import { cleanArtist } from '@/utils/mediaArtist';
 import { haptics } from '@/utils/haptics';
 import { pad } from '@/utils/formatTime';
+import { createStyles } from '@/ui/styles';
 
 /** What the app already says about where it's playing - "Listening on LIVING-ROOM-PC", "Casting to Kitchen" - is used as it is. */
 const SAYS_WHERE = /^(?:listening|playing|casting|cast|streaming|connected|now playing|on|to)\b/i;
@@ -419,7 +420,7 @@ function SeekBar({ session }: { session: NativeMediaSession }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles({
   gap: {
     gap: 12,
   },
