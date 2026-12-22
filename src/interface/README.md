@@ -32,5 +32,6 @@ If its surfaces aren't classic / glass / wallpaper / cutouts, add their names to
 - `Toggle` instead of React Native's `Switch`.
 - `useHeadingStyle()` last in the style list of a page, card or sheet title.
 - Paint with `Surface` / `useColors`, never a fixed colour. How each material looks is the look's `paint`.
+- How a tile looks (its style, its size) belongs to one interface style: Ratio's is `tileSettings` in `tilesStore`, Metro's is in its own store. What's pinned, drawers, names and icons are shared.
 - Something only some styles have goes in `features`, and Settings hides its row for the others.
 - A home keeps the three pages in their places (`PageId`) and uses `Pager`, `registerDropTarget` and `useAppDragGesture`, so search, Leaf's menu and dragging work in every style.

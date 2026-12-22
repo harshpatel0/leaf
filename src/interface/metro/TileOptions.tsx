@@ -1,10 +1,11 @@
 import { LayoutDashboard } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { TileStyle } from '@/data/tilesStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { TILE_SPAN, type TileSize } from '@/interface/metro/grid';
-import { useMetroStore, useOwnTileSize } from '@/interface/metro/store';
+import { useMetroStore, useOwnTileSize, useTileStyle } from '@/interface/metro/store';
 import { haptics } from '@/utils/haptics';
 
 const SIZES: { size: TileSize | null; label: string }[] = [
@@ -15,9 +16,52 @@ const SIZES: { size: TileSize | null; label: string }[] = [
   { size: 'large', label: 'Large' },
 ];
 const UNIT = 10;
+const STYLES: { style: TileStyle; label: string }[] = [
+  { style: 'classic', label: 'Classic' },
+  { style: 'highlight', label: 'Highlight' },
+  { style: 'marker', label: 'Marker' },
+];
 
-/** In an app's, shortcut's or folder's sheet: how big its tile is. */
+/** In an app's, shortcut's or folder's sheet: how its tile looks in Metro, and how big it is. Ratio keeps its own. */
 export function TileOptions({ tileKey }: { tileKey: string }) {
+  return (
+    <View>
+      <StyleRow tileKey={tileKey} />
+      <SizeRow tileKey={tileKey} />
+    </View>
+  );
+}
+
+function StyleRow({ tileKey }: { tileKey: string }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const current = useTileStyle(tileKey);
+  const fill: Record<TileStyle, string> = { classic: colors.tile, highlight: colors.tileBright, marker: colors.accent };
+  return (
+    <View style={styles.row}>
+      {STYLES.map(({ style, label }) => {
+        const selected = style === current;
+        return (
+          <Pressable
+            key={style}
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            onPress={() => {
+              haptics.step();
+              useMetroStore.getState().setStyle(tileKey, style);
+            }}
+            style={styles.look}
+          >
+            <View style={[styles.swatch, { backgroundColor: fill[style], borderColor: selected ? colors.text : 'transparent' }]} />
+            <Text style={[styles.label, { color: selected ? colors.text : colors.textMuted, fontFamily: fonts.medium }]}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function SizeRow({ tileKey }: { tileKey: string }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const current = useOwnTileSize(tileKey);
@@ -58,6 +102,16 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 20,
     paddingVertical: 10,
+  },
+  look: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+  },
+  swatch: {
+    alignSelf: 'stretch',
+    height: 44,
+    borderWidth: 2,
   },
   option: {
     flex: 1,

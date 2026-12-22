@@ -21,6 +21,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.13.1',
+    date: '2026-12-22',
+    changes: [
+      { kind: 'improved', text: 'Metro and Ratio keep their own tile looks and sizes: changing a tile in one leaves it alone in the other. Metro’s tiles start on Classic, and Ratio’s stay as you had them.' },
+    ],
+  },
+  {
     version: '1.13.0',
     date: '2026-12-22',
     changes: [

@@ -102,39 +102,42 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
     <Sheet visible={app !== null} onClose={onClose} title={shortcutRef ? `${shown?.label} · ${appLabel ?? 'Shortcut'}` : (appLabel ?? shown?.label)}>
       {mode === 'main' ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-          <View style={styles.styles}>
-            {STYLE_OPTIONS.map((option) => (
-              <StylePreview
-                key={option.value}
-                label={option.label}
-                tileStyle={option.value}
-                selected={settings.style === option.value}
-                onPress={() => setTileStyle(key, option.value)}
-              />
-            ))}
-            {/* Wide shows the app's shortcut chips - not a thing for a shortcut tile (or a style with its own sizes). */}
-            {shortcutRef || TileOptions ? null : (
-            <Pressable style={styles.styleOption} onPress={() => setTileWide(packageName, !settings.wide)}>
-              <View
-                style={[
-                  styles.preview,
-                  { backgroundColor: colors.surfaceElevated, borderColor: settings.wide ? colors.accent : 'transparent' },
-                ]}
-              >
-                {settings.wide ? (
-                  <RectangleHorizontal size={26} color={colors.accent} />
-                ) : (
-                  <Square size={22} color={colors.textMuted} />
-                )}
-              </View>
-              <Text style={[styles.styleLabel, { color: colors.text, fontFamily: fonts.medium }]}>
-                {settings.wide ? 'Wide' : 'Narrow'}
-              </Text>
-            </Pressable>
-            )}
-          </View>
-
-          {TileOptions ? <TileOptions tileKey={key} /> : null}
+          {/* How its tile looks: Ratio's choices, unless the interface style keeps its own. */}
+          {TileOptions ? (
+            <TileOptions tileKey={key} />
+          ) : (
+            <View style={styles.styles}>
+              {STYLE_OPTIONS.map((option) => (
+                <StylePreview
+                  key={option.value}
+                  label={option.label}
+                  tileStyle={option.value}
+                  selected={settings.style === option.value}
+                  onPress={() => setTileStyle(key, option.value)}
+                />
+              ))}
+              {/* Wide shows the app's shortcut chips - not a thing for a shortcut tile. */}
+              {shortcutRef ? null : (
+              <Pressable style={styles.styleOption} onPress={() => setTileWide(packageName, !settings.wide)}>
+                <View
+                  style={[
+                    styles.preview,
+                    { backgroundColor: colors.surfaceElevated, borderColor: settings.wide ? colors.accent : 'transparent' },
+                  ]}
+                >
+                  {settings.wide ? (
+                    <RectangleHorizontal size={26} color={colors.accent} />
+                  ) : (
+                    <Square size={22} color={colors.textMuted} />
+                  )}
+                </View>
+                <Text style={[styles.styleLabel, { color: colors.text, fontFamily: fonts.medium }]}>
+                  {settings.wide ? 'Wide' : 'Narrow'}
+                </Text>
+              </Pressable>
+              )}
+            </View>
+          )}
 
           {/* Your own name and icon for the app (not for a shortcut tile - those are the app's own). */}
           {shortcutRef ? null : (

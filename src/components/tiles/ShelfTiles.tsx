@@ -496,7 +496,7 @@ function FolderEditor({
 }: {
   folderId: string | null;
   onClose: () => void;
-  /** The interface style's own tile options (Metro's sizes). */
+  /** The interface style's own tile options, in place of Ratio's looks. */
   TileOptions?: React.ComponentType<{ tileKey: string }>;
 }) {
   const folder = usePinnedStore((state) => state.items.find((i) => i.kind === 'folder' && i.id === folderId)) as PinnedFolder | undefined;
@@ -541,33 +541,35 @@ function FolderEditor({
           </Surface>
 
           {/* Its look, like any tile's. */}
-          <View style={styles.styleRow}>
-            {STYLE_OPTIONS.map((option) => {
-              const selected = style === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  style={styles.styleOption}
-                  onPress={() => useTilesStore.getState().setTileStyle(folderStyleKey(folder.id), option.value)}
-                >
-                  <View
-                    style={[
-                      styles.stylePreview,
-                      {
-                        backgroundColor: option.value === 'marker' ? colors.accent : option.value === 'highlight' ? colors.tileBright : colors.tile,
-                        borderColor: selected ? colors.text : 'transparent',
-                      },
-                    ]}
-                  />
-                  <Text style={[styles.styleLabel, { color: selected ? colors.text : colors.textMuted, fontFamily: fonts.medium }]}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {TileOptions ? <TileOptions tileKey={folderStyleKey(folder.id)} /> : null}
+          {TileOptions ? (
+            <TileOptions tileKey={folderStyleKey(folder.id)} />
+          ) : (
+            <View style={styles.styleRow}>
+              {STYLE_OPTIONS.map((option) => {
+                const selected = style === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    style={styles.styleOption}
+                    onPress={() => useTilesStore.getState().setTileStyle(folderStyleKey(folder.id), option.value)}
+                  >
+                    <View
+                      style={[
+                        styles.stylePreview,
+                        {
+                          backgroundColor: option.value === 'marker' ? colors.accent : option.value === 'highlight' ? colors.tileBright : colors.tile,
+                          borderColor: selected ? colors.text : 'transparent',
+                        },
+                      ]}
+                    />
+                    <Text style={[styles.styleLabel, { color: selected ? colors.text : colors.textMuted, fontFamily: fonts.medium }]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
           {members.map((member) => {
             const packageName = member.kind === 'app' ? member.app.packageName : member.ref.packageName;
             return (

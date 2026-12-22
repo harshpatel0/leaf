@@ -7,12 +7,11 @@ import { RootPage } from '@/components/pages/RootPage';
 import { PageId } from '@/consts/pages';
 import { usePagerNav } from '@/context/PagerNavContext';
 import { useStickyStripStore } from '@/data/pinnedStripStore';
-import { DEFAULT_TILE_SETTINGS, useTilesStore } from '@/data/tilesStore';
 import type { DragItem } from '@/drag/dragStore';
 import { MetroAppsPage } from '@/interface/metro/AppsPage';
 import { MetroBackdrop } from '@/interface/metro/Backdrop';
 import { MetroSettings } from '@/interface/metro/Settings';
-import { useMetroStore } from '@/interface/metro/store';
+import { useMetroStore, useTileStyle } from '@/interface/metro/store';
 import { iconFace } from '@/interface/metro/Tile';
 import { TileOptions } from '@/interface/metro/TileOptions';
 import { useTilePaint } from '@/interface/metro/tilePaint';
@@ -58,7 +57,7 @@ function ParallaxPage({ page, children }: { page: PageId; children: React.ReactN
 
 /** The tile under your finger. */
 function DragTile({ drag }: { drag: DragItem }) {
-  const style = useTilesStore((state) => (state.tileSettings[drag.pkg] ?? DEFAULT_TILE_SETTINGS).style);
+  const style = useTileStyle(drag.pkg);
   const paint = useTilePaint(drag.pkg, style, drag.iconUri);
   const { width, height, label, iconUri } = drag;
   return (

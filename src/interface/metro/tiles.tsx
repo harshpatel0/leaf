@@ -9,7 +9,6 @@ import { useLiveStore } from '@/data/liveStore';
 import { shortcutKey, usePinnedStore, type PinnedFolder, type ShortcutRef } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { folderKey, useShelfStore } from '@/data/shelfUiStore';
-import { DEFAULT_TILE_SETTINGS, useTilesStore } from '@/data/tilesStore';
 import { useUiStore } from '@/data/uiStore';
 import { useAppUsageMinutes } from '@/data/usageStore';
 import type { DragSource } from '@/drag/dragStore';
@@ -18,7 +17,7 @@ import { useNow } from '@/hooks/useNow';
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { ROOM_FOR_TEXT, type TileSize } from '@/interface/metro/grid';
 import { iconColourSource } from '@/interface/metro/iconColour';
-import { useMetroStore } from '@/interface/metro/store';
+import { useMetroStore, useTileStyle } from '@/interface/metro/store';
 import { iconFace, MovableTile, pictureFace, textFace, TileFrame, type TileFace } from '@/interface/metro/Tile';
 import { useAppFeed } from '@/interface/metro/tileFeed';
 import { mediaCommand, openNotification, type NativeLiveNotification, type NativeMediaSession } from '@/native/notifications';
@@ -41,8 +40,6 @@ interface Place {
   targetId: string;
 }
 
-const useStyleOf = (key: string) => useTilesStore((state) => (state.tileSettings[key] ?? DEFAULT_TILE_SETTINGS).style);
-
 /** A notification's progress as 0-1, or null when it has none. */
 export function fractionOf(item: NativeLiveNotification): number | null {
   const max = item.progressMax ?? 0;
@@ -53,7 +50,7 @@ export function fractionOf(item: NativeLiveNotification): number | null {
 export const AppLiveTile = memo(function AppLiveTile({ app, source, targetId, ...box }: { app: InstalledApp } & Place & TileBox) {
   const { packageName, label } = app;
   const iconUri = useResolvedAppIcon(packageName, app.iconUri);
-  const style = useStyleOf(packageName);
+  const style = useTileStyle(packageName);
   const feed = useAppFeed(packageName);
   const showContent = useMetroStore((state) => state.showContent);
   const usage = formatDurationMinutes(useAppUsageMinutes(packageName));
@@ -102,7 +99,7 @@ export const ShortcutLiveTile = memo(function ShortcutLiveTile({ shortcut, sourc
   const appIcon = useResolvedAppIcon(shortcut.packageName, app?.iconUri ?? null);
   const key = shortcutKey(shortcut.packageName, shortcut.shortcutId);
   const icon = shortcut.iconUri ?? appIcon;
-  const style = useStyleOf(key);
+  const style = useTileStyle(key);
   return (
     <MovableTile
       {...box}
@@ -123,7 +120,7 @@ export const ShortcutLiveTile = memo(function ShortcutLiveTile({ shortcut, sourc
 export function FolderLiveTile({ folder, source, ...box }: { folder: PinnedFolder; source: DragSource } & TileBox) {
   const key = folderKey(folder.id);
   const members = useMembers(folder.packageNames);
-  const style = useStyleOf(key);
+  const style = useTileStyle(key);
   const bubbles = useUiStore((state) => state.folderOpen === 'bubbles');
   const [across, rows] = { small: [2, 2], wide: [4, 1], medium: [3, 2], large: [6, 2] }[box.size];
   const gap = box.size === 'small' ? 4 : 8;

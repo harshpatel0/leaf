@@ -116,7 +116,7 @@ export interface InterfaceParts {
   Backdrop: ComponentType<{ uri: string }>;
   /** Rows for Settings → Look, for options only this style has. */
   Settings?: ComponentType;
-  /** In an app's long-press sheet: replaces the Wide switch with this style's own tile options. */
+  /** In an app's long-press sheet: replaces Ratio's tile looks and Wide switch with this style's own, which it saves itself. */
   TileOptions?: ComponentType<{ tileKey: string }>;
   /** The tile under your finger while dragging. Default: Ratio's app tile. */
   renderDragTile?: (drag: DragItem) => ReactNode;
