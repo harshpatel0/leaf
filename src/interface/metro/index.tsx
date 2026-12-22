@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
@@ -5,11 +6,11 @@ import { Pager } from '@/components/Pager';
 import { RootPage } from '@/components/pages/RootPage';
 import { PageId } from '@/consts/pages';
 import { usePagerNav } from '@/context/PagerNavContext';
+import { useStickyStripStore } from '@/data/pinnedStripStore';
 import { DEFAULT_TILE_SETTINGS, useTilesStore } from '@/data/tilesStore';
 import type { DragItem } from '@/drag/dragStore';
 import { MetroAppsPage } from '@/interface/metro/AppsPage';
 import { MetroBackdrop } from '@/interface/metro/Backdrop';
-import { PivotHeader } from '@/interface/metro/Header';
 import { MetroSettings } from '@/interface/metro/Settings';
 import { useMetroStore } from '@/interface/metro/store';
 import { iconFace } from '@/interface/metro/Tile';
@@ -21,9 +22,10 @@ import { Cutout } from '@/ui/Surface';
 
 /** The same three pages in the same places as Ratio's, so everything that moves between them (search, Leaf, dragging) just works. */
 function MetroHome() {
+  // The strip over every page is Ratio's: leave no room for it.
+  useEffect(() => useStickyStripStore.setState({ height: 0 }), []);
   return (
     <Pager
-      overlay={<PivotHeader />}
       pages={{
         [PageId.Root]: (
           <ParallaxPage page={PageId.Root}>
@@ -57,7 +59,7 @@ function ParallaxPage({ page, children }: { page: PageId; children: React.ReactN
 /** The tile under your finger. */
 function DragTile({ drag }: { drag: DragItem }) {
   const style = useTilesStore((state) => (state.tileSettings[drag.pkg] ?? DEFAULT_TILE_SETTINGS).style);
-  const paint = useTilePaint(drag.pkg, style);
+  const paint = useTilePaint(drag.pkg, style, drag.iconUri);
   const { width, height, label, iconUri } = drag;
   return (
     <Animated.View style={{ width, height, overflow: 'hidden' }}>

@@ -82,6 +82,11 @@ export async function getImageSeed(uri: string): Promise<string | null> {
   return typeof AppsModule.getImageSeed === 'function' ? AppsModule.getImageSeed(uri).catch(() => null) : null;
 }
 
+/** The colour an app icon mostly is (its strongest hue) as hex; null if unreadable or an older build. */
+export async function getIconColor(uri: string): Promise<string | null> {
+  return typeof AppsModule.getIconColor === 'function' ? AppsModule.getIconColor(uri).catch(() => null) : null;
+}
+
 /** Material You colours (older builds / Android < 12: null). */
 export function getSystemColors(): Record<string, string> | null {
   return typeof AppsModule.getSystemColors === 'function' ? AppsModule.getSystemColors() : null;

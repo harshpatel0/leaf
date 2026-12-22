@@ -540,7 +540,6 @@ export const ACCENT_PRESETS: AccentPreset[] = [
   ...(SYSTEM_COLORS.accent1_200 ? [{ name: 'System', value: SYSTEM_COLORS.accent1_200 }] : []),
 ];
 
-/** Black or white, whichever reads better on `hex` (WCAG relative luminance). */
 /** `hex` mixed toward black by `amount` (0-1). */
 export function darken(hex: string, amount: number): string {
   const match = /^#?([0-9a-f]{6})$/i.exec(hex);
@@ -550,14 +549,19 @@ export function darken(hex: string, amount: number): string {
   return `#${channel(16)}${channel(8)}${channel(0)}`;
 }
 
-export function inkFor(hex: string): string {
+/** WCAG relative luminance, 0 (black) to 1 (white); null if `hex` isn't a six-digit colour. */
+export function luminance(hex: string): number | null {
   const match = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!match) return '#000000';
+  if (!match) return null;
   const n = parseInt(match[1], 16);
   const channel = (c: number) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   };
-  const luminance = 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
-  return luminance > 0.4 ? '#0A0A0A' : '#FFFFFF';
+  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+}
+
+/** Black or white, whichever reads better on `hex`. */
+export function inkFor(hex: string): string {
+  return (luminance(hex) ?? 1) > 0.4 ? '#0A0A0A' : '#FFFFFF';
 }

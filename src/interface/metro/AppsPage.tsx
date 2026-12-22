@@ -20,7 +20,8 @@ import { useHasNotification } from '@/hooks/usePackagesWithNotifications';
 import { usePageTextShadow } from '@/hooks/usePageTextShadow';
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { useVisibleApps } from '@/hooks/useVisibleApps';
-import { HEADER_HEIGHT } from '@/interface/metro/Header';
+import { PAGE_TOP } from '@/interface/metro/grid';
+import { iconColourSource } from '@/interface/metro/iconColour';
 import { useTilePaint } from '@/interface/metro/tilePaint';
 import { Portal } from '@/ui/Portal';
 import { BlurActiveContext, Cutout } from '@/ui/Surface';
@@ -78,7 +79,7 @@ export function MetroAppsPage() {
         renderItem={renderItem}
         keyExtractor={(row) => (row.type === 'header' ? `h:${row.letter}` : row.app.packageName)}
         getItemType={(row) => row.type}
-        style={{ marginTop: insets.top + HEADER_HEIGHT }}
+        style={{ marginTop: insets.top + PAGE_TOP }}
         contentContainerStyle={{ paddingHorizontal: PAGE_GUTTER, paddingBottom: insets.bottom + BOTTOM_BAR_SPACE }}
         showsVerticalScrollIndicator={false}
         scrollEnabled={!holding}
@@ -125,7 +126,7 @@ const AppRow = memo(function AppRow({ app }: { app: InstalledApp }) {
   const iconEpoch = useIconEpoch();
   const hasNotification = useHasNotification(packageName);
   const style = useTilesStore((state) => (state.tileSettings[packageName] ?? DEFAULT_TILE_SETTINGS).style);
-  const paint = useTilePaint(packageName, style);
+  const paint = useTilePaint(packageName, style, iconColourSource(iconUri, app.iconUri));
   const lifted = useDragStore((state) => state.drag?.pkg === packageName);
   const { launchApp } = useAppActions(packageName);
   const tileRef = useRef<View>(null);

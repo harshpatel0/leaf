@@ -4,16 +4,16 @@ import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'r
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
-import type { TileStyle } from '@/data/tilesStore';
 import { registerDropTarget, useDragStore, type DragSource } from '@/drag/dragStore';
 import { useAppDragGesture } from '@/drag/useAppDragGesture';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useIconEpoch } from '@/hooks/useIconEpoch';
 import { ROOM_FOR_TEXT, type TileSize } from '@/interface/metro/grid';
+import { TileLayer } from '@/interface/metro/tileLayer';
 import { useMetroStore } from '@/interface/metro/store';
-import { currentBeat, useLiveFace } from '@/interface/metro/tileFeed';
-import { useTilePaint, type TilePaint } from '@/interface/metro/tilePaint';
+import { joinTurns } from '@/interface/metro/tileFeed';
+import { useTilePaint, type MetroTileStyle, type TilePaint } from '@/interface/metro/tilePaint';
 import { useBounceStyle } from '@/launch/bounce';
 import { registerAppTile } from '@/launch/launchStore';
 import { BlurActiveContext, Cutout } from '@/ui/Surface';
@@ -35,12 +35,16 @@ export interface TileFace {
 }
 
 export interface TileFrameProps {
-  /** Member key: seeds its colour and when it turns. */
+  /** Member key: seeds its colour when it has no icon. */
   tileKey: string;
+  /** The icon it takes its colour from (Tile colours: Mixed). */
+  colourUri?: string | null;
+  /** Turns more often than the rest. */
+  lead?: boolean;
   size: TileSize;
   width: number;
   height: number;
-  tileStyle?: TileStyle;
+  tileStyle?: MetroTileStyle;
   /** The first is its resting face; with more, the tile is live and turns through them. */
   faces: TileFace[];
   /** Changes when something new arrives: the tile turns straight to its news. */
@@ -57,9 +61,9 @@ export interface TileFrameProps {
  * A Metro tile: flat, square, tilting away from your finger, turning over through its faces when it's live.
  * Coloured tiles flip whole; cutouts keep their window still while the faces slide through it.
  */
-export function TileFrame({ tileKey, size, width, height, tileStyle = 'classic', faces, freshKey = 0, onFace, progress, onPress, onLongPress }: TileFrameProps) {
+export function TileFrame({ tileKey, colourUri = null, lead = false, size, width, height, tileStyle = 'classic', faces, freshKey = 0, onFace, progress, onPress, onLongPress }: TileFrameProps) {
   const colors = useColors();
-  const paint = useTilePaint(tileKey, tileStyle);
+  const paint = useTilePaint(tileKey, tileStyle, colourUri);
   const tiltX = useSharedValue(0);
   const tiltY = useSharedValue(0);
   const push = useSharedValue(1);
@@ -95,7 +99,7 @@ export function TileFrame({ tileKey, size, width, height, tileStyle = 'classic',
       >
         {/* Touches land on the tile itself, so the tilt knows where. */}
         <View pointerEvents="none" style={styles.fill}>
-          <Faces tileKey={tileKey} faces={faces} freshKey={freshKey} onFace={onFace} paint={paint} size={size} width={width} height={height} />
+          <Faces lead={lead} faces={faces} freshKey={freshKey} onFace={onFace} paint={paint} size={size} width={width} height={height} />
           {progress != null ? (
             <View style={[styles.progress, { backgroundColor: 'rgba(0, 0, 0, 0.25)' }]}>
               <View style={[styles.progressFill, { width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%`, backgroundColor: paint.cutout ? colors.accent : paint.ink }]} />
@@ -117,75 +121,102 @@ function TileFill({ paint }: { paint: TilePaint }) {
   );
 }
 
-function Faces({ tileKey, faces, freshKey, onFace, paint, ...box }: { tileKey: string; faces: TileFace[]; freshKey: number; onFace?: (index: number) => void } & FaceProps) {
+interface FacesProps extends FaceProps {
+  lead: boolean;
+  faces: TileFace[];
+  freshKey: number;
+  onFace?: (index: number) => void;
+}
+
+/** One face, or - only while the tile is turning - two: the one leaving and the one arriving. */
+function Faces({ lead, faces, freshKey, onFace, paint, ...box }: FacesProps) {
   const live = useMetroStore((state) => state.liveTiles);
   const count = live ? faces.length : 1;
+  const viewRef = useRef<View>(null);
 
-  // Something new: turn to it now, and carry on from there.
-  const [origin, setOrigin] = useState<{ beat: number; face: number } | null>(null);
+  /** `n` counts turns; `from` is the face being turned away from, null at rest. */
+  const [at, setAt] = useState<{ n: number; face: number; from: number | null }>({ n: 0, face: 0, from: null });
   const [seen, setSeen] = useState(freshKey);
-  if (freshKey !== seen) {
+  if (at.face >= count) {
+    // The face it was on has gone.
+    setAt({ n: at.n, face: 0, from: null });
+  } else if (freshKey !== seen) {
+    // Something new: turn to it now, and carry on from there.
     setSeen(freshKey);
-    if (freshKey > seen) setOrigin({ beat: currentBeat(), face: 1 });
+    if (freshKey > seen && count > 1 && at.face !== 1) setAt({ n: at.n + 1, face: 1, from: at.face });
   }
-  const face = useLiveFace(count, tileKey, origin);
-  useEffect(() => onFace?.(face), [face, onFace]);
+  useEffect(() => onFace?.(at.face), [at.face, onFace]);
 
-  // Two sides, used in turn: the new face goes on the hidden one, then the tile turns to it.
-  const [turned, setTurned] = useState({ turns: 0, sides: [face, face] });
-  if (turned.sides[turned.turns % 2] !== face) {
-    const turns = turned.turns + 1;
-    setTurned({ turns, sides: turns % 2 ? [turned.sides[0], face] : [face, turned.sides[1]] });
-  }
-  const turn = useSharedValue(turned.turns);
   useEffect(() => {
-    turn.value = withTiming(turned.turns, { duration: TURN_MS, easing: Easing.inOut(Easing.cubic) });
-  }, [turned.turns, turn]);
+    if (count < 2) return;
+    return joinTurns({
+      lead,
+      view: () => viewRef.current,
+      turn: () => setAt((now) => (now.from !== null ? now : { n: now.n + 1, face: (now.face + 1) % count, from: now.face })),
+    });
+  }, [count, lead]);
 
-  const draw = (index: number) => (faces[index] ?? faces[0]).render({ paint, ...box });
-  if (count === 1 && turned.turns === 0) {
+  const turn = useSharedValue(at.n);
+  const isTurning = at.from !== null;
+  useEffect(() => {
+    if (!isTurning) return;
+    turn.value = withTiming(at.n, { duration: TURN_MS, easing: Easing.inOut(Easing.cubic) });
+    // A timer, not the animation's callback: one lost to leaving Leaf mustn't leave the tile half turned.
+    const timer = setTimeout(() => {
+      turn.value = at.n;
+      setAt((now) => (now.n === at.n ? { ...now, from: null } : now));
+    }, TURN_MS + 60);
+    return () => clearTimeout(timer);
+  }, [at.n, isTurning, turn]);
+
+  // Never live: nothing to animate.
+  if (count === 1 && at.n === 0) {
     return (
       <View style={styles.clip}>
         <TileFill paint={paint} />
-        {draw(0)}
+        {faces[0].render({ paint, ...box })}
       </View>
     );
   }
+  const sides = at.from !== null ? [{ n: at.n - 1, face: at.from }, { n: at.n, face: at.face }] : [{ n: at.n, face: at.face }];
   return (
-    <View style={paint.cutout ? styles.clip : styles.fill}>
+    <View ref={viewRef} collapsable={false} style={paint.cutout ? styles.clip : styles.fill}>
       {paint.cutout ? <TileFill paint={paint} /> : null}
-      {[0, 1].map((side) => (
-        <Side key={side} side={side} turn={turn} slide={paint.cutout} height={box.height}>
+      {/* Keyed by turn, so the face that arrives is the one that stays. */}
+      {sides.map(({ n, face }) => (
+        <Side key={n} n={n} turn={turn} turning={isTurning} slide={paint.cutout} height={box.height}>
           {paint.cutout ? null : <TileFill paint={paint} />}
-          {draw(turned.sides[side])}
+          {(faces[face] ?? faces[0]).render({ paint, ...box })}
         </Side>
       ))}
     </View>
   );
 }
 
-/** One side of a turning tile. `turn` counts turns: side 0 is up on even ones, side 1 on odd. */
-function Side({ side, turn, slide, height, children }: { side: number; turn: SharedValue<number>; slide: boolean; height: number; children: ReactNode }) {
+/** One side of a tile: face up when `turn` reaches `n`, arriving before that and leaving after. */
+function Side({ n, turn, turning, slide, height, children }: { n: number; turn: SharedValue<number>; turning: boolean; slide: boolean; height: number; children: ReactNode }) {
   const style = useAnimatedStyle(() => {
-    const part = turn.value - Math.floor(turn.value);
-    const leaving = Math.floor(turn.value) % 2 === side;
-    if (slide) {
-      return {
-        opacity: leaving || part > 0 ? 1 : 0,
-        transform: [{ translateY: leaving ? -part * height : (1 - part) * height }],
-      };
-    }
+    const away = turning ? turn.value - n : 0;
+    if (slide) return { opacity: 1, transform: [{ translateY: -away * height }] };
     return {
-      opacity: leaving === part < 0.5 ? 1 : 0,
-      transform: [{ perspective: 900 }, { rotateX: `${leaving ? part * 180 : (part - 1) * 180}deg` }],
+      opacity: Math.abs(away) < 0.5 ? 1 : 0,
+      transform: [{ perspective: 900 }, { rotateX: `${away * 180}deg` }],
     };
-  });
-  return <Animated.View style={[StyleSheet.absoluteFill, styles.clip, style]}>{children}</Animated.View>;
+  }, [turning, n, slide, height]);
+  return (
+    // While it turns it's drawn once and spun as a picture.
+    <Animated.View renderToHardwareTextureAndroid={turning} style={[StyleSheet.absoluteFill, styles.clip, style]}>
+      {children}
+    </Animated.View>
+  );
 }
 
 // --- Faces ---
 
 const pad = (size: TileSize) => (size === 'small' ? 7 : 10);
+/** Tiles this tall have a name along the bottom, under their words. */
+const ROOM_FOR_FOOT = 120;
+const FOOT_ROOM = 24;
 
 /** The resting face: icon in the middle, name along the bottom, how many notifications in the corner. */
 export function iconFace(props: { label: string; iconUri: string | null; caption?: string; badge?: number; art?: ReactNode }): TileFace {
@@ -230,30 +261,41 @@ function TextFace({ title, text, from, badge = 0, paint, size, height }: FacePro
   const fonts = useFontFamily();
   const small = size === 'small';
   const large = size === 'large';
-  const titleSize = large ? 20 : small ? 12 : 14;
-  const lineHeight = small ? 14 : 17;
-  // A small tile is all message: its icon and name are on the other side.
-  const lines = Math.max(1, Math.floor((height - 2 * pad(size) - (small ? 0 : 18) - titleSize * 1.4) / lineHeight));
+  // One row high, a tile is all message: whose it is goes on the other side, not over the words.
+  const roomy = height >= ROOM_FOR_FOOT;
+  const heading = title || (roomy ? '' : from);
+  const titleSize = large ? 22 : roomy ? 17 : small ? 13 : 15;
+  const titleLine = Math.round(titleSize * 1.3);
+  const titleLines = roomy && !large ? 2 : 1;
+  const bodySize = roomy ? 15 : small ? 12 : 14;
+  const bodyLine = Math.round(bodySize * 1.3);
+  const lines = Math.max(1, Math.floor((height - 2 * pad(size) - (roomy ? FOOT_ROOM : 0) - (heading ? titleLine * titleLines : 0)) / bodyLine));
   return (
     <View style={[styles.fill, { padding: pad(size) }]}>
-      {title ? (
-        <Text style={{ color: paint.ink, fontFamily: large ? fonts.light : fonts.semibold, fontSize: titleSize }} numberOfLines={1}>
-          {title}
-        </Text>
+      {heading ? (
+        <View style={styles.heading}>
+          <Text
+            style={[styles.headingText, { color: paint.ink, fontFamily: large ? fonts.light : fonts.semibold, fontSize: titleSize, lineHeight: titleLine }]}
+            numberOfLines={titleLines}
+          >
+            {heading}
+          </Text>
+          {!roomy && badge > 1 ? <Text style={[styles.count, { color: paint.ink, fontFamily: fonts.semibold }]}>{badge}</Text> : null}
+        </View>
       ) : null}
       {text ? (
-        <Text style={[styles.body, small && styles.bodySmall, { color: paint.inkMuted, fontFamily: fonts.regular }]} numberOfLines={lines}>
+        <Text style={[styles.body, { color: paint.inkMuted, fontFamily: fonts.regular, fontSize: bodySize, lineHeight: bodyLine }]} numberOfLines={lines}>
           {text}
         </Text>
       ) : null}
-      {small ? null : (
+      {roomy ? (
         <View style={[styles.foot, { left: pad(size), right: pad(size) }]}>
           <Text style={[styles.label, { color: paint.ink, fontFamily: fonts.medium }]} numberOfLines={1}>
             {from}
           </Text>
           {badge > 0 ? <Text style={[styles.count, { color: paint.ink, fontFamily: fonts.semibold }]}>{badge}</Text> : null}
         </View>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -307,17 +349,18 @@ export function MovableTile({
 }) {
   const colors = useColors();
   const { tileKey, width, height } = frame;
+  const layer = useContext(TileLayer);
   const lifted = useDragStore((state) => state.drag?.pkg === tileKey);
   const targeted = useDragStore((state) => state.hover === targetId && state.drag?.pkg !== tileKey);
   const bounceStyle = useBounceStyle(`app:${tileKey}`);
   const viewRef = useRef<View | null>(null);
   const setView = useCallback(
     (view: View | null) => {
-      registerDropTarget(targetId, view, 1);
+      registerDropTarget(targetId, layer ? view : null, layer?.tile ?? 0);
       if (packageName) registerAppTile(packageName, view, viewRef.current);
       viewRef.current = view;
     },
-    [targetId, packageName],
+    [targetId, packageName, layer],
   );
   const gesture = useAppDragGesture({ pkg: tileKey, label, iconUri, source, width, height });
 
@@ -360,10 +403,13 @@ const styles = StyleSheet.create({
   labelSmall: {
     fontSize: 11,
   },
-  bodySmall: {
-    fontSize: 11,
-    lineHeight: 14,
-    marginTop: 0,
+  heading: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  headingText: {
+    flex: 1,
+    includeFontPadding: false,
   },
   label: {
     flex: 1,
@@ -388,9 +434,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   body: {
-    fontSize: 13,
-    lineHeight: 17,
-    marginTop: 2,
+    includeFontPadding: false,
   },
   pictureText: {
     position: 'absolute',

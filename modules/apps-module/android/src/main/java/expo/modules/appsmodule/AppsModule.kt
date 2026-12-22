@@ -179,6 +179,47 @@ class AppsModule : Module() {
       String.format("#%02X%02X%02X", (r / w).toInt(), (g / w).toInt(), (b / w).toInt())
     }
 
+    // The colour an icon is, as you'd name it: its strongest hue, not an average of them all (which
+    // turns a four-colour logo to mud). Greys only when there's next to no colour in it.
+    AsyncFunction("getIconColor") { uri: String ->
+      val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+      val bmp = context.contentResolver.openInputStream(Uri.parse(uri))?.use {
+        android.graphics.BitmapFactory.decodeStream(it, null, opts)
+      } ?: return@AsyncFunction null
+      val hues = 24
+      // Weight, red, green, blue per hue; the last row is the greys.
+      val sums = Array(hues + 1) { DoubleArray(4) }
+      val hsv = FloatArray(3)
+      var opaque = 0
+      var colourful = 0
+      for (y in 0 until bmp.height) for (x in 0 until bmp.width) {
+        val c = bmp.getPixel(x, y)
+        if (android.graphics.Color.alpha(c) < 160) continue
+        opaque++
+        android.graphics.Color.colorToHSV(c, hsv)
+        val hasHue = hsv[1] >= 0.25f && hsv[2] >= 0.2f
+        if (hasHue) colourful++
+        val row = sums[if (hasHue) (hsv[0] / 360f * hues).toInt() % hues else hues]
+        val weight = if (hasHue) (hsv[1] * hsv[2]).toDouble() else 1.0
+        row[0] += weight
+        row[1] += android.graphics.Color.red(c) * weight
+        row[2] += android.graphics.Color.green(c) * weight
+        row[3] += android.graphics.Color.blue(c) * weight
+      }
+      bmp.recycle()
+      if (opaque == 0) return@AsyncFunction null
+      // A hue on the line between two rows counts in both: each is judged with its neighbours.
+      val around = { hue: Int -> listOf(sums[(hue + hues - 1) % hues], sums[hue], sums[(hue + 1) % hues]) }
+      val rows = if (colourful < opaque * 0.06) {
+        listOf(sums[hues])
+      } else {
+        around((0 until hues).maxByOrNull { hue -> around(hue).sumOf { it[0] } } ?: 0)
+      }
+      val weight = rows.sumOf { it[0] }
+      val channel = { i: Int -> (rows.sumOf { it[i] } / weight).toInt().coerceIn(0, 255) }
+      String.format("#%02X%02X%02X", channel(1), channel(2), channel(3))
+    }
+
     // Blurs the wallpaper behind Canopy using the compositor's window background
     // blur - no wallpaper pixels ever reach the app, so no storage/wallpaper
     // permission is needed. The window only turns translucent here (after the

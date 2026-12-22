@@ -28,8 +28,6 @@ const EDGE_BUMP_PX = 24;
 
 interface PagerProps {
   pages: Record<PageId, React.ReactNode>;
-  /** Drawn over every page and not carried along with them (Metro's page titles). */
-  overlay?: React.ReactNode;
 }
 
 /**
@@ -39,7 +37,7 @@ interface PagerProps {
  * than a pager library so it can share its pan gesture with page content
  * (see PagerGestureContext).
  */
-export function Pager({ pages, overlay }: PagerProps) {
+export function Pager({ pages }: PagerProps) {
   const { width } = useWindowDimensions();
   const currentPage = useUiStore((state) => state.currentPage);
   const setCurrentPage = useUiStore((state) => state.setCurrentPage);
@@ -236,7 +234,6 @@ export function Pager({ pages, overlay }: PagerProps) {
                 </View>
               ))}
             </Animated.View>
-            {overlay}
           </View>
         </GestureDetector>
       </PagerNavContext.Provider>

@@ -80,6 +80,8 @@ export function GlanceTile({ width, height }: { width: number; height: number })
       ) : (
         <TileFrame
           tileKey="glance"
+          lead
+          tileStyle="quiet"
           size="wide"
           width={width}
           height={height}
@@ -195,8 +197,8 @@ const styles = StyleSheet.create({
     paddingRight: 36,
   },
   title: {
-    fontSize: 21,
-    lineHeight: 27,
+    fontSize: 22,
+    lineHeight: 28,
     includeFontPadding: false,
   },
   code: {
@@ -206,8 +208,8 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   text: {
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 15,
+    lineHeight: 19,
   },
   more: {
     position: 'absolute',

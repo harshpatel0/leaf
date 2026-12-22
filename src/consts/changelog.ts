@@ -21,6 +21,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.13.0',
+    date: '2026-12-22',
+    changes: [
+      { kind: 'new', text: 'Metro: Bento, a tile layout that mixes bigger and smaller tiles and closes up the gaps. It’s the usual layout now, four tiles across. Tiles you’ve sized by hand keep their size: hold one and pick Auto, or use Reset tile sizes in Settings → Look & feel → Metro.' },
+      { kind: 'new', text: 'Metro: pinned apps can sit on the page or in a tray you swipe up, as in Ratio.' },
+      { kind: 'new', text: 'Metro: drawers can stay open all the time, or open when you tap them.' },
+      { kind: 'improved', text: 'Metro: with Mixed tile colours, each app’s tile takes its colour from the app’s icon.' },
+      { kind: 'improved', text: 'Metro: At a Glance and pinned cards have their own group at the top, in one plain colour, clear of your apps.' },
+      { kind: 'improved', text: 'Metro: live tiles turn one at a time, only on screen, and hold still while you scroll.' },
+      { kind: 'fixed', text: 'Metro: messages on tiles are larger, and the app’s name no longer sits over them.' },
+      { kind: 'removed', text: 'Metro: the page names along the top.' },
+    ],
+  },
+  {
     version: '1.12.0',
     date: '2026-12-22',
     changes: [

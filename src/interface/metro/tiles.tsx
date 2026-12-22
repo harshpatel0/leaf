@@ -1,5 +1,5 @@
 import { Pause, Play } from 'lucide-react-native';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { MiniIcon, openShortcut, toggleFolder, useMembers } from '@/components/tiles/ShelfTiles';
@@ -17,6 +17,7 @@ import { useAppActions } from '@/hooks/useAppActions';
 import { useNow } from '@/hooks/useNow';
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { ROOM_FOR_TEXT, type TileSize } from '@/interface/metro/grid';
+import { iconColourSource } from '@/interface/metro/iconColour';
 import { useMetroStore } from '@/interface/metro/store';
 import { iconFace, MovableTile, pictureFace, textFace, TileFrame, type TileFace } from '@/interface/metro/Tile';
 import { useAppFeed } from '@/interface/metro/tileFeed';
@@ -49,7 +50,7 @@ export function fractionOf(item: NativeLiveNotification): number | null {
 }
 
 /** An app: its icon and count, turning over to its notifications, and its artwork while it's playing. */
-export function AppLiveTile({ app, source, targetId, ...box }: { app: InstalledApp } & Place & TileBox) {
+export const AppLiveTile = memo(function AppLiveTile({ app, source, targetId, ...box }: { app: InstalledApp } & Place & TileBox) {
   const { packageName, label } = app;
   const iconUri = useResolvedAppIcon(packageName, app.iconUri);
   const style = useStyleOf(packageName);
@@ -81,21 +82,22 @@ export function AppLiveTile({ app, source, targetId, ...box }: { app: InstalledA
       {...box}
       tileKey={packageName}
       packageName={packageName}
+      colourUri={iconColourSource(iconUri, app.iconUri)}
       label={label}
       iconUri={iconUri}
       source={source}
       targetId={targetId}
       tileStyle={style}
       faces={faces}
-      freshKey={feed.notes[0]?.postTime ?? 0}
+      freshKey={feed.arrived}
       progress={progress}
       onPress={(view) => launchApp(view, iconUri)}
     />
   );
-}
+});
 
 /** One of an app's shortcuts. */
-export function ShortcutLiveTile({ shortcut, source, targetId, ...box }: { shortcut: ShortcutRef } & Place & TileBox) {
+export const ShortcutLiveTile = memo(function ShortcutLiveTile({ shortcut, source, targetId, ...box }: { shortcut: ShortcutRef } & Place & TileBox) {
   const app = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === shortcut.packageName));
   const appIcon = useResolvedAppIcon(shortcut.packageName, app?.iconUri ?? null);
   const key = shortcutKey(shortcut.packageName, shortcut.shortcutId);
@@ -105,6 +107,7 @@ export function ShortcutLiveTile({ shortcut, source, targetId, ...box }: { short
     <MovableTile
       {...box}
       tileKey={key}
+      colourUri={iconColourSource(icon, app?.iconUri ?? null)}
       label={shortcut.label}
       iconUri={icon}
       source={source}
@@ -114,7 +117,7 @@ export function ShortcutLiveTile({ shortcut, source, targetId, ...box }: { short
       onPress={() => openShortcut(shortcut, app?.label)}
     />
   );
-}
+});
 
 /** A folder: its apps' icons in a little grid. Tap and they spring out over it, or open onto the grid (Settings → Opening folders). */
 export function FolderLiveTile({ folder, source, ...box }: { folder: PinnedFolder; source: DragSource } & TileBox) {
@@ -161,6 +164,7 @@ export function CardLiveTile({ card, ...box }: { card: RootCard } & TileBox) {
     <TileFrame
       {...box}
       tileKey={`card:${card.type}`}
+      tileStyle="quiet"
       faces={[textFace({ key: 'summary', title: title === def.name ? '' : title, text: def.summary(card), from: def.name })]}
       onPress={() => {
         touchCard(card.id);
@@ -201,6 +205,7 @@ export function MediaLiveTile({ session, cardId, ...box }: { session: NativeMedi
       <TileFrame
         {...box}
         tileKey="card:media"
+        tileStyle="quiet"
         faces={[face]}
         onPress={() => void mediaCommand(session.key, 'open')}
         onLongPress={() => {

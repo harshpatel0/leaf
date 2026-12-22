@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Dimensions, type View } from 'react-native';
 import { create } from 'zustand';
 
 import { getActiveNotifications, hasNotificationAccess, onNotificationsChanged, type NativeActiveNotification } from '@/native/notifications';
@@ -16,10 +16,12 @@ export interface AppFeed {
   count: number;
   /** The newest few, for the tile's faces. */
   notes: TileNote[];
+  /** When the newest one came in, if that was while you were looking: the tile turns to it. Else 0. */
+  arrived: number;
 }
 
 const MAX_NOTES = 3;
-const NONE: AppFeed = { count: 0, notes: [] };
+const NONE: AppFeed = { count: 0, notes: [], arrived: 0 };
 
 const useTileFeedStore = create<{ byPackage: Record<string, AppFeed> }>(() => ({ byPackage: {} }));
 
@@ -37,14 +39,15 @@ export function buildFeed(notifications: NativeActiveNotification[]): Record<str
   return Object.fromEntries(
     Object.entries(byPackage).map(([pkg, notes]) => [
       pkg,
-      { count: notes.length, notes: notes.sort((a, b) => b.postTime - a.postTime).slice(0, MAX_NOTES) },
+      { count: notes.length, notes: notes.sort((a, b) => b.postTime - a.postTime).slice(0, MAX_NOTES), arrived: 0 },
     ]),
   );
 }
 
-const same = (a: AppFeed | undefined, b: AppFeed) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: AppFeed | undefined, b: AppFeed) => a?.count === b.count && JSON.stringify(a.notes) === JSON.stringify(b.notes);
 
-async function refresh() {
+/** `catchingUp`: what's found was already there (starting, or coming back to Leaf), so tiles don't all turn to it at once. */
+async function refresh(catchingUp = false) {
   if (AppState.currentState !== 'active') return;
   const access = await hasNotificationAccess().catch(() => false);
   const next = access ? buildFeed(await getActiveNotifications().catch(() => [])) : {};
@@ -53,18 +56,23 @@ async function refresh() {
   let changed = Object.keys(current).length !== Object.keys(next).length;
   for (const pkg of Object.keys(next)) {
     if (same(current[pkg], next[pkg])) next[pkg] = current[pkg];
-    else changed = true;
+    else {
+      changed = true;
+      const newest = next[pkg].notes[0].postTime;
+      const isNews = !catchingUp && newest > (current[pkg]?.notes[0].postTime ?? 0);
+      next[pkg].arrived = isNews ? newest : (current[pkg]?.arrived ?? 0);
+    }
   }
   if (changed) useTileFeedStore.setState({ byPackage: next });
 }
 
-/** Keeps the feed current while Metro's tiles are on screen. */
+/** Keeps the feed current while Metro's tiles are mounted. */
 export function useTileFeedSync(): void {
   useEffect(() => {
-    void refresh();
+    void refresh(true);
     const stop = onNotificationsChanged(() => void refresh());
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refresh();
+      if (state === 'active') void refresh(true);
     });
     return () => {
       stop();
@@ -77,19 +85,69 @@ export function useAppFeed(packageName: string | null): AppFeed {
   return useTileFeedStore((state) => (packageName ? state.byPackage[packageName] : undefined) ?? NONE);
 }
 
-/** One clock turns every live tile, so a screenful costs one timer. It runs only while Tiles is showing. */
-const useBeatStore = create<{ beat: number }>(() => ({ beat: 0 }));
-const BEAT_MS = 1000;
-/** Beats a face stays up. */
-const FACE_BEATS = 6;
+/** A tile with more than one face. */
+export interface TurningTile {
+  /** Takes every other turn (At a Glance). */
+  lead: boolean;
+  /** Where it is now, to tell whether it's on screen. */
+  view: () => View | null;
+  turn: () => void;
+}
 
-export function useTileBeat(active: boolean): void {
+const turning = new Set<TurningTile>();
+/** Every this often, one tile turns. Only ever one: a screenful turning together drops frames. */
+const TURN_EVERY_MS = 2500;
+/** After a scroll, tiles hold still this long. */
+const SETTLE_MS = 700;
+let movingUntil = 0;
+
+/** Joins the rota. Returns how to leave it. */
+export function joinTurns(tile: TurningTile): () => void {
+  turning.add(tile);
+  return () => {
+    turning.delete(tile);
+  };
+}
+
+/** The page is being scrolled (until told otherwise): nothing turns. */
+export function holdTurns(moving: boolean): void {
+  movingUntil = moving ? Infinity : Date.now() + SETTLE_MS;
+}
+
+const onScreen = (tile: TurningTile, height: number) =>
+  new Promise<boolean>((resolve) => {
+    const view = tile.view();
+    if (!view) return resolve(false);
+    view.measureInWindow((_x, y, _w, h) => resolve(h > 0 && y + h > 0 && y < height));
+  });
+
+/** Turns the live tiles on screen, one at a time and round in order. Runs only while Tiles is showing. */
+export function useTileTurns(active: boolean): void {
   useEffect(() => {
     if (!active) return;
-    const timer = setInterval(() => {
-      if (AppState.currentState === 'active') useBeatStore.setState((state) => ({ beat: state.beat + 1 }));
-    }, BEAT_MS);
-    return () => clearInterval(timer);
+    let stopped = false;
+    let tick = 0;
+    holdTurns(false);
+    const next = async () => {
+      if (AppState.currentState !== 'active' || Date.now() < movingUntil) return;
+      const leadTurn = tick++ % 2 === 0;
+      const tiles = [...turning].sort((a, b) => Number(b.lead === leadTurn) - Number(a.lead === leadTurn));
+      const height = Dimensions.get('window').height;
+      for (const tile of tiles) {
+        if (!(await onScreen(tile, height))) continue;
+        if (stopped || Date.now() < movingUntil || !turning.has(tile)) return;
+        // To the back of the queue.
+        turning.delete(tile);
+        turning.add(tile);
+        tile.turn();
+        return;
+      }
+    };
+    const timer = setInterval(() => void next(), TURN_EVERY_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
   }, [active]);
 }
 
@@ -98,14 +156,3 @@ export function hash(text: string): number {
   for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
   return Math.abs(h);
 }
-
-/**
- * Which of a tile's `count` faces is up: 0 is its icon, then its news. Tiles turn at different moments
- * (going by `seed`). `origin` is set when something new arrives, to turn straight to it.
- */
-export function useLiveFace(count: number, seed: string, origin: { beat: number; face: number } | null): number {
-  const from = origin ?? { beat: -(hash(seed) % FACE_BEATS), face: 0 };
-  return useBeatStore((state) => (count > 1 ? (from.face + Math.floor((state.beat - from.beat) / FACE_BEATS)) % count : 0));
-}
-
-export const currentBeat = () => useBeatStore.getState().beat;

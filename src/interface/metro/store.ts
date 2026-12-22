@@ -2,16 +2,21 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { mmkvStorage } from '@/data/storage';
-import { DEFAULT_TILE_SETTINGS, useTilesStore } from '@/data/tilesStore';
-import type { TileSize } from '@/interface/metro/grid';
+import { useTilesStore } from '@/data/tilesStore';
+import type { SizeChoice, TileSize } from '@/interface/metro/grid';
 
-/** What colours tiles are: all in the accent, or each app in one of its own (Windows 8). */
+/** What colours tiles are: all in the accent, or each in its own icon's colour. */
 export type TileColours = 'accent' | 'mixed';
 
 interface MetroState {
   /** Tile sizes you've set, by member key (app, `sc:` shortcut, `folder:`). The rest use `defaultSize`. */
   sizes: Record<string, TileSize>;
-  defaultSize: 'small' | 'medium';
+  /** Bento: a mix of sizes that leaves no gaps. */
+  defaultSize: 'bento' | 'small' | 'medium';
+  /** Where pinned apps, shortcuts and folders are: among the tiles, or in a tray you swipe up (as in Ratio). */
+  pinnedPlace: 'page' | 'tray';
+  /** Drawers are always open (Windows Phone), rather than opening when tapped. */
+  drawersOpen: boolean;
   /** Small tiles across the page. */
   columns: 4 | 6;
   tileColours: TileColours;
@@ -24,15 +29,19 @@ interface MetroState {
   /** The wallpaper drifts and pages slide at their own speed. */
   parallax: boolean;
 
-  set: (patch: Partial<Omit<MetroState, 'sizes' | 'set' | 'setSize'>>) => void;
-  setSize: (key: string, size: TileSize) => void;
+  set: (patch: Partial<Omit<MetroState, 'sizes' | 'set' | 'setSize' | 'resetSizes'>>) => void;
+  /** Null: back to the usual size. */
+  setSize: (key: string, size: TileSize | null) => void;
+  resetSizes: () => void;
 }
 
 export const useMetroStore = create<MetroState>()(
   persist(
     (set) => ({
       sizes: {},
-      defaultSize: 'small',
+      defaultSize: 'bento',
+      pinnedPlace: 'page',
+      drawersOpen: false,
       columns: 4,
       tileColours: 'accent',
       tileOpacity: 0.85,
@@ -41,24 +50,34 @@ export const useMetroStore = create<MetroState>()(
       parallax: true,
 
       set: (patch) => set(patch),
-      setSize: (key, size) => set((state) => ({ sizes: { ...state.sizes, [key]: size } })),
+      setSize: (key, size) =>
+        set((state) => {
+          const sizes = { ...state.sizes };
+          if (size) sizes[key] = size;
+          else delete sizes[key];
+          return { sizes };
+        }),
+      resetSizes: () => set({ sizes: {} }),
     }),
-    { name: 'canopy.metro', storage: createJSONStorage(() => mmkvStorage) },
+    {
+      name: 'canopy.metro',
+      storage: createJSONStorage(() => mmkvStorage),
+      version: 1,
+      // 1: bigger tiles - everyone starts on Bento, four across.
+      migrate: (saved) => ({ ...(saved as MetroState), defaultSize: 'bento' as const, columns: 4 as const }),
+    },
   ),
 );
 
-/** A tile's size: what you set, else wide if it's a Wide tile in Ratio, else the default. */
-export function useTileSize(key: string): TileSize {
-  const own = useMetroStore((state) => state.sizes[key]);
-  const fallback = useMetroStore((state) => state.defaultSize);
-  const wide = useTilesStore((state) => (state.tileSettings[key] ?? DEFAULT_TILE_SETTINGS).wide);
-  return own ?? (wide ? 'wide' : fallback);
+/** The size you've set for a tile, if you have. */
+export function useOwnTileSize(key: string): TileSize | null {
+  return useMetroStore((state) => state.sizes[key] ?? null);
 }
 
-/** The same for many tiles at once (laying out a grid). */
-export function useTileSizes(): (key: string) => TileSize {
+/** Tile sizes for laying out a grid: what you set, else Bento's pick, else wide if it's a Wide tile in Ratio, else the usual size. */
+export function useTileSizes(): (key: string) => SizeChoice {
   const sizes = useMetroStore((state) => state.sizes);
-  const fallback = useMetroStore((state) => state.defaultSize);
+  const usual = useMetroStore((state) => state.defaultSize);
   const settings = useTilesStore((state) => state.tileSettings);
-  return (key) => sizes[key] ?? (settings[key]?.wide ? 'wide' : fallback);
+  return (key) => sizes[key] ?? (usual === 'bento' ? 'auto' : settings[key]?.wide ? 'wide' : usual);
 }
