@@ -13,6 +13,7 @@ import { dismissGlance, glanceSig, useDismissed } from '@/glance/dismissed';
 import type { GlanceItem } from '@/glance/sources';
 import { useGlanceItems } from '@/glance/useGlanceItems';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { TILE_GAP } from '@/interface/metro/grid';
 import { TileFrame, type FaceProps, type TileFace } from '@/interface/metro/Tile';
 import { fractionOf } from '@/interface/metro/tiles';
 import { chatPicture } from '@/native/notifications';
@@ -130,7 +131,7 @@ function Dismissable({ gone, onDismiss, children }: { gone: string[]; onDismiss:
   const style = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, x.value / FADE_PX), transform: [{ translateX: x.value }] }));
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View style={style}>{children}</Animated.View>
+      <Animated.View style={[styles.tile, style]}>{children}</Animated.View>
     </GestureDetector>
   );
 }
@@ -176,6 +177,9 @@ function GlanceFace({ item, more, paint, height }: FaceProps & { item: GlanceIte
 }
 
 const styles = StyleSheet.create({
+  tile: {
+    marginBottom: TILE_GAP,
+  },
   face: {
     flex: 1,
     flexDirection: 'row',

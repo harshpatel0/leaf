@@ -7,6 +7,8 @@ import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useShared
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
+import { useBackgroundUri } from '@/data/backgroundStore';
 import { attachmentLabel, clearChat, messagesVeil, queueMessage, useMessagesStore } from '@/data/messagesStore';
 import { useUiStore } from '@/data/uiStore';
 import { GLANCE_SOURCES, type GlanceItem } from '@/glance/sources';
@@ -21,7 +23,7 @@ import { LiveFullBody, MediaBackdropFill, MediaFullBody, useMediaBackdrop } from
 import { LiveProgressBar } from '@/root/live/LiveNotificationView';
 import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
 import { chatPicture, invokeNotificationAction, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
-import { BlurActiveContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
+import { BlurActiveContext, Cutout, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
 import { createStyles } from '@/ui/styles';
@@ -209,11 +211,15 @@ function Veil() {
   // White on the dark themes, black on the light ones.
   const edge = useIsLightTheme() ? '#000000' : '#FFFFFF';
   const { glow } = useLook().features;
+  const showsWallpaper = useUiStore((state) => THEME_SHOWS_WALLPAPER[state.theme]);
+  const hasPicture = useBackgroundUri() !== null && showsWallpaper;
   const { height } = useWindowDimensions();
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <BlurActiveContext.Provider value>
-        <SurfaceFill material="card" />
+        {/* No frost to hide what's behind: your wallpaper itself, or in the plain themes a plain page. */}
+        {glow || !hasPicture ? null : <Cutout />}
+        <SurfaceFill material={glow || hasPicture ? 'card' : 'sheet'} />
       </BlurActiveContext.Provider>
       {glow ? null : <View style={[styles.edge, { bottom: 0, height: 3, backgroundColor: colors.accent }]} />}
       {glow ? (

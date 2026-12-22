@@ -338,10 +338,10 @@ export function MediaFullBody({ item, onClose }: { item: GlanceItem; onClose?: (
       />
       {cog ? (
         <View style={styles.cogPanel}>
-          {row('Album art background', 'Blurred behind the card. Starts as the Media card in Root has it', backdropNow, (on) => set({ backdrop: on }))}
-          {row('Extra buttons', 'Like, Shuffle and Repeat, when the app has them', settings.extraButtons, (on) => set({ extraButtons: on }))}
-          {row('Fetch and save lyrics', 'Looks songs up on LRCLIB as they play and keeps the lyrics on this phone', settings.fetchLyrics, (on) => set({ fetchLyrics: on }))}
-          {row(`Never look up lyrics for ${item.media.appLabel}`, 'Blocks any request for this app from here. Lyrics already saved still show', blocked, (on) =>
+          {row('Album art background', 'Blurred behind the card', backdropNow, (on) => set({ backdrop: on }))}
+          {row('Extra buttons', 'Like, shuffle and repeat', settings.extraButtons, (on) => set({ extraButtons: on }))}
+          {row('Fetch and save lyrics', 'From LRCLIB, kept on this phone', settings.fetchLyrics, (on) => set({ fetchLyrics: on }))}
+          {row(`Never look up lyrics for ${item.media.appLabel}`, 'Saved lyrics still show', blocked, (on) =>
             set({ lyricsBlocked: on ? [...settings.lyricsBlocked, pkg] : settings.lyricsBlocked.filter((p) => p !== pkg) }),
           )}
         </View>

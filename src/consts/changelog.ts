@@ -21,6 +21,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.12.0',
+    date: '2026-12-22',
+    changes: [
+      { kind: 'new', text: 'Metro, a second interface style: square live tiles, big light headings and pages that drift as you swipe. Settings → Look & feel → Interface style, or hold Leaf on Tiles. Ratio stays as it was, and each style keeps its own theme, accent and font.' },
+      { kind: 'new', text: 'Metro’s live tiles turn over to show notifications, artwork and downloads. Four sizes: hold a tile to pick one.' },
+      { kind: 'new', text: 'Metro’s wallpaper sits behind the tiles, or shows only through them (Cutouts).' },
+      { kind: 'new', text: 'At a Glance in Metro is a wide tile at the top of Tiles. Tap to open it, swipe right to dismiss, pull the page down for the list.' },
+      { kind: 'new', text: 'Open Sans is now one of the fonts.' },
+      { kind: 'improved', text: 'Settings: shorter descriptions.' },
+    ],
+  },
+  {
     version: '1.11.26',
     date: '2026-11-13',
     changes: [

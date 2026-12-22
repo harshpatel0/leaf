@@ -161,7 +161,7 @@ const PAGES: {
   { id: "cards", title: "Cards & data", description: "Connections, which cards are on, saved data, idle cards", Icon: ListChecks },
   { id: "apps", title: "Apps & access", description: "Hidden apps, Digital Wellbeing, permissions", Icon: EyeOff },
   { id: "assistant", title: "Leaf Assistant", description: "Voice, search, pull down and lookups", Icon: Sparkles },
-  { id: "glance", title: "At a Glance", description: "The card on Tiles, what shows up in it and the pulled-down list", Icon: Layers },
+  { id: "glance", title: "At a Glance", description: "What shows up, and where", Icon: Layers },
   { id: "backup", title: "Backup & advanced", description: "Back up, restore and the connection log", Icon: Database },
   { id: "about", title: "About Leaf", description: "What’s new, tour, restart", Icon: History },
 ];
@@ -420,8 +420,8 @@ function Settings() {
   const [embeddingBytes] = useState(() => embeddingState()?.shippedBytes ?? 0);
   const embeddingDescription =
     embeddingBytes <= 0
-      ? "Understands more ways of saying things (“cross bread off the shopping list”). This build of Leaf doesn’t include it"
-      : `A small model that understands more ways of saying things (“cross bread off the shopping list”). About ${(embeddingBytes / 1_000_000).toFixed(1)} MB, unpacked from Leaf when you switch it on and deleted when you switch it off. It runs on this phone and never goes online`;
+      ? "Not in this build of Leaf"
+      : `${(embeddingBytes / 1_000_000).toFixed(1)} MB, runs on this phone only`;
   const switchEmbedding = (on: boolean) => {
     if (!on) {
       setEmbeddingModel(false);
@@ -594,8 +594,10 @@ function Settings() {
         ) : null}
         <Text
           numberOfLines={1}
+          adjustsFontSizeToFit
           style={[
             styles.title,
+            { marginRight: 12 },
             { fontFamily: fonts.heavy, color: colors.text },
             page !== null && !searching && { marginLeft: 14 },
             heading,
@@ -781,7 +783,7 @@ function Settings() {
             variant="toggle"
             icon={<LayoutGrid size={18} color={colors.textMuted} />}
             label="Widgets match the theme"
-            description="Android widgets that use Material You colours are recoloured to Leaf's theme (Android 14 and up). Others keep their own look"
+            description="Android 14 and up"
             keywords="android widgets colour color theme material you dark light recolor"
             value={widgetsMatchTheme}
             onValueChange={(on) => useUiStore.getState().setWidgetsMatchTheme(on)}
@@ -790,7 +792,6 @@ function Settings() {
             variant="nav"
             icon={<Rows3 size={18} color={colors.textMuted} />}
             label="How folders open"
-            description="A pinned folder's tiles: filling the pinned area, springing out as bubbles, or inline beside it"
             keywords="folder bubbles floating inline full screen fullscreen one ui open burst shelf pinned rearrange"
             value={FOLDER_OPEN_LABEL[folderOpen]}
             onPress={() => setSheet("folderOpen")}
@@ -1140,7 +1141,7 @@ function Settings() {
               />
             }
             label="Text messages (for codes)"
-            description="Optional: lets Leaf read verification codes from texts, since Android hides them from notifications"
+            description="To find verification codes"
             keywords="sms text messages codes otp verification permission bank"
             value={smsAccessGranted ? "Granted" : "Grant"}
             onPress={() => {
@@ -1186,7 +1187,7 @@ function Settings() {
             variant="toggle"
             icon={<KeyRound size={18} color={colors.textMuted} />}
             label="Read codes from texts"
-            description="Android hides codes from notifications, so Leaf reads the text itself. Only the code is kept, for ten minutes"
+            description="Only the code is kept, for ten minutes"
             keywords="at a glance verification codes sms text message otp bank westpac sensitive hidden permission"
             value={smsCodes}
             onValueChange={(on) => {
@@ -1199,7 +1200,7 @@ function Settings() {
             variant="nav"
             icon={<Layers size={18} color={colors.textMuted} />}
             label="Choose apps"
-            description="Whose notifications are forwarded by Other apps, like a bank or a transit app"
+            description="Whose notifications Other apps shows"
             keywords="at a glance apps forward service alerts notifications"
             value={glanceApps.length === 0 ? "None" : String(glanceApps.length)}
             onPress={() => setSheet("glanceApps")}
@@ -1208,7 +1209,7 @@ function Settings() {
             variant="toggle"
             icon={<MessageCircle size={18} color={colors.textMuted} />}
             label="Cheeky empty lines"
-            description="When the pulled-down At a Glance is empty, allow a few jokes that poke at you a little (like “very unpopular”)"
+            description="When there’s nothing to show"
             keywords="messages empty no messages jokes funny cheeky humour"
             value={cheekyEmpty}
             onValueChange={(on) => useUiStore.getState().setCheekyEmpty(on)}
@@ -1313,7 +1314,7 @@ function Settings() {
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Speak answers to voice questions"
-                description="Tap the mic in Leaf Assistant and ask out loud: it listens on this phone only (Android 13+ with an offline speech pack - nothing is sent anywhere), and reads the answer back. Typed questions stay silent"
+                description="Listens on this phone only. Needs Android 13"
                 keywords="assistant voice speak talk microphone mic listen speech text to speech read aloud"
                 value={assistantSpeaks}
                 onValueChange={(on) => useAssistantStore.getState().setSpeakReplies(on)}
@@ -1330,8 +1331,8 @@ function Settings() {
               <Row
                 variant="toggle"
                 icon={<Ban size={18} color={colors.textMuted} />}
-                label="Allow Leaf Assistant to search for stuff using DuckDuckGo and Wikipedia"
-                description="Instead of saying it can only work with your cards, a question Leaf Assistant can’t place is looked up on DuckDuckGo (and Wikipedia, when DuckDuckGo has nothing) and it shows what it finds - marked at the bottom as coming from an external source, since it isn’t Leaf Assistant itself answering. It goes online, only when you press go"
+                label="Search the web"
+                description="Goes online (DuckDuckGo, Wikipedia) when you press go"
                 keywords="assistant search stuff duckduckgo web random questions answer anything lookup untrusted"
                 value={assistantAnything}
                 onValueChange={(on) => useAssistantStore.getState().setAnswerAnything(on)}
@@ -1382,7 +1383,7 @@ function Settings() {
             variant="toggle"
             icon={<Clapperboard size={18} color={colors.textMuted} />}
             label="Demo mode"
-            description="Fake messages, a delivery, a timer, a code and a parcel, for recording clips. Music stays real. Nothing real is read or changed · a restart switches it off"
+            description="Fake notifications for recording clips. Off after a restart"
             keywords="demo recording screenshot fake data video presentation"
             value={demoMode}
             onValueChange={setDemoMode}

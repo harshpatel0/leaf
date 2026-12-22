@@ -102,7 +102,7 @@ export function BackgroundPicker() {
             <View style={styles.optionText}>
               <Text style={[styles.optionLabel, { color: colors.text, fontFamily: fonts.medium }]}>Generated</Text>
               <Text style={[styles.optionSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-                Made from a seed you type · aurora, waves, facets or a topographic map
+                Aurora, waves, facets or a map, from a word you type
               </Text>
             </View>
             {photoIsGenerated ? <Radio selected /> : <ChevronRight size={18} color={colors.textFaint} />}
