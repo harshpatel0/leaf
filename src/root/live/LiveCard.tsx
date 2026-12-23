@@ -7,6 +7,9 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { LiveNotificationView } from '@/root/live/LiveNotificationView';
+import { currentRides } from '@/transtrack/describe';
+import { alreadyShown } from '@/transtrack/ride';
+import { useTransTrackOn, useTransTrackStore } from '@/transtrack/store';
 import { Surface } from '@/ui/Surface';
 import { formatStamp } from '@/utils/formatTime';
 
@@ -31,7 +34,11 @@ export function LiveCard() {
 
   const inGlance = useUiStore((state) => state.liveInGlance);
   const hiddenHere = (pinned && !showPinnedInRoot) || inGlance;
-  const items = hiddenHere ? [] : live.slice(0, MAX_LIVE);
+  // A TransTrack ride has its own card here (RideCards).
+  const transTrack = useTransTrackOn();
+  const answer = useTransTrackStore((s) => s.answer);
+  const rides = transTrack && currentRides(answer, now).length > 0;
+  const items = hiddenHere ? [] : live.filter((item) => !alreadyShown(item, { rides, leave: false })).slice(0, MAX_LIVE);
   // Keep what's shown current (progress, text, timers) while it's on screen.
   // (Only while Root is showing - it isn't drawn anywhere else.)
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);

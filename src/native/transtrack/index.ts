@@ -10,6 +10,10 @@ export function readFeed(path: string): Promise<FeedRead> {
   return TransTrackModule.read(path);
 }
 
+export function askToAct(action: string, id: string): Promise<FeedRead> {
+  return TransTrackModule.act(action, id);
+}
+
 /** Something in TransTrack's feed changed. Returns how to stop listening. */
 export function onFeedChanged(listener: () => void): () => void {
   const subscription = TransTrackModule.addListener('onFeedChanged', listener);

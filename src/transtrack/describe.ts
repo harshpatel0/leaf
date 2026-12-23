@@ -1,4 +1,4 @@
-import type { Board, Departure, Journey, JourneysAnswer, JourneyStop, Ride } from '@/transtrack/feed';
+import type { Board, Departure, Journey, JourneysAnswer, JourneyStop, LeaveAlert, Ride } from '@/transtrack/feed';
 
 /** A departure stays up this long after its time (it's often still at the platform). */
 const GONE_MS = 30_000;
@@ -14,6 +14,12 @@ export const upcoming = (board: Board, now: number): Departure[] => board.depart
 export const nextFrom = (board: Board, now: number): Departure | null => upcoming(board, now).find((d) => !d.cancelled) ?? null;
 
 export const currentRides = (answer: JourneysAnswer | null, now: number): Ride[] => (answer?.rides ?? []).filter((r) => now <= r.arriveAt + RIDE_OVER_MS);
+
+/** Leave alerts from their heads-up until it's too late to go. */
+export const currentLeave = (answer: JourneysAnswer | null, now: number): LeaveAlert[] => (answer?.leave ?? []).filter((l) => l.from <= now && now < l.until);
+
+/** An alert's title for this moment (the answer may be from just before it was time to go). */
+export const leaveTitle = (alert: LeaveAlert, now: number) => (now >= alert.leaveAt ? 'Time to leave' : alert.title);
 
 /** "in 4 min", "in ~4 min" (by the timetable), "now". */
 export function inMinutes(d: Departure, now: number): string {
@@ -50,6 +56,11 @@ export function distanceText(metres: number): string {
 }
 
 /** Links into TransTrack for what Leaf shows itself (anything looked up brings its own). */
-export const journeyLink = (id: string) => `transtrack://journey?id=${encodeURIComponent(id)}`;
+export const journeyLink = (id: string) => `transtrack://?journey=${encodeURIComponent(id)}`;
+/** Its settings: everything is changed there. */
+export const journeySettingsLink = (id: string) => `transtrack://journey?id=${encodeURIComponent(id)}`;
+export const stopSettingsLink = (id: string) => `transtrack://stop?id=${encodeURIComponent(id)}`;
+export const LEAVE_LINK = 'transtrack://leave';
+export const SETTINGS_LINK = 'transtrack://settings';
 export const stopLink = (id: string) => `transtrack://?stop=${encodeURIComponent(id)}`;
 export const rideLink = (id: string) => `transtrack://ride?id=${encodeURIComponent(id)}`;

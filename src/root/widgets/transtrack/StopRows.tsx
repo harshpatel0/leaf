@@ -1,18 +1,32 @@
-import { BusFront, CalendarClock, Signal, TrainFront } from 'lucide-react-native';
+import { BusFront, CalendarClock, Play, Signal, TrainFront } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { openTransTrack } from '@/native/transtrack';
 import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
-import { distanceText, statusOf, stopLink, upcoming } from '@/transtrack/describe';
-import type { Departure, FeedLines, JourneyStop } from '@/transtrack/feed';
-import { Surface } from '@/ui/Surface';
+import { act } from '@/transtrack/act';
+import { distanceText, statusOf, stopLink, stopSettingsLink, upcoming } from '@/transtrack/describe';
+import type { Departure, FeedAction, FeedLines, JourneyStop } from '@/transtrack/feed';
+import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatAgo, formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
 
-/** A saved stop and what's leaving it next. Tap for the stop in TransTrack. */
-export function StopRows({ stop, lines, limit, now, narrow }: { stop: JourneyStop; lines: FeedLines; limit: number; now: number; narrow: boolean }) {
+interface StopRowsProps {
+  stop: JourneyStop;
+  lines: FeedLines;
+  limit: number;
+  now: number;
+  narrow: boolean;
+  /** The card is open: everything you can do with the stop shows. */
+  open: boolean;
+  /** You're on a ride already. */
+  riding: boolean;
+}
+
+/** A saved stop, what's leaving it next, and "I'm on". Tap for the stop in TransTrack. */
+export function StopRows({ stop, lines, limit, now, narrow, open, riding }: StopRowsProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
@@ -47,7 +61,47 @@ export function StopRows({ stop, lines, limit, now, narrow }: { stop: JourneySto
       {rows.length > 0 && stop.source === 'live' && stop.liveAt != null && !narrow ? (
         <Text style={[styles.fresh, { color: colors.textFaint, fontFamily: fonts.medium }]}>{`Live · ${formatAgo(stop.liveAt, now)}`}</Text>
       ) : null}
+      {narrow ? null : <StopActions stop={stop} open={open} riding={riding} />}
     </Pressable>
+  );
+}
+
+/** "I'm on" (as in TransTrack: it takes the departure nearest to now, to where you get off), and following the stop. */
+function StopActions({ stop, open, riding }: { stop: JourneyStop; open: boolean; riding: boolean }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const [busy, setBusy] = useState(false);
+  const run = (action: FeedAction) => {
+    setBusy(true);
+    void act(action, stop.id).finally(() => setBusy(false));
+  };
+  const { getOff, following } = stop;
+  const label = [styles.actionText, { color: colors.text, fontFamily: fonts.bold }];
+  // Without a place to get off there's nothing to start; it's set in TransTrack.
+  const canRide = !riding && (getOff !== null || open);
+  if (!canRide && !open) return null;
+  return (
+    <View style={[styles.actions, busy && styles.faded]}>
+      {canRide ? (
+        <PressableSurface
+          material={getOff ? 'accent' : 'inset'}
+          radius={12}
+          style={styles.action}
+          disabled={busy}
+          onPress={() => (getOff ? run('board') : openTransTrack(stopSettingsLink(stop.id)))}
+        >
+          {getOff ? <Play size={14} color={colors.accentInk} /> : null}
+          <Text style={[label, getOff && { color: colors.accentInk }]} numberOfLines={1}>
+            {getOff ? `I’m on, to ${getOff}` : 'Set where you get off'}
+          </Text>
+        </PressableSurface>
+      ) : null}
+      {open ? (
+        <PressableSurface material="inset" radius={12} style={styles.action} disabled={busy} onPress={() => run('follow')}>
+          <Text style={label}>{following ? 'Stop following' : 'Follow this stop'}</Text>
+        </PressableSurface>
+      ) : null}
+    </View>
   );
 }
 
@@ -99,6 +153,9 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, flexShrink: 1 },
   note: { fontSize: 13 },
   fresh: { fontSize: 10 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 2 },
+  action: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 38, paddingHorizontal: 10 },
+  actionText: { fontSize: 13, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 36 },
   faded: { opacity: 0.55 },
   // Fixed: "4 min", "22:45" and "~12 min" all line their text up.

@@ -23,6 +23,9 @@ import { LiveNotificationView, LiveProgressBar } from '@/root/live/LiveNotificat
 import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
 import { launchApp } from '@/native/apps';
 import { chatPicture, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
+import { RideBullet } from '@/transtrack/RideBullet';
+import { RideSign, STRIPE } from '@/transtrack/RideSign';
+import { followOnRoot } from '@/transtrack/rideView';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -364,6 +367,31 @@ export function LiveFullBody({ item, onClose }: { item: GlanceItem; onClose?: ()
   );
 }
 
+/** A ride opened out: TransTrack's ride card. Its stops need room to scroll, so they open on Root. */
+export function RideFullBody({ item, onClose }: { item: GlanceItem; onClose?: () => void }) {
+  const colors = useColors();
+  const { ride } = item;
+  if (!ride) return null;
+  return (
+    <>
+      <View style={[styles.stripe, { backgroundColor: ride.color }]} />
+      <RideSign
+        ride={ride}
+        open={false}
+        onFollow={() => {
+          useMessagesStore.getState().setOpen(false);
+          followOnRoot(ride.id);
+        }}
+      />
+      {onClose ? (
+        <Pressable hitSlop={12} style={styles.collapse} onPress={onClose}>
+          <ChevronUp size={18} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
+    </>
+  );
+}
+
 /** Anything but a chat: an icon, a headline, one line under it. */
 function GlanceCard({ item, count, fade, fill, open, onToggle, onNatural }: { item: GlanceItem; count?: number; fade?: ComponentProps<typeof Animated.View>['style']; fill?: boolean; open?: boolean; onToggle?: () => void; onNatural?: (h: number) => void }) {
   const colors = useColors();
@@ -373,17 +401,20 @@ function GlanceCard({ item, count, fade, fill, open, onToggle, onNatural }: { it
   // Any card opens on a tap (to its whole text, and its button when it has one).
   const expandable = !!onToggle;
   // A live or now-playing card opened out is the same card, grown (so its height can ease), with its own contents.
-  const full = !!open && !!onToggle && !!(item.live || item.media);
+  const full = !!open && !!onToggle && !!(item.live || item.media || item.ride);
   return (
-    <Surface material="card" radius={18} style={[fill ? styles.fill : null, fill || item.live ? styles.clip : null]}>
+    <Surface material="card" radius={18} style={[fill ? styles.fill : null, fill || item.live || item.ride ? styles.clip : null]}>
       {backdrop && item.media?.artUri ? <MediaBackdropFill uri={item.media.artUri} /> : null}
       {/* The padding lives here, not on the Surface, so this view's height is the card's natural height whatever size the Surface is mid-grow. */}
-      <View style={[styles.card, full && item.live ? styles.liveCard : null, full && item.media ? styles.mediaCard : null]} onLayout={(e) => onNatural?.(e.nativeEvent.layout.height)}>
+      <View style={[styles.card, full && (item.live || item.ride) ? styles.liveCard : null, full && item.media ? styles.mediaCard : null]} onLayout={(e) => onNatural?.(e.nativeEvent.layout.height)}>
       {full && item.live ? <LiveFullBody item={item} onClose={onToggle} /> : null}
+      {full && item.ride ? <RideFullBody item={item} onClose={onToggle} /> : null}
       {full && item.media ? <MediaFullBody item={item} onClose={onToggle} /> : null}
       {full ? null : <Pressable style={styles.row} onPress={expandable ? onToggle : undefined} onLongPress={item.media ? goToMediaCard : showListing}>
           {item.chat ? (
             <ChatAvatar chat={item.chat} />
+          ) : item.ride ? (
+            <RideBullet bullet={item.ride.bullet} size={28} />
           ) : item.iconUri ? (
             <Image source={{ uri: item.iconUri }} style={styles.avatar} />
           ) : (
@@ -418,6 +449,11 @@ function GlanceCard({ item, count, fade, fill, open, onToggle, onNatural }: { it
           }}
         >
           <Text style={[styles.openLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>{item.source === 'codes' ? 'Copy code' : 'Open'}</Text>
+        </Pressable>
+      ) : null}
+      {open && !full && item.done ? (
+        <Pressable style={[styles.openBtn, { backgroundColor: colors.borderStrong }]} onPress={item.done.run}>
+          <Text style={[styles.openLabel, { color: colors.text, fontFamily: fonts.semibold }]}>{item.done.label}</Text>
         </Pressable>
       ) : null}
       </View>
@@ -581,6 +617,7 @@ const styles = StyleSheet.create({
   openBtn: { marginTop: 8, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   openLabel: { fontSize: 13 },
   liveCard: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 16, overflow: 'hidden' },
+  stripe: { position: 'absolute', left: 0, right: 0, top: 0, height: STRIPE },
   // Flush with the card's bottom edge; the card's rounded corners clip its ends.
   bottomBar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   card: { paddingHorizontal: 10, paddingVertical: 6 },

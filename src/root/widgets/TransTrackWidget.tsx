@@ -1,5 +1,5 @@
-import { ExternalLink, TrainFront } from 'lucide-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { ExternalLink, TrainFront, TriangleAlert } from 'lucide-react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
 import type { RootCard } from '@/data/rootStore';
@@ -12,14 +12,16 @@ import { openTransTrack } from '@/native/transtrack';
 import { Chip, ChipRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { TEXT_TICK_MS, type TransTrackData } from '@/root/widgets/transtrack/data';
+import { LeaveRow } from '@/root/widgets/transtrack/LeaveRow';
 import { TransTrackPinned } from '@/root/widgets/transtrack/Pinned';
 import { StopRows } from '@/root/widgets/transtrack/StopRows';
 import { PROBLEM_TEXT, type FeedProblem } from '@/transtrack/ask';
-import { currentRides, inMinutes, journeyFor, journeyLink, minutesTo, nearestStop, nextFrom, rideLink, whereTo } from '@/transtrack/describe';
-import type { Ride } from '@/transtrack/feed';
+import { currentLeave, currentRides, inMinutes, journeyFor, journeyLink, journeySettingsLink, LEAVE_LINK, nearestStop, nextFrom, SETTINGS_LINK, whereTo } from '@/transtrack/describe';
+import { RideSign } from '@/transtrack/RideSign';
+import { toggleRideStops, useRideView } from '@/transtrack/rideView';
 import { useTransTrackStore, useTransTrackWatch } from '@/transtrack/store';
 import { PressableSurface } from '@/ui/Surface';
-import { formatAgo, formatClock } from '@/utils/formatTime';
+import { formatAgo } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
 
 /** Departures shown per stop, collapsed and open. */
@@ -43,12 +45,14 @@ function TransTrackBody({ card, expanded, fullscreen, narrow, header }: WidgetBo
   const answer = useTransTrackStore((s) => s.answer);
   const readAt = useTransTrackStore((s) => s.readAt);
   const problem = useTransTrackStore((s) => s.problem);
+  const followed = useRideView((s) => s.open);
   useTransTrackWatch(active);
 
   const open = expanded || fullscreen;
   const journey = journeyFor(answer, data.journey);
   if (!answer || !journey) return <Nothing header={header} problem={problem} asked={answer !== null || problem !== null} />;
 
+  const rides = currentRides(answer, now);
   const nearest = nearestStop(journey.stops);
   const shown = open ? journey.stops : nearest ? [nearest] : [];
   const hidden = journey.stops.length - shown.length;
@@ -56,16 +60,26 @@ function TransTrackBody({ card, expanded, fullscreen, narrow, header }: WidgetBo
   return (
     <View style={styles.gap}>
       {header}
-      {currentRides(answer, now).map((ride) => (
-        <RideRow key={ride.id} ride={ride} now={now} />
+      {/* A ride has its own card on Root (RideCards); full screen covers that. */}
+      {fullscreen ? rides.map((ride) => <RideSign key={ride.id} ride={ride} open={followed === ride.id} onFollow={() => toggleRideStops(ride.id)} />) : null}
+      {currentLeave(answer, now).map((alert) => (
+        <LeaveRow key={alert.id} alert={alert} now={now} />
       ))}
       {answer.status === 'no_timetable' ? <Note text="TransTrack hasn’t downloaded the timetable yet. Open it to get it." /> : null}
       {quiet && problem ? <Note text={`${PROBLEM_TEXT[problem]} This is from ${formatAgo(readAt, now)}.`} /> : null}
       {journey.stops.length === 0 ? <Note text="This journey has no stops yet. Add one in TransTrack." /> : null}
       {shown.map((stop) => (
-        <StopRows key={stop.id} stop={stop} lines={answer.lines} limit={open ? EXPANDED_ROWS : COLLAPSED_ROWS} now={now} narrow={narrow} />
+        <StopRows key={stop.id} stop={stop} lines={answer.lines} limit={open ? EXPANDED_ROWS : COLLAPSED_ROWS} now={now} narrow={narrow} open={open} riding={rides.length > 0} />
       ))}
       {hidden > 0 ? <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.medium }]}>{`+${hidden} more`}</Text> : null}
+      {open
+        ? journey.alerts.map((alert) => (
+            <Pressable key={alert.title} disabled={!alert.url} style={styles.alert} onPress={() => alert.url && void Linking.openURL(alert.url)}>
+              <TriangleAlert size={15} color={colors.danger} />
+              <Text style={[styles.alertText, { color: colors.text, fontFamily: fonts.medium }]}>{alert.title}</Text>
+            </Pressable>
+          ))
+        : null}
       {open ? <OpenButton label="Open in TransTrack" link={journeyLink(journey.id)} /> : null}
     </View>
   );
@@ -109,33 +123,17 @@ function OpenButton({ label, link }: { label: string; link: string | null }) {
   );
 }
 
-/** The ride you're on (or about to board), counted down from its own times. */
-function RideRow({ ride, now }: { ride: Ride; now: number }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
-  const waiting = !ride.boarded && now < ride.boardAt;
-  const minutes = minutesTo(waiting ? ride.boardAt : ride.arriveAt, now);
-  const when = minutes === 0 ? 'now' : `in ${minutes} min`;
-  return (
-    <PressableSurface material="accent" radius={16} style={styles.ride} onPress={() => openTransTrack(rideLink(ride.id))}>
-      <TrainFront size={16} color={colors.accentInk} />
-      <View style={styles.rideText}>
-        <Text style={[styles.rideTitle, { color: colors.accentInk, fontFamily: fonts.bold }]} numberOfLines={1}>
-          {waiting ? `${ride.vehicle} leaves ${when}` : `${ride.place} ${when}`}
-        </Text>
-        <Text style={[styles.rideSub, { color: colors.accentInk, fontFamily: fonts.medium }]} numberOfLines={1}>
-          {[waiting ? `to ${ride.place}` : ride.vehicle, `arrives ${formatClock(ride.arriveAt)}`, ride.note].filter(Boolean).join(' · ')}
-        </Text>
-      </View>
-    </PressableSurface>
-  );
-}
-
 function TransTrackSettings({ card, update }: WidgetSettingsProps) {
   const answer = useTransTrackStore((s) => s.answer);
   const colors = useColors();
+  const fonts = useFontFamily();
   const journeys = answer?.journeys ?? [];
   const current = journeyFor(answer, (card.data as TransTrackData).journey);
+  const links = [
+    { label: 'Stops and where you get off', link: current ? journeySettingsLink(current.id) : null },
+    { label: 'Leave alerts', link: LEAVE_LINK },
+    { label: 'Everything else', link: SETTINGS_LINK },
+  ];
   return (
     <>
       {journeys.length > 1 ? (
@@ -145,11 +143,14 @@ function TransTrackSettings({ card, update }: WidgetSettingsProps) {
           ))}
         </ChipRow>
       ) : null}
-      <SettingRow label="Stops and times are set in TransTrack">
-        <SmallButton onPress={() => openTransTrack(current ? journeyLink(current.id) : null)}>
-          <ExternalLink size={15} color={colors.text} />
-        </SmallButton>
-      </SettingRow>
+      <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>These are set in TransTrack:</Text>
+      {links.map(({ label, link }) => (
+        <SettingRow key={label} label={label}>
+          <SmallButton onPress={() => openTransTrack(link)}>
+            <ExternalLink size={15} color={colors.text} />
+          </SmallButton>
+        </SettingRow>
+      ))}
     </>
   );
 }
@@ -184,8 +185,6 @@ const styles = StyleSheet.create({
   more: { fontSize: 12 },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 14 },
   buttonText: { fontSize: 12 },
-  ride: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
-  rideText: { flex: 1, gap: 1 },
-  rideTitle: { fontSize: 15 },
-  rideSub: { fontSize: 12, opacity: 0.85 },
+  alert: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
+  alertText: { flex: 1, fontSize: 13 },
 });

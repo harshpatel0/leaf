@@ -50,6 +50,10 @@ class TransTrackModule : Module() {
       withContext(Dispatchers.IO) { read(path) }
     }
 
+    AsyncFunction("act") Coroutine { action: String, id: String ->
+      withContext(Dispatchers.IO) { act(action, id) }
+    }
+
     Function("open") { link: String? ->
       val intent = if (link == null) {
         context.packageManager.getLaunchIntentForPackage(PACKAGE)
@@ -98,6 +102,20 @@ class TransTrackModule : Module() {
         }
       }
       return result("failed")
+    } catch (_: SecurityException) {
+      return result("refused")
+    } catch (_: Exception) {
+      return result("failed")
+    }
+  }
+
+  /** Asks TransTrack to do something. A TransTrack from before it took actions has no answer: `old`. */
+  private fun act(action: String, id: String): Map<String, Any?> {
+    try {
+      problem()?.let { return result(it) }
+      val client = context.contentResolver.acquireUnstableContentProviderClient(AUTHORITY) ?: return result("failed")
+      val json = client.use { it.call(action, id, null)?.getString("json") }
+      return if (json == null) result("old") else result("ok", json)
     } catch (_: SecurityException) {
       return result("refused")
     } catch (_: Exception) {

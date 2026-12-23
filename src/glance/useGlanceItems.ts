@@ -13,8 +13,8 @@ import { useNow } from '@/hooks/useNow';
 import { getActiveNotifications, getSmsCodes, onNotificationsChanged, openNotification, type NativeActiveNotification, type SmsCode } from '@/native/notifications';
 import { refreshTraffic } from '@/root/widgets/traffic/model';
 import { refreshCalendarCache, useCalendarCache } from '@/root/widgets/calendar/upcoming';
-import { currentRides } from '@/transtrack/describe';
-import { useTransTrackStore, useTransTrackWatch } from '@/transtrack/store';
+import { currentLeave, currentRides } from '@/transtrack/describe';
+import { useTransTrackOn, useTransTrackStore, useTransTrackWatch } from '@/transtrack/store';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
 
@@ -27,7 +27,7 @@ function steady(next: GlanceItem[]): GlanceItem[] {
     next.length === previous.length &&
     next.every((n, i) => {
       const p = previous[i];
-      return n.id === p.id && n.source === p.source && n.title === p.title && n.text === p.text && n.code === p.code && n.time === p.time && n.iconUri === p.iconUri && n.chat === p.chat && n.live === p.live && n.media === p.media;
+      return n.id === p.id && n.source === p.source && n.title === p.title && n.text === p.text && n.code === p.code && n.time === p.time && n.iconUri === p.iconUri && n.chat === p.chat && n.live === p.live && n.ride === p.ride && n.media === p.media;
     });
   if (!same) previous = next;
   return previous;
@@ -74,8 +74,9 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
     if (!live || !trafficIds) return;
     for (const id of trafficIds.split(',')) void refreshTraffic(id, true);
   }, [live, trafficIds, now]);
-  // Rides in the TransTrack app, once its card is on Root.
-  const wantsRides = !off.includes('leave') && cards.some((c) => c.type === 'transtrack' && !c.deactivated);
+  const transTrackOn = useTransTrackOn();
+  // Rides and leave alerts in the TransTrack app, once its card is on Root.
+  const wantsRides = !off.includes('leave') && transTrackOn;
   useTransTrackWatch(live && wantsRides);
   const journeys = useTransTrackStore((s) => (wantsRides ? s.answer : null));
   useEffect(() => {
@@ -107,6 +108,7 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
           toast('Code copied');
         },
         rides: currentRides(journeys, now),
+        leave: currentLeave(journeys, now),
         open: (key) => void openNotification(key),
       })),
     [now, off, cards, events, notifs, smsCodes, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed, journeys],

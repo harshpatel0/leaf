@@ -16,7 +16,7 @@ import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { useOnResume } from '@/hooks/usePageResume';
-import { LiveFullBody, MediaBackdropFill, MediaFullBody, useMediaBackdrop } from '@/components/pinned/GlanceStrip';
+import { LiveFullBody, MediaBackdropFill, MediaFullBody, RideFullBody, useMediaBackdrop } from '@/components/pinned/GlanceStrip';
 import { LiveProgressBar } from '@/root/live/LiveNotificationView';
 import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
 import { chatPicture, invokeNotificationAction, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
@@ -339,7 +339,7 @@ function SmallCard({ item }: { item: GlanceItem }) {
       </Animated.View>
       <GestureDetector gesture={pan}>
         <Animated.View style={cardStyle}>
-          <Surface material="card" radius={18} style={[styles.small, item.live ? styles.smallLive : null, item.media ? styles.smallMedia : null]}>
+          <Surface material="card" radius={18} style={[styles.small, item.live || item.ride ? styles.smallLive : null, item.media ? styles.smallMedia : null]}>
             {backdrop && item.media?.artUri ? <MediaBackdropFill uri={item.media.artUri} /> : null}
             {/* On this screen cards are opened out already: a live one in full, what is playing as its player, the rest with all their text. */}
             {item.live ? (
@@ -349,6 +349,8 @@ function SmallCard({ item }: { item: GlanceItem }) {
                   <LiveProgressBar item={item.live} />
                 </View>
               </>
+            ) : item.ride ? (
+              <RideFullBody item={item} />
             ) : item.media ? (
               <MediaFullBody item={item} />
             ) : (
@@ -389,6 +391,11 @@ function SmallCard({ item }: { item: GlanceItem }) {
                 }}
               >
                 <Text style={[styles.smallBtnLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>{item.source === 'codes' ? 'Copy code' : 'Open'}</Text>
+              </Pressable>
+            ) : null}
+            {item.done ? (
+              <Pressable style={[styles.smallBtn, { backgroundColor: colors.borderStrong }]} onPress={item.done.run}>
+                <Text style={[styles.smallBtnLabel, { color: colors.text, fontFamily: fonts.semibold }]}>{item.done.label}</Text>
               </Pressable>
             ) : null}
             </>

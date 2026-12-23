@@ -1,17 +1,19 @@
-import { openTransTrack } from '@/native/transtrack';
-import { minutesTo, rideLink } from '@/transtrack/describe';
-import type { Ride } from '@/transtrack/feed';
-import { AppWindow, CalendarDays, Car, CloudLightning, CloudRain, Hourglass, KeyRound, ListChecks, MessageCircle, Package, Music, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
+import { AppWindow, CalendarDays, Car, CloudLightning, CloudRain, Footprints, Hourglass, KeyRound, ListChecks, MessageCircle, Package, Music, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 
 import type { RootCard } from '@/data/rootStore';
 import { specFor } from '@/live/ownLiveUpdates';
 import type { NativeActiveNotification, NativeLiveNotification, NativeMediaSession, NativeMessageNotification, SmsCode } from '@/native/notifications';
+import { openTransTrack } from '@/native/transtrack';
 import { daysLabel, daysUntil } from '@/root/widgets/CountdownWidget';
 import { pickedWay, type TrafficData } from '@/root/widgets/traffic/model';
 import { whenLabel as todoWhen, todoLists } from '@/root/widgets/TodoWidget';
 import { whenLabel as eventWhen, type UpcomingEvent } from '@/root/widgets/calendar/upcoming';
 import type { Forecast, Place } from '@/root/widgets/weather/api';
+import { act } from '@/transtrack/act';
+import { LEAVE_LINK, leaveTitle, rideLink } from '@/transtrack/describe';
+import type { LeaveAlert, Ride } from '@/transtrack/feed';
+import { alreadyShown, rideLines, ridePhase, rideShort } from '@/transtrack/ride';
 import { cleanArtist } from '@/utils/mediaArtist';
 import { formatClock } from '@/utils/formatTime';
 
@@ -23,7 +25,7 @@ export const GLANCE_SOURCES = [
   { id: 'calls', label: 'Missed calls', description: 'Who rang while you were away: tap to open it', Icon: PhoneMissed },
   { id: 'codes', label: 'Verification codes', description: 'A code from a text or app, for ten minutes: tap to copy it', Icon: KeyRound },
   { id: 'parcels', label: 'Parcel tracking', description: 'Out for delivery, arriving today, delivered', Icon: Package },
-  { id: 'leave', label: 'Trains and buses', description: 'Your Commute leave alert, or the train you are tracking', Icon: TrainFront },
+  { id: 'leave', label: 'Trains and buses', description: 'Leave alerts, the ride you are on, or the train you are tracking', Icon: TrainFront },
   { id: 'calendar', label: 'Calendar', description: 'The event on now, or starting within 15 minutes', Icon: CalendarDays },
   { id: 'todos', label: 'To-dos', description: 'Tasks due within the hour, or overdue', Icon: ListChecks },
   { id: 'countdowns', label: 'Countdowns', description: 'Events within three days', Icon: Hourglass },
@@ -57,6 +59,12 @@ export interface GlanceItem {
   live?: NativeLiveNotification;
   /** What is playing: the front card opens out into the player. */
   media?: NativeMediaSession;
+  /** A ride in TransTrack: opened out, it is drawn as TransTrack draws it. */
+  ride?: Ride;
+  /** A second button when opened out. */
+  done?: { label: string; run: () => void };
+  /** What makes it news again once swiped away; none: its title and text. */
+  sig?: string;
 }
 
 export interface GlanceInput {
@@ -79,6 +87,8 @@ export interface GlanceInput {
   appInfo: (packageName: string) => { label: string; iconUri: string | null };
   /** Rides in progress in the TransTrack app. */
   rides: Ride[];
+  /** Its leave alerts that are on now. */
+  leave: LeaveAlert[];
   /** Copy a code (given by the caller, which owns the clipboard). */
   copy: (code: string) => void;
   open: (key: string) => void;
@@ -233,24 +243,34 @@ function fromSpecs(i: GlanceInput, type: 'commute' | 'sports', source: 'leave' |
     });
 }
 
-const TRANSTRACK = 'com.harshpatel.transtrack';
-
-/** The ride you're on in the TransTrack app - unless its own live notification is here already, which says more. */
+/** The ride you're on in the TransTrack app: opened out, TransTrack's own ride card. */
 function transTrackRides(i: GlanceInput): GlanceItem[] {
-  if (i.liveInGlance && !i.off.includes('live') && i.live.some((n) => n.packageName === TRANSTRACK)) return [];
-  return i.rides.map((ride) => {
-    const waiting = !ride.boarded && i.now < ride.boardAt;
-    const minutes = minutesTo(waiting ? ride.boardAt : ride.arriveAt, i.now);
-    const when = minutes === 0 ? 'now' : `in ${minutes} min`;
-    return {
-      id: `ride:${ride.id}`,
-      source: 'leave' as const,
-      title: waiting ? `${ride.vehicle} leaves ${when}` : `${ride.place} ${when}`,
-      text: [waiting ? `to ${ride.place}` : ride.vehicle, ride.note].filter(Boolean).join(' · '),
-      Icon: TrainFront,
-      onPress: () => void openTransTrack(rideLink(ride.id)),
-    };
-  });
+  return i.rides.map((ride) => ({
+    id: `ride:${ride.id}`,
+    source: 'leave' as const,
+    title: rideShort(ride, i.now),
+    // The next stop says more than the stand, which leads the full card.
+    text: rideLines(ride, i.now).find((line) => line !== ride.placeStand),
+    Icon: TrainFront,
+    ride,
+    // Its minutes tick over: swiped away, it stays away until the ride moves on.
+    sig: `ride:${ride.id}|${ridePhase(ride, i.now)}`,
+    onPress: () => void openTransTrack(rideLink(ride.id)),
+  }));
+}
+
+/** TransTrack's leave alerts, from their heads-up until it's too late to go. */
+function transTrackLeave(i: GlanceInput): GlanceItem[] {
+  return i.leave.map((alert) => ({
+    id: `leave:${alert.id}`,
+    source: 'leave' as const,
+    title: leaveTitle(alert, i.now),
+    text: alert.text,
+    Icon: Footprints,
+    time: alert.leaveAt,
+    onPress: () => void openTransTrack(LEAVE_LINK),
+    done: { label: 'Done for today', run: () => void act('leaveDone', alert.id) },
+  }));
 }
 
 /** Notifications from the apps the user picked, whatever they are. Ones already shown as a code, parcel or chat are left out. */
@@ -269,7 +289,10 @@ function fromApps(i: GlanceInput, shown: Set<string>): GlanceItem[] {
 
 /** Live notifications (downloads, timers, rides), each shown in full when in front. */
 function liveItems(i: GlanceInput): GlanceItem[] {
-  return i.live.map((n) => ({
+  // A ride or leave alert of TransTrack's that has its own item here isn't shown as its notification too.
+  const trains = !i.off.includes('leave');
+  const showing = { rides: trains && i.rides.length > 0, leave: trains && i.leave.length > 0 };
+  return i.live.filter((n) => !alreadyShown(n, showing)).map((n) => ({
     id: `live:${n.key}`,
     source: 'live' as const,
     title: n.title || n.appLabel,
@@ -348,7 +371,7 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
     ...(i.liveInGlance && on('live') ? liveItems(i) : []),
     ...(i.mediaInGlance && on('media') ? nowPlaying(i) : []),
     ...(on('traffic') ? traffic(i) : []),
-    ...(on('leave') ? [...transTrackRides(i), ...fromSpecs(i, 'commute', 'leave', TrainFront)] : []),
+    ...(on('leave') ? [...transTrackLeave(i), ...transTrackRides(i), ...fromSpecs(i, 'commute', 'leave', TrainFront)] : []),
     ...code,
     ...missed,
     ...msgs,

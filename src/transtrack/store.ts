@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { useRootStore } from '@/data/rootStore';
 import { mmkvStorage } from '@/data/storage';
 import { onFeedChanged } from '@/native/transtrack';
 import { readAnswer, type FeedProblem } from '@/transtrack/ask';
@@ -88,3 +89,7 @@ export function useTransTrackWatch(active: boolean): void {
     };
   }, [active]);
 }
+
+/** Whether Leaf shows TransTrack's rides and alerts by themselves: once its card is on Root, and not switched off or put to sleep. */
+export const useTransTrackOn = (): boolean =>
+  useRootStore((s) => !s.disabledWidgets.includes('transtrack') && s.cards.some((c) => c.type === 'transtrack' && !c.deactivated));

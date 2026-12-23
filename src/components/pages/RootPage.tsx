@@ -23,6 +23,7 @@ import { CardFrame } from '@/root/CardFrame';
 import { expandForSettings, layoutRows, PAIR_GAP, publishPairs, rowMaxHeight, usePairStore } from '@/root/halfPairs';
 import { supportsHalf } from '@/root/halfSupport';
 import { LiveCard } from '@/root/live/LiveCard';
+import { RideCards } from '@/root/live/RideCards';
 import { useEnabledWidgets, WIDGETS } from '@/root/registry';
 import '@/root/PinnedCardStrip';
 import { ChipScroll } from '@/ui/ChipScroll';
@@ -239,6 +240,7 @@ export function RootPage() {
         )}
         {/* Live notifications / media: appear on their own, nearest the thumb. */}
         <LiveCard />
+        <RideCards />
       </KeyboardAwareScrollView>
 
       <ChipScroll
