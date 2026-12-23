@@ -67,26 +67,88 @@ export interface JourneyStop extends Board {
   line: string | null;
   /** How far away you are; null with no location. */
   metres: number | null;
+  /** Where you get off, set in TransTrack ("Elizabeth Quay"): what "I'm on" needs. Null: not set. */
+  getOff: string | null;
+  /** The whistle: TransTrack's live notification is following this stop. */
+  following: boolean;
 }
 
 export interface Journey {
   id: string;
   name: string;
   stops: JourneyStop[];
+  /** Transperth's service alerts for its stops that TransTrack already holds. */
+  alerts: ServiceAlert[];
 }
 
+export interface ServiceAlert {
+  title: string;
+  url: string | null;
+}
+
+/** The round line marker: a train line's letter, or a bus number, on its colour. */
+export interface Bullet {
+  text: string;
+  /** "#RRGGBB", as TransTrack draws it. */
+  color: string;
+  ink: string;
+}
+
+/** A place on a ride. */
+export interface RideStop {
+  name: string;
+  /** When the ride gets there, any known delay (live, geofence or GPS) worked in. */
+  at: number;
+  /** Minutes it's timetabled to wait there; null for none. */
+  waitMin: number | null;
+}
+
+/**
+ * A ride ("I'm on"). Everything TransTrack's own ride card says, so Leaf can draw the same card and move it along by the
+ * clock: waiting until `boarded` or `boardAt`, then on board, then arrived from `arriveAt`.
+ */
 export interface Ride {
   id: string;
   journeyId: string | null;
-  /** "Yanchep Line train", "950 bus" */
+  kind: Vehicle;
+  bullet: Bullet;
+  /** The stripe and route strip's colour. */
+  color: string;
+  /** "Yanchep Line to Elizabeth Quay", "Bus 950 to Morley" */
   vehicle: string;
-  /** Where you get off. */
+  /** Where you got on, and where you get off; the stand apart ("Stand 3"), null for none. */
+  from: string;
+  fromStand: string | null;
   place: string;
+  placeStand: string | null;
   boardAt: number;
   arriveAt: number;
   boarded: boolean;
-  /** "4 min late" */
+  /** "4 min late", "on time", "usually ~3 min late" */
   note: string | null;
+  /** What to catch next: "920 at 11:16, Stand 3, you’ll have 6 min" */
+  transfer: string | null;
+  /** Every stop after `from`, up to and including where you get off. */
+  stops: RideStop[];
+}
+
+/** A leave alert's next time to go. Set up, changed and switched off in TransTrack. */
+export interface LeaveAlert {
+  /** The plan's id. */
+  id: string;
+  journeyId: string;
+  /** What its notification says now, or will first say: "Leave at 7:14 am", "Time to leave". */
+  title: string;
+  text: string;
+  /** When to start walking, and the latest that still catches it. */
+  leaveAt: number;
+  leaveBy: number | null;
+  /** The departure it's for. */
+  departAt: number | null;
+  /** Its heads-up: from here until `until` it's worth showing. */
+  from: number;
+  until: number;
+  color: string;
 }
 
 /** `/journeys` */
@@ -94,6 +156,8 @@ export interface JourneysAnswer extends FeedHead {
   lines: FeedLines;
   journeys: Journey[];
   rides: Ride[];
+  /** The next one of each plan that's on, soonest first; not those done for today. */
+  leave: LeaveAlert[];
 }
 
 /** One result; `id` goes straight into `/stop/<id>`, `/station/<id>`, `/route/<id>` or `/line/<id>`. */
@@ -153,5 +217,34 @@ export interface RouteAnswer extends FeedHead {
 
 /** `/line/<id>` */
 export interface LineAnswer extends FeedHead {
-  line: { id: string; name: string; color: string; glyph: string; stations: { id: string; name: string }[]; alerts: { title: string; url: string | null }[]; link: string } | null;
+  line: { id: string; name: string; color: string; glyph: string; stations: { id: string; name: string }[]; alerts: ServiceAlert[]; link: string } | null;
+}
+
+/**
+ * What Leaf can ask TransTrack to do, through the provider's `call(authority, method, arg, null)`. The answer is a Bundle with
+ * one string, `json`: an ActionAnswer. The result itself shows up in `/journeys`, which then says it changed.
+ */
+export type FeedAction =
+  /** "I'm on" at a saved stop (arg: stop id): starts its ride, already on board, as `boardNow` does. */
+  | 'board'
+  /** "I'm on" for a ride still waiting to leave (arg: ride id). */
+  | 'boarded'
+  /** "End ride" / "Done" (arg: ride id). */
+  | 'end'
+  /** Start or stop following a stop with the whistle (arg: stop id). */
+  | 'follow'
+  /** A leave alert is done for today (arg: plan id). */
+  | 'leaveDone';
+
+export interface ActionAnswer {
+  version: number;
+  /**
+   * - `done`: it has happened.
+   * - `started`: being worked on; `/journeys` changes when it's finished.
+   * - `refused`: it can't be done; `message` says why, in words for the user.
+   * - `open`: only TransTrack itself can do it (a permission to ask for): Leaf opens `link`.
+   */
+  status: 'done' | 'started' | 'refused' | 'open';
+  message: string | null;
+  link: string | null;
 }
