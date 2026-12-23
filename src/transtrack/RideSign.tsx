@@ -14,6 +14,7 @@ import type { FeedAction, Ride } from '@/transtrack/feed';
 import { rideLines, ridePhase, rideProgress, rideTitle } from '@/transtrack/ride';
 import { RideBullet } from '@/transtrack/RideBullet';
 import { RideStops } from '@/transtrack/RideStops';
+import { useCanAct } from '@/transtrack/store';
 import { useSmoothFraction } from '@/ui/ProgressFill';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
@@ -45,6 +46,8 @@ export function RideSign({ ride, open, onFollow }: { ride: Ride; /** The stops a
     haptics.step();
     onFollow();
   };
+  const canBoard = useCanAct('boarded');
+  const canEnd = useCanAct('end');
   const canFollow = phase === 'onboard' && ride.stops.length > 0;
 
   return (
@@ -73,13 +76,22 @@ export function RideSign({ ride, open, onFollow }: { ride: Ride; /** The stops a
       ) : null}
 
       <View style={[styles.actions, busy && styles.busy]}>
-        {phase === 'waiting' ? (
+        {phase === 'waiting' && canBoard ? (
           <Pressable disabled={busy} onPress={() => run('boarded')} style={[styles.button, { backgroundColor: ride.color }]} accessibilityRole="button">
             <Text style={[styles.buttonText, { color: inkFor(ride.color), fontFamily: fonts.bold }]}>I’m on</Text>
           </Pressable>
         ) : null}
-        <PressableSurface material="inset" radius={12} disabled={busy} onPress={() => run('end')} style={styles.button} accessibilityRole="button">
-          <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.bold }]}>{phase === 'arrived' ? 'Done' : 'End ride'}</Text>
+        <PressableSurface
+          material="inset"
+          radius={12}
+          disabled={busy}
+          onPress={() => (canEnd ? run('end') : openTransTrack(rideLink(ride.id)))}
+          style={styles.button}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.bold }]}>
+            {!canEnd ? 'Open in TransTrack' : phase === 'arrived' ? 'Done' : 'End ride'}
+          </Text>
         </PressableSurface>
       </View>
     </View>

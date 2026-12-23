@@ -116,6 +116,8 @@ class TransTrackModule : Module() {
       val client = context.contentResolver.acquireUnstableContentProviderClient(AUTHORITY) ?: return result("failed")
       val json = client.use { it.call(action, id, null)?.getString("json") }
       return if (json == null) result("old") else result("ok", json)
+    } catch (_: UnsupportedOperationException) {
+      return result("old")
     } catch (_: SecurityException) {
       return result("refused")
     } catch (_: Exception) {

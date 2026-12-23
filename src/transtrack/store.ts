@@ -6,7 +6,8 @@ import { useRootStore } from '@/data/rootStore';
 import { mmkvStorage } from '@/data/storage';
 import { onFeedChanged } from '@/native/transtrack';
 import { readAnswer, type FeedProblem } from '@/transtrack/ask';
-import type { JourneysAnswer } from '@/transtrack/feed';
+import type { FeedAction, JourneysAnswer } from '@/transtrack/feed';
+import { fillJourneys, type SentJourneys } from '@/transtrack/fill';
 
 interface TransTrackState {
   /** Your journeys as TransTrack last told them. Kept when it stops answering, and over a restart, so the card never starts empty. */
@@ -39,8 +40,8 @@ export async function refreshTransTrack(): Promise<void> {
   try {
     do {
       again = false;
-      const { answer, problem } = await readAnswer<JourneysAnswer>('journeys');
-      if (answer) useTransTrackStore.setState({ answer, readAt: Date.now(), problem: null });
+      const { answer, problem } = await readAnswer<SentJourneys>('journeys');
+      if (answer) useTransTrackStore.setState({ answer: fillJourneys(answer), readAt: Date.now(), problem: null });
       // Sharing switched off, or the app gone: what it said before goes too.
       else if (problem === 'off' || problem === 'missing') useTransTrackStore.setState({ answer: null, readAt: 0, problem });
       else useTransTrackStore.setState({ problem });
@@ -93,3 +94,6 @@ export function useTransTrackWatch(active: boolean): void {
 /** Whether Leaf shows TransTrack's rides and alerts by themselves: once its card is on Root, and not switched off or put to sleep. */
 export const useTransTrackOn = (): boolean =>
   useRootStore((s) => !s.disabledWidgets.includes('transtrack') && s.cards.some((c) => c.type === 'transtrack' && !c.deactivated));
+
+/** Whether TransTrack takes an action (an older one takes none): its button is left out otherwise. */
+export const useCanAct = (action: FeedAction): boolean => useTransTrackStore((s) => s.answer?.actions.includes(action) ?? false);

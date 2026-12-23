@@ -9,6 +9,7 @@ import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
 import { act } from '@/transtrack/act';
 import { distanceText, statusOf, stopLink, stopSettingsLink, upcoming } from '@/transtrack/describe';
 import type { Departure, FeedAction, FeedLines, JourneyStop } from '@/transtrack/feed';
+import { useCanAct } from '@/transtrack/store';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatAgo, formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
@@ -78,8 +79,10 @@ function StopActions({ stop, open, riding }: { stop: JourneyStop; open: boolean;
   const { getOff, following } = stop;
   const label = [styles.actionText, { color: colors.text, fontFamily: fonts.bold }];
   // Without a place to get off there's nothing to start; it's set in TransTrack.
-  const canRide = !riding && (getOff !== null || open);
-  if (!canRide && !open) return null;
+  const canBoard = useCanAct('board');
+  const canFollow = useCanAct('follow') && open;
+  const canRide = canBoard && !riding && (getOff !== null || open);
+  if (!canRide && !canFollow) return null;
   return (
     <View style={[styles.actions, busy && styles.faded]}>
       {canRide ? (
@@ -96,7 +99,7 @@ function StopActions({ stop, open, riding }: { stop: JourneyStop; open: boolean;
           </Text>
         </PressableSurface>
       ) : null}
-      {open ? (
+      {canFollow ? (
         <PressableSurface material="inset" radius={12} style={styles.action} disabled={busy} onPress={() => run('follow')}>
           <Text style={label}>{following ? 'Stop following' : 'Follow this stop'}</Text>
         </PressableSurface>

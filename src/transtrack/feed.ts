@@ -158,6 +158,8 @@ export interface JourneysAnswer extends FeedHead {
   rides: Ride[];
   /** The next one of each plan that's on, soonest first; not those done for today. */
   leave: LeaveAlert[];
+  /** The actions this TransTrack takes; Leaf only offers these. */
+  actions: FeedAction[];
 }
 
 /** One result; `id` goes straight into `/stop/<id>`, `/station/<id>`, `/route/<id>` or `/line/<id>`. */
