@@ -13,6 +13,8 @@ import { useNow } from '@/hooks/useNow';
 import { getActiveNotifications, getSmsCodes, onNotificationsChanged, openNotification, type NativeActiveNotification, type SmsCode } from '@/native/notifications';
 import { refreshTraffic } from '@/root/widgets/traffic/model';
 import { refreshCalendarCache, useCalendarCache } from '@/root/widgets/calendar/upcoming';
+import { currentRides } from '@/transtrack/describe';
+import { useTransTrackStore, useTransTrackWatch } from '@/transtrack/store';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
 
@@ -72,6 +74,10 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
     if (!live || !trafficIds) return;
     for (const id of trafficIds.split(',')) void refreshTraffic(id, true);
   }, [live, trafficIds, now]);
+  // Rides in the TransTrack app, once its card is on Root.
+  const wantsRides = !off.includes('leave') && cards.some((c) => c.type === 'transtrack' && !c.deactivated);
+  useTransTrackWatch(live && wantsRides);
+  const journeys = useTransTrackStore((s) => (wantsRides ? s.answer : null));
   useEffect(() => {
     if (live && wantsCalendar) void refreshCalendarCache(hiddenCalendars ?? []);
   }, [live, wantsCalendar, hiddenCalendars, now]);
@@ -100,8 +106,9 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
           void Clipboard.setStringAsync(code);
           toast('Code copied');
         },
+        rides: currentRides(journeys, now),
         open: (key) => void openNotification(key),
       })),
-    [now, off, cards, events, notifs, smsCodes, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed],
+    [now, off, cards, events, notifs, smsCodes, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed, journeys],
   );
 }

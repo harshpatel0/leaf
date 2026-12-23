@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Android 11+ hides other apps' providers unless they're named here. -->
+    <queries>
+        <package android:name="com.harshpatel.transtrack" />
+    </queries>
+</manifest>

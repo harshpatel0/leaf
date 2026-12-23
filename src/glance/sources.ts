@@ -1,3 +1,6 @@
+import { openTransTrack } from '@/native/transtrack';
+import { minutesTo, rideLink } from '@/transtrack/describe';
+import type { Ride } from '@/transtrack/feed';
 import { AppWindow, CalendarDays, Car, CloudLightning, CloudRain, Hourglass, KeyRound, ListChecks, MessageCircle, Package, Music, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 
@@ -74,6 +77,8 @@ export interface GlanceInput {
   /** Apps forwarded by the user (package names), and how to show one. */
   apps: string[];
   appInfo: (packageName: string) => { label: string; iconUri: string | null };
+  /** Rides in progress in the TransTrack app. */
+  rides: Ride[];
   /** Copy a code (given by the caller, which owns the clipboard). */
   copy: (code: string) => void;
   open: (key: string) => void;
@@ -228,6 +233,26 @@ function fromSpecs(i: GlanceInput, type: 'commute' | 'sports', source: 'leave' |
     });
 }
 
+const TRANSTRACK = 'com.harshpatel.transtrack';
+
+/** The ride you're on in the TransTrack app - unless its own live notification is here already, which says more. */
+function transTrackRides(i: GlanceInput): GlanceItem[] {
+  if (i.liveInGlance && !i.off.includes('live') && i.live.some((n) => n.packageName === TRANSTRACK)) return [];
+  return i.rides.map((ride) => {
+    const waiting = !ride.boarded && i.now < ride.boardAt;
+    const minutes = minutesTo(waiting ? ride.boardAt : ride.arriveAt, i.now);
+    const when = minutes === 0 ? 'now' : `in ${minutes} min`;
+    return {
+      id: `ride:${ride.id}`,
+      source: 'leave' as const,
+      title: waiting ? `${ride.vehicle} leaves ${when}` : `${ride.place} ${when}`,
+      text: [waiting ? `to ${ride.place}` : ride.vehicle, ride.note].filter(Boolean).join(' · '),
+      Icon: TrainFront,
+      onPress: () => void openTransTrack(rideLink(ride.id)),
+    };
+  });
+}
+
 /** Notifications from the apps the user picked, whatever they are. Ones already shown as a code, parcel or chat are left out. */
 function fromApps(i: GlanceInput, shown: Set<string>): GlanceItem[] {
   // A bundle's summary ("3 new emails") would repeat its children, so it is left out when any child from that app is listed.
@@ -323,7 +348,7 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
     ...(i.liveInGlance && on('live') ? liveItems(i) : []),
     ...(i.mediaInGlance && on('media') ? nowPlaying(i) : []),
     ...(on('traffic') ? traffic(i) : []),
-    ...(on('leave') ? fromSpecs(i, 'commute', 'leave', TrainFront) : []),
+    ...(on('leave') ? [...transTrackRides(i), ...fromSpecs(i, 'commute', 'leave', TrainFront)] : []),
     ...code,
     ...missed,
     ...msgs,

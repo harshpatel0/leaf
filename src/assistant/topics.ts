@@ -35,6 +35,8 @@ export const TOPICS: Record<WidgetType, Topic> = {
   converter: { words: ['convert', 'conversion', 'exchange', 'currency', 'exchange rate'], aliases: ['converter', 'currency', 'unit converter'] },
   flight: { words: ['flight', 'plane', 'aircraft', 'airline', 'landing', 'takeoff', 'airport'], aliases: ['flights', 'plane tracker'] },
   commute: { words: ['commute', 'transtrack', 'train', 'bus', 'tram', 'ferry', 'station', 'platform', 'timetable', 'journey', 'transperth'], aliases: ['commute', 'transtrack', 'journey', 'trains', 'buses'] },
+  // Transport words stay with commute: answer.ts hands them to TransTrack when its card is on Root.
+  transtrack: { words: [], aliases: ['transtrack app'] },
   traffic: { words: ['traffic', 'jam', 'congestion', 'congested', 'roadwork', 'drive', 'driving', 'road', 'eta'], aliases: ['drive', 'road'] },
   worldtime: { words: ['timezone', 'time zone', 'clocks', 'world time'], aliases: ['world time', 'clocks', 'time zones'] },
   google: { words: ['google'], aliases: [] },

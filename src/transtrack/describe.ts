@@ -1,0 +1,55 @@
+import type { Board, Departure, Journey, JourneysAnswer, JourneyStop, Ride } from '@/transtrack/feed';
+
+/** A departure stays up this long after its time (it's often still at the platform). */
+const GONE_MS = 30_000;
+/** A ride stays up this long after it should have arrived, as in TransTrack. */
+const RIDE_OVER_MS = 3 * 60_000;
+
+export const minutesTo = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 60_000));
+
+/** What's still to come: the answer may be a little old, so what has left since is dropped. */
+export const upcoming = (board: Board, now: number): Departure[] => board.departures.filter((d) => d.at >= now - GONE_MS);
+
+/** The next one you could catch. */
+export const nextFrom = (board: Board, now: number): Departure | null => upcoming(board, now).find((d) => !d.cancelled) ?? null;
+
+export const currentRides = (answer: JourneysAnswer | null, now: number): Ride[] => (answer?.rides ?? []).filter((r) => now <= r.arriveAt + RIDE_OVER_MS);
+
+/** "in 4 min", "in ~4 min" (by the timetable), "now". */
+export function inMinutes(d: Departure, now: number): string {
+  const minutes = minutesTo(d.at, now);
+  return minutes === 0 ? 'now' : `in ${d.live ? '' : '~'}${minutes} min`;
+}
+
+/** "Cancelled", "4 min late", "On time"; null when there's nothing to say. */
+export function statusOf(d: Departure): { text: string; bad: boolean } | null {
+  if (d.cancelled) return { text: 'Cancelled', bad: true };
+  if (d.notListed) return { text: 'May be cancelled', bad: true };
+  if (d.delayMin == null) return null;
+  if (d.delayMin === 0) return d.live ? { text: 'On time', bad: false } : null;
+  return { text: `${Math.abs(d.delayMin)} min ${d.delayMin > 0 ? 'late' : 'early'}`, bad: true };
+}
+
+/** "950 to Morley", "to Elizabeth Quay" (a train's line is clear from its stop). */
+export const whereTo = (d: Departure, kind: JourneyStop['kind']) => `${kind === 'bus' && d.route ? `${d.route} ` : ''}to ${d.to}`;
+
+/** The journey a card is for: the one picked, else the first. */
+export const journeyFor = (answer: JourneysAnswer | null, journeyId: string | undefined): Journey | null =>
+  answer?.journeys.find((j) => j.id === journeyId) ?? answer?.journeys[0] ?? null;
+
+/** The stop you're nearest to; the journey's first with no location. */
+export function nearestStop(stops: JourneyStop[]): JourneyStop | null {
+  let best: JourneyStop | null = null;
+  for (const stop of stops) if (stop.metres != null && (best?.metres == null || stop.metres < best.metres)) best = stop;
+  return best ?? stops[0] ?? null;
+}
+
+export function distanceText(metres: number): string {
+  if (metres < 1000) return `${Math.round(metres / 10) * 10} m`;
+  return `${(metres / 1000).toFixed(metres < 10_000 ? 1 : 0)} km`;
+}
+
+/** Links into TransTrack for what Leaf shows itself (anything looked up brings its own). */
+export const journeyLink = (id: string) => `transtrack://journey?id=${encodeURIComponent(id)}`;
+export const stopLink = (id: string) => `transtrack://?stop=${encodeURIComponent(id)}`;
+export const rideLink = (id: string) => `transtrack://ride?id=${encodeURIComponent(id)}`;

@@ -12,6 +12,7 @@ import { haptics } from '@/utils/haptics';
 /** What each sleepable card runs on - why it might be worth putting to sleep. */
 const RUNS_ON: Partial<Record<WidgetType, string>> = {
   commute: 'Live Transperth times, polled while it’s on screen',
+  transtrack: 'Times from the TransTrack app, read while it’s on screen',
   traffic: 'Your location and live traffic',
   gps: 'Your location (and flights, if on)',
   weather: 'Forecast, and your location if it follows you',

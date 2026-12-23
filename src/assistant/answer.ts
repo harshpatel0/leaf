@@ -16,6 +16,7 @@ import { playMedia } from '@/assistant/playMedia';
 import { helpLines } from '@/assistant/suggestions';
 import { busWhereLookup, dictionaryLookup, isNeeds, lookupFor, namesStation, webLookup, youtubeLookup, youtubeSearchUrl, type Looked, type Lookup, type Needs } from '@/assistant/lookups';
 import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
+import { journeysLookup, placeIn, placeLookup, routeLookup } from '@/transtrack/lookups';
 import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
 import { topicFor, topicsFor } from '@/assistant/topics';
 import { cardSearchQuery, searchCards } from '@/assistant/search';
@@ -271,7 +272,18 @@ async function runLookup(type: WidgetType, lookup: Lookup): Promise<ActResult> {
 const minutesTo = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 60_000));
 const inMinutes = (m: number, approx: boolean) => (m <= 0 ? 'now' : `in ${approx ? '~' : ''}${m} min`);
 
+/** Transport questions go to the TransTrack app once its card is on Root (and awake); until then the older card answers. */
+const asksTransTrack = () => isWidgetEnabled('transtrack') && useRootStore.getState().cards.some((c) => c.type === 'transtrack' && !c.deactivated);
+
+function transTrackReply(intent: string, lookup: Lookup): Reply {
+  return { ...lookupReply(intent, 'transtrack', lookup), lines: ['TransTrack answers this.'], source: 'Press go · asks TransTrack' };
+}
+
 function nextDeparture(question: string, matches: AssistantMatch[]): Reply {
+  if (asksTransTrack()) {
+    const place = placeIn(question);
+    return transTrackReply('next_departure', place ? placeLookup(place, question) : journeysLookup(question));
+  }
   const named = firstOf(matches, 'stop');
   const namedCard = named ? findCard(cardIdOf(named.id)) : null;
   // A station you name that isn't one of the card's stops ("next train from Perth"): that station, not the card's first.
@@ -1146,6 +1158,7 @@ function answerFromModel(text: string): Reply | null {
   }
   // "Where is the 950": where that bus should be by the timetable (and live lateness, if known) - Leaf doesn't track buses.
   const busRoute = busRouteIn(text);
+  if (busRoute && asksTransTrack()) return transTrackReply('bus_where', routeLookup(busRoute));
   if (busRoute) return lookupReply('bus_where', 'commute', busWhereLookup(busRoute));
   // A flight number with a flight question ("where is QF72", "is BA 15 late") is about the Flight card without saying so.
   const topic = topicFor(text) ?? topicsFor(text).find((t) => useRootStore.getState().cards.some((c) => c.type === t.type))?.type ?? (flightCodeIn(text) && RE_FLIGHT_QUESTION.test(text) ? 'flight' : null);

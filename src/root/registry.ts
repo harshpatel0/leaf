@@ -28,6 +28,7 @@ import { wikipediaWidget } from '@/root/widgets/WikipediaWidget';
 import { stopwatchWidget } from '@/root/widgets/StopwatchWidget';
 import { timerWidget } from '@/root/widgets/TimerWidget';
 import { trafficWidget } from '@/root/widgets/TrafficWidget';
+import { transTrackWidget } from '@/root/widgets/TransTrackWidget';
 import { todoWidget } from '@/root/widgets/TodoWidget';
 import { weatherWidget } from '@/root/widgets/WeatherWidget';
 import { worldTimeWidget } from '@/root/widgets/WorldTimeWidget';
@@ -50,6 +51,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   calendar: calendarWidget,
   news: newsWidget,
   commute: commuteWidget,
+  transtrack: transTrackWidget,
   traffic: trafficWidget,
   popcorn: popcornWidget,
   no: noWidget,
@@ -88,6 +90,7 @@ export const WIDGET_ORDER: WidgetType[] = [
   'converter',
   'flight',
   'commute',
+  'transtrack',
   'traffic',
   'worldtime',
   'google',

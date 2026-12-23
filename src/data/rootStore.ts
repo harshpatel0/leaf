@@ -29,6 +29,8 @@ export type WidgetType =
   | 'news'
   /** Trains (live) and buses (timetable) from your stops - Transperth. */
   | 'commute'
+  /** Your journeys in the TransTrack app, which works them out and shares them with Leaf. Set to replace 'commute'. */
+  | 'transtrack'
   /** Movies, TV and anime from TMDB: lookups, watchlist, watching, watched. */
   | 'popcorn'
   /** No as a Service: a fresh way to say no. */

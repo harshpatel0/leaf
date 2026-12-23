@@ -41,6 +41,9 @@
       ],
       "dictionary-module": [
         "./modules/dictionary-module"
+      ],
+      "transtrack-module": [
+        "./modules/transtrack-module"
       ]
     }
   },
