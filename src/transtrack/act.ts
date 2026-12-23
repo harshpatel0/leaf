@@ -6,7 +6,7 @@ import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
 
 /** An action TransTrack has started shows up in your journeys; with nothing after this long, say so. */
-const WAIT_MS = 15_000;
+const WAIT_MS = 20_000;
 const AGAIN_MS = 1_500;
 
 /** Whether an action has shown up in your journeys, given what they said before it. */
