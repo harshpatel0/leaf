@@ -24,6 +24,8 @@ export const CHANGELOG: Release[] = [
     version: '1.14.0',
     date: '2026-12-23',
     changes: [
+      { kind: 'new', text: 'TransTrack app card: your journeys and what’s leaving next, straight from the TransTrack app. Add it to Root; its settings open TransTrack.' },
+      { kind: 'new', text: 'With that card on Root, the ride you’re on shows as its own card there and in At a Glance, moving along a line of stops. Leave alerts show in both too.' },
       { kind: 'removed', text: 'Metro is gone: it didn’t suit Leaf. Leaf is back to its one look, with the theme, accent and font you had before switching. Your pins and drawers stay.' },
       { kind: 'removed', text: 'Open Sans, which came with Metro. If you were using it, Leaf goes back to Jost.' },
     ],
