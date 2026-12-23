@@ -62,8 +62,7 @@ export function useAppDragGesture({ pkg, label, iconUri, source, width, height, 
       ? { kind: 'drawer', drawerId: sourceKey.slice('drawer:'.length) }
       : (source as DragSource);
     const begin = (gx: number, gy: number) =>
-      // Held by a row's text, off the tile itself (Metro's app list): the copy still sits under the finger.
-      beginDrag({ pkg, label, iconUri, source: src, width, height, grabX: Math.min(width, gx), grabY: Math.min(height, gy) });
+      beginDrag({ pkg, label, iconUri, source: src, width, height, grabX: gx, grabY: gy });
 
     const sheetRow = !!fromSheet;
     const held = () => {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { contextWords, formatGap, isUnseen, logAsText, logSize, summarise, useRequestLog, type LoggedRequest } from '@/data/requestLog';
 import { useUiStore } from '@/data/uiStore';
@@ -10,7 +10,6 @@ import { Chip } from '@/root/settingsParts';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { Toggle } from '@/ui/Toggle';
 
 const PAGE = 60;
 const KEEP_OPTIONS = [100, 200, 400, 1000];
@@ -113,7 +112,7 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
                 {` · ${entries.length} kept, about ${formatSize(logSize(entries))}`}
               </Text>
             </View>
-            <Toggle
+            <Switch
               value={enabled}
               onValueChange={(on) => {
                 haptics.step();

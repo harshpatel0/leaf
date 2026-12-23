@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, Text, View } from 'react-native';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, FadeOut, Keyframe, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,8 +10,6 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { SLIDES, TourSlide } from '@/components/TourSlide';
 import { PressableSurface, SurfaceFill } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { InterfaceBoundary } from '@/interface/InterfaceBoundary';
-import { createStyles } from '@/ui/styles';
 
 /** Each slide comes in from the side it's coming from. */
 const enterFrom = (dir: 1 | -1) =>
@@ -25,14 +23,6 @@ const enterFrom = (dir: 1 | -1) =>
  * Settings → "Take the tour"; nothing here changes any setting.
  */
 export default function Tour() {
-  return (
-    <InterfaceBoundary>
-      <TourContent />
-    </InterfaceBoundary>
-  );
-}
-
-function TourContent() {
   const colors = useColors();
   const fonts = useFontFamily();
   const [index, setIndex] = useState(0);
@@ -119,7 +109,7 @@ function Dash({ state }: { state: 'done' | 'now' | 'todo' }) {
   return <Animated.View style={[styles.dash, style]} />;
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   fill: { flex: 1 },
   top: {
     flexDirection: 'row',

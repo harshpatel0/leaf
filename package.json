@@ -1,6 +1,6 @@
 {
   "name": "canopy",
-  "version": "1.13.1",
+  "version": "1.14.0",
   "main": "index.js",
   "dependencies": {
     "@expo-google-fonts/cascadia-code": "^0.4.1",
@@ -8,7 +8,6 @@
     "@expo-google-fonts/fira-code": "^0.4.1",
     "@expo-google-fonts/jost": "^0.4.2",
     "@expo-google-fonts/lexend": "^0.4.1",
-    "@expo-google-fonts/open-sans": "^0.4.2",
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@expo-google-fonts/source-serif-4": "^0.4.1",
     "@expo-google-fonts/space-grotesk": "^0.4.1",

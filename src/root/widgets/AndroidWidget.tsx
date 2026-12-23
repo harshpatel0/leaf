@@ -13,7 +13,6 @@ import { usePairStore } from '@/root/halfPairs';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 export type WidgetFrame = 'card' | 'inset' | 'none';
 
@@ -259,7 +258,7 @@ export const androidWidget: WidgetDefinition = {
   half: true,
 };
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   gap: {
     gap: 10,
   },

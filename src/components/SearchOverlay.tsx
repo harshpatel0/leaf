@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { CornerDownLeft, Download, Plus, Search, Sparkles } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { PageId } from '@/consts/pages';
@@ -21,7 +21,6 @@ import { cardTitle, useEnabledWidgets, WIDGETS } from '@/root/registry';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 interface SearchOverlayProps {
   visible: boolean;
@@ -400,7 +399,7 @@ function WidgetResults({
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   body: {
     flexShrink: 1,
     paddingHorizontal: SEARCH_BAR.side,

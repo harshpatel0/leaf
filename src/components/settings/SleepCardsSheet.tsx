@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import type { WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
@@ -7,7 +7,6 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { Sheet } from '@/ui/Sheet';
 import { Surface } from '@/ui/Surface';
-import { Toggle } from '@/ui/Toggle';
 import { haptics } from '@/utils/haptics';
 
 /** What each sleepable card runs on - why it might be worth putting to sleep. */
@@ -35,6 +34,10 @@ export function SleepCardsSheet({ visible, onClose }: { visible: boolean; onClos
   return (
     <Sheet visible={visible} onClose={onClose} title="Cards that sleep">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+        <Text style={[styles.intro, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+          A sleeping card stops asking for data and listening to your location until you open it (or the time you set to wake them).
+          Choose the ones that should sleep when you haven’t used them; the rest stay awake.
+        </Text>
         {eligible.map((type) => {
           const def = WIDGETS[type];
           const on = sleepTypes.includes(type);
@@ -47,7 +50,7 @@ export function SleepCardsSheet({ visible, onClose }: { visible: boolean; onClos
                   {RUNS_ON[type] ?? 'Runs on outside data'}
                 </Text>
               </View>
-              <Toggle
+              <Switch
                 value={on}
                 onValueChange={(next) => {
                   haptics.step();
@@ -72,6 +75,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 8,
     gap: 8,
+  },
+  intro: {
+    fontSize: 13,
+    lineHeight: 18,
+    paddingHorizontal: 4,
+    paddingBottom: 6,
   },
   row: {
     flexDirection: 'row',

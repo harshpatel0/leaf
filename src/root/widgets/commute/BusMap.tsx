@@ -9,7 +9,6 @@ import { breakAtLandmark } from '@/root/widgets/commute/buses';
 import { fitView, projector, viewMetres, viewPx, type MapView, type XY } from '@/root/widgets/commute/railGeometry';
 import type { Upcoming } from '@/root/widgets/commute/store';
 import { useGlide } from '@/root/widgets/commute/useGlide';
-import { createStyles } from '@/ui/styles';
 
 /** The view is never tighter than this (metres across). */
 const MIN_SPAN_M = 1200;
@@ -359,7 +358,7 @@ function BusMapDrawn({ table, rows, left = [], now, clock = now, height = 190, z
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   map: {
     borderRadius: 14,
     overflow: 'hidden',

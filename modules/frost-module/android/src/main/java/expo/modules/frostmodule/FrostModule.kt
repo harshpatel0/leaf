@@ -12,9 +12,6 @@ class FrostModule : Module() {
       Prop("source") { view: FrostView, source: String? ->
         view.setSource(source)
       }
-      Prop("sharp") { view: FrostView, sharp: Boolean? ->
-        view.setSharp(sharp ?: false)
-      }
     }
   }
 }

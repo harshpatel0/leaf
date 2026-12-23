@@ -1,6 +1,6 @@
 import { CloudRain, CloudSun, LocateFixed, Search, Sun, Sunrise, Sunset, Wind } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -16,7 +16,6 @@ import { moonPhase } from '@/root/widgets/weather/moon';
 import { TempChart } from '@/root/widgets/weather/TempChart';
 import { Surface } from '@/ui/Surface';
 import { pad } from '@/utils/formatTime';
-import { createStyles } from '@/ui/styles';
 
 interface WeatherData {
   place?: Place;
@@ -453,7 +452,7 @@ export const weatherWidget: WidgetDefinition = {
   },
 };
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   locate: {
     flexDirection: 'row',
     alignItems: 'center',

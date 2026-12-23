@@ -110,6 +110,10 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
   return (
     <Sheet visible={visible} onClose={onClose} title="Card data">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+        <Text style={[styles.intro, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+          What your cards have saved on this phone. An archived card’s data (what a card held when you archived it) is kept so it comes back if you add the card again - you choose which, if
+          there’s more than one. Clear it here to delete it for good.
+        </Text>
 
         {entries.length === 0 ? (
           <Text style={[styles.empty, { color: colors.textMuted, fontFamily: fonts.regular }]}>No cards are holding any data.</Text>
@@ -184,6 +188,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 8,
     gap: 8,
+  },
+  intro: {
+    fontSize: 13,
+    lineHeight: 18,
+    paddingHorizontal: 4,
+    paddingBottom: 6,
   },
   empty: {
     fontSize: 14,

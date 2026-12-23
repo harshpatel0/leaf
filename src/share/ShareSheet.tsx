@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Inbox, Popcorn, StickyNote, SquareCheck } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { serviceKey } from '@/data/connectionsStore';
 import { useColors } from '@/hooks/useColors';
@@ -13,7 +13,6 @@ import { finishShare } from '@/native/apps';
 import { Sheet, SHEET_OPEN_MS } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 /**
  * Save to Leaf, in its own transparent window over the app you shared from (see ShareRoot): what you shared from another app, with a place to put it - the Pocket (the default: sort it later), Notes, Tasks, or (when it looks like a
@@ -186,7 +185,7 @@ function ShareBody({ text, onDone }: { text: string; onDone: () => void }) {
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   body: { paddingHorizontal: 18, paddingTop: 4, gap: 12 },
   preview: { padding: 14 },
   previewText: { fontSize: 15, lineHeight: 21 },

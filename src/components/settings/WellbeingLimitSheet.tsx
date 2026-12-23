@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import {
@@ -14,7 +14,6 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 const MINUTE_CHOICES = [0, 5, 10, 15, 30, 45, 60, 90, 120, 180];
 const WAIT_CHOICES = [10, 15, 30, 60];
@@ -58,7 +57,7 @@ export function WellbeingLimitSheet({ packageName, onClose }: { packageName: str
     <Sheet visible={packageName !== null} onClose={onClose} title={app?.label ?? 'App limit'}>
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
         <Text style={[styles.usage, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-          {`Today: ${Math.round(used)} min, ${share}% of your phone time`}
+          {`Today: ${Math.round(used)} min · ${share}% of your phone time`}
         </Text>
         <Text style={[styles.header, { color: colors.textFaint, fontFamily: fonts.medium }]}>Mode</Text>
         {modes.map((mode) => {
@@ -151,7 +150,7 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   body: { maxHeight: 520 },
   content: { paddingHorizontal: 20, paddingBottom: 8 },
   header: {

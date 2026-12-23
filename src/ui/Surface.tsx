@@ -12,15 +12,27 @@ import {
 
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import type { SurfaceMaterial } from '@/consts/colors';
+import { accentParts, baseStyle, CARD_FILLS, colourfulParts, isColourful, isLightTheme, youParts, type AccentTone, SEE_THROUGH_CARD, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 import { useBlurTarget } from '@/context/BlurTargetContext';
 import { useBackgroundUri } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
 import { paletteFor, useColors, useIsLightTheme, useSeeThrough, useThemeVariant } from '@/hooks/useColors';
-import { corner, lookFor } from '@/interface/current';
-import type { InterfaceId, Paint, PaintContext } from '@/interface/types';
 
 export type { SurfaceMaterial };
+
+const PRESSED_ON_ACCENT = 'rgba(0, 0, 0, 0.12)';
+
+interface Paint {
+  /** Solid/translucent fill, or the tint over a blur. */
+  color: string;
+  /** When set, blur Canopy's background under `color` with this tint. */
+  blurTint: 'dark' | 'light' | 'default' | null;
+  border: string;
+  /** Extra layer shown while pressed (for fills that can't just swap color). */
+  pressedOverlay?: string;
+  /** Aurora: two colours drifting from the top left to the bottom right, over `color`. */
+  gradient?: [string, string];
+}
 
 /**
  * Whether frost is drawn here. Off-screen pages (and hidden veils) turn it
@@ -48,13 +60,72 @@ const FROST_VEIL = {
 
 const paintCache = new Map<string, Paint>();
 
-/** Material → paint, from the active interface style's look. Cached: every tile shares a few objects. */
-function paintFor(interfaceId: InterfaceId, material: SurfaceMaterial, ctx: PaintContext): Paint {
-  const { pressed, theme, surfaceStyle, accent, seed, canFrost, seeThrough, onCard } = ctx;
-  const key = `${interfaceId}|${theme === 'you' || theme === 'accent' ? seed : ''}|${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}|${seeThrough ? 1 : 0}|${onCard ? 1 : 0}`;
+/** Material → paint for a theme, style, accent and whether frosting is possible. Cached: every tile shares a few objects. */
+function paintFor(
+  material: SurfaceMaterial,
+  pressed: boolean,
+  theme: ThemeId,
+  surfaceStyle: SurfaceStyle,
+  accent: string,
+  canFrost: boolean,
+  seeThrough: boolean,
+  onCard: boolean,
+  seed: string,
+): Paint {
+  const key = `${theme === 'you' || theme === 'accent' ? seed : ''}|${material}|${pressed ? 1 : 0}|${theme}|${surfaceStyle}|${accent}|${canFrost ? 1 : 0}|${seeThrough ? 1 : 0}|${onCard ? 1 : 0}`;
   const cached = paintCache.get(key);
   if (cached) return cached;
-  const paint = lookFor(interfaceId).paint(material, paletteFor(interfaceId, ctx), ctx);
+  const colors = paletteFor(theme, surfaceStyle, accent, seeThrough, seed);
+  const base = baseStyle(surfaceStyle);
+  // Aurora and Pastel: tinted from the accent, no blur (so they are also lighter to draw than Glass).
+  const light = isLightTheme(theme, seed as AccentTone);
+  const colourful = isColourful(surfaceStyle) ? colourfulParts(surfaceStyle, accent, light) : null;
+  const press = light ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+  let paint: Paint;
+  switch (material) {
+    case 'card': {
+      if (colourful) {
+        paint = { color: colourful.card.fill, blurTint: null, border: colourful.card.border, gradient: colourful.card.gradient, pressedOverlay: pressed ? press : undefined };
+        break;
+      }
+      const you = theme === 'you' ? youParts(seed) : theme === 'accent' ? accentParts(accent, seed as AccentTone) : null;
+      const fill = you ? you.card[base] : CARD_FILLS[theme][base];
+      const blur = fill.blurTint !== null && canFrost;
+      // See-through: nothing to blur, so a firm tint keeps text on it readable.
+      const seeThroughTint = seeThrough ? (you?.seeThroughCard ?? SEE_THROUGH_CARD[theme]) : undefined;
+      paint = {
+        color: blur ? fill.tint : (seeThroughTint ?? fill.fallback),
+        blurTint: blur ? fill.blurTint : null,
+        border: fill.border,
+        pressedOverlay: pressed ? colors.glassHairline : undefined,
+      };
+      break;
+    }
+    case 'tile':
+      // Never a live blur: grids put dozens of tiles on screen and each blur view
+      // re-blurs the background every frame. Glass tiles are translucent instead.
+      paint = { color: pressed ? colors.tilePressed : colors.tile, blurTint: null, border: colors.tileBorder, gradient: pressed ? undefined : colourful?.tileGradient };
+      break;
+    case 'sheet':
+      paint = { color: colors.surface, blurTint: null, border: 'transparent' };
+      break;
+    case 'inset':
+      if (onCard) {
+        // On a card's glass, made like the app drawer's tiles: translucent in Glass, flat in Classic - never a solid black slab.
+        paint = { color: pressed ? colors.tilePressed : colors.tile, blurTint: null, border: colors.tileBorder };
+      } else {
+        paint = { color: pressed ? colors.tilePressed : colors.surfaceElevated, blurTint: null, border: 'transparent' };
+      }
+      break;
+    case 'accent':
+      paint = {
+        color: colors.accentText,
+        blurTint: null,
+        border: 'transparent',
+        pressedOverlay: pressed ? PRESSED_ON_ACCENT : undefined,
+      };
+      break;
+  }
   paintCache.set(key, paint);
   return paint;
 }
@@ -67,14 +138,13 @@ function usePaint(material: SurfaceMaterial, pressed: boolean): Paint {
   const seeThrough = useSeeThrough();
   // Plain property reads: every surface on screen re-runs its selectors on any uiStore
   // change (each page swipe), so building paintFor's cache key there was hundreds of strings.
-  const interfaceId = useUiStore((state) => state.interfaceId);
   const theme = useUiStore((state) => state.theme);
   const surfaceStyle = useUiStore((state) => state.surfaceStyle);
   const accent = useUiStore((state) => state.accent);
   const blurEnabled = useUiStore((state) => state.blurEnabled);
   const onCard = useContext(OnCardContext);
   const seed = useThemeVariant();
-  return paintFor(interfaceId, material, { pressed, theme, surfaceStyle, accent, seed, canFrost: blurEnabled && hasBlurTarget, seeThrough, onCard });
+  return paintFor(material, pressed, theme, surfaceStyle, accent, blurEnabled && hasBlurTarget, seeThrough, onCard, seed);
 }
 
 /**
@@ -97,11 +167,10 @@ export function SurfaceFill({
 }) {
   const paint = usePaint(material, pressed);
   const frostActive = useContext(BlurActiveContext);
-  const shape = { borderRadius: borderRadius === undefined ? undefined : corner(borderRadius), overflow: 'hidden' as const };
+  const shape = { borderRadius, overflow: 'hidden' as const };
 
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, shape]}>
-      {paint.cutout ? <Cutout active={frostActive} /> : null}
       {paint.blurTint ? <Frost tint={paint.blurTint} active={frostActive} /> : null}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: color ?? paint.color }]} />
       {paint.gradient && !color ? <Drift from={paint.gradient[0]} to={paint.gradient[1]} /> : null}
@@ -148,15 +217,6 @@ function Frost({ tint, active }: { tint: 'dark' | 'light' | 'default'; active: b
 }
 
 /**
- * A window onto the background picture: this surface's own slice of it, sharp, as if the page were cut away here.
- * The picture stays put while the surface scrolls and swipes over it. Draws nothing without a Leaf background.
- */
-export function Cutout({ active = true }: { active?: boolean }) {
-  const uri = useBackgroundUri();
-  return <FrostView sharp source={active ? uri : null} style={StyleSheet.absoluteFill} />;
-}
-
-/**
  * A frosted veil for the whole screen behind a menu: the blurred background (when Leaf draws one and blur is on)
  * under a tint - dark on the dark themes, light on the light ones. Without a background to blur it's the tint alone,
  * a little firmer, so what's behind it still recedes.
@@ -190,8 +250,8 @@ interface SurfaceBaseProps {
 /**
  * The one base surface everything is built on - cards, tiles, sheets, bars,
  * fields. It only paints a material behind its children; size, layout and
- * content are entirely the caller's. How each material looks is up to the active
- * interface style (`paint` in its look).
+ * content are entirely the caller's. Theme, Classic/Glass and blur rules live
+ * here and nowhere else.
  */
 export function Surface({
   material = 'card',
@@ -202,7 +262,7 @@ export function Surface({
   ...viewProps
 }: SurfaceBaseProps & Omit<ViewProps, 'style' | 'children'>) {
   return (
-    <View {...viewProps} style={[{ borderRadius: corner(radius) }, styles.clip, style]}>
+    <View {...viewProps} style={[{ borderRadius: radius }, styles.clip, style]}>
       <SurfaceFill material={material} borderRadius={radius} color={color} />
       {children}
     </View>
@@ -219,7 +279,7 @@ export function PressableSurface({
   ...pressableProps
 }: SurfaceBaseProps & Omit<PressableProps, 'style' | 'children'>) {
   return (
-    <Pressable {...pressableProps} style={[{ borderRadius: corner(radius) }, styles.clip, style]}>
+    <Pressable {...pressableProps} style={[{ borderRadius: radius }, styles.clip, style]}>
       {({ pressed }) => (
         <>
           <SurfaceFill material={material} pressed={pressed} borderRadius={radius} color={color} />

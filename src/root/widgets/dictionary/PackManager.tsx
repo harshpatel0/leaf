@@ -1,6 +1,6 @@
 import { Download, RefreshCw, Trash2, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -10,7 +10,6 @@ import { cancel, checkUpdate, formatBytes, install, labelOf, LANGUAGES, refreshP
 import { Surface } from '@/ui/Surface';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 /** A thin bar filled to `fraction` (0-1); with none known, a quarter-length bar that says "working". */
 export function ProgressBar({ fraction }: { fraction: number | null }) {
@@ -193,7 +192,7 @@ function Progress({ language, install: p }: { language: string; install: Install
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   wrap: { gap: 8 },
   row: { padding: 12, gap: 8 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },

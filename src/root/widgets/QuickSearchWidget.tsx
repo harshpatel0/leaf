@@ -3,7 +3,7 @@ import * as Linking from 'expo-linking';
 import { ChevronRight, Search } from 'lucide-react-native';
 import { GoogleLogo, YoutubeLogo } from 'phosphor-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { useConnectionsStore, type ServiceId } from '@/data/connectionsStore';
 import type { RootCard, WidgetType } from '@/data/rootStore';
@@ -16,8 +16,6 @@ import { searchYouTube, videoUrl, searchUrl as youtubeSearchUrl } from '@/root/w
 import { formatAgo } from '@/utils/formatTime';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
-import { Toggle } from '@/ui/Toggle';
 
 interface Recent {
   q: string;
@@ -194,7 +192,7 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
       <>
         {engine.inline ? <ConnectionsRow services={[engine.inline.service]} /> : null}
         <SettingRow label="Remember searches">
-          <Toggle
+          <Switch
             value={remember}
             onValueChange={(on) => update(on ? { remember: true } : { remember: false, recent: [] })}
             trackColor={{ false: colors.borderStrong, true: colors.accent }}
@@ -258,7 +256,7 @@ export const youtubeWidget = makeQuickSearch({
   },
 });
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   gap: {
     gap: 12,
   },

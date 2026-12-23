@@ -1,10 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useSettingsSearchQuery } from '@/context/SettingsSearchContext';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { SettingMediaView } from '@/ui/SettingMediaView';
-import { Toggle } from '@/ui/Toggle';
 
 interface BaseRowProps {
   label: string;
@@ -65,7 +64,7 @@ export function Row(props: RowProps) {
         ) : null}
       </View>
       {props.variant === 'toggle' ? (
-        <Toggle
+        <Switch
           value={props.value}
           onValueChange={props.onValueChange}
           trackColor={{ false: colors.borderStrong, true: colors.accent }}

@@ -53,10 +53,14 @@ export type BasePalette = Omit<ColorPalette, 'accent' | 'accentText' | 'accentIn
 export type BaseStyle = 'classic' | 'glass';
 
 /** Aurora and Pastel are coloured from the accent instead (see colourfulParts); the rest of the theme is Classic's. */
-export type RatioSurfaceStyle = BaseStyle | 'aurora' | 'pastel';
-export type MetroSurfaceStyle = 'wallpaper' | 'cutouts';
-/** How tiles and cards are drawn: each interface style offers its own (see `surfaceStyles` in its look). */
-export type SurfaceStyle = RatioSurfaceStyle | MetroSurfaceStyle;
+export type SurfaceStyle = BaseStyle | 'aurora' | 'pastel';
+
+export const SURFACE_STYLE_LABEL: Record<SurfaceStyle, string> = {
+  classic: 'Classic',
+  glass: 'Glass',
+  aurora: 'Aurora',
+  pastel: 'Pastel',
+};
 
 /** The hand-made style a surface style is built on (Aurora and Pastel start from Classic). */
 export const baseStyle = (style: SurfaceStyle): BaseStyle => (style === 'glass' ? 'glass' : 'classic');
@@ -443,7 +447,7 @@ export const TILE_FILLS: Record<ThemeId, Record<BaseStyle, TileFills>> = {
 };
 
 /**
- * What the base `Surface` paints, by material (as Ratio draws them; each interface style has its own `paint`):
+ * What the base `Surface` paints, by material:
  * - `card`: Root widgets, pinned strips, the bottom bar. Follows the theme - 
  *   Dark/Light blur Canopy's background under a black/white tint; Focus is fully
  *   black, Sun fully off-white.
@@ -514,7 +518,7 @@ export const SEE_THROUGH_GLASS_TILES: Partial<Record<ThemeId, TileFills>> = {
 };
 
 /** The page's tint over the background picture: Classic tints it, Glass leaves the picture untouched. */
-export function pageBackground(theme: ThemeId, style: RatioSurfaceStyle): string {
+export function pageBackground(theme: ThemeId, style: SurfaceStyle): string {
   if (THEME_SHOWS_WALLPAPER[theme] && style === 'glass') return 'transparent';
   return BASE_PALETTE_BY_THEME[theme].background;
 }
@@ -522,12 +526,7 @@ export function pageBackground(theme: ThemeId, style: RatioSurfaceStyle): string
 /** Ratio's signature lime. */
 export const DEFAULT_ACCENT = '#E4FF3A';
 
-export interface AccentPreset {
-  name: string;
-  value: string;
-}
-
-export const ACCENT_PRESETS: AccentPreset[] = [
+export const ACCENT_PRESETS: { name: string; value: string }[] = [
   { name: 'Lime', value: DEFAULT_ACCENT },
   { name: 'Amber', value: '#FFB930' },
   { name: 'Coral', value: '#FF6B5A' },
@@ -540,6 +539,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
   ...(SYSTEM_COLORS.accent1_200 ? [{ name: 'System', value: SYSTEM_COLORS.accent1_200 }] : []),
 ];
 
+/** Black or white, whichever reads better on `hex` (WCAG relative luminance). */
 /** `hex` mixed toward black by `amount` (0-1). */
 export function darken(hex: string, amount: number): string {
   const match = /^#?([0-9a-f]{6})$/i.exec(hex);
@@ -549,19 +549,14 @@ export function darken(hex: string, amount: number): string {
   return `#${channel(16)}${channel(8)}${channel(0)}`;
 }
 
-/** WCAG relative luminance, 0 (black) to 1 (white); null if `hex` isn't a six-digit colour. */
-export function luminance(hex: string): number | null {
+export function inkFor(hex: string): string {
   const match = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!match) return null;
+  if (!match) return '#000000';
   const n = parseInt(match[1], 16);
   const channel = (c: number) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   };
-  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
-}
-
-/** Black or white, whichever reads better on `hex`. */
-export function inkFor(hex: string): string {
-  return (luminance(hex) ?? 1) > 0.4 ? '#0A0A0A' : '#FFFFFF';
+  const luminance = 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+  return luminance > 0.4 ? '#0A0A0A' : '#FFFFFF';
 }

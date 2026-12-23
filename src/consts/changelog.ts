@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.14.0',
+    date: '2026-12-23',
+    changes: [
+      { kind: 'removed', text: 'Metro is gone: it didn’t suit Leaf. Leaf is back to its one look, with the theme, accent and font you had before switching. Your pins and drawers stay.' },
+      { kind: 'removed', text: 'Open Sans, which came with Metro. If you were using it, Leaf goes back to Jost.' },
+    ],
+  },
+  {
     version: '1.13.1',
     date: '2026-12-22',
     changes: [

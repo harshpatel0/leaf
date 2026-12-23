@@ -8,7 +8,6 @@ import {
   EyeOff,
   Home,
   LayoutPanelLeft,
-  LayoutTemplate,
   MessageCircle,
   Image as ImageIcon,
   KeyRound,
@@ -53,6 +52,7 @@ import {
   BackHandler,
   Linking,
   PermissionsAndroid,
+  StyleSheet,
   Text,
   View,
 } from "react-native";
@@ -76,9 +76,12 @@ import { HiddenAppsSheet } from "@/components/settings/HiddenAppsSheet";
 import { LiveHiddenSheet } from "@/components/settings/LiveHiddenSheet";
 import { IconPackSheet } from "@/components/settings/IconPackSheet";
 import {
+  ACCENT_PRESETS,
+  SURFACE_STYLE_LABEL,
   type AccentTone,
   THEME_LABEL,
   THEME_ORDER,
+  type SurfaceStyle,
 } from "@/consts/colors";
 import {
   FONT_FAMILY_LABEL,
@@ -101,11 +104,7 @@ import { useIconPackStore } from "@/data/iconPackStore";
 import { GLANCE_SOURCES } from "@/glance/sources";
 import { useUiStore, type FolderOpenStyle, type IconSource } from "@/data/uiStore";
 import { useColors } from "@/hooks/useColors";
-import { useFontFamily, useHeadingStyle } from "@/hooks/useFontFamily";
-import { useLook } from "@/interface/current";
-import { InterfaceBoundary } from "@/interface/InterfaceBoundary";
-import { INTERFACE_ORDER, LOOKS } from "@/interface/looks";
-import { INTERFACES } from "@/interface/registry";
+import { useFontFamily } from "@/hooks/useFontFamily";
 import { backupToFile, confirmRestore } from "@/data/backup";
 import { isLockAccessEnabled, openAccessibilitySettings, restartApp } from "@/native/apps";
 import { hasNotificationAccess, setDemoMode, setSmsCodes } from "@/native/notifications";
@@ -120,10 +119,7 @@ import { toast } from "@/ui/toast";
 import { CardSettingsPane } from "@/root/CardFrame";
 import { BlurOverlay, PressableSurface, Surface } from "@/ui/Surface";
 
-import { createStyles } from "@/ui/styles";
-
 type SheetId =
-  | "interface"
   | "pullDown"
   | "theme"
   | "surface"
@@ -161,13 +157,22 @@ const PAGES: {
   { id: "cards", title: "Cards & data", description: "Connections, which cards are on, saved data, idle cards", Icon: ListChecks },
   { id: "apps", title: "Apps & access", description: "Hidden apps, Digital Wellbeing, permissions", Icon: EyeOff },
   { id: "assistant", title: "Leaf Assistant", description: "Voice, search, pull down and lookups", Icon: Sparkles },
-  { id: "glance", title: "At a Glance", description: "What shows up, and where", Icon: Layers },
+  { id: "glance", title: "At a Glance", description: "The card on Tiles, what shows up in it and the pulled-down list", Icon: Layers },
   { id: "backup", title: "Backup & advanced", description: "Back up, restore and the connection log", Icon: Database },
   { id: "about", title: "About Leaf", description: "What’s new, tour, restart", Icon: History },
 ];
 
+const THEME_DESCRIPTION = {
+  light: "Your wallpaper under a light tint",
+  dark: "Your wallpaper under a dark tint",
+  focus: "Pure black, no wallpaper",
+  sun: "Pure white, no wallpaper",
+  accent: "Your accent colour, darkened or lightened, no wallpaper",
+  you: "Tinted from your system wallpaper (Android 12+)",
+} as const;
+
 const PAUSE_IDLE_OPTIONS: SheetOption<string>[] = [
-  { value: "0", label: "Never" },
+  { value: "0", label: "Never", description: "Cards keep updating until you switch them off" },
   { value: "5", label: "After 5 minutes" },
   { value: "15", label: "After 15 minutes" },
   { value: "30", label: "After 30 minutes" },
@@ -200,19 +205,42 @@ function wakeLabel(minutes: number): string {
 
 const PULL_DOWN_OPTIONS: SheetOption<PullDownMode>[] = [
   { value: "off", label: "Off", description: "No pull-down" },
-  { value: "camera", label: "From the camera", description: "Pull down from just under it" },
+  { value: "camera", label: "From the camera", description: "Grab just under the camera and pull a blob down." },
 ];
 
 const FOLDER_OPEN_OPTIONS: SheetOption<FolderOpenStyle>[] = [
-  { value: "full", label: "Fill the pinned area", description: "Takes over the bottom of the screen" },
-  { value: "bubbles", label: "Bubbles", description: "Apps spring out above the folder" },
-  { value: "inline", label: "Inline", description: "Apps open beside the folder" },
+  { value: "full", label: "Fill the pinned area", description: "Like One UI: the folder takes over the whole bottom area. Drag tiles to rearrange" },
+  { value: "bubbles", label: "Bubbles", description: "The apps spring out above the folder as floating bubbles" },
+  { value: "inline", label: "Inline", description: "The apps open beside the folder, pushing the other tiles along" },
 ];
 const FOLDER_OPEN_LABEL: Record<FolderOpenStyle, string> = { full: "Fill pinned area", bubbles: "Bubbles", inline: "Inline" };
 
 const ACCENT_TONE_OPTIONS: SheetOption<AccentTone>[] = [
-  { value: "dark", label: "Darkened", description: "A deep shade of your accent" },
-  { value: "light", label: "Lightened", description: "A soft tint of your accent" },
+  { value: "dark", label: "Darkened", description: "A deep shade of your accent - treated as a dark theme" },
+  { value: "light", label: "Lightened", description: "A soft tint of your accent - treated as a light theme" },
+];
+
+const SURFACE_OPTIONS: SheetOption<SurfaceStyle>[] = [
+  {
+    value: "classic",
+    label: "Classic",
+    description: "Flat, solid tiles - Ratio 2 & 3",
+  },
+  {
+    value: "glass",
+    label: "Glass",
+    description: "Frosted, see-through tiles - Ratio 4",
+  },
+  {
+    value: "aurora",
+    label: "Aurora",
+    description: "Tiles and cards tinted from your accent, drifting from one hue into the next",
+  },
+  {
+    value: "pastel",
+    label: "Pastel",
+    description: "Soft, flat tints of your accent - no blur, so it is also light to draw",
+  },
 ];
 
 const ICON_SOURCE_LABEL: Record<IconSource, string> = {
@@ -222,14 +250,16 @@ const ICON_SOURCE_LABEL: Record<IconSource, string> = {
 };
 
 const ICON_SOURCE_OPTIONS: SheetOption<IconSource>[] = [
-  { value: "system", label: "System" },
+  { value: "system", label: "System", description: "Each app’s own icon" },
   {
     value: "lineart",
     label: "Line art",
+    description: "Monochrome outline icons",
   },
   {
     value: "iconpack",
     label: "Icon packs",
+    description: "From the icon packs you choose",
   },
 ];
 
@@ -301,25 +331,7 @@ function confirmBackup() {
     );
 }
 
-const INTERFACE_OPTIONS = INTERFACE_ORDER.map((id) => ({
-  value: id,
-  label: LOOKS[id].label,
-  description: LOOKS[id].description,
-}));
-
 export default function SettingsScreen() {
-  return (
-    <InterfaceBoundary>
-      <Settings />
-    </InterfaceBoundary>
-  );
-}
-
-function Settings() {
-  const look = useLook();
-  const setInterface = useUiStore((state) => state.setInterface);
-  const InterfaceSettings = INTERFACES[look.id].Settings;
-  const heading = useHeadingStyle();
   const blurEnabled = useUiStore((state) => state.blurEnabled);
   const setBlurEnabled = useUiStore((state) => state.setBlurEnabled);
   const iconSource = useUiStore((state) => state.iconSource);
@@ -420,8 +432,8 @@ function Settings() {
   const [embeddingBytes] = useState(() => embeddingState()?.shippedBytes ?? 0);
   const embeddingDescription =
     embeddingBytes <= 0
-      ? "Not in this build of Leaf"
-      : `${(embeddingBytes / 1_000_000).toFixed(1)} MB, runs on this phone only`;
+      ? "Understands more ways of saying things (“cross bread off the shopping list”). This build of Leaf doesn’t include it"
+      : `A small model that understands more ways of saying things (“cross bread off the shopping list”). About ${(embeddingBytes / 1_000_000).toFixed(1)} MB, unpacked from Leaf when you switch it on and deleted when you switch it off. It runs on this phone and never goes online`;
   const switchEmbedding = (on: boolean) => {
     if (!on) {
       setEmbeddingModel(false);
@@ -548,6 +560,7 @@ function Settings() {
       return {
         value: id,
         label: THEME_LABEL[id],
+        description: THEME_DESCRIPTION[id],
         icon: <Icon size={20} color={colors.textMuted} />,
       };
     });
@@ -560,7 +573,7 @@ function Settings() {
 
   const ThemeIcon = THEME_ICON[theme];
   const accentName =
-    look.accents.find(
+    ACCENT_PRESETS.find(
       (preset) => preset.value.toLowerCase() === accent.toLowerCase(),
     )?.name ?? "Custom";
 
@@ -594,13 +607,10 @@ function Settings() {
         ) : null}
         <Text
           numberOfLines={1}
-          adjustsFontSizeToFit
           style={[
             styles.title,
-            { marginRight: 12 },
             { fontFamily: fonts.heavy, color: colors.text },
             page !== null && !searching && { marginLeft: 14 },
-            heading,
           ]}
         >
           {searching ? "Settings" : pageTitle}
@@ -657,7 +667,11 @@ function Settings() {
             variant="toggle"
             icon={<Lock size={18} color={colors.textMuted} />}
             label="Double tap to lock"
-            description={doubleTapLock && !lockAccess ? "Needs Accessibility access" : undefined}
+            description={
+              doubleTapLock && !lockAccess
+                ? "Needs Accessibility access - switch Leaf on in Android’s settings (toggle off and on to open them)"
+                : undefined
+            }
             keywords="lock screen sleep double tap accessibility"
             value={doubleTapLock}
             onValueChange={setDoubleTapLock}
@@ -669,14 +683,6 @@ function Settings() {
           {on("look") ? (
             <>
           <Row variant="header" label="Look" />
-          <Row
-            variant="nav"
-            icon={<LayoutTemplate size={18} color={colors.textMuted} />}
-            label="Interface style"
-            keywords="metro ratio windows phone live tiles style interface theme skin look"
-            value={look.label}
-            onPress={() => setSheet("interface")}
-          />
           <Row
             variant="nav"
             icon={<ThemeIcon size={18} color={colors.textMuted} />}
@@ -698,9 +704,9 @@ function Settings() {
           <Row
             variant="nav"
             icon={<LayoutGrid size={18} color={colors.textMuted} />}
-            label={look.surfaceStyleLabel}
-            keywords={`surface style ${look.surfaceStyles.map((s) => s.label).join(" ")} frosted tile`}
-            value={look.surfaceStyles.find((s) => s.value === surfaceStyle)?.label}
+            label="Surface style"
+            keywords="classic glass frosted tile"
+            value={SURFACE_STYLE_LABEL[surfaceStyle]}
             onPress={() => setSheet("surface")}
           />
           <Row
@@ -726,6 +732,7 @@ function Settings() {
             variant="toggle"
             icon={<Minimize2 size={18} color={colors.textMuted} />}
             label="Close animation"
+            description="Coming home, the app shrinks back into its tile · off: Android's own animation, and the tile gives a little bounce"
             keywords="launch return home transition app closing"
             value={closeAnimation}
             onValueChange={(on) => useUiStore.getState().setCloseAnimation(on)}
@@ -735,6 +742,7 @@ function Settings() {
             variant="nav"
             icon={<ImageIcon size={18} color={colors.textMuted} />}
             label="Background"
+            description="Light & Dark themes"
             keywords="wallpaper photo unsplash blur"
             value={backgroundLabel}
             onPress={() => setSheet("background")}
@@ -753,8 +761,6 @@ function Settings() {
             />
           ) : null}
 
-          {InterfaceSettings ? <InterfaceSettings /> : null}
-
             </>
           ) : null}
 
@@ -765,25 +771,24 @@ function Settings() {
             variant="toggle"
             icon={<Rows3 size={18} color={colors.textMuted} />}
             label="Use drawers"
+            description="Off: Tiles shows only your pinned tiles and pinned cards"
             keywords="drawers folders categories tiles pinned only"
             value={useDrawers}
             onValueChange={(on) => useUiStore.getState().setUseDrawers(on)}
           />
-          {look.features.drawerPosition ? (
-            <Row
-              variant="nav"
-              icon={<LayoutPanelLeft size={18} color={colors.textMuted} />}
-              label="Drawer position"
-              keywords="align layout place drawers"
-              value={DRAWER_POSITION_LABEL(drawerVertical, drawerHorizontal)}
-              onPress={() => setSheet("drawerPosition")}
-            />
-          ) : null}
+          <Row
+            variant="nav"
+            icon={<LayoutPanelLeft size={18} color={colors.textMuted} />}
+            label="Drawer position"
+            keywords="align layout place drawers"
+            value={DRAWER_POSITION_LABEL(drawerVertical, drawerHorizontal)}
+            onPress={() => setSheet("drawerPosition")}
+          />
           <Row
             variant="toggle"
             icon={<LayoutGrid size={18} color={colors.textMuted} />}
             label="Widgets match the theme"
-            description="Android 14 and up"
+            description="Android widgets that use Material You colours are recoloured to Leaf's theme (Android 14 and up). Others keep their own look"
             keywords="android widgets colour color theme material you dark light recolor"
             value={widgetsMatchTheme}
             onValueChange={(on) => useUiStore.getState().setWidgetsMatchTheme(on)}
@@ -792,6 +797,7 @@ function Settings() {
             variant="nav"
             icon={<Rows3 size={18} color={colors.textMuted} />}
             label="How folders open"
+            description="A pinned folder's tiles: filling the pinned area, springing out as bubbles, or inline beside it"
             keywords="folder bubbles floating inline full screen fullscreen one ui open burst shelf pinned rearrange"
             value={FOLDER_OPEN_LABEL[folderOpen]}
             onPress={() => setSheet("folderOpen")}
@@ -803,27 +809,24 @@ function Settings() {
             keywords="drawers sort organise organize categories"
             onPress={() => setSheet("autoCategorise")}
           />
-          {look.features.pinnedTray ? (
-            <>
-            <Row
-              variant="toggle"
-              icon={<ChevronsUp size={18} color={colors.textMuted} />}
-              label="Tuck pinned tiles away"
-              keywords="hide pinned apps swipe up tray dock"
-              value={hidePinnedTiles}
-              onValueChange={setHidePinnedTiles}
-            />
+          <Row
+            variant="toggle"
+            icon={<ChevronsUp size={18} color={colors.textMuted} />}
+            label="Tuck pinned tiles away"
+            keywords="hide pinned apps swipe up tray dock"
+            value={hidePinnedTiles}
+            onValueChange={setHidePinnedTiles}
+          />
           {hidePinnedTiles ? (
             <Row
               variant="toggle"
               icon={<ChevronsUp size={18} color={colors.textMuted} />}
-              label="Keep the tray as I left it"
+              label="Remember pull out drawer state"
+              description="On: the pinned tiles stay as you left them - up or tucked - across pages and apps. Off: they tuck themselves away when you change page or come back from an app"
               keywords="remember pull out drawer tray pinned tiles tuck state auto open close"
               value={rememberPullOut}
               onValueChange={(on) => useUiStore.getState().setRememberPullOut(on)}
             />
-          ) : null}
-            </>
           ) : null}
 
             </>
@@ -831,19 +834,16 @@ function Settings() {
 
           {on("look") ? (
             <>
-          {look.features.frost ? (
-            <>
-              <Row variant="header" label="Performance" />
-              <Row
-                variant="toggle"
-                icon={<Sparkles size={18} color={colors.textMuted} />}
-                label="Frosted surfaces"
-                keywords="blur frost glass performance"
-                value={blurEnabled}
-                onValueChange={setBlurEnabled}
-              />
-            </>
-          ) : null}
+          <Row variant="header" label="Performance" />
+          <Row
+            variant="toggle"
+            icon={<Sparkles size={18} color={colors.textMuted} />}
+            label="Frosted surfaces"
+            description="Bar, tiles and widgets blur the background behind them · needs a Leaf background · off is lighter"
+            keywords="blur frost glass performance"
+            value={blurEnabled}
+            onValueChange={setBlurEnabled}
+          />
 
             </>
           ) : null}
@@ -851,16 +851,15 @@ function Settings() {
           {on("root") ? (
             <>
           <Row variant="header" label="Root" />
-          {look.features.pinnedStrip ? (
-            <Row
-              variant="toggle"
-              icon={<Pin size={18} color={colors.textMuted} />}
-              label="Keep pinned cards on screen"
-              keywords="pinned strip live root top"
-              value={pinnedStripOnRoot}
-              onValueChange={setPinnedStripOnRoot}
-            />
-          ) : null}
+          <Row
+            variant="toggle"
+            icon={<Pin size={18} color={colors.textMuted} />}
+            label="Keep pinned cards on screen"
+            description="The pinned strip stays at the top of every page, like the search bar · off: it lives on Tiles"
+            keywords="pinned strip live root top"
+            value={pinnedStripOnRoot}
+            onValueChange={setPinnedStripOnRoot}
+          />
           <Row
             variant="toggle"
             icon={<Rows3 size={18} color={colors.textMuted} />}
@@ -873,6 +872,7 @@ function Settings() {
             variant="toggle"
             icon={<Rows3 size={18} color={colors.textMuted} />}
             label="Pinned cards in the Cards menu"
+            description="The menu on Root’s left edge lists each card as its pinned strip, with live info · off: just each widget’s name"
             keywords="cards menu jump flyout pinned strip list names root"
             value={jumpPinnedLook}
             onValueChange={(on) => useUiStore.getState().setJumpPinnedLook(on)}
@@ -889,6 +889,7 @@ function Settings() {
             variant="toggle"
             icon={<BellRing size={18} color={colors.textMuted} />}
             label="Live notifications for running cards"
+            description="A running timer or stopwatch, a flight in the air and live games show in your notifications (Live Updates on Android 16)"
             keywords="live update notification ongoing timer flight sports"
             value={ownLiveUpdates}
             onValueChange={(on) => useUiStore.getState().setOwnLiveUpdates(on)}
@@ -897,6 +898,7 @@ function Settings() {
             variant="toggle"
             icon={<Pin size={18} color={colors.textMuted} />}
             label="Show pinned widgets in Root"
+            description="As full cards in the feed · off: pinned ones live only in the strip"
             value={showPinnedInRoot}
             onValueChange={setShowPinnedInRoot}
           />
@@ -904,6 +906,7 @@ function Settings() {
             variant="toggle"
             icon={<RadioIcon size={18} color={colors.textMuted} />}
             label="Automatically pin live notifications"
+            description="What's playing, downloads, timers and rides show at the top of Tiles"
             keywords="live notification media music pinned"
             value={autoPinLive}
             onValueChange={setAutoPinLive}
@@ -912,6 +915,7 @@ function Settings() {
             variant="toggle"
             icon={<RadioIcon size={18} color={colors.textMuted} />}
             label="Progress bars as live notifications"
+            description="Downloads, uploads and anything else showing a progress bar appear on the Live card · hide an app with Hidden from Live"
             keywords="live notification progress bar download upload"
             value={progressAsLive}
             onValueChange={(on) => useUiStore.getState().setProgressAsLive(on)}
@@ -942,6 +946,7 @@ function Settings() {
             variant="nav"
             icon={<KeyRound size={18} color={colors.textMuted} />}
             label="Connections"
+            description="Keys for the services cards use - Google Maps, TomTom, TMDB, YouTube - shared by every card"
             keywords="api key keys google maps tomtom tmdb youtube traffic popcorn commute transtrack services"
             value={
               connectedCount === 0
@@ -955,6 +960,7 @@ function Settings() {
             variant="nav"
             icon={<ListChecks size={18} color={colors.textMuted} />}
             label="Cards"
+            description="Choose which cards Leaf offers - switched-off ones leave the chips, search and Add widget, and their cards leave Root"
             keywords="cards widgets enable disable hide show turn on off toggle root"
             value={disabledCards === 0 ? "All on" : `${disabledCards} off`}
             onPress={() => useRootSheetStore.getState().setCardsOpen(true)}
@@ -964,6 +970,7 @@ function Settings() {
             variant="nav"
             icon={<Database size={18} color={colors.textMuted} />}
             label="Card data"
+            description="What your cards have saved - notes, lists, what you’ve watched - and clearing it"
             keywords="card data storage saved notes todo watched clear erase delete forget reset privacy"
             value={cardDataCount === 0 ? "None" : `${cardDataCount} card${cardDataCount === 1 ? "" : "s"}`}
             onPress={() => setSheet("cardData")}
@@ -973,6 +980,7 @@ function Settings() {
             variant="nav"
             icon={<Power size={18} color={colors.textMuted} />}
             label="Switch idle cards off"
+            description="Cards you choose turn themselves off after you haven't used them for this long, to save battery and requests · off cards keep their place and pin, and come back when expanded"
             keywords="idle pause deactivate battery polling requests auto off cards"
             value={idleLabel(pauseIdleMinutes)}
             onPress={() => setSheet("pauseIdle")}
@@ -983,6 +991,7 @@ function Settings() {
                 variant="nav"
                 icon={<Power size={18} color={colors.textMuted} />}
                 label="Cards that sleep"
+                description="Choose which ones: the ones on live outside data or your location - Transperth, nearby traffic, GPS - or any other · the rest stay awake"
                 keywords="sleep idle pause which cards choose commute transtrack traffic gps weather"
                 value={`${sleepTypeCount} card${sleepTypeCount === 1 ? "" : "s"}`}
                 onPress={() => setSheet("sleepCards")}
@@ -991,6 +1000,7 @@ function Settings() {
                 variant="nav"
                 icon={<Clock size={18} color={colors.textMuted} />}
                 label="Turn them back on at"
+                description="Cards switched off by the timer wake up at this time each day · ones you switched off yourself stay off"
                 keywords="schedule wake reactivate morning time"
                 value={wakeLabel(wakeAtMinutes)}
                 onPress={() => pickWakeTime(wakeAtMinutes)}
@@ -1038,6 +1048,11 @@ function Settings() {
             variant="nav"
             icon={<Layers size={18} color={colors.textMuted} />}
             label="Icon packs"
+            description={
+              iconSource === "iconpack"
+                ? undefined
+                : "Picking one switches Icon style to Icon packs"
+            }
             value={
               selectedPackCount === 0 ? "None" : `${selectedPackCount} selected`
             }
@@ -1078,6 +1093,7 @@ function Settings() {
             variant="toggle"
             icon={<Search size={18} color={colors.textMuted} />}
             label="Find hidden apps in search"
+            description="They stay out of Tiles and the Drawer, but searching by name still finds them"
             keywords="hidden search show"
             value={searchHiddenApps}
             onValueChange={(on) =>
@@ -1088,6 +1104,7 @@ function Settings() {
             variant="toggle"
             icon={<Search size={18} color={colors.textMuted} />}
             label="Find hidden apps’ shortcuts"
+            description="Search shows their shortcuts (a new chat, an incognito tab) even when the apps don’t show"
             keywords="hidden search shortcuts"
             value={searchHiddenShortcuts}
             onValueChange={(on) =>
@@ -1141,7 +1158,7 @@ function Settings() {
               />
             }
             label="Text messages (for codes)"
-            description="To find verification codes"
+            description="Optional: lets Leaf read verification codes from texts, since Android hides them from notifications"
             keywords="sms text messages codes otp verification permission bank"
             value={smsAccessGranted ? "Granted" : "Grant"}
             onPress={() => {
@@ -1187,7 +1204,7 @@ function Settings() {
             variant="toggle"
             icon={<KeyRound size={18} color={colors.textMuted} />}
             label="Read codes from texts"
-            description="Only the code is kept, for ten minutes"
+            description="Android hides codes from notifications, so Leaf reads the text itself. Only the code is kept, for ten minutes"
             keywords="at a glance verification codes sms text message otp bank westpac sensitive hidden permission"
             value={smsCodes}
             onValueChange={(on) => {
@@ -1200,7 +1217,7 @@ function Settings() {
             variant="nav"
             icon={<Layers size={18} color={colors.textMuted} />}
             label="Choose apps"
-            description="Whose notifications Other apps shows"
+            description="Whose notifications are forwarded by Other apps, like a bank or a transit app"
             keywords="at a glance apps forward service alerts notifications"
             value={glanceApps.length === 0 ? "None" : String(glanceApps.length)}
             onPress={() => setSheet("glanceApps")}
@@ -1209,7 +1226,7 @@ function Settings() {
             variant="toggle"
             icon={<MessageCircle size={18} color={colors.textMuted} />}
             label="Cheeky empty lines"
-            description="When there’s nothing to show"
+            description="When the pulled-down At a Glance is empty, allow a few jokes that poke at you a little (like “very unpopular”)"
             keywords="messages empty no messages jokes funny cheeky humour"
             value={cheekyEmpty}
             onValueChange={(on) => useUiStore.getState().setCheekyEmpty(on)}
@@ -1231,7 +1248,7 @@ function Settings() {
             variant="nav"
             icon={<Upload size={18} color={colors.textMuted} />}
             label="Restore from a file"
-            description="Replaces your current setup"
+            description="Replaces your setup with a backup, then restarts Leaf"
             keywords="restore import backup file"
             onPress={confirmRestore}
           />
@@ -1241,6 +1258,7 @@ function Settings() {
             variant="toggle"
             icon={<ScrollText size={18} color={colors.textMuted} />}
             label="Connection log"
+            description="Keep a log of every request Leaf makes - what it's for, where it went, how it was started, how long it took and what came back - to see what's asking for what · stays on this phone, keys hidden"
             keywords="connection log requests network debug api http status polling endpoint advanced"
             value={connectionLog}
             onValueChange={(on) => useUiStore.getState().setConnectionLog(on)}
@@ -1290,6 +1308,7 @@ function Settings() {
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Use it for Root’s search"
+                description="Tapping Root’s search bar opens Leaf Assistant instead. It answers as you type, and commands like “timer 5m” still work"
                 keywords="assistant replace root search bar command line instead"
                 value={assistantSearch}
                 onValueChange={(on) => useAssistantStore.getState().setReplaceSearch(on)}
@@ -1298,6 +1317,7 @@ function Settings() {
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Look things up without a card"
+                description="Ask about something you haven’t got a card for (“is there traffic?”, “weather in Nairobi”) and Leaf fetches the answer the way that card would - nothing is added to Root, and you can keep it as a real card afterwards. It goes online, so it runs only when you press go"
                 keywords="assistant temporary lookup without card resolve missing traffic weather commute nairobi"
                 value={assistantTemp}
                 onValueChange={(on) => useAssistantStore.getState().setTempCards(on)}
@@ -1306,6 +1326,7 @@ function Settings() {
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Use data from cards that aren’t on Root"
+                description="Off: Leaf Assistant only uses the cards on Root and what you say (“next train from Claremont”, “traffic to Fremantle”), and tells you when it needs one. On: it can also read what cards that aren’t on Root left saved on this phone - your saved drive, stations, stocks. Nothing is recovered from anywhere else, and you can delete what’s archived in Settings → Root → Card data"
                 keywords="assistant cards not on root deleted saved data archive remembered privacy card data erase"
                 value={assistantDeleted}
                 onValueChange={(on) => useAssistantStore.getState().setUseDeleted(on)}
@@ -1314,7 +1335,7 @@ function Settings() {
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Speak answers to voice questions"
-                description="Listens on this phone only. Needs Android 13"
+                description="Tap the mic in Leaf Assistant and ask out loud: it listens on this phone only (Android 13+ with an offline speech pack - nothing is sent anywhere), and reads the answer back. Typed questions stay silent"
                 keywords="assistant voice speak talk microphone mic listen speech text to speech read aloud"
                 value={assistantSpeaks}
                 onValueChange={(on) => useAssistantStore.getState().setSpeakReplies(on)}
@@ -1331,8 +1352,8 @@ function Settings() {
               <Row
                 variant="toggle"
                 icon={<Ban size={18} color={colors.textMuted} />}
-                label="Search the web"
-                description="Goes online (DuckDuckGo, Wikipedia) when you press go"
+                label="Allow Leaf Assistant to search for stuff using DuckDuckGo and Wikipedia"
+                description="Instead of saying it can only work with your cards, a question Leaf Assistant can’t place is looked up on DuckDuckGo (and Wikipedia, when DuckDuckGo has nothing) and it shows what it finds - marked at the bottom as coming from an external source, since it isn’t Leaf Assistant itself answering. It goes online, only when you press go"
                 keywords="assistant search stuff duckduckgo web random questions answer anything lookup untrusted"
                 value={assistantAnything}
                 onValueChange={(on) => useAssistantStore.getState().setAnswerAnything(on)}
@@ -1341,7 +1362,11 @@ function Settings() {
                 variant="toggle"
                 icon={<Ban size={18} color={colors.textMuted} />}
                 label="Resolve unknown responses using NaaS"
-                description={noCardOn ? "Goes online (naas.isalman.dev)" : "Needs the No card"}
+                description={
+                  noCardOn
+                    ? "When a question can’t be resolved, the answer comes from the No card instead - the one thing here that goes online (naas.isalman.dev)"
+                    : "Needs the No card - it’s switched off (Leaf → Cards)"
+                }
                 keywords="naas no card unknown unresolved fallback assistant"
                 value={naasChosen && noCardOn}
                 onValueChange={(on) => {
@@ -1383,7 +1408,7 @@ function Settings() {
             variant="toggle"
             icon={<Clapperboard size={18} color={colors.textMuted} />}
             label="Demo mode"
-            description="Fake notifications for recording clips. Off after a restart"
+            description="Fake messages, a delivery, a timer, a code and a parcel, for recording clips. Music stays real. Nothing real is read or changed · a restart switches it off"
             keywords="demo recording screenshot fake data video presentation"
             value={demoMode}
             onValueChange={setDemoMode}
@@ -1419,14 +1444,6 @@ function Settings() {
         onSelect={(mode) => useAssistantStore.getState().setPullDownMode(mode)}
       />
       <OptionSheet
-        visible={sheet === "interface"}
-        onClose={closeSheet}
-        title="Interface style"
-        options={INTERFACE_OPTIONS}
-        selected={look.id}
-        onSelect={setInterface}
-      />
-      <OptionSheet
         visible={sheet === "theme"}
         onClose={closeSheet}
         title="Theme"
@@ -1445,8 +1462,8 @@ function Settings() {
       <OptionSheet
         visible={sheet === "surface"}
         onClose={closeSheet}
-        title={look.surfaceStyleLabel}
-        options={look.surfaceStyles}
+        title="Surface style"
+        options={SURFACE_OPTIONS}
         selected={surfaceStyle}
         onSelect={setSurfaceStyle}
       />
@@ -1515,7 +1532,7 @@ function Settings() {
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   container: {
     flex: 1,
   },

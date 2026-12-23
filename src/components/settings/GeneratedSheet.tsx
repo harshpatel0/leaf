@@ -1,6 +1,6 @@
 import { Check, Shuffle } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type Svg from 'react-native-svg';
 
 import { useBackgroundStore } from '@/data/backgroundStore';
@@ -12,7 +12,6 @@ import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
 import { GENERATORS, generateWallpaper, H, randomSeed, W, type GeneratorId, type Tone } from '@/wallpaper/generate';
 import { WallpaperArt } from '@/wallpaper/WallpaperArt';
-import { createStyles } from '@/ui/styles';
 
 const SIDE = 20;
 
@@ -161,7 +160,7 @@ function Maker({ onDone }: { onDone: () => void }) {
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   scroll: { flexShrink: 1 },
   body: { paddingHorizontal: SIDE, paddingBottom: 12, gap: 18, alignItems: 'stretch' },
   preview: { alignSelf: 'center', borderRadius: 22, overflow: 'hidden' },

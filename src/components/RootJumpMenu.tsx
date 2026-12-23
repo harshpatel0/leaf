@@ -22,7 +22,6 @@ import { cardTitle, WIDGETS } from '@/root/registry';
 import { PAGE_GUTTER } from '@/consts/layout';
 import { BlurOverlay, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 /** The tap area around the faint grip on the left edge. */
 const HANDLE_WIDTH = 24;
@@ -258,7 +257,7 @@ function SlideRow({ order, open, distance, onPress, children }: { order: number;
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   handle: {
     position: 'absolute',
     left: 0,

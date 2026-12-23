@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Camera, CornerUpLeft, CornerUpRight, Flag, RotateCcw, RotateCw, Undo2, X, type LucideIcon } from 'lucide-react-native';
 import { createElement } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -9,7 +9,6 @@ import { clockText, minutesText, shortDistance } from '@/root/widgets/gps/nav/en
 import { useNavLive, useNavStore } from '@/root/widgets/gps/nav/navStore';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 /** The arrow for a TomTom manoeuvre code. */
 function maneuverIcon(maneuver: string): LucideIcon {
@@ -107,7 +106,7 @@ export function NavFooter() {
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   banner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 8 },
   bannerCompact: { paddingVertical: 5, paddingHorizontal: 6, gap: 8 },
   icon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },

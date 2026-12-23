@@ -14,7 +14,6 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { SettingMediaView } from '@/ui/SettingMediaView';
 import { Surface } from '@/ui/Surface';
-import { createStyles } from '@/ui/styles';
 
 const EASE = Easing.inOut(Easing.cubic);
 
@@ -124,7 +123,7 @@ function LeafDemo() {
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   stage: { height: 170, marginTop: 8, marginBottom: 6, overflow: 'hidden' },
   window: { flex: 1, overflow: 'hidden' },
   pages: { flex: 1, flexDirection: 'row' },

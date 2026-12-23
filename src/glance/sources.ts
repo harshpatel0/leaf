@@ -16,20 +16,20 @@ type Icon = ComponentType<{ size: number; color: string }>;
 
 /** What can appear in At a Glance. Each one can be switched off (Settings → At a Glance). */
 export const GLANCE_SOURCES = [
-  { id: 'messages', label: 'Messages', description: 'Tap to reply', Icon: MessageCircle },
-  { id: 'calls', label: 'Missed calls', description: 'Who rang while you were away', Icon: PhoneMissed },
-  { id: 'codes', label: 'Verification codes', description: 'Tap to copy, for ten minutes', Icon: KeyRound },
+  { id: 'messages', label: 'Messages', description: 'Your newest chats: tap to reply', Icon: MessageCircle },
+  { id: 'calls', label: 'Missed calls', description: 'Who rang while you were away: tap to open it', Icon: PhoneMissed },
+  { id: 'codes', label: 'Verification codes', description: 'A code from a text or app, for ten minutes: tap to copy it', Icon: KeyRound },
   { id: 'parcels', label: 'Parcel tracking', description: 'Out for delivery, arriving today, delivered', Icon: Package },
   { id: 'leave', label: 'Trains and buses', description: 'Your Commute leave alert, or the train you are tracking', Icon: TrainFront },
   { id: 'calendar', label: 'Calendar', description: 'The event on now, or starting within 15 minutes', Icon: CalendarDays },
   { id: 'todos', label: 'To-dos', description: 'Tasks due within the hour, or overdue', Icon: ListChecks },
   { id: 'countdowns', label: 'Countdowns', description: 'Events within three days', Icon: Hourglass },
   { id: 'weather', label: 'Weather', description: 'Rain or a thunderstorm coming, high UV, strong wind', Icon: CloudRain },
-  { id: 'apps', label: 'Other apps', description: 'Notifications from apps you choose', Icon: AppWindow },
+  { id: 'apps', label: 'Other apps', description: 'Notifications from apps you choose, even ones that do not work with Leaf', Icon: AppWindow },
   { id: 'sports', label: 'Sports', description: 'A live game on your Sports card', Icon: Trophy },
-  { id: 'live', label: 'Live notifications', description: 'Downloads, timers and rides. Off: they stay in Root', Icon: Radio },
-  { id: 'traffic', label: 'Traffic', description: 'Delays on your Traffic card’s route', Icon: Car },
-  { id: 'media', label: 'Now playing', description: 'What’s playing, with its cover', Icon: Music },
+  { id: 'live', label: 'Live notifications', description: 'Downloads, timers, rides and other live updates as full cards, with their progress along the bottom. Off: they stay in Root', Icon: Radio },
+  { id: 'traffic', label: 'Traffic', description: 'Heavy traffic or a road closure on the route set on your Traffic card', Icon: Car },
+  { id: 'media', label: 'Now playing', description: 'What is playing, with its cover: tap for the player, hold to go to the Media card in Root', Icon: Music },
 ] as const;
 
 export type GlanceSourceId = (typeof GLANCE_SOURCES)[number]['id'];
@@ -119,7 +119,7 @@ function smsCodeItems(i: GlanceInput, seen: Set<string>): GlanceItem[] {
       source: 'codes' as const,
       title: c.code,
       code: c.code,
-      text: `${c.sender || 'Text message'}`,
+      text: `${c.sender || 'Text message'} · tap to copy`,
       Icon: KeyRound,
       time: c.time,
       onPress: () => i.copy(c.code.replace(/[- ]/g, '')),
@@ -131,7 +131,7 @@ function codes(i: GlanceInput): GlanceItem[] {
     .filter((n) => plain(n) && i.now - n.postTime < TEN_MIN && CODE_WORDS.test(body(n)))
     .flatMap((n) => {
       const code = CODE_DIGITS.exec(n.text ?? '')?.[1] ?? CODE_DIGITS.exec(body(n))?.[1];
-      return code ? [{ id: `code:${n.key}`, source: 'codes' as const, title: code, code, text: `${n.title ?? 'Verification code'}`, Icon: KeyRound, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.copy(code.replace(/[- ]/g, '')) }] : [];
+      return code ? [{ id: `code:${n.key}`, source: 'codes' as const, title: code, code, text: `${n.title ?? 'Verification code'} · tap to copy`, Icon: KeyRound, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.copy(code.replace(/[- ]/g, '')) }] : [];
     });
 }
 
@@ -147,7 +147,7 @@ function calls(i: GlanceInput): GlanceItem[] {
       const who = (MISSED.test(n.title ?? '') ? n.text : n.title) || 'Unknown caller';
       const mins = Math.max(0, Math.round((i.now - n.postTime) / MIN));
       const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
-      return { id: `call:${n.key}`, source: 'calls' as const, title: who, text: `Missed call, ${ago}`, Icon: PhoneMissed, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) };
+      return { id: `call:${n.key}`, source: 'calls' as const, title: who, text: `Missed call · ${ago}`, Icon: PhoneMissed, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) };
     });
 }
 
@@ -238,7 +238,7 @@ function fromApps(i: GlanceInput, shown: Set<string>): GlanceItem[] {
     .map((n) => {
       const app = i.appInfo(n.packageName);
       const text = textOf(n);
-      return { id: `app:${n.key}`, source: 'apps' as const, title: n.title || text || app.label, text: n.title ? [app.label, text].filter(Boolean).join(': ') : (text ? app.label : undefined), Icon: AppWindow, time: n.postTime, iconUri: app.iconUri, chat: i.chats.find((c) => c.key === n.key), onPress: () => i.open(n.key) };
+      return { id: `app:${n.key}`, source: 'apps' as const, title: n.title || text || app.label, text: n.title ? [app.label, text].filter(Boolean).join(' · ') : (text ? app.label : undefined), Icon: AppWindow, time: n.postTime, iconUri: app.iconUri, chat: i.chats.find((c) => c.key === n.key), onPress: () => i.open(n.key) };
     });
 }
 
@@ -283,7 +283,7 @@ function traffic(i: GlanceInput): GlanceItem[] {
       const closed = drive.jams.some((j) => j.kind === 'closed');
       const heavy = delay >= 10 || (delay >= 5 && drive.seconds >= drive.freeSeconds * 1.33);
       if (!heavy && !closed) return [];
-      const via = drive.via ? ` via ${drive.via}` : '';
+      const via = drive.via ? ` · ${drive.via}` : '';
       return [{
         id: `traffic:${c.id}`,
         source: 'traffic' as const,

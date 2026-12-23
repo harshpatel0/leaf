@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Hourglass } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
 import { PageId } from '@/consts/pages';
@@ -18,7 +18,6 @@ import { PinnedLine } from '@/root/PinnedLine';
 import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { PressableSurface } from '@/ui/Surface';
-import { createStyles } from '@/ui/styles';
 
 interface ScreenTimeData {
   /** How many apps the expanded card lists. */
@@ -189,7 +188,7 @@ export const screenTimeWidget: WidgetDefinition = {
   summary: () => `${formatMinutes(screenTimeToday())} today`,
 };
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   gap: {
     gap: 14,
   },

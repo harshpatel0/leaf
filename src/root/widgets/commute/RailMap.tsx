@@ -8,7 +8,6 @@ import { atLineEnd, fitView, key, layOut, projector, trainDirection, trainPoint,
 import { RAIL_LINES } from '@/root/widgets/commute/railLines';
 import { useGlide } from '@/root/widgets/commute/useGlide';
 import { lineStations, servesJourney, stationLabel, type TrainDeparture } from '@/root/widgets/commute/trains';
-import { createStyles } from '@/ui/styles';
 
 /** Stations either side of the watched one that the view frames. */
 const FRAME_STATIONS = 3;
@@ -247,7 +246,7 @@ function arrow([x, y]: XY, [dx, dy]: XY): string {
   return [tip, [base[0] + side[0], base[1] + side[1]], [base[0] - side[0], base[1] - side[1]]].map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   map: {
     borderRadius: 14,
     overflow: 'hidden',

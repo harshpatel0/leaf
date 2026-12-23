@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { BookOpen, Maximize2, Search, Shuffle } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -26,7 +26,6 @@ import {
 } from '@/root/widgets/wikipedia/api';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 interface WikipediaData {
   /** Wikipedia's language code: "en", "de", "simple"… */
@@ -469,7 +468,7 @@ export const wikipediaWidget: WidgetDefinition = {
   summary: (card: RootCard) => (card.data as WikipediaData).page?.title ?? 'Search Wikipedia',
 };
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   gap: {
     gap: 12,
   },

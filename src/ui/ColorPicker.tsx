@@ -7,7 +7,6 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Surface } from '@/ui/Surface';
 import { clamp01 } from '@/utils/formatTime';
-import { createStyles } from '@/ui/styles';
 
 const PAD_HEIGHT = 170;
 const HUE_HEIGHT = 30;
@@ -197,7 +196,7 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (hex
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   wrap: {
     paddingHorizontal: 20,
     paddingTop: 8,

@@ -1,9 +1,8 @@
-import { Pressable, ScrollView, Text, View, type TextStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Radio, Sheet } from '@/ui/Sheet';
-import { createStyles } from '@/ui/styles';
 
 export interface SheetOption<T extends string> {
   value: T;
@@ -70,7 +69,7 @@ export function OptionSheet<T extends string>({
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   scroll: {
     flexShrink: 1,
   },

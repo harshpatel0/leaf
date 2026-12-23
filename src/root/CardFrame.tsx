@@ -11,7 +11,7 @@ import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
-import { useFontFamily, useHeadingStyle } from '@/hooks/useFontFamily';
+import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { activateCard, deactivateCard, setViewing, touchCard } from '@/root/cardActivity';
 import { isNavigating } from '@/root/widgets/gps/nav/navStore';
@@ -74,7 +74,6 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
   const def = WIDGETS[card.type];
   const colors = useColors();
   const fonts = useFontFamily();
-  const heading = useHeadingStyle();
   const now = useNow();
   const pagerGesture = usePagerGesture();
   const { setCollapsed, updateCardData } = useRootStore.getState();
@@ -434,7 +433,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
   ];
   const header = (
     <Pressable onPress={toggleExpanded} hitSlop={6} style={styles.header}>
-      <Text style={[styles.title, (compact || narrow) && styles.titleCompact, { color: colors.text, fontFamily: fonts.heavy }, heading]} numberOfLines={1}>
+      <Text style={[styles.title, (compact || narrow) && styles.titleCompact, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
         {title}
       </Text>
       <Animated.View style={arrowStyle}>
@@ -693,7 +692,6 @@ function CardSettings({
   const def = WIDGETS[card.type];
   const colors = useColors();
   const fonts = useFontFamily();
-  const heading = useHeadingStyle();
   const index = useRootStore((state) => state.cards.findIndex((c) => c.id === card.id));
   const count = useRootStore((state) => state.cards.length);
   const moveCard = useRootStore((state) => state.moveCard);
@@ -714,7 +712,7 @@ function CardSettings({
   return (
     <View style={styles.settings}>
       <View style={styles.settingsHeader}>
-        <Text style={[expanded ? styles.fullTitle : styles.title, styles.settingsTitle, { color: colors.text, fontFamily: fonts.heavy }, heading]} numberOfLines={1}>
+        <Text style={[expanded ? styles.fullTitle : styles.title, styles.settingsTitle, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
           {title}
         </Text>
         {onToggleExpanded ? (
@@ -909,11 +907,10 @@ function FullscreenCard({
   const def = WIDGETS[card.type];
   const colors = useColors();
   const fonts = useFontFamily();
-  const heading = useHeadingStyle();
   const updateCardData = useRootStore((state) => state.updateCardData);
 
   const header = (
-    <Text style={[styles.fullTitle, { color: colors.text, fontFamily: fonts.heavy }, heading]} numberOfLines={1}>
+    <Text style={[styles.fullTitle, { color: colors.text, fontFamily: fonts.heavy }]} numberOfLines={1}>
       {cardTitle(card)}
     </Text>
   );

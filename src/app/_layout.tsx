@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Stack } from 'expo-router';
@@ -21,6 +22,7 @@ import { BottomBar } from '@/components/BottomBar';
 import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
 import { NavRunner } from '@/root/widgets/gps/nav/NavRunner';
 import { NavStrip } from '@/root/widgets/gps/nav/NavStrip';
+import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { BlurTargetContext } from '@/context/BlurTargetContext';
 import { startBackgroundSync, useBackgroundUri } from '@/data/backgroundStore';
 import { adoptCardKeys } from '@/data/connectionsStore';
@@ -41,9 +43,6 @@ import { useColors } from '@/hooks/useColors';
 import { usePageResume } from '@/hooks/usePageResume';
 import { startNotificationBadgeSync } from '@/hooks/usePackagesWithNotifications';
 import { MessagesPane } from '@/components/MessagesPane';
-import { useLook } from '@/interface/current';
-import { InterfaceBoundary } from '@/interface/InterfaceBoundary';
-import { INTERFACES } from '@/interface/registry';
 import { PortalHost } from '@/ui/Portal';
 import { startFlightCheckinSync } from '@/root/widgets/flight/checkin';
 import { startOwnLiveUpdates } from '@/live/ownLiveUpdates';
@@ -90,9 +89,6 @@ export default function RootLayout() {
   const colors = useColors();
   const theme = useUiStore((state) => state.theme);
   const accentTone = useUiStore((state) => state.accentTone);
-  const surfaceStyle = useUiStore((state) => state.surfaceStyle);
-  const look = useLook();
-  const { Backdrop } = INTERFACES[look.id];
   const backgroundUri = useBackgroundUri();
   const blurTargetRef = useRef<View>(null);
   const sheetApp = useAppSheetStore((state) => state.app);
@@ -100,10 +96,10 @@ export default function RootLayout() {
   // Coming back to Leaf: drop any half-finished gesture state (see usePageResume).
   usePageResume();
 
-  // Light/Dark with a Canopy background (unless the interface style keeps it for cutouts): we draw the picture ourselves (sharp),
+  // Light/Dark with a Canopy background: we draw the picture ourselves (sharp),
   // which is what lets the surfaces on top frost it (from a blurred copy of the
   // same picture) - Android can't blur the system wallpaper for apps.
-  const drawsPicture = look.showsPicture(theme, surfaceStyle) && backgroundUri !== null;
+  const drawsPicture = THEME_SHOWS_WALLPAPER[theme] && backgroundUri !== null;
 
   useEffect(() => {
     // Reading codes from texts: the native side keeps its own copy of the switch (a restore can change it).
@@ -142,14 +138,20 @@ export default function RootLayout() {
           >
             {drawsPicture ? (
               <View ref={blurTargetRef} style={StyleSheet.absoluteFill}>
-                <Backdrop uri={backgroundUri} />
+                <Image
+                  source={{ uri: backgroundUri }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  transition={0}
+                />
                 {/* Classic tints the picture; Glass leaves it as is (its page background is transparent). */}
                 <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
               </View>
             ) : null}
 
             <BlurTargetContext.Provider value={drawsPicture ? blurTargetRef : null}>
-              <StatusBar style={look.statusBar(theme, surfaceStyle, accentTone)} />
+              {/* Light's pages show your picture, so status icons stay white there; only Sun is white. */}
+              <StatusBar style={theme === 'sun' || (theme === 'accent' && accentTone === 'light') ? 'dark' : 'light'} />
               <Stack
                 screenOptions={{
                   headerShown: false,
@@ -157,38 +159,36 @@ export default function RootLayout() {
                   contentStyle: { backgroundColor: 'transparent' },
                 }}
               />
-              {/* GPS navigation: follows the drive. Kept going through a change of interface style. */}
+              {/* Pinned cards held at the top of every page (when set to keep them on screen). */}
+              <StickyPinnedStrip />
+              {/* GPS navigation: follows the drive, and shows the next turn over every page. */}
               <NavRunner />
-              <InterfaceBoundary>
-                {/* Pinned cards held at the top of every page (when set to keep them on screen). */}
-                {look.features.pinnedStrip ? <StickyPinnedStrip /> : null}
-                <NavStrip />
-                <BottomBar />
-                {/* One app sheet for every page (long-press a tile). */}
-                <AppActionsSheet app={sheetApp} onClose={closeSheet} />
-                {/* Which cards are on: opened from Leaf on Root, or Settings. */}
-                <CardsSheet />
-                {/* A card added that several archived cards left data for: which to restore. */}
-                <RestoreArchiveSheet />
-                {/* What's new: from Settings, and once after an update. */}
-                <ChangelogSheet />
-                <CommuteAlertSheet />
-                {/* The one-time "explore settings" prompt after an update to 1.5. */}
-                <ExploreSettingsSheet />
-                {/* The one-time "supercharge Leaf Assistant" prompt after an update to 1.6, for people already using it. */}
-                <SuperchargeSheet />
-                {/* Leaf Assistant: ask your cards a question. */}
-                <AssistantSheet />
-                {/* Leaf Assistant's pull-down: a blob from the camera that drops into the sheet. */}
-                <PullDownInvoke />
-                {/* Swipe down on Tiles: message notifications as cards (reply, clear, queue). */}
-                <MessagesPane />
-                <PortalHost />
-                {/* A dragged tile and its drop zones, above sheets and the bar. */}
-                <DragLayer />
-                {/* Coming home: the app collapses back into its tile or the Leaf (Settings → Close animation). */}
-                <CloseAnimation />
-              </InterfaceBoundary>
+              <NavStrip />
+              <BottomBar />
+              {/* One app sheet for every page (long-press a tile). */}
+              <AppActionsSheet app={sheetApp} onClose={closeSheet} />
+              {/* Which cards are on: opened from Leaf on Root, or Settings. */}
+              <CardsSheet />
+              {/* A card added that several archived cards left data for: which to restore. */}
+              <RestoreArchiveSheet />
+              {/* What's new: from Settings, and once after an update. */}
+              <ChangelogSheet />
+              <CommuteAlertSheet />
+              {/* The one-time "explore settings" prompt after an update to 1.5. */}
+              <ExploreSettingsSheet />
+              {/* The one-time "supercharge Leaf Assistant" prompt after an update to 1.6, for people already using it. */}
+              <SuperchargeSheet />
+              {/* Leaf Assistant: ask your cards a question. */}
+              <AssistantSheet />
+              {/* Leaf Assistant's pull-down: a blob from the camera that drops into the sheet. */}
+              <PullDownInvoke />
+              {/* Swipe down on Tiles: message notifications as cards (reply, clear, queue). */}
+              <MessagesPane />
+              <PortalHost />
+              {/* A dragged tile and its drop zones, above sheets and the bar. */}
+              <DragLayer />
+              {/* Coming home: the app collapses back into its tile or the Leaf (Settings → Close animation). */}
+              <CloseAnimation />
             </BlurTargetContext.Provider>
           </View>
           </StableInsets>

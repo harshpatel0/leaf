@@ -4,17 +4,13 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   runOnJS,
-  useAnimatedReaction,
   useAnimatedStyle,
-  useDerivedValue,
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
 
 import { DEFAULT_PAGE, PageId, PAGE_ORDER } from '@/consts/pages';
 import { PagerGestureContext } from '@/context/PagerGestureContext';
-import { PagerNavContext } from '@/context/PagerNavContext';
-import { homePage } from '@/data/homeMotion';
 import { useUiStore } from '@/data/uiStore';
 import { useOnResume } from '@/hooks/usePageResume';
 import { BlurActiveContext } from '@/ui/Surface';
@@ -201,42 +197,29 @@ export function Pager({ pages }: PagerProps) {
     settle(page);
   });
 
-  const goToPage = useCallback((page: PageId) => setCurrentPage(page), [setCurrentPage]);
-  const pageProgress = useDerivedValue(() => -translateX.value / width, [width]);
-  const navContextValue = useMemo(() => ({ pageProgress, goToPage }), [pageProgress, goToPage]);
-  // For things drawn outside the pager (Metro's drifting backdrop).
-  useAnimatedReaction(
-    () => pageProgress.value,
-    (progress) => {
-      homePage.value = progress;
-    },
-  );
-
   const rowStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
   }));
 
   return (
     <PagerGestureContext.Provider value={panGesture}>
-      <PagerNavContext.Provider value={navContextValue}>
-        <GestureDetector gesture={panGesture}>
-          <View style={styles.viewport}>
-            <Animated.View style={[styles.row, { width: width * PAGE_ORDER.length }, rowStyle]}>
-              {PAGE_ORDER.map((pageId) => (
-                <View key={pageId} style={{ width }}>
-                  {/* Neighbours stay on even at rest: turning their blur on as a swipe began
-                      restarted every blur on the incoming page in the swipe's first frames (a
-                      stutter), and a swipe racing the last one's settle could switch it off
-                      while still on screen (a card losing its background). */}
-                  <BlurActiveContext.Provider value={Math.abs(pageId - restPage) <= 1}>
-                    {pages[pageId]}
-                  </BlurActiveContext.Provider>
-                </View>
-              ))}
-            </Animated.View>
-          </View>
-        </GestureDetector>
-      </PagerNavContext.Provider>
+      <GestureDetector gesture={panGesture}>
+        <View style={styles.viewport}>
+          <Animated.View style={[styles.row, { width: width * PAGE_ORDER.length }, rowStyle]}>
+            {PAGE_ORDER.map((pageId) => (
+              <View key={pageId} style={{ width }}>
+                {/* Neighbours stay on even at rest: turning their blur on as a swipe began
+                    restarted every blur on the incoming page in the swipe's first frames (a
+                    stutter), and a swipe racing the last one's settle could switch it off
+                    while still on screen (a card losing its background). */}
+                <BlurActiveContext.Provider value={Math.abs(pageId - restPage) <= 1}>
+                  {pages[pageId]}
+                </BlurActiveContext.Provider>
+              </View>
+            ))}
+          </Animated.View>
+        </View>
+      </GestureDetector>
     </PagerGestureContext.Provider>
   );
 }

@@ -22,8 +22,6 @@ import expo.modules.kotlin.views.ExpoView
  */
 class FrostView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private var source: String? = null
-  /** The picture itself rather than the blurred copy: a cutout onto it. */
-  private var sharp = false
   private var frost: Bitmap? = null
   private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
   private val location = IntArray(2)
@@ -50,32 +48,22 @@ class FrostView(context: Context, appContext: AppContext) : ExpoView(context, ap
   fun setSource(uri: String?) {
     if (uri == source) return
     source = uri
-    reload()
-  }
-
-  fun setSharp(value: Boolean) {
-    if (value == sharp) return
-    sharp = value
-    reload()
-  }
-
-  private fun reload() {
     frost = null
     invalidate()
+    if (uri == null) return
     load()
   }
 
   /**
-   * Asks the cache for the picture, blurred or sharp. A build that fails (low memory right after coming back, the file replaced at that
+   * Asks the cache for the blurred picture. A build that fails (low memory right after coming back, the file replaced at that
    * moment) is never retried by the cache, so this is asked again whenever the view is attached, the window regains focus, or
    * a draw finds its bitmap gone - otherwise that surface would stay flat for good.
    */
   private fun load() {
     val uri = source ?: return
     if (frost != null) return
-    val wantSharp = sharp
-    FrostCache.get(context, uri, wantSharp) { bitmap ->
-      if (source == uri && sharp == wantSharp) {
+    FrostCache.get(context, uri) { bitmap ->
+      if (source == uri) {
         frost = bitmap
         invalidate()
       }

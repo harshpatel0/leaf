@@ -3,7 +3,7 @@ import * as Linking from 'expo-linking';
 import * as Clipboard from 'expo-clipboard';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,ClipboardPaste, ExternalLink, Newspaper, Plus, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -25,7 +25,6 @@ import { ChipScroll } from '@/ui/ChipScroll';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatAgo } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 interface NewsData {
   feedUrl?: string;
@@ -439,7 +438,7 @@ export const newsWidget: WidgetDefinition = {
   },
 };
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   gap: {
     gap: 12,
   },

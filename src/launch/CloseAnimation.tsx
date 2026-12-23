@@ -7,7 +7,6 @@ import { bounce } from '@/launch/bounce';
 import { useLaunchStore } from '@/launch/launchStore';
 import { haptics } from '@/utils/haptics';
 import { useColors } from '@/hooks/useColors';
-import { corner } from '@/interface/current';
 
 const DURATION_MS = 380;
 const START_RADIUS = 34;
@@ -32,8 +31,7 @@ function Collapse() {
   const colors = useColors();
   const progress = useSharedValue(0);
   const { target, intoLeaf, iconUri } = closing;
-  const startRadius = corner(START_RADIUS);
-  const endRadius = corner(intoLeaf ? Math.min(target.w, target.h) / 2 : TILE_RADIUS);
+  const endRadius = intoLeaf ? Math.min(target.w, target.h) / 2 : TILE_RADIUS;
 
   useEffect(() => {
     const done = () => {
@@ -63,7 +61,7 @@ function Collapse() {
       top: interpolate(p, [0, 1], [0, target.y]),
       width: interpolate(p, [0, 1], [width, target.w]),
       height: interpolate(p, [0, 1], [height, target.h]),
-      borderRadius: interpolate(p, [0, 1], [startRadius, endRadius]),
+      borderRadius: interpolate(p, [0, 1], [START_RADIUS, endRadius]),
     };
   };
 

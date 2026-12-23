@@ -2,7 +2,7 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { Globe, KeyRound, Search } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useServiceKey } from '@/data/connectionsStore';
 import type { RootCard } from '@/data/rootStore';
@@ -13,7 +13,6 @@ import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
 import { FREE_SEARCHES, hostOf, searchWeb, usedThisMonth, useSearchUsage, type WebHit } from '@/root/widgets/websearch/api';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 interface WebSearchData {
   /** The last search and the pages it found. */
@@ -157,7 +156,7 @@ export const webSearchWidget: WidgetDefinition = {
   summary: (card: RootCard) => (card.data as WebSearchData).result?.hits[0]?.title ?? 'Search the web',
 };
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   gap: { gap: 12 },
   field: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, borderRadius: 22, paddingHorizontal: 16 },
   input: { flex: 1, fontSize: 15, paddingVertical: 0 },

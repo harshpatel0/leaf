@@ -1,5 +1,5 @@
 import { router, usePathname } from 'expo-router';
-import { ChevronsDownUp, ChevronsUpDown, LayoutTemplate, Leaf as LeafGlyph, ListChecks, Plus, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react-native';
+import { ChevronsDownUp, ChevronsUpDown, Leaf as LeafGlyph, ListChecks, Plus, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, AppState, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -28,12 +28,9 @@ import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { useLook } from '@/interface/current';
-import { INTERFACE_ORDER, LOOKS } from '@/interface/looks';
 import { SurfaceFill } from '@/ui/Surface';
 import { retireCard } from '@/root/retireCard';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 // Shared with search, whose field opens right where the bar is.
 const { height: BAR_HEIGHT, side: BAR_SIDE, bottomGap: BAR_BOTTOM_GAP } = SEARCH_BAR;
@@ -88,7 +85,6 @@ export function BottomBar() {
   const currentPage = useUiStore((state) => state.settledPage);
   const theme = useUiStore((state) => state.theme);
   const setTheme = useUiStore((state) => state.setTheme);
-  const look = useLook();
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
@@ -137,9 +133,6 @@ export function BottomBar() {
       list.push({ key: 'tiles-settings', label: 'Tiles settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
       list.push({ key: 'collapse-drawers', label: 'Close / open drawers', Icon: ChevronsUpDown, onSelect: () => useTilesStore.getState().collapseOrRestoreDrawers() });
       list.push({ key: 'new-drawer', label: 'New drawer', Icon: Plus, onSelect: () => useTilesSheetStore.getState().openEditor(null) });
-      // The next interface style along.
-      const next = LOOKS[INTERFACE_ORDER[(INTERFACE_ORDER.indexOf(look.id) + 1) % INTERFACE_ORDER.length]];
-      list.push({ key: 'interface', label: `${next.label} style`, Icon: LayoutTemplate, onSelect: () => useUiStore.getState().setInterface(next.id) });
     } else {
       list.push({ key: 'settings', label: 'Settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
     }
@@ -155,7 +148,7 @@ export function BottomBar() {
       list.push({ key: `theme-${themeId}`, label: THEME_LABEL[themeId], Icon: THEME_ICON[themeId], onSelect: () => setTheme(themeId) });
     }
     return list;
-  }, [isSettings, currentPage, theme, setTheme, hasCards, anyOpen, anyClosed, assistantOn, look]);
+  }, [isSettings, currentPage, theme, setTheme, hasCards, anyOpen, anyClosed, assistantOn]);
 
   const openProgress = useSharedValue(0);
   const activeIndex = useSharedValue(-1);
@@ -242,8 +235,6 @@ export function BottomBar() {
 
   const isLightTheme = useIsLightTheme();
   const nearPage = useUiStore((state) => state.nearPage);
-  const leafFill = look.leafButton === 'accent' ? colors.accent : isLightTheme ? '#111111' : '#FFFFFF';
-  const leafInk = look.leafButton === 'accent' ? colors.accentInk : isLightTheme ? '#FFFFFF' : '#111111';
   const placeholder = isSettings
     ? 'Search settings'
     : nearPage === PageId.Root
@@ -285,8 +276,7 @@ export function BottomBar() {
             },
           ]}
         >
-          {/* Nothing blurred behind it to keep it readable: solid instead. */}
-          <SurfaceFill material={look.features.frost ? 'card' : 'inset'} borderRadius={BAR_HEIGHT / 2} />
+          <SurfaceFill material="card" borderRadius={BAR_HEIGHT / 2} />
           {isSettings ? (
             <TextInput
               value={settingsQuery}
@@ -302,8 +292,8 @@ export function BottomBar() {
           )}
           {/* Apps with no tile on screen collapse back into the Leaf, which dips as they land. */}
           <Animated.View ref={registerLeaf} collapsable={false} style={leafBounce}>
-            <Animated.View style={[styles.leaf, { backgroundColor: leafFill }, leafStyle]}>
-              <LeafGlyph size={19} color={leafInk} strokeWidth={2.2} />
+            <Animated.View style={[styles.leaf, { backgroundColor: isLightTheme ? '#111111' : '#FFFFFF' }, leafStyle]}>
+              <LeafGlyph size={19} color={isLightTheme ? '#FFFFFF' : '#111111'} strokeWidth={2.2} />
             </Animated.View>
           </Animated.View>
         </Animated.View>
@@ -358,7 +348,7 @@ function LeafMenuRow({
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   bar: {
     position: 'absolute',
     left: BAR_SIDE,

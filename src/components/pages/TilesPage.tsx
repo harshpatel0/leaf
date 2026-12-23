@@ -4,6 +4,7 @@ import {
   BackHandler,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
   useWindowDimensions,
@@ -65,7 +66,6 @@ import { useOnResume } from '@/hooks/usePageResume';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { usePageTextShadow } from '@/hooks/usePageTextShadow';
 import { useAnyHasNotification, useHasNotification } from '@/hooks/usePackagesWithNotifications';
-import { useProgressiveCount } from '@/hooks/useProgressiveCount';
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { useVisibleApps } from '@/hooks/useVisibleApps';
 import { launchShortcut } from '@/native/shortcuts';
@@ -76,7 +76,6 @@ import { GrowInX } from '@/ui/micro';
 import { trayProgress, useStickyStripSpace } from '@/data/pinnedStripStore';
 import { haptics } from '@/utils/haptics';
 import { pullGate } from '@/assistant/PullDownInvoke';
-import { createStyles } from '@/ui/styles';
 
 const COLUMNS = 5;
 const CELL_PAD = 4;
@@ -905,6 +904,40 @@ function RowFade({ row, animate, children }: { row: number; animate: boolean; ch
   return <Animated.View style={animate ? style : undefined}>{children}</Animated.View>;
 }
 
+/** Tiles mounted at once when a drawer opens, then per frame after that. */
+const FIRST_BATCH = 15;
+const NEXT_BATCH = 10;
+
+/** How many of `total` to mount: grows batch by batch, a frame apart, while `active`. */
+function useProgressiveCount(total: number, active: boolean): number {
+  const [count, setCount] = useState(() => (active ? Math.min(total, FIRST_BATCH) : 0));
+  const countRef = useRef(count);
+  const wasActive = useRef(active);
+  useEffect(() => {
+    countRef.current = count;
+  }, [count]);
+  useEffect(() => {
+    const freshOpen = active && !wasActive.current;
+    wasActive.current = active;
+    // Closing: keep what's mounted so the grid folds away intact.
+    if (!active) return;
+    // A fresh open batches again from the start; already open and the list just changed
+    // (an app added or dropped in): carry on, never unmount tiles that are showing.
+    let shown = freshOpen ? Math.min(total, FIRST_BATCH) : Math.min(total, Math.max(FIRST_BATCH, countRef.current));
+    setCount(shown);
+    let frame = 0;
+    const step = () => {
+      if (shown >= total) return;
+      shown = Math.min(total, shown + NEXT_BATCH);
+      setCount(shown);
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [total, active]);
+  return count;
+}
+
 /**
  * One app tile in a drawer or the pinned row. Tap to open; hold for its sheet;
  * hold and move to drag it (see useAppDragGesture). While a tile is dragged
@@ -993,7 +1026,7 @@ const TileCell = memo(function TileCell({
   );
 });
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   container: {
     flex: 1,
   },

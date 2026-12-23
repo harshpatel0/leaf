@@ -26,7 +26,6 @@ import { Sheet } from '@/ui/Sheet';
 import { Portal } from '@/ui/Portal';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 /** Sizing shared with the grid's app tiles. */
 interface CellSize {
@@ -42,9 +41,9 @@ interface CellSize {
 export const folderStyleKey = folderKey;
 
 /** A folder or drawer member: an installed app, or a shortcut tile. */
-export type Member = { kind: 'app'; key: string; app: InstalledApp } | { kind: 'shortcut'; key: string; ref: ShortcutRef };
+type Member = { kind: 'app'; key: string; app: InstalledApp } | { kind: 'shortcut'; key: string; ref: ShortcutRef };
 
-export function useMembers(keys: string[]): Member[] {
+function useMembers(keys: string[]): Member[] {
   const apps = useInstalledAppsStore((state) => state.apps);
   const refs = useShortcutRefsStore((state) => state.refs);
   return keys.flatMap((key): Member[] => {
@@ -58,7 +57,7 @@ export function useMembers(keys: string[]): Member[] {
 }
 
 /** Goes straight there; if the app has dropped the shortcut, offers to unpin it. */
-export function openShortcut(ref: ShortcutRef, appLabel: string | undefined) {
+function openShortcut(ref: ShortcutRef, appLabel: string | undefined) {
   haptics.step();
   void launchShortcut(ref.packageName, ref.shortcutId)
     .then((ok) => {
@@ -210,12 +209,12 @@ export function FolderTile({ folder, cell, pad, tileHeight, source }: { folder: 
   );
 }
 
-export function MiniIcon({ member, size = 20 }: { member: Member; size?: number }) {
+function MiniIcon({ member }: { member: Member }) {
   const packageName = member.kind === 'app' ? member.app.packageName : member.ref.packageName;
   const appIcon = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName)?.iconUri ?? null);
   const resolved = useResolvedAppIcon(packageName, appIcon);
   const icon = member.kind === 'shortcut' ? (member.ref.iconUri ?? resolved) : resolved;
-  return icon ? <Image source={{ uri: icon }} style={{ width: size, height: size }} contentFit="contain" transition={0} /> : <View style={{ width: size, height: size }} />;
+  return icon ? <Image source={{ uri: icon }} style={styles.miniIcon} contentFit="contain" transition={0} /> : <View style={styles.miniIcon} />;
 }
 
 // --- Opening a folder: its tiles slide in beside it, pushing the rest of the shelf along ---
@@ -239,7 +238,7 @@ export function toggleFolder(folderId: string, count: number): void {
 }
 
 /** Mounted once (on Tiles): keeps the open folder honest, and hosts the folder editor. */
-export function ShelfOverlays({ TileOptions }: { TileOptions?: React.ComponentType<{ tileKey: string }> }) {
+export function ShelfOverlays() {
   const openFolderId = useShelfStore((state) => state.openFolderId);
   const editing = useShelfStore((state) => state.editing);
   const count = usePinnedStore((state) => {
@@ -272,7 +271,7 @@ export function ShelfOverlays({ TileOptions }: { TileOptions?: React.ComponentTy
   return (
     <>
       {burst ? <FolderBurst key={burst.folderId} {...burst} /> : null}
-      <FolderEditor TileOptions={TileOptions} folderId={editing} onClose={() => useShelfStore.setState({ editing: null })} />
+      <FolderEditor folderId={editing} onClose={() => useShelfStore.setState({ editing: null })} />
     </>
   );
 }
@@ -489,16 +488,7 @@ const STYLE_OPTIONS: { value: TileStyle; label: string }[] = [
   { value: 'marker', label: 'Marker' },
 ];
 
-function FolderEditor({
-  folderId,
-  onClose,
-  TileOptions,
-}: {
-  folderId: string | null;
-  onClose: () => void;
-  /** The interface style's own tile options, in place of Ratio's looks. */
-  TileOptions?: React.ComponentType<{ tileKey: string }>;
-}) {
+function FolderEditor({ folderId, onClose }: { folderId: string | null; onClose: () => void }) {
   const folder = usePinnedStore((state) => state.items.find((i) => i.kind === 'folder' && i.id === folderId)) as PinnedFolder | undefined;
   const members = useMembers(folder?.packageNames ?? []);
   const style = useTilesStore((state) => (folderId ? (state.tileSettings[folderStyleKey(folderId)] ?? DEFAULT_TILE_SETTINGS).style : 'classic'));
@@ -541,35 +531,35 @@ function FolderEditor({
           </Surface>
 
           {/* Its look, like any tile's. */}
-          {TileOptions ? (
-            <TileOptions tileKey={folderStyleKey(folder.id)} />
-          ) : (
-            <View style={styles.styleRow}>
-              {STYLE_OPTIONS.map((option) => {
-                const selected = style === option.value;
-                return (
-                  <Pressable
-                    key={option.value}
-                    style={styles.styleOption}
-                    onPress={() => useTilesStore.getState().setTileStyle(folderStyleKey(folder.id), option.value)}
-                  >
-                    <View
-                      style={[
-                        styles.stylePreview,
-                        {
-                          backgroundColor: option.value === 'marker' ? colors.accent : option.value === 'highlight' ? colors.tileBright : colors.tile,
-                          borderColor: selected ? colors.text : 'transparent',
-                        },
-                      ]}
-                    />
-                    <Text style={[styles.styleLabel, { color: selected ? colors.text : colors.textMuted, fontFamily: fonts.medium }]}>
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
+          <View style={styles.styleRow}>
+            {STYLE_OPTIONS.map((option) => {
+              const selected = style === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  style={styles.styleOption}
+                  onPress={() => useTilesStore.getState().setTileStyle(folderStyleKey(folder.id), option.value)}
+                >
+                  <View
+                    style={[
+                      styles.stylePreview,
+                      {
+                        backgroundColor: option.value === 'marker' ? colors.accent : option.value === 'highlight' ? colors.tileBright : colors.tile,
+                        borderColor: selected ? colors.text : 'transparent',
+                      },
+                    ]}
+                  />
+                  <Text style={[styles.styleLabel, { color: selected ? colors.text : colors.textMuted, fontFamily: fonts.medium }]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.editorHint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
+            Add apps and shortcuts from their long-press sheet (Folder). Taking one out puts it back on the shelf.
+          </Text>
           {members.map((member) => {
             const packageName = member.kind === 'app' ? member.app.packageName : member.ref.packageName;
             return (
@@ -599,7 +589,7 @@ function FolderEditor({
               onClose();
             }}
           >
-            <Text style={[styles.ungroupLabel, { color: colors.text, fontFamily: fonts.medium }]}>Ungroup</Text>
+            <Text style={[styles.ungroupLabel, { color: colors.text, fontFamily: fonts.medium }]}>Ungroup - put them back on the shelf</Text>
           </PressableSurface>
         </ScrollView>
       ) : null}
@@ -607,7 +597,7 @@ function FolderEditor({
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   lifted: {
     opacity: 0.3,
   },
@@ -628,6 +618,10 @@ const styles = createStyles({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 4,
+  },
+  miniIcon: {
+    width: 20,
+    height: 20,
   },
   folderName: {
     fontSize: 10.5,
@@ -698,6 +692,11 @@ const styles = createStyles({
   },
   styleLabel: {
     fontSize: 12,
+  },
+  editorHint: {
+    fontSize: 12,
+    lineHeight: 17,
+    paddingHorizontal: 4,
   },
   memberRow: {
     flexDirection: 'row',

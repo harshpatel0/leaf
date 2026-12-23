@@ -1,6 +1,6 @@
 import { BellRing, Inbox, Plus, SquareCheck, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -13,7 +13,6 @@ import { dueLabel, whenLabel } from '@/root/widgets/TodoWidget';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 const COLLAPSED_ITEMS = 3;
 const HOUR_MS = 3_600_000;
@@ -204,7 +203,7 @@ export const pocketWidget: WidgetDefinition = {
   },
 };
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   gap: { gap: 10 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headerTitle: { flexShrink: 1 },

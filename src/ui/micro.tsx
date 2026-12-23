@@ -1,6 +1,6 @@
 import { Pin } from 'lucide-react-native';
 import { useEffect } from 'react';
-import { Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   runOnJS,
@@ -12,7 +12,6 @@ import Animated, {
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { createStyles } from '@/ui/styles';
 
 /** Small one-shot animations shared around the app. Each plays on a trigger, then rests. */
 
@@ -95,7 +94,7 @@ export function EdgePulse({ at, inset }: { at: number | null | undefined; inset:
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   ghostWrap: {
     position: 'absolute',
     left: 24,

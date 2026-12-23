@@ -12,9 +12,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * One blurred copy per background picture (and, for cutouts, one sharp screen-size
- * copy), made off the main thread and shared by every FrostView. Keeps only the
- * latest picture of each.
+ * One blurred copy per background picture, made off the main thread and
+ * shared by every FrostView. Keeps only the latest picture.
  */
 object FrostCache {
   /**
@@ -28,47 +27,44 @@ object FrostCache {
   private val executor = Executors.newSingleThreadExecutor()
   private val main = Handler(Looper.getMainLooper())
 
-  private data class Key(val uri: String, val sharp: Boolean)
+  private var cachedUri: String? = null
+  private var cached: Bitmap? = null
+  private val waiting = mutableMapOf<String, MutableList<(Bitmap) -> Unit>>()
 
-  /** The latest picture, blurred (false) and sharp (true). */
-  private val cached = mutableMapOf<Boolean, Pair<String, Bitmap>>()
-  private val waiting = mutableMapOf<Key, MutableList<(Bitmap) -> Unit>>()
-
-  /** Calls back on the main thread with the picture, blurred or [sharp] (straight away if it's ready). */
-  fun get(context: Context, uri: String, sharp: Boolean, callback: (Bitmap) -> Unit) {
-    val ready = cached[sharp]
-    if (ready != null && ready.first == uri && !ready.second.isRecycled) {
-      callback(ready.second)
+  /** Calls back on the main thread with the blurred picture (straight away if it's ready). */
+  fun get(context: Context, uri: String, callback: (Bitmap) -> Unit) {
+    val ready = cached
+    if (uri == cachedUri && ready != null && !ready.isRecycled) {
+      callback(ready)
       return
     }
-    val key = Key(uri, sharp)
-    val list = waiting[key]
+    val list = waiting[uri]
     if (list != null) {
       list.add(callback)
       return
     }
-    waiting[key] = mutableListOf(callback)
+    waiting[uri] = mutableListOf(callback)
     val appContext = context.applicationContext
     executor.execute {
       val bitmap = try {
-        build(appContext, uri, sharp)
+        build(appContext, uri)
       } catch (_: Throwable) {
         null
       }
       main.post {
-        val callbacks = waiting.remove(key) ?: return@post
+        val callbacks = waiting.remove(uri) ?: return@post
         if (bitmap == null) return@post
-        cached[sharp] = uri to bitmap
+        cachedUri = uri
+        cached = bitmap
         callbacks.forEach { it(bitmap) }
       }
     }
   }
 
-  private fun build(context: Context, uri: String, sharp: Boolean): Bitmap? {
+  private fun build(context: Context, uri: String): Bitmap? {
     val screen = context.resources.displayMetrics
-    val shrink = if (sharp) 1 else DOWNSCALE
-    val targetW = max(1, screen.widthPixels / shrink)
-    val targetH = max(1, screen.heightPixels / shrink)
+    val targetW = max(1, screen.widthPixels / DOWNSCALE)
+    val targetH = max(1, screen.heightPixels / DOWNSCALE)
 
     // Decode at roughly the size we need, not the full photo.
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -81,7 +77,7 @@ object FrostCache {
     } ?: return null
 
     // Keep the picture's shape (FrostView fits it `cover`, like the background):
-    // just big enough to cover the screen (a quarter-size one when it's to be blurred).
+    // just big enough to cover a quarter-size screen.
     val scale = max(targetW.toFloat() / decoded.width, targetH.toFloat() / decoded.height).coerceAtMost(1f)
     val scaled = Bitmap.createScaledBitmap(
       decoded,
@@ -93,7 +89,7 @@ object FrostCache {
     if (scaled !== decoded) scaled.recycle()
     decoded.recycle()
 
-    if (!sharp) stackBlur(small, RADIUS)
+    stackBlur(small, RADIUS)
     // A hardware bitmap lives on the GPU: uploaded once, never again.
     return if (Build.VERSION.SDK_INT >= 26) small.copy(Bitmap.Config.HARDWARE, false) ?: small else small
   }

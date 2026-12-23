@@ -1,5 +1,5 @@
 import * as Application from 'expo-application';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { create } from 'zustand';
 
 import { useAssistantStore } from '@/assistant/store';
@@ -10,7 +10,6 @@ import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Sheet } from '@/ui/Sheet';
-import { createStyles } from '@/ui/styles';
 
 /** The What's new sheet: opened from Settings, and once after an update. */
 export const useChangelogStore = create<{ open: boolean; setOpen: (open: boolean) => void }>()((set) => ({
@@ -83,7 +82,7 @@ export function ChangelogSheet() {
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   scroll: {
     flexShrink: 1,
   },

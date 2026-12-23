@@ -12,8 +12,6 @@ import { dragX, dragY, registerDropTarget, useDragStore, type DragItem } from '@
 import { useColors } from '@/hooks/useColors';
 import { useOnReturn } from '@/hooks/useOnReturn';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { useLook } from '@/interface/current';
-import { INTERFACES } from '@/interface/registry';
 import { AppTile } from '@/ui/AppTile';
 import { Surface } from '@/ui/Surface';
 
@@ -38,7 +36,6 @@ export function DragLayer() {
 
 function ActiveDrag({ drag }: { drag: DragItem }) {
   const insets = useSafeAreaInsets();
-  const { renderDragTile } = INTERFACES[useLook().id];
   const hover = useDragStore((state) => state.hover);
   // On the shelf already - an app, a shortcut tile or a folder there (or inside a folder):
   // no "Pin to Tiles" (it would also sit over the shelf and block rearranging it).
@@ -79,7 +76,7 @@ function ActiveDrag({ drag }: { drag: DragItem }) {
       )}
 
       <Animated.View style={[styles.float, { width: drag.width, height: drag.height }, floatStyle]}>
-        {renderDragTile ? renderDragTile(drag) : <AppTile label={drag.label} iconUri={drag.iconUri} tileStyle={style} size={drag.height} />}
+        <AppTile label={drag.label} iconUri={drag.iconUri} tileStyle={style} size={drag.height} />
       </Animated.View>
     </View>
   );

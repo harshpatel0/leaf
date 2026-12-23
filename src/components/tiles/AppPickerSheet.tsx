@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import { Check, Search } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 
 import type { InstalledApp } from '@/data/installedAppsStore';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
@@ -13,8 +13,6 @@ import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { useVisibleApps } from '@/hooks/useVisibleApps';
 import { Sheet } from '@/ui/Sheet';
 import { Surface } from '@/ui/Surface';
-import { corner } from '@/interface/current';
-import { createStyles } from '@/ui/styles';
 
 /**
  * Pick a drawer's apps: a searchable A–Z checklist. Apps already in another
@@ -132,7 +130,7 @@ const PickerRow = memo(function PickerRow({
       {iconUri ? (
         <Image source={{ uri: iconUri }} style={styles.icon} contentFit="contain" recyclingKey={iconUri} transition={0} />
       ) : (
-        <View style={[styles.icon, { backgroundColor: colors.surfaceElevated, borderRadius: corner(17) }]} />
+        <View style={[styles.icon, { backgroundColor: colors.surfaceElevated, borderRadius: 17 }]} />
       )}
       <View style={styles.rowText}>
         <Text style={[styles.label, { color: colors.text, fontFamily: fonts.regular }]} numberOfLines={1}>
@@ -156,7 +154,7 @@ const PickerRow = memo(function PickerRow({
   );
 });
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   body: {
     paddingHorizontal: 12,
     gap: 10,

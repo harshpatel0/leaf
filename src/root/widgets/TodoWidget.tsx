@@ -2,7 +2,7 @@ import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { BellRing, Check, Pencil, Plus, X } from 'lucide-react-native';
 import { ListChecks } from 'phosphor-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -15,7 +15,6 @@ import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock, formatWeekdayDate } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
 import { cancelTimerAlarm, scheduleReminderAlarm } from '@/utils/timerAlarm';
-import { createStyles } from '@/ui/styles';
 
 export interface TodoItem {
   id: string;
@@ -573,7 +572,7 @@ export const todoWidget: WidgetDefinition = {
   }),
 };
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   gap: {
     gap: 10,
   },

@@ -2,7 +2,7 @@ import { usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import Animated, { LinearTransition, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { Alert, Keyboard, Pressable, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,7 +30,6 @@ import { useStickyStripSpace } from '@/data/pinnedStripStore';
 import { LockTapArea } from '@/ui/LockTapArea';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 /** Space the bottom bar takes above the nav inset (its 54 height + 10 gap). */
 const BAR_TOP = 64;
@@ -367,7 +366,7 @@ function GroupHeader({ name, count, folded }: { name: string; count: number; fol
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   container: {
     flex: 1,
   },

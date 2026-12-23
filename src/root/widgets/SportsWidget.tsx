@@ -25,7 +25,6 @@ import { ChipScroll } from '@/ui/ChipScroll';
 import { PressableSurface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
-import { createStyles } from '@/ui/styles';
 
 interface SportsData {
   league?: string;
@@ -245,7 +244,7 @@ export const sportsWidget: WidgetDefinition = {
   },
 };
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   gap: {
     gap: 10,
   },

@@ -1,12 +1,11 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { removeMetroSettings } from '@/data/removeMetroSettings';
 import { mmkvStorage } from '@/data/storage';
 import { DEFAULT_PAGE, PageId } from '@/consts/pages';
 import type { FontFamilyId } from '@/consts/fonts';
-import type { AccentTone, SurfaceStyle, ThemeId } from '@/consts/colors';
-import { LOOKS } from '@/interface/looks';
-import type { InterfaceId, SavedLook } from '@/interface/types';
+import { DEFAULT_ACCENT, type AccentTone, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 
 export type IconSource = 'system' | 'lineart' | 'iconpack';
 
@@ -35,16 +34,13 @@ interface UiState {
   /** Whether Canopy is currently set as the device's default launcher. Device state - never persisted. */
   isHomeApp: boolean;
   iconSource: IconSource;
-  /** The whole interface style: Ratio, Metro. The four settings below are the active one's; the others' wait in `savedLooks`. */
-  interfaceId: InterfaceId;
-  savedLooks: Partial<Record<InterfaceId, SavedLook>>;
   fontFamily: FontFamilyId;
   theme: Theme;
   /** Hex accent color - Ratio lime by default. */
   accent: string;
   /** The Accent theme: the accent darkened (a dark theme) or lightened (a light one). */
   accentTone: AccentTone;
-  /** How tiles and cards are drawn - Classic or Glass in Ratio, Wallpaper or Cutouts in Metro. */
+  /** Classic (flat, Ratio v2/v3) or Glass (frosted, Ratio v4+) tiles and cards. */
   surfaceStyle: SurfaceStyle;
   /** Global haptic strength, 0 (off) to 1. Subtle by default. */
   hapticStrength: number;
@@ -136,8 +132,6 @@ interface UiState {
   setBlurEnabled: (enabled: boolean) => void;
   setIsHomeApp: (isHomeApp: boolean) => void;
   setIconSource: (source: IconSource) => void;
-  /** Switches interface style, putting this one's theme, accent, font and surfaces away and bringing the other's back. */
-  setInterface: (interfaceId: InterfaceId) => void;
   setFontFamily: (fontFamily: FontFamilyId) => void;
   setTheme: (theme: Theme) => void;
   setAccent: (accent: string) => void;
@@ -198,6 +192,8 @@ export interface GlanceMediaSettings {
   lyricsBlocked: string[];
 }
 
+removeMetroSettings();
+
 export const useUiStore = create<UiState>()(
   persist(
     (set) => ({
@@ -208,9 +204,11 @@ export const useUiStore = create<UiState>()(
       blurEnabled: true,
       isHomeApp: false,
       iconSource: 'system',
-      interfaceId: 'ratio',
-      savedLooks: {},
-      ...LOOKS.ratio.defaults,
+      fontFamily: 'jost',
+      theme: 'dark',
+      accent: DEFAULT_ACCENT,
+      accentTone: 'dark',
+      surfaceStyle: 'classic',
       hapticStrength: 0.4,
       showPinnedInRoot: true,
       autoPinLive: true,
@@ -263,17 +261,6 @@ export const useUiStore = create<UiState>()(
       setBlurEnabled: (blurEnabled) => set({ blurEnabled }),
       setIsHomeApp: (isHomeApp) => set({ isHomeApp }),
       setIconSource: (iconSource) => set({ iconSource }),
-      setInterface: (interfaceId) =>
-        set((state) => {
-          if (interfaceId === state.interfaceId) return state;
-          const { theme, accent, accentTone, surfaceStyle, fontFamily } = state;
-          return {
-            interfaceId,
-            savedLooks: { ...state.savedLooks, [state.interfaceId]: { theme, accent, accentTone, surfaceStyle, fontFamily } },
-            ...LOOKS[interfaceId].defaults,
-            ...state.savedLooks[interfaceId],
-          };
-        }),
       setFontFamily: (fontFamily) => set({ fontFamily }),
       setTheme: (theme) => set({ theme }),
       setAccent: (accent) => set({ accent }),
@@ -349,8 +336,6 @@ export const useUiStore = create<UiState>()(
       partialize: (state) => ({
         blurEnabled: state.blurEnabled,
         iconSource: state.iconSource,
-        interfaceId: state.interfaceId,
-        savedLooks: state.savedLooks,
         fontFamily: state.fontFamily,
         theme: state.theme,
         accent: state.accent,

@@ -1,4 +1,4 @@
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useRootSheetStore, useRootStore } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -7,7 +7,6 @@ import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
-import { Toggle } from '@/ui/Toggle';
 
 /**
  * Which cards Leaf offers: a switch for every widget (Leaf → Cards on Root, and Settings). A
@@ -75,11 +74,11 @@ export function CardsSheet() {
                       ])
                     }
                   >
-                    <Text style={[styles.sub, { color: colors.textMuted, fontFamily: fonts.medium }]}>{(archived[type]?.length ?? 0) > 1 ? `Forget ${archived[type]?.length} saved sets` : 'Forget saved data'}</Text>
+                    <Text style={[styles.sub, { color: colors.textMuted, fontFamily: fonts.medium }]}>{(archived[type]?.length ?? 0) > 1 ? `${archived[type]?.length} saved sets kept · Forget` : 'Saved data kept · Forget'}</Text>
                   </Pressable>
                 ) : null}
               </View>
-              <Toggle
+              <Switch
                 value={on}
                 onValueChange={(next) => {
                   haptics.step();

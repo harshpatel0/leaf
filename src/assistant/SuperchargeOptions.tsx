@@ -1,6 +1,6 @@
 import { Globe, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useAssistantStore } from '@/assistant/store';
 import { useColors } from '@/hooks/useColors';
@@ -9,7 +9,6 @@ import { embeddingState, setEmbeddingModel } from '@/native/assistant';
 import { Surface } from '@/ui/Surface';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
-import { Toggle } from '@/ui/Toggle';
 
 /**
  * The two ways to supercharge Leaf Assistant, as switches: the on-phone embedding model (unpacked from the app when switched on)
@@ -48,7 +47,7 @@ export function SuperchargeOptions() {
               : 'Understands many more ways of saying things. This build of Leaf doesn’t include it.'}
           </Text>
         </View>
-        <Toggle
+        <Switch
           value={embedding}
           onValueChange={switchEmbedding}
           disabled={bytes <= 0 && !embedding}
@@ -64,7 +63,7 @@ export function SuperchargeOptions() {
             When it can’t place a question, look it up on DuckDuckGo and Wikipedia and show what they say - marked as coming from an external source, since it isn’t Leaf Assistant itself answering. It goes online, only when you press go.
           </Text>
         </View>
-        <Toggle
+        <Switch
           value={searching}
           onValueChange={(on) => {
             haptics.step();

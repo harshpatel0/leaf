@@ -1,7 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import { Pencil, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { Easing, FadeIn, LinearTransition, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, ZoomIn, ZoomOut, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -16,7 +16,6 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { haptics } from '@/utils/haptics';
 import { useUiStore } from '@/data/uiStore';
 import { BlurActiveContext, Surface, SurfaceFill } from '@/ui/Surface';
-import { createStyles } from '@/ui/styles';
 
 /** Each card's share of the tray pull while folding (the rest is the stagger between cards). */
 const FOLD_SPAN = 0.5;
@@ -287,7 +286,7 @@ function FolderPanel({ folder, renderFolderMember }: { folder: PinnedFolder; ren
   );
 }
 
-const styles = createStyles({
+const styles = StyleSheet.create({
   panelHeader: {
     flexDirection: 'row',
     alignItems: 'center',

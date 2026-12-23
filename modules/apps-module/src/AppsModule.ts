@@ -54,8 +54,6 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   getSystemColors(): Record<string, string> | null;
   /** Dominant colour of the image at `uri` (file://) as hex; null if unreadable. */
   getImageSeed(uri: string): Promise<string | null>;
-  /** The strongest hue in the icon at `uri` (file:// or content://) as hex; null if it's empty. */
-  getIconColor(uri: string): Promise<string | null>;
   /** Whether the system currently draws cross-window blur (Android 12+, not in battery saver). */
   isWallpaperBlurSupported(): boolean;
   /** Blur the wallpaper behind the launcher window; 0 disables. Resolves true if blur is now active. */
