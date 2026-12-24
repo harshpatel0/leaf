@@ -1,3 +1,4 @@
+import { useNavigation } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
@@ -266,14 +267,18 @@ export function TilesPage() {
   );
 
   // Back tucks them away again.
+  const navigation = useNavigation();
   useEffect(() => {
     if (!trayOpen) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      // On another page (the tray stays up there with "Remember pull out drawer state"): Back is the pager's.
+      // With another screen over home (Settings...), it's that screen's.
+      if (!navigation.isFocused() || useUiStore.getState().currentPage !== PageId.Tiles) return false;
       setTray(false);
       return true;
     });
     return () => sub.remove();
-  }, [trayOpen, setTray]);
+  }, [trayOpen, setTray, navigation]);
 
   // Rounded down a hair so five cells (or 2+1+2 with wide tiles) always fit a row: with the exact
   // fraction, float error in the sum could push the last tile of a full row onto the next one.
@@ -394,7 +399,9 @@ export function TilesPage() {
         const moved = -e.translationY / trayTravel.current;
         tray.value = Math.min(1, Math.max(0, (trayOpenRef.current ? 1 : 0) + moved));
       })
-      .onEnd((e) => {
+      .onEnd((e, success) => {
+        // The touch was taken away, not let go: onFinalize settles everything back.
+        if (!success) return;
         if (drivingTray.current) {
           drivingTray.current = false;
           const opening = !trayOpenRef.current;

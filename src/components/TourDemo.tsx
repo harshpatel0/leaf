@@ -93,8 +93,9 @@ function LeafDemo() {
       ),
       -1,
     );
+    // The same 2.7 s loop as the menu's, or the two drift apart.
     pick.value = withRepeat(
-      withSequence(withDelay(1500, withTiming(1, { duration: 500, easing: EASE })), withDelay(1000, withTiming(0, { duration: 0 }))),
+      withSequence(withDelay(1500, withTiming(1, { duration: 500, easing: EASE })), withDelay(700, withTiming(0, { duration: 0 }))),
       -1,
     );
   }, [open, pick]);

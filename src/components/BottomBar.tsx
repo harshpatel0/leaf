@@ -192,8 +192,9 @@ export function BottomBar() {
           if (found >= 0) runOnJS(tick)();
         }
       })
-      .onEnd(() => {
-        if (activeIndex.value >= 0) runOnJS(triggerItem)(activeIndex.value);
+      .onEnd((_event, success) => {
+        // Not when the touch was taken away (cancelled) with an item lit: only letting go picks it.
+        if (success && activeIndex.value >= 0) runOnJS(triggerItem)(activeIndex.value);
       })
       .onFinalize(() => {
         openProgress.value = withTiming(0, { duration: 160 });

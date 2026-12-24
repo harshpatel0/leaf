@@ -1,3 +1,4 @@
+import { useNavigation } from 'expo-router';
 import { ChevronDown, ChevronRight, Power } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -97,15 +98,17 @@ export function RootJumpMenu({ rows }: { rows: RootRow[] }) {
     [],
   );
 
-  // Back closes it before it leaves the page.
+  // Back closes it before it leaves the page (unless another screen covers home: then Back is that screen's).
+  const navigation = useNavigation();
   useEffect(() => {
     if (!open) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigation.isFocused()) return false;
       settle(false, cards.length);
       return true;
     });
     return () => sub.remove();
-  }, [open, settle, cards.length]);
+  }, [open, settle, cards.length, navigation]);
 
   // The cards going leaves nothing to jump to.
   useEffect(() => {

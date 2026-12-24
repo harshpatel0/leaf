@@ -92,11 +92,12 @@ export function GlanceStrip() {
     setVeilRun((n) => n + 1);
     setOpen((o) => !o);
   };
-  // A different card in front (swiped past, or dismissed) closes it.
+  // A different card in front (swiped past, dismissed, or overtaken by newer news) closes it.
+  const frontId = count ? items[wrap(base, count)].id : null;
   useEffect(() => {
     LayoutAnimation.configureNext(GROW);
     setOpen(false);
-  }, [base, count]);
+  }, [base, count, frontId]);
   // The cards behind keep the closed card's height while the front one is open (only the front opens out).
   const [slimH, setSlimH] = useState<number | null>(null);
 
@@ -245,7 +246,8 @@ function StackCard({ k, progress, drop, item, count, front, open, onToggle: togg
   const fade = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, k - progress.value)) }));
   return (
     <Animated.View style={[front ? growStyle : [StyleSheet.absoluteFill, slimH ? { height: slimH } : null], style]} pointerEvents={front ? 'auto' : 'none'}>
-      {item.chat ? <StripCard chat={item.chat} count={count} fade={fade} fill={!front} open={open} onToggle={toggleHere} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front || resizing} open={open} onToggle={toggleHere} onNatural={onNatural} />}
+      {/* Keyed by chat: a half-typed reply must never carry over to whoever takes this place in the stack. */}
+      {item.chat ? <StripCard key={item.chat.key} chat={item.chat} count={count} fade={fade} fill={!front} open={open} onToggle={toggleHere} /> : <GlanceCard item={item} count={count} fade={fade} fill={!front || resizing} open={open} onToggle={toggleHere} onNatural={onNatural} />}
       {front ? (
         <View pointerEvents="none" style={styles.veilClip}>
           <ExpandVeil run={veilRun} expanding={open} />
@@ -478,7 +480,7 @@ function ChatAvatar({ chat }: { chat: NativeMessageNotification }) {
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return (
     <View style={[styles.avatar, styles.initial, { backgroundColor: INITIAL_HUES[hash % INITIAL_HUES.length] }]}>
-      <Text style={[styles.initialText, { color: colors.backgroundSolid, fontFamily: fonts.heavy }]}>{name.slice(0, 1).toUpperCase()}</Text>
+      <Text style={[styles.initialText, { color: colors.backgroundSolid, fontFamily: fonts.heavy }]}>{(Array.from(name)[0] ?? '').toUpperCase()}</Text>
     </View>
   );
 }
@@ -515,7 +517,11 @@ function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMe
     if (await replyToNotification(chat.key, body)) {
       Keyboard.dismiss();
       setReplying(false);
-    } else haptics.error();
+    } else {
+      // Not sent: put the words back, unless something new has been typed.
+      setText((now) => now || body);
+      haptics.error();
+    }
   };
 
   return (

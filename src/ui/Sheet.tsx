@@ -23,6 +23,8 @@ interface SheetProps {
   rise?: boolean;
   /** Room under the content while the keyboard is down, above the system bars. Default 16. */
   bottomGap?: number;
+  /** Closed, but its content stays mounted (unseen, taking no touches): a row dragged out of it still owns the finger. */
+  keepMounted?: boolean;
   children: React.ReactNode;
 }
 
@@ -38,7 +40,7 @@ const DISMISS_DRAG = 90;
  * backdrop or go back to dismiss. Rides up above the keyboard. Rendered through
  * the Portal (not RN Modal) so it sees keyboard insets and Canopy's blur target.
  */
-export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, children }: SheetProps) {
+export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, keepMounted = false, children }: SheetProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
@@ -134,11 +136,11 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, c
     };
   });
 
-  if (!mounted) return null;
+  if (!mounted && !keepMounted) return null;
 
   return (
     <Portal>
-      <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'auto' : 'none'}>
+      <View style={[StyleSheet.absoluteFill, !mounted && styles.unseen]} pointerEvents={visible ? 'auto' : 'none'}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim }, backdropStyle]}>
           <Pressable style={styles.fill} onPress={onClose} />
         </Animated.View>
@@ -176,6 +178,9 @@ export function Radio({ selected }: { selected: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  unseen: {
+    opacity: 0,
+  },
   fill: {
     flex: 1,
   },

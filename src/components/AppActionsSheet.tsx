@@ -26,6 +26,7 @@ import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { folderOf, shortcutKey, usePinnedStore, type PinnedFolder, type ShortcutRef } from '@/data/pinnedStore';
 import { placeShortcut, removeShortcutTile } from '@/data/shortcutTiles';
 import { DEFAULT_TILE_SETTINGS, findDrawerOf, useTilesStore, type TileStyle } from '@/data/tilesStore';
+import { useDragStore } from '@/drag/dragStore';
 import { useAppActions } from '@/hooks/useAppActions';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -63,6 +64,9 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
     }
   }, [app]);
 
+  // A shortcut being dragged out of here: its row must outlive the sheet closing, or the drag ends with it.
+  const draggingOut = useDragStore((state) => state.drag?.source.kind === 'list');
+
   const packageName = shown?.packageName ?? '';
   // A shortcut tile's sheet: the same look / drawer / folder settings, keyed by the shortcut.
   const shortcutRef: ShortcutRef | null = shown?.shortcut
@@ -83,6 +87,8 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
   const folders = pinnedItems.filter((item): item is PinnedFolder => item.kind === 'folder');
   const currentFolder = folderOf(pinnedItems, key);
   const moveToDrawer = (drawerId: string | null) => {
+    // "None" when it's in no drawer already: leave it where it is (in a folder, say).
+    if (!drawerId && !currentDrawer && currentFolder) return;
     if (shortcutRef) placeShortcut(shortcutRef, drawerId ? { kind: 'drawer', drawerId } : { kind: 'shelf' });
     else moveAppToDrawer(packageName, drawerId);
   };
@@ -95,7 +101,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
   };
 
   return (
-    <Sheet visible={app !== null} onClose={onClose} title={shortcutRef ? `${shown?.label} · ${appLabel ?? 'Shortcut'}` : (appLabel ?? shown?.label)}>
+    <Sheet visible={app !== null} onClose={onClose} keepMounted={draggingOut} title={shortcutRef ? `${shown?.label} · ${appLabel ?? 'Shortcut'}` : (appLabel ?? shown?.label)}>
       {mode === 'main' ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
           <View style={styles.styles}>
@@ -209,8 +215,10 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
               label={actions.isPinned ? 'None - on the shelf by itself' : 'None'}
               selected={!currentFolder}
               onPress={() => {
-                if (shortcutRef) placeShortcut(shortcutRef, { kind: 'shelf' });
-                else if (currentFolder) usePinnedStore.getState().removeFromFolder(currentFolder.id, packageName);
+                // A shortcut in a drawer is in no folder already: it stays in its drawer.
+                if (shortcutRef) {
+                  if (!currentDrawer) placeShortcut(shortcutRef, { kind: 'shelf' });
+                } else if (currentFolder) usePinnedStore.getState().removeFromFolder(currentFolder.id, packageName);
                 setMode('main');
               }}
             />

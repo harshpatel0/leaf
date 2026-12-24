@@ -164,7 +164,11 @@ export function finishDrag(target: string | null) {
       if (isShortcut) tiles.moveAppToDrawer(pkg, null);
     }
   } else if (target.startsWith('cell:')) {
-    const [, drawerId, beforePkg] = target.split(':');
+    // Only the first ':' splits: a shortcut's key (`sc:<package>/<id>`) has its own.
+    const rest = target.slice('cell:'.length);
+    const colon = rest.indexOf(':');
+    const drawerId = rest.slice(0, colon);
+    const beforePkg = rest.slice(colon + 1);
     if (beforePkg !== pkg) intoDrawer(drawerId, beforePkg);
   } else if (target.startsWith('add:')) {
     intoDrawer(target.slice('add:'.length), null);

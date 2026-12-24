@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
+import { useNavigation } from 'expo-router';
 import { FolderOpen, X } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 
 import { PageId } from '@/consts/pages';
 import { useAppSheetStore } from '@/data/appSheetStore';
@@ -251,10 +252,12 @@ export function ShelfOverlays() {
     if (openFolderId && count === 0) useShelfStore.setState({ openFolderId: null });
   }, [openFolderId, count]);
 
-  // Back folds it away; so does leaving the Tiles page (it only opens temporarily).
+  const navigation = useNavigation();
+  // Back (unless another screen covers home) folds it away; so does leaving the Tiles page (it only opens temporarily).
   useEffect(() => {
     if (!openFolderId) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigation.isFocused()) return false;
       useShelfStore.setState({ openFolderId: null });
       return true;
     });
@@ -265,7 +268,7 @@ export function ShelfOverlays() {
       sub.remove();
       unsub();
     };
-  }, [openFolderId]);
+  }, [openFolderId, navigation]);
 
   const burst = useShelfStore((state) => state.burst);
   return (
@@ -285,6 +288,7 @@ const BURST_PER_ROW = 4;
 const BURST_GAP = 14;
 /** Each app leaves a moment after the one before. */
 const BURST_STAGGER_MS = 28;
+const BURST_CLOSE_MS = 160;
 
 function clearBurst() {
   useShelfStore.setState({ burst: null });
@@ -304,10 +308,16 @@ function FolderBurst({ folderId, x, y, w, h }: { folderId: string; x: number; y:
   const close = () => {
     if (closing) return;
     setClosing(true);
-    dim.value = withTiming(0, { duration: 160 }, (finished) => {
-      if (finished) runOnJS(clearBurst)();
-    });
+    dim.value = withTiming(0, { duration: BURST_CLOSE_MS });
   };
+
+  // A timer, not the animation's callback: opening an app closes this just as Leaf goes to the background, where the
+  // callback can be lost - leaving an invisible layer over everything, taking every touch.
+  useEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(clearBurst, BURST_CLOSE_MS + 20);
+    return () => clearTimeout(timer);
+  }, [closing]);
 
   // Back folds them in again.
   useEffect(() => {

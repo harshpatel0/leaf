@@ -316,8 +316,9 @@ function SmallCard({ item }: { item: GlanceItem }) {
     .onUpdate((e) => {
       x.value = e.translationX;
     })
-    .onEnd((e) => {
-      if (Math.abs(e.translationX) > COMMIT_PX) {
+    .onEnd((e, success) => {
+      // A cancelled touch never clears or queues anything.
+      if (success && Math.abs(e.translationX) > COMMIT_PX) {
         const dir = e.translationX > 0 ? 'clear' : 'off';
         x.value = withTiming(Math.sign(e.translationX) * width, { duration: 180 }, (done) => {
           if (done) runOnJS(finish)(dir);
@@ -428,8 +429,9 @@ const ChatCard = memo(function ChatCard({ chat }: { chat: NativeMessageNotificat
     .onUpdate((e) => {
       x.value = e.translationX;
     })
-    .onEnd((e) => {
-      if (Math.abs(e.translationX) > COMMIT_PX) {
+    .onEnd((e, success) => {
+      // A cancelled touch never clears or queues anything.
+      if (success && Math.abs(e.translationX) > COMMIT_PX) {
         const dir = e.translationX > 0 ? 'clear' : 'queue';
         x.value = withTiming(Math.sign(e.translationX) * width, { duration: 180 }, (done) => {
           if (done) runOnJS(finish)(dir);
@@ -449,7 +451,11 @@ const ChatCard = memo(function ChatCard({ chat }: { chat: NativeMessageNotificat
     setReply('');
     haptics.step();
     if (await replyToNotification(chat.key, text)) setSent(true);
-    else haptics.error();
+    else {
+      // Not sent: put the words back, unless something new has been typed.
+      setReply((now) => now || text);
+      haptics.error();
+    }
   };
 
   return (
@@ -468,7 +474,7 @@ const ChatCard = memo(function ChatCard({ chat }: { chat: NativeMessageNotificat
                 <Image source={chatPicture(chat.iconUri)} style={styles.avatar} />
               ) : (
                 <View style={[styles.avatar, styles.initial, { backgroundColor: colors.accent }]}>
-                  <Text style={[styles.initialText, { color: colors.backgroundSolid, fontFamily: fonts.heavy }]}>{name.slice(0, 1).toUpperCase()}</Text>
+                  <Text style={[styles.initialText, { color: colors.backgroundSolid, fontFamily: fonts.heavy }]}>{(Array.from(name)[0] ?? '').toUpperCase()}</Text>
                 </View>
               )}
               <Pressable

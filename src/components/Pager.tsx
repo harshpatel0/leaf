@@ -1,3 +1,4 @@
+import { useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -72,24 +73,33 @@ export function Pager({ pages }: PagerProps) {
   const swipedTo = useRef<number | null>(null);
   const commitSwipe = useCallback(
     (page: PageId) => {
+      // Landing back on the page it started from: the page doesn't change, so the effect below won't run to put
+      // nearPage back (a drag past halfway, flicked back, had moved it).
+      if (useUiStore.getState().currentPage === page) {
+        setNearPage(page);
+        return;
+      }
       swipedTo.current = page;
       setCurrentPage(page);
     },
-    [setCurrentPage],
+    [setCurrentPage, setNearPage],
   );
 
   // Back (button or gesture) from Root / Drawer returns to Tiles; on Tiles it goes nowhere
   // (never leaves the launcher). Sheets and editors register their own handlers later, so
-  // they still get back first.
+  // they still get back first. With another screen over home (Settings...), Back is that screen's: home stays mounted
+  // under it, and after first-run setup this handler is newer than the router's, so it's asked first.
+  const navigation = useNavigation();
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigation.isFocused()) return false;
       if (currentPageRef.current !== DEFAULT_PAGE) setCurrentPage(DEFAULT_PAGE);
       return true;
     });
     return () => sub.remove();
-  }, [setCurrentPage]);
+  }, [setCurrentPage, navigation]);
 
   const panGesture = useMemo(
     () =>
@@ -125,7 +135,9 @@ export function Pager({ pages }: PagerProps) {
             runOnJS(setNearPage)(near as PageId);
           }
         })
-        .onEnd((event) => {
+        .onEnd((event, success) => {
+          // Also called when the touch was cancelled: onFinalize puts the row back, so don't commit a page here too.
+          if (!success) return;
           const pageWidth = width;
           const startPage = Math.round(-startX.value / pageWidth);
           let targetPage = Math.round(-translateX.value / pageWidth);
@@ -145,7 +157,7 @@ export function Pager({ pages }: PagerProps) {
         .onFinalize((_event, success) => {
           const wasActive = panActive.value;
           panActive.value = false;
-          // A drag the system took away (touch cancelled, not released) never reaches onEnd: the row would stay between
+          // A drag the system took away (touch cancelled, not released) isn't a swipe: the row would stay between
           // pages with nothing to finish it. Glide back to the page the store names.
           if (success || !wasActive) return;
           const page = pageSV.value;

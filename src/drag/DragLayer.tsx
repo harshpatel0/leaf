@@ -1,3 +1,4 @@
+import * as Application from 'expo-application';
 import { FolderMinus, Pin, PinOff, Trash2 } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle } from 'react-native-reanimated';
@@ -47,9 +48,9 @@ function ActiveDrag({ drag }: { drag: DragItem }) {
       !!folderOf(state.items, drag.pkg),
   );
   // Shortcuts and folders aren't apps: nothing to uninstall.
-  // System apps can't be uninstalled either, and Leaf can't disable them: no zone.
+  // System apps can't be uninstalled either, and Leaf can't disable them: no zone. Nor for Leaf's own entry.
   const isSystemApp = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === drag.pkg)?.isSystem === true);
-  const isApp = !isShortcutKey(drag.pkg) && !isFolderKey(drag.pkg) && !isSystemApp;
+  const isApp = !isShortcutKey(drag.pkg) && !isFolderKey(drag.pkg) && !isSystemApp && drag.pkg !== Application.applicationId;
   const inDrawer = useTilesStore((state) => findDrawerOf(state.drawers, drag.pkg) !== null);
   const style = useTilesStore((state) => state.tileSettings[drag.pkg]?.style ?? DEFAULT_TILE_SETTINGS.style);
 

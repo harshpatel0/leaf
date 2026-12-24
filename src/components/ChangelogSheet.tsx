@@ -26,7 +26,11 @@ export function showChangelogAfterUpdate(): void {
   const ui = useUiStore.getState();
   if (!version || ui.lastSeenVersion === version) return;
   ui.setLastSeenVersion(version);
-  if (!ui.onboarded) return;
+  if (!ui.onboarded) {
+    // A first install has no older Leaf to be shown the changes from: its next update goes straight to What's new.
+    ui.setSettingsTourSeen(true);
+    return;
+  }
   // The first launch of 1.5 from an older Leaf: the tour of settings (with a way on to What's new) comes first.
   const tour = !ui.settingsTourSeen;
   // Someone already using Leaf Assistant is offered its two new tricks (once), before What's new.
