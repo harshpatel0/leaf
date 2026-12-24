@@ -53,10 +53,9 @@ export function nearestStop(stops: JourneyStop[]): JourneyStop | null {
 export const stopIn = (answer: JourneysAnswer | null, stopId: string): JourneyStop | null =>
   answer?.journeys.flatMap((j) => j.stops).find((s) => s.id === stopId) ?? null;
 
-/** What the heat does to a line's trains: "Yanchep Line trains may run slower". Null when there's no limit to go by. */
+/** What the heat does to a line's trains: "Yanchep Line trains may run slower". Null when it does nothing, or there's no limit to go by. */
 export function heatText(effect: StopWeather['effect'], line: string | null): string | null {
-  if (effect === null) return null;
-  if (effect === 'none') return 'No heat slowdowns';
+  if (effect !== 'slower' && effect !== 'much_slower') return null;
   return `${line ? `${line} trains` : 'Trains'} may run ${effect === 'much_slower' ? 'much slower' : 'slower'}`;
 }
 

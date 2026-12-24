@@ -7,16 +7,14 @@ import { describeWeather } from '@/root/widgets/weather/codes';
 import { heatText } from '@/transtrack/describe';
 import type { ServiceAlert, StopWeather } from '@/transtrack/feed';
 
-/** The weather at a stop, and whether the heat slows its line's trains (which TransTrack knows; it says nothing about buses). */
+/** The weather at a stop, and a warning when the heat may slow its line's trains. */
 export function WeatherLine({ weather, line, narrow }: { weather: StopWeather; line: string | null; narrow: boolean }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const slow = weather.effect === 'slower' || weather.effect === 'much_slower';
+  const heat = heatText(weather.effect, narrow ? null : line);
   const sky = describeWeather(weather.code, weather.day);
-  const Icon = slow ? ThermometerSun : sky.Icon;
-  const ink = slow ? colors.danger : colors.textMuted;
-  // Half a row wide there's only room for the effect when there is one.
-  const heat = narrow && !slow ? null : heatText(weather.effect, narrow ? null : line);
+  const Icon = heat ? ThermometerSun : sky.Icon;
+  const ink = heat ? colors.danger : colors.textMuted;
   return (
     <View style={styles.row}>
       <Icon size={14} color={ink} />
