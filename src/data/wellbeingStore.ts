@@ -59,8 +59,15 @@ function push(): void {
   setWellbeingLimits(enabled ? JSON.stringify(limits) : '{}');
 }
 
+/** How many blocked screens are up (kept by the screen itself). */
+export const blockedScreens = { up: 0 };
+
 function showBlock(packageName: string): void {
-  router.push({ pathname: '/blocked', params: { pkg: packageName } });
+  const screen = { pathname: '/blocked', params: { pkg: packageName } } as const;
+  // Usually the limiter's own link has just opened it: take that one's place, not a second on top. A fresh one, because
+  // the link reuses a screen left up from an earlier block, whose wait is already over.
+  if (blockedScreens.up > 0) router.replace(screen);
+  else router.push(screen);
 }
 
 /**

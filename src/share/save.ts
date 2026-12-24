@@ -20,15 +20,13 @@ export function activeCards(type: WidgetType): Destination[] {
   return store.cards.filter((card) => card.type === type && !card.deactivated).map((card) => ({ id: card.id, label: cardTitle(card) }));
 }
 
-/** The card to write to: the one asked for, else a new card (a type that is switched off is turned back on first). */
+/** The card to write to: the one asked for, else a new card. A type that is switched off is turned back on, or the share would go in unseen. */
 function target(type: WidgetType, id: string | null): { id: string; data: Record<string, unknown> } {
   const store = useRootStore.getState();
-  if (id) {
-    const card = store.cards.find((c) => c.id === id);
-    if (card) return { id, data: (card.data ?? {}) as Record<string, unknown> };
-  }
   if (store.disabledWidgets.includes(type)) store.setWidgetEnabled(type, true);
-  return { id: store.addCard(type, {}), data: {} };
+  const to = id && store.cards.some((c) => c.id === id) ? id : store.addCard(type, {});
+  // Read back: a new card comes with what a deleted one of its kind had kept, which the share must add to, not replace.
+  return { id: to, data: useRootStore.getState().cards.find((c) => c.id === to)?.data ?? {} };
 }
 
 /** Into the Pocket: its one card, made (or switched back on) if there isn't one yet. */

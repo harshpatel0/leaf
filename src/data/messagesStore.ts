@@ -86,7 +86,7 @@ function keepIcon(uri: string | null, key: string): string | null {
   try {
     const name = `msg-${key.replace(/[^a-z0-9]/gi, '_').slice(-60)}.png`;
     const target = new File(Paths.document, name);
-    if (!target.exists) new File(uri).copy(target);
+    if (!target.exists) new File(uri).copySync(target);
     return target.uri;
   } catch {
     return uri;

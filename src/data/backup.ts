@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 
 import { exportStorage, importStorage } from '@/data/storage';
 import { restartApp } from '@/native/apps';
+import { pad } from '@/utils/formatTime';
 
 const FORMAT = 'leaf-backup';
 const VERSION = 1;
@@ -16,7 +17,9 @@ export async function backupToFile(): Promise<string | null> {
   } catch {
     return null;
   }
-  const stamp = new Date().toISOString().slice(0, 10);
+  // The local date: toISOString() is UTC, which is still yesterday on an Australian morning.
+  const now = new Date();
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const name = `leaf-backup-${stamp}-${Date.now() % 100000}.json`;
   const file = folder.createFile(name, 'application/json');
   file.write(JSON.stringify({ format: FORMAT, version: VERSION, savedAt: Date.now(), data: exportStorage() }));

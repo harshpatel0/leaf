@@ -71,7 +71,7 @@ export const useAppOverridesStore = create<AppOverridesState>()(
 
       setIconFromFile: (packageName, sourceUri) => {
         const target = new File(Paths.document, `leaf-icon-${packageName}-${Date.now()}.png`);
-        new File(sourceUri).copy(target);
+        new File(sourceUri).copySync(target);
         deleteQuietly(get().overrides[packageName]?.iconUri);
         set((state) => ({ overrides: withField(state.overrides, packageName, 'iconUri', target.uri) }));
       },
@@ -88,3 +88,12 @@ export const useAppOverridesStore = create<AppOverridesState>()(
     },
   ),
 );
+
+// A backup restored on another phone (or after clearing Leaf's data) names pictures that aren't here: those apps get their own icon back.
+for (const [packageName, { iconUri }] of Object.entries(useAppOverridesStore.getState().overrides)) {
+  try {
+    if (iconUri && !new File(iconUri).exists) useAppOverridesStore.getState().clearIcon(packageName);
+  } catch {
+    // Can't tell: leave it.
+  }
+}

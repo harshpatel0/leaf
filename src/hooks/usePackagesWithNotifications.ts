@@ -24,8 +24,8 @@ export function startNotificationBadgeSync(): void {
 
   const poll = async () => {
     if (AppState.currentState !== 'active') return;
-    if (!(await hasNotificationAccess())) return;
-    const next = new Set(await getPackagesWithNotifications());
+    // Access taken away: no dots, rather than the last ones for good.
+    const next = new Set((await hasNotificationAccess()) ? await getPackagesWithNotifications() : []);
     const current = useNotificationBadgeStore.getState().packages;
     const changed = next.size !== current.size || [...next].some((pkg) => !current.has(pkg));
     if (changed) useNotificationBadgeStore.setState({ packages: next });

@@ -62,10 +62,12 @@ export async function guessTitle(shared: SharedText, apiKey: string | null): Pro
   try {
     const hits = await searchTitles(apiKey, query);
     const want = norm(query);
+    // Nothing left to compare (a name in another script): anything would match.
+    if (!want) return null;
     // Exact name first; for a watch link the name may sit inside the words (a tagline or a sentence).
     const exact = hits.find((hit) => norm(hit.name) === want);
     if (exact) return exact;
-    if (shared.watchLink) return hits.find((hit) => hit.name.length > 3 && want.includes(norm(hit.name))) ?? null;
+    if (shared.watchLink) return hits.find((hit) => norm(hit.name).length > 3 && want.includes(norm(hit.name))) ?? null;
     return null;
   } catch {
     return null;

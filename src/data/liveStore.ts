@@ -39,8 +39,9 @@ async function refreshMedia() {
   const media = await getMediaSessions().catch(() => []);
   // Positions tick natively; only publish when something other than the clock changed.
   const strip = (sessions: NativeMediaSession[]) => sessions.map(({ capturedAt, positionMs, ...rest }) => rest);
-  const current = useLiveStore.getState().media;
   const mediaNotes = await getMediaNotifications().catch(() => []);
+  // Read after the waits: another refresh may have published meanwhile.
+  const current = useLiveStore.getState().media;
   if (!sameJson(mediaNotes, useLiveStore.getState().mediaNotes)) useLiveStore.setState({ mediaNotes });
   if (!sameJson(strip(media), strip(current))) useLiveStore.setState({ media });
   else if (media.length > 0 && Math.abs((media[0]?.positionMs ?? 0) - (current[0]?.positionMs ?? 0)) > 3000) {

@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PageId } from '@/consts/pages';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { useUiStore } from '@/data/uiStore';
-import { useWellbeingStore } from '@/data/wellbeingStore';
+import { blockedScreens, useWellbeingStore } from '@/data/wellbeingStore';
 import { useAppUsageMinutes } from '@/data/usageStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -31,7 +31,8 @@ function clock(seconds: number): string {
 
 function goHome() {
   useUiStore.getState().setCurrentPage(PageId.Tiles);
-  router.replace('/');
+  // Back to the home already under this screen: `replace` would mount a second copy of every page on top of it.
+  router.dismissTo('/');
 }
 
 /**
@@ -50,6 +51,13 @@ export default function BlockedScreen() {
   const [shownAt] = useState(() => Date.now());
   const [state] = useState(() => wellbeingState(packageName));
   const now = useNowSeconds(true) || shownAt;
+
+  useEffect(() => {
+    blockedScreens.up += 1;
+    return () => {
+      blockedScreens.up -= 1;
+    };
+  }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -71,7 +79,8 @@ export default function BlockedScreen() {
   const open = () => {
     if (!wellbeingGrant(packageName)) return;
     haptics.success();
-    launchApp(packageName, app?.activityName ?? null);
+    // Leave this screen too, or coming home later lands on it (with the wait already over for the next block).
+    if (launchApp(packageName, app?.activityName ?? null)) goHome();
   };
 
   let buttonLabel: string;

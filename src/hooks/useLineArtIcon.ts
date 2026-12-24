@@ -21,6 +21,8 @@ export function useLineArtIcon(packageName: string | null): string | null {
       return;
     }
 
+    // Recycled for another app: its icon must not stay up while this one is drawn.
+    setIcon(null);
     let cancelled = false;
     generateLineArtForPackage(packageName).then((result) => {
       lineArtCache.set(packageName, result);

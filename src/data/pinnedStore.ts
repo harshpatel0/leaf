@@ -226,19 +226,16 @@ export const usePinnedStore = create<PinnedState>()(
       },
 
       addToFolder: (folderId, packageName, beforeKey) =>
-        set((state) => {
-          const rest = withoutInFolders(
-            state.items.filter((item) => !isMember(item, packageName)),
-            packageName,
-          );
-          return {
-            items: rest.map((item) =>
+        set((state) => ({
+          items: state.items
+            .filter((item) => !isMember(item, packageName))
+            // The target folder is never dropped as empty, even when this is its only app (dropped back onto it).
+            .flatMap((item): PinnedItem[] =>
               item.kind === 'folder' && item.id === folderId
-                ? { ...item, packageNames: insertBefore(item.packageNames, packageName, beforeKey) }
-                : item,
+                ? [{ ...item, packageNames: insertBefore(item.packageNames.filter((p) => p !== packageName), packageName, beforeKey) }]
+                : withoutInFolders([item], packageName),
             ),
-          };
-        }),
+        })),
 
       removeFromFolder: (folderId, packageName) =>
         set((state) => {

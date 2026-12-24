@@ -446,9 +446,11 @@ export function contextWords(c: RequestContext | undefined): string[] {
 export function formatGap(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`;
   const s = ms / 1000;
-  if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
-  const m = Math.floor(s / 60);
-  const rest = Math.round(s % 60);
+  if (s < 59.5) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
+  // Rounded to whole seconds first, so 119.7 s is "2 min", not "1 min 60 s".
+  const whole = Math.round(s);
+  const m = Math.floor(whole / 60);
+  const rest = whole % 60;
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : rest ? `${m} min ${rest} s` : `${m} min`;
 }
 

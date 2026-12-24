@@ -132,6 +132,12 @@ interface RootState {
 }
 
 let nextId = 0;
+/** Whether laying `data` over a kept set would wipe something in it: a list (pages, tasks, titles) replaced, or a value cleared. */
+const wipesKept = (kept: Record<string, unknown>, data: Record<string, unknown>) =>
+  Object.keys(data).some((key) => {
+    const value = kept[key];
+    return Array.isArray(value) ? value.length > 0 : data[key] === undefined && !!value;
+  });
 const makeId = () => `card_${Date.now()}_${nextId++}`;
 
 export const useRootStore = create<RootState>()(
@@ -168,7 +174,8 @@ export const useRootStore = create<RootState>()(
           const sets = state.archived[type] ?? [];
           // Deleted before? With one set, what it held comes back (whatever this add asks for on top wins) and leaves the archive.
           // With several, the card starts as asked and which to bring back is asked (restoreOffer).
-          const only = sets.length === 1 ? sets[0] : null;
+          // One set that this add would write over (its own note pages, say) stays archived instead of being lost.
+          const only = sets.length === 1 && !wipesKept(sets[0].data, data) ? sets[0] : null;
           const { [type]: _restored, ...archived } = state.archived;
           return {
             cards: [...state.cards, { id, type, collapsed: false, updatedAt: Date.now(), data: { ...only?.data, ...data } }],
@@ -211,7 +218,8 @@ export const useRootStore = create<RootState>()(
           const { [card.type]: _gone, ...rest } = state.archived;
           return {
             cards: state.cards.map((c) => (c.id === cardId ? { ...c, data: { ...found.data, ...c.data }, updatedAt: Date.now() } : c)),
-            archived: left.length > 0 ? { ...rest, [card.type]: left } : rest,
+            // Something of the set's didn't make it into the card (the card has its own): the set stays kept.
+            archived: wipesKept(found.data, card.data) ? state.archived : left.length > 0 ? { ...rest, [card.type]: left } : rest,
           };
         }),
 

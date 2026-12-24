@@ -111,6 +111,7 @@ export const useTilesStore = create<TilesState>()(
         set((state) => ({
           drawers: state.drawers.filter((d) => d.id !== id),
           openDrawerIds: state.openDrawerIds.filter((openId) => openId !== id),
+          recentlyClosedDrawerIds: state.recentlyClosedDrawerIds?.filter((closedId) => closedId !== id) ?? null,
         })),
 
       moveDrawer: (id, delta) =>

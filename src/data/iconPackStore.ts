@@ -17,6 +17,9 @@ interface IconPackState {
   resolve: () => Promise<void>;
 }
 
+/** Which `resolve` is the latest: a slower, older one must not put back icons of packs that were since changed. */
+let latestResolve = 0;
+
 export const useIconPackStore = create<IconPackState>()(
   persist(
     (set, get) => ({
@@ -42,9 +45,10 @@ export const useIconPackStore = create<IconPackState>()(
       },
 
       resolve: async () => {
+        const run = ++latestResolve;
         const { selectedPacks } = get();
         if (selectedPacks.length === 0) {
-          set({ iconsByPackage: {} });
+          set({ iconsByPackage: {}, isResolving: false });
           return;
         }
         set({ isResolving: true });
@@ -56,12 +60,13 @@ export const useIconPackStore = create<IconPackState>()(
           const perPack = await Promise.all(
             selectedPacks.map((pack) => resolveIconPackIcons(pack, targets).catch(() => ({}))),
           );
+          if (run !== latestResolve) return;
           // Lowest priority first, so higher-priority packs overwrite.
           const merged: Record<string, string> = {};
           for (const icons of [...perPack].reverse()) Object.assign(merged, icons);
           set({ iconsByPackage: merged });
         } finally {
-          set({ isResolving: false });
+          if (run === latestResolve) set({ isResolving: false });
         }
       },
     }),

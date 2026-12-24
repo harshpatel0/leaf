@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { presetFullUrl, type PresetBackground } from '@/consts/backgrounds';
+import { PRESET_BACKGROUNDS, presetFullUrl, type PresetBackground } from '@/consts/backgrounds';
 import { serviceKey, useServiceKey } from '@/data/connectionsStore';
 import { mmkvStorage } from '@/data/storage';
 import {
@@ -62,6 +62,9 @@ interface BackgroundState {
   refreshSystemWallpaper: () => Promise<boolean>;
 }
 
+/** Counts choices of a picture, so a slow download can tell that a later one was made. */
+let latestPick = 0;
+
 export const useBackgroundStore = create<BackgroundState>()(
   persist(
     (set, get) => ({
@@ -78,17 +81,25 @@ export const useBackgroundStore = create<BackgroundState>()(
       setSource: (source) => set({ source }),
 
       pickPhoto: async () => {
-        const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
-        if (result.canceled || !result.assets[0]) return false;
-        // Copy it in, so the background survives the original being moved or deleted.
-        const target = new File(Paths.document, `canopy-background-${Date.now()}.jpg`);
-        new File(result.assets[0].uri).copy(target);
-        replacePhoto(target.uri, null);
-        return true;
+        try {
+          const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
+          if (result.canceled || !result.assets[0]) return false;
+          // Copy it in, so the background survives the original being moved or deleted.
+          const target = new File(Paths.document, `canopy-background-${Date.now()}.jpg`);
+          await new File(result.assets[0].uri).copy(target);
+          replacePhoto(target.uri, null);
+          return true;
+        } catch (e) {
+          toast(`Couldn’t use that photo: ${e instanceof Error ? e.message : 'unknown error'}`, true);
+          return false;
+        }
       },
 
       choosePreset: async (preset) => {
+        // Tapped again while it's still coming down: the half-written file must not be taken for the picture.
+        if (get().downloadingId === preset.id) return false;
         set({ downloadingId: preset.id });
+        const pick = ++latestPick;
         try {
           const target = new File(Paths.document, `canopy-background-preset-${preset.id}.jpg`);
           // A copy left empty by an earlier failed try would otherwise be taken for the picture.
@@ -98,13 +109,14 @@ export const useBackgroundStore = create<BackgroundState>()(
               // Shipped with the app: resolve the bundled picture to a file, then copy it in.
               const asset = await Asset.fromModule(preset.image).downloadAsync();
               if (!asset.localUri) throw new Error('the bundled picture has no file');
-              new File(asset.localUri).copy(target);
+              await new File(asset.localUri).copy(target);
               if (!target.exists || target.size === 0) throw new Error('the copy came out empty');
             } else {
               await File.downloadFileAsync(presetFullUrl(preset), target);
             }
           }
-          replacePhoto(target.uri, preset.id);
+          // Something else was chosen while this one downloaded: the last choice stands.
+          if (pick === latestPick) replacePhoto(target.uri, preset.id);
           return true;
         } catch (e) {
           // Don't leave half a file behind to be mistaken for the picture next time.
@@ -115,7 +127,7 @@ export const useBackgroundStore = create<BackgroundState>()(
           toast(`Couldn’t set that wallpaper: ${e instanceof Error ? e.message : 'unknown error'}`, true);
           return false;
         } finally {
-          set({ downloadingId: null });
+          if (get().downloadingId === preset.id) set({ downloadingId: null });
         }
       },
 
@@ -123,16 +135,25 @@ export const useBackgroundStore = create<BackgroundState>()(
         const key = unsplashKey();
         if (!key) return false;
         set({ unsplashDownloadingId: photo.id });
+        const pick = ++latestPick;
+        const target = new File(Paths.document, `canopy-background-unsplash-${photo.id}.jpg`);
         try {
-          const target = new File(Paths.document, `canopy-background-unsplash-${photo.id}.jpg`);
-          if (!target.exists) await File.downloadFileAsync(unsplashScreenUrl(photo), target);
+          if (!target.exists) {
+            try {
+              await File.downloadFileAsync(unsplashScreenUrl(photo), target);
+            } catch (e) {
+              // Don't leave half a file behind to be mistaken for the picture next time.
+              if (target.exists) target.delete();
+              throw e;
+            }
+          }
           trackUnsplashDownload(photo, key);
-          replacePhoto(target.uri, null, creditFor(photo));
+          if (pick === latestPick) replacePhoto(target.uri, null, creditFor(photo));
           return true;
         } catch {
           return false;
         } finally {
-          set({ unsplashDownloadingId: null });
+          if (get().unsplashDownloadingId === photo.id) set({ unsplashDownloadingId: null });
         }
       },
 
@@ -183,6 +204,7 @@ export const useBackgroundStore = create<BackgroundState>()(
 
 /** Switch to a new photo file and delete the one it replaces. */
 function replacePhoto(uri: string, presetId: string | null, unsplash: UnsplashCredit | null = null): void {
+  latestPick += 1;
   const previous = useBackgroundStore.getState().photoUri;
   useBackgroundStore.setState({ source: 'photo', photoUri: uri, presetId, unsplash });
   if (previous && previous !== uri) {
@@ -223,6 +245,30 @@ useBackgroundStore.subscribe((state, prev) => {
   });
 });
 
+function isMissing(uri: string | null): boolean {
+  try {
+    return uri !== null && !new File(uri).exists;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A backup restored on another phone (or an older one, whose picture has been replaced since) names a picture that
+ * isn't here, which would draw as a blank page: fetch a built-in one again, else go back to see-through.
+ */
+async function dropMissingPicture(): Promise<void> {
+  const { source, photoUri, presetId, systemUri, refreshSystemWallpaper, choosePreset } = useBackgroundStore.getState();
+  if (isMissing(photoUri)) {
+    useBackgroundStore.setState({ source: source === 'photo' ? 'none' : source, photoUri: null, presetId: null, unsplash: null });
+    const preset = PRESET_BACKGROUNDS.find((p) => p.id === presetId);
+    if (source === 'photo' && preset) await choosePreset(preset);
+  }
+  if (source === 'system' && isMissing(systemUri) && !(await refreshSystemWallpaper())) {
+    if (useBackgroundStore.getState().source === 'system') useBackgroundStore.setState({ source: 'none', systemUri: null });
+  }
+}
+
 let started = false;
 
 /**
@@ -244,6 +290,7 @@ export function startBackgroundSync(): void {
     }
   };
 
+  void dropMissingPicture();
   void check();
   AppState.addEventListener('change', (state) => {
     if (state === 'active') void check();
