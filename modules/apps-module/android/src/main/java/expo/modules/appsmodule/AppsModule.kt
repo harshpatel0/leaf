@@ -270,13 +270,21 @@ class AppsModule : Module() {
     Function("launch") { packageName: String, activityName: String? ->
       val user = Process.myUserHandle()
       if (activityName != null) {
-        launcherApps.startMainActivity(ComponentName(packageName, activityName), user, null, null)
-        return@Function true
+        try {
+          launcherApps.startMainActivity(ComponentName(packageName, activityName), user, null, null)
+          return@Function true
+        } catch (e: Exception) {
+          // An update renamed the activity (or the app just went): ask Android for its launch intent instead.
+        }
       }
       val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return@Function false
       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-      context.startActivity(intent)
-      true
+      try {
+        context.startActivity(intent)
+        true
+      } catch (e: Exception) {
+        false
+      }
     }
 
     // Double tap to lock: the accessibility service Leaf needs for it, and the lock itself.
@@ -386,14 +394,22 @@ class AppsModule : Module() {
         ActivityOptions.makeScaleUpAnimation(it, bounds.left, bounds.top, bounds.width(), bounds.height()).toBundle()
       }
       if (activityName != null) {
-        launcherApps.startMainActivity(ComponentName(packageName, activityName), user, bounds, options)
-        return@Function true
+        try {
+          launcherApps.startMainActivity(ComponentName(packageName, activityName), user, bounds, options)
+          return@Function true
+        } catch (e: Exception) {
+          // As in `launch`.
+        }
       }
       val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return@Function false
       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
       intent.sourceBounds = bounds
-      context.startActivity(intent, options)
-      true
+      try {
+        context.startActivity(intent, options)
+        true
+      } catch (e: Exception) {
+        false
+      }
     }
   }
 

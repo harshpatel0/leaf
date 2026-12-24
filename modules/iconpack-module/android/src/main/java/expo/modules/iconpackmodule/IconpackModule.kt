@@ -4,10 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Resources
-import android.content.res.XmlResourceParser
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.util.Xml
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -40,6 +40,9 @@ class IconpackModule : Module() {
 
   /** packageName -> (app package -> drawableName): any of the app's activities the pack themes. */
   private val packageFallbackCache = mutableMapOf<String, Map<String, String>>()
+
+  /** packageName -> the pack version (its update time) the caches here were read from. */
+  private val cachedVersions = ConcurrentHashMap<String, Long>()
 
   /** packageName -> every icon (drawable name) the pack ships, for the icon browser. Read from several threads. */
   private val packIconNamesCache = ConcurrentHashMap<String, List<String>>()
@@ -156,7 +159,18 @@ class IconpackModule : Module() {
       0L
     }
 
+  /** The pack was updated (or reinstalled) while Leaf kept running: what was read from the old one is out of date. */
+  private fun dropIfUpdated(iconPackPackage: String) {
+    val version = lastUpdate(iconPackPackage)
+    val before = cachedVersions.put(iconPackPackage, version)
+    if (before == null || before == version) return
+    appFilterCache.remove(iconPackPackage)
+    packageFallbackCache.remove(iconPackPackage)
+    packIconNamesCache.remove(iconPackPackage)
+  }
+
   private fun getAppFilterMap(iconPackPackage: String): Map<String, String> {
+    dropIfUpdated(iconPackPackage)
     appFilterCache[iconPackPackage]?.let { return it }
 
     val map = try {
@@ -191,6 +205,7 @@ class IconpackModule : Module() {
    * usual index of the whole set). Only names that really are drawables in the pack.
    */
   private fun packIconNames(iconPackPackage: String): List<String> {
+    dropIfUpdated(iconPackPackage)
     packIconNamesCache[iconPackPackage]?.let { return it }
 
     val names = sortedSetOf<String>()
@@ -246,17 +261,21 @@ class IconpackModule : Module() {
   }
 
   /** appfilter.xml commonly ships as an xml resource, occasionally as a raw resource. */
-  private fun openAppFilterParser(resources: Resources, iconPackPackage: String): XmlResourceParser? {
+  private fun openAppFilterParser(resources: Resources, iconPackPackage: String): XmlPullParser? {
     val xmlId = resources.getIdentifier("appfilter", "xml", iconPackPackage)
     if (xmlId != 0) return resources.getXml(xmlId)
 
     val rawId = resources.getIdentifier("appfilter", "raw", iconPackPackage)
-    if (rawId != 0) return resources.getXml(rawId)
+    if (rawId != 0) {
+      // Raw resources stay plain text, which getXml (compiled XML only) can't read.
+      val bytes = resources.openRawResource(rawId).use { it.readBytes() }
+      return Xml.newPullParser().apply { setInput(bytes.inputStream(), null) }
+    }
 
     return null
   }
 
-  private fun parseAppFilter(parser: XmlResourceParser): Map<String, String> {
+  private fun parseAppFilter(parser: XmlPullParser): Map<String, String> {
     val map = mutableMapOf<String, String>()
     var eventType = parser.eventType
     while (eventType != XmlPullParser.END_DOCUMENT) {

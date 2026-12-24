@@ -73,6 +73,7 @@ class NotificationsModule : Module() {
   private val controllers = java.util.concurrent.ConcurrentHashMap<String, Pair<MediaController, MediaController.Callback>>()
   private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { list ->
     rebindControllers(list ?: emptyList())
+    if (list.isNullOrEmpty()) dropWatchIfRefused()
     queueMediaEmit()
   }
 
@@ -529,6 +530,18 @@ class NotificationsModule : Module() {
     watchingSessions = false
   }
 
+  /**
+   * Notification access was switched off: Android sends one empty list and forgets the listener. Forget it here too,
+   * so getMediaSessions starts watching again once access is back.
+   */
+  private fun dropWatchIfRefused() {
+    try {
+      if (!hasNotificationAccess()) stopMediaWatch()
+    } catch (e: Exception) {
+      // No context: Leaf is closing.
+    }
+  }
+
   private fun sessionKey(controller: MediaController) = "${controller.packageName}:${controller.sessionToken.hashCode()}"
 
   private fun rebindControllers(list: List<MediaController>) {
@@ -558,7 +571,9 @@ class NotificationsModule : Module() {
 
   private fun artFileName(controller: MediaController): String {
     val md = controller.metadata
-    val id = "${md?.getString(MediaMetadata.METADATA_KEY_TITLE)}|${md?.getString(MediaMetadata.METADATA_KEY_ALBUM)}"
+    // The same title sessionToMap shows: apps that only set the display title would otherwise share one picture for every track.
+    val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+    val id = "$title|${md?.getString(MediaMetadata.METADATA_KEY_ALBUM)}"
     return "${controller.packageName}_${id.hashCode().toUInt()}.jpg"
   }
 

@@ -41,11 +41,16 @@ class UsageStatsModule : Module() {
         events.getNextEvent(event)
         val pkg = event.packageName
         if (pkg !in wanted) continue
-        val first = seen.add(pkg)
+        // Not ACTIVITY_STOPPED: a screen left for another in the same app stops after the next one has resumed,
+        // so it would end the new screen's time. Every stop has its pause first.
         when (event.eventType) {
-          UsageEvents.Event.ACTIVITY_RESUMED -> resumedAt[pkg] = event.timeStamp
-          UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> {
+          UsageEvents.Event.ACTIVITY_RESUMED -> {
+            seen.add(pkg)
+            resumedAt[pkg] = event.timeStamp
+          }
+          UsageEvents.Event.ACTIVITY_PAUSED -> {
             // No resume seen first: it was already open when the window began.
+            val first = seen.add(pkg)
             val start = resumedAt.remove(pkg) ?: if (first) since else continue
             totalMs[pkg] = (totalMs[pkg] ?: 0L) + (event.timeStamp - start).coerceAtLeast(0L)
           }

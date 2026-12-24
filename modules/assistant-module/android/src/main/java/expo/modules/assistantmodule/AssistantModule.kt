@@ -60,6 +60,13 @@ class AssistantModule : Module() {
     }
   }
 
+  /** When this version of Leaf was installed (epoch ms); 0 when Android won't say. */
+  private fun installedAt(): Long = try {
+    context?.let { it.packageManager.getPackageInfo(it.packageName, 0).lastUpdateTime } ?: 0L
+  } catch (_: Exception) {
+    0L
+  }
+
   private val main = Handler(Looper.getMainLooper())
   private var recognizer: SpeechRecognizer? = null
 
@@ -106,10 +113,16 @@ class AssistantModule : Module() {
           override fun onEndOfSpeech() {
             sendEvent("onVoiceEnd", mapOf<String, Any>())
           }
+          /** Heard, or failed: let go of the phone's speech service (unless a newer session has taken over). */
+          private fun done() {
+            main.post { if (recognizer === created) releaseRecognizer() }
+          }
           override fun onError(error: Int) {
+            done()
             sendEvent("onVoiceError", mapOf("code" to error))
           }
           override fun onResults(results: Bundle?) {
+            done()
             sendEvent("onVoiceResult", mapOf("text" to text(results), "final" to true))
           }
           override fun onPartialResults(partialResults: Bundle?) {
@@ -179,7 +192,8 @@ class AssistantModule : Module() {
       val file = modelFile() ?: return@Function false
       val assets = context?.assets ?: return@Function false
       try {
-        if (!file.exists() || file.length() == 0L) {
+        // Unpacked by an earlier version of Leaf: that one may have carried an older model.
+        if (!file.exists() || file.length() == 0L || file.lastModified() < installedAt()) {
           val temp = File(file.parentFile, "$MODEL_FILE.part")
           assets.open(MODEL_FILE).use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
           if (!temp.renameTo(file)) return@Function false

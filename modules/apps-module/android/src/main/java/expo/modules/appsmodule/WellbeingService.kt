@@ -97,14 +97,23 @@ object Wellbeing {
     val event = UsageEvents.Event()
     var total = 0L
     var start = 0L
+    var seen = false
     while (events.hasNextEvent()) {
       events.getNextEvent(event)
       if (event.packageName != pkg) continue
       when (event.eventType) {
-        UsageEvents.Event.MOVE_TO_FOREGROUND -> if (start == 0L) start = event.timeStamp
-        UsageEvents.Event.MOVE_TO_BACKGROUND -> if (start != 0L) {
-          total += event.timeStamp - start
-          start = 0L
+        UsageEvents.Event.MOVE_TO_FOREGROUND -> {
+          seen = true
+          if (start == 0L) start = event.timeStamp
+        }
+        UsageEvents.Event.MOVE_TO_BACKGROUND -> {
+          // Never seen opening today: it was already open at midnight.
+          if (start == 0L && !seen) start = midnight
+          seen = true
+          if (start != 0L) {
+            total += event.timeStamp - start
+            start = 0L
+          }
         }
       }
     }
@@ -210,7 +219,12 @@ class WellbeingService : AccessibilityService() {
   }
 
   private fun block(pkg: String, now: Long) {
-    if (now - lastBlock < 1500) return
+    if (now - lastBlock < BLOCK_GAP_MS) {
+      // Too soon after the last block (another app's, or this one opened again at once): look again, never let it slip by.
+      handler.removeCallbacks(recheck)
+      handler.postDelayed(recheck, BLOCK_GAP_MS - (now - lastBlock))
+      return
+    }
     lastBlock = now
     Wellbeing.setPending(this, pkg, now)
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("leaf://blocked?pkg=" + Uri.encode(pkg)))
@@ -231,6 +245,8 @@ class WellbeingService : AccessibilityService() {
   companion object {
     /** Away from an app this long, and coming back to it pauses you again. */
     private const val PASS_AWAY_MS = 15_000L
+    /** Blocks are shown at least this far apart. */
+    private const val BLOCK_GAP_MS = 1500L
 
     @Volatile
     private var instance: WellbeingService? = null

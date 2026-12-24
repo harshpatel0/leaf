@@ -2,8 +2,11 @@ package expo.modules.dictionarymodule
 
 import android.content.Context
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
@@ -88,27 +91,14 @@ class DictionaryModule : Module() {
       packs()
     }
 
-    AsyncFunction("remoteInfo") { url: String ->
-      val connection = open(url, "HEAD")
-      try {
-        val code = connection.responseCode
-        if (code != HttpURLConnection.HTTP_OK) throw Exception("HTTP $code")
-        mapOf("bytes" to connection.contentLengthLong, "modified" to (connection.getHeaderField("Last-Modified") ?: ""))
-      } finally {
-        connection.disconnect()
-      }
+    // These two run off the modules' shared queue (one thread for every module): a download takes minutes, and the app list,
+    // notifications and the rest would wait for it.
+    AsyncFunction("remoteInfo") Coroutine { url: String ->
+      withContext(Dispatchers.IO) { remoteInfo(url) }
     }
 
-    AsyncFunction("install") { language: String, url: String ->
-      val slug = slugOf(language)
-      if (!installing.add(slug)) throw Exception("$language is already being downloaded")
-      cancelled.remove(slug)
-      try {
-        install(language, slug, url)
-      } finally {
-        installing.remove(slug)
-        cancelled.remove(slug)
-      }
+    AsyncFunction("install") Coroutine { language: String, url: String ->
+      withContext(Dispatchers.IO) { installOnce(language, url) }
     }
 
     Function("cancel") { language: String ->
@@ -171,11 +161,34 @@ class DictionaryModule : Module() {
       setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
     }
 
+  private fun remoteInfo(url: String): Map<String, Any> {
+    val connection = open(url, "HEAD")
+    try {
+      val code = connection.responseCode
+      if (code != HttpURLConnection.HTTP_OK) throw Exception("HTTP $code")
+      return mapOf("bytes" to connection.contentLengthLong, "modified" to (connection.getHeaderField("Last-Modified") ?: ""))
+    } finally {
+      connection.disconnect()
+    }
+  }
+
   private fun progress(language: String, phase: String, done: Long, total: Long) {
     sendEvent("onProgress", mapOf("language" to language, "phase" to phase, "done" to done, "total" to total))
   }
 
   // ------------------------------------------------------------------ install: download, then build
+
+  private fun installOnce(language: String, url: String): Map<String, Any> {
+    val slug = slugOf(language)
+    if (!installing.add(slug)) throw Exception("$language is already being downloaded")
+    cancelled.remove(slug)
+    try {
+      return install(language, slug, url)
+    } finally {
+      installing.remove(slug)
+      cancelled.remove(slug)
+    }
+  }
 
   private fun install(language: String, slug: String, url: String): Map<String, Any> {
     val raw = File(dir, "$slug.jsonl.part")
