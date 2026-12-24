@@ -128,7 +128,7 @@ export const mediaWidget: WidgetDefinition = {
   Backdrop: MediaBackdrop,
   Settings: MediaSettings,
   summary: () => {
-    const session = useLiveStore.getState().media[0];
+    const session = useLiveStore.getState().media.find((s) => s.state !== 'stopped' && s.state !== 'none');
     return session ? mediaLine(session.title, session.artist) : 'Nothing playing';
   },
 };

@@ -224,9 +224,9 @@ function CityPicker({ onPick, limit = 5 }: { onPick: (zone: string) => void; lim
   const fonts = useFontFamily();
   const [query, setQuery] = useState('');
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = plain(query);
     if (!q) return [];
-    return CITIES.filter((c) => c.city.toLowerCase().includes(q) || c.country.toLowerCase().includes(q)).slice(0, limit);
+    return CITIES.filter((c) => plain(c.city).includes(q) || plain(c.country).includes(q)).slice(0, limit);
   }, [query, limit]);
 
   return (

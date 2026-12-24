@@ -2,7 +2,7 @@ import { Hourglass, Minus, Pause, Play, Plus, RotateCcw } from 'lucide-react-nat
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { RootCard } from '@/data/rootStore';
+import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNowSeconds } from '@/hooks/useNow';
@@ -50,22 +50,25 @@ function useTimer(card: RootCard, update: (patch: Record<string, unknown>) => vo
   const paused = !running && typeof data.remainingMs === 'number';
   const now = useNowSeconds(running);
   const left = running ? (data.endsAt as number) - now : paused ? (data.remainingMs as number) : duration;
-  const finishedRef = useRef(false);
+  /** The run (its end time) already finished here: a timer can be started from elsewhere, so there's no start to reset on. */
+  const finishedRef = useRef<number | null>(null);
 
   // Hit zero while on screen: a firm tap and back to the start.
   useEffect(() => {
-    if (!running || left > 0 || finishedRef.current) return;
-    finishedRef.current = true;
+    if (!running || left > 0 || finishedRef.current === data.endsAt) return;
+    finishedRef.current = data.endsAt ?? null;
     haptics.success();
     update({ endsAt: null, remainingMs: null, alarmId: null, finishedAt: Date.now() });
-  }, [running, left, update]);
+  }, [running, left, data.endsAt, update]);
 
   const start = async () => {
-    finishedRef.current = false;
     haptics.step();
     const endsAt = Date.now() + (paused ? (data.remainingMs as number) : duration);
     update({ endsAt, remainingMs: null });
     const alarmId = await scheduleTimerAlarm(endsAt, 'Timer');
+    // Paused, reset or deleted while it was being scheduled (the first time asks for permission): it must not ring.
+    const current = useRootStore.getState().cards.find((c) => c.id === card.id)?.data as TimerData | undefined;
+    if (current?.endsAt !== endsAt) return void cancelTimerAlarm(alarmId);
     update({ alarmId });
   };
 

@@ -35,15 +35,19 @@ function localDay(value: string | Date): number {
 }
 
 let loading = false;
+/** The settings the cache was read with: with others it is out of date, however new. */
+let readWith = '';
 
 /** Reads the phone's calendars (on-device, nothing leaves the phone) into the cache. Quiet when it is fresh already. */
 export async function refreshCalendarCache(hiddenCalendarIds: string[] = [], hideAllDay = false, force = false): Promise<void> {
   const state = useCalendarCache.getState();
-  if (loading || (!force && Date.now() - state.at < STALE_MS)) return;
+  const settings = `${hideAllDay ? 1 : 0}|${hiddenCalendarIds.join(',')}`;
+  if (loading || (!force && settings === readWith && Date.now() - state.at < STALE_MS)) return;
   loading = true;
   try {
     const granted = (await getCalendarPermissions()).granted;
     if (!granted) {
+      readWith = settings;
       useCalendarCache.setState({ granted: false, events: [], at: Date.now(), version: state.version + 1 });
       return;
     }
@@ -70,6 +74,7 @@ export async function refreshCalendarCache(hiddenCalendarIds: string[] = [], hid
         return true;
       })
       .sort((a, b) => a.start - b.start);
+    readWith = settings;
     useCalendarCache.setState({ granted: true, events, at: Date.now(), version: useCalendarCache.getState().version + 1 });
   } catch {
     // Keep what we had.
@@ -81,6 +86,12 @@ export async function refreshCalendarCache(hiddenCalendarIds: string[] = [], hid
 const startOfDay = (t: number) => {
   const d = new Date(t);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+
+/** The next local midnight after the day starting at `day` (not always 24 hours on). */
+const nextDay = (day: number) => {
+  const d = new Date(day);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
 };
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -114,7 +125,7 @@ export function calendarAnswer(now = Date.now()): CalendarAnswer | null {
   if (granted === null || at === 0) return null;
   if (granted === false) return { say: 'Leaf can’t read your calendar yet.', lines: ['Turn on calendar access from the Calendar card.'] };
   const today = startOfDay(now);
-  const todays = events.filter((e) => e.start < today + DAY_MS && e.end > now);
+  const todays = events.filter((e) => e.start < nextDay(today) && e.end > now);
   const describe = (e: UpcomingEvent) => `${e.title} · ${whenLabel(e, now)}`;
   if (todays.length > 0) {
     // Timed events first, then all-day ones.
@@ -124,9 +135,9 @@ export function calendarAnswer(now = Date.now()): CalendarAnswer | null {
       lines: todays.length === 1 ? [] : ordered.slice(0, 5).map(describe),
     };
   }
-  const next = events.find((e) => e.start >= today + DAY_MS);
+  const next = events.find((e) => e.start >= nextDay(today));
   if (!next) return { say: 'Nothing on your calendar today.', lines: ['And nothing coming up in the next two months.'] };
-  const after = events.filter((e) => e !== next && e.start >= today + DAY_MS).slice(0, 3);
+  const after = events.filter((e) => e !== next && e.start >= nextDay(today)).slice(0, 3);
   return { say: `Nothing today. Next up: ${describe(next)}`, lines: after.map(describe) };
 }
 

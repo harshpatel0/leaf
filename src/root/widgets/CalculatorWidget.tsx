@@ -25,6 +25,13 @@ const KEYS: string[][] = [
   ['0', '.', '⌫', '='],
 ];
 
+/** A result as digits to carry on from: no commas, and never "1.0000e+12", which can't be calculated with. */
+function plainNumber(value: number): string {
+  const text = formatNumber(value);
+  if (!text.includes('e')) return text.replace(/,/g, '');
+  return Number(value.toPrecision(10)).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }).replace(/-/g, '−');
+}
+
 /** Swap the sign of the last number in the expression. */
 function toggleSign(expr: string): string {
   const match = /(^|[+−×÷])(−?)([0-9.]*)$/.exec(expr);
@@ -53,13 +60,14 @@ function CalculatorBody({ card, expanded, fullscreen, header, update }: WidgetBo
     else if (key === '±') next = toggleSign(expr);
     else if (key === '=') {
       if (preview === null) return;
-      const result = formatNumber(preview).replace(/,/g, '');
+      const result = plainNumber(preview);
       update({ expr: result, last: `${expr} = ${formatNumber(preview)}` });
       return;
     } else if (OPS.includes(key)) {
-      // Replace a trailing operator instead of stacking two.
-      if (expr === '' && key !== '−') return;
-      next = OPS.includes(expr.slice(-1)) ? expr.slice(0, -1) + key : expr + key;
+      // Replace a trailing operator (and a sign after it) instead of stacking two.
+      const head = expr.replace(/[+−×÷]+$/, '');
+      if (head === '' && key !== '−') return;
+      next = head + key;
     } else if (key === '.') {
       const lastNumber = expr.split(/[+−×÷]/).pop() ?? '';
       if (lastNumber.includes('.')) return;

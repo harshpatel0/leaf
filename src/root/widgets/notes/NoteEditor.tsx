@@ -156,7 +156,7 @@ export function NoteEditor({
 
   const onChange = (typed: string) => {
     // Enter on a list line carries the list on.
-    const continued = continueList(latest.current, typed);
+    const continued = continueList(latest.current, typed, sel.start);
     if (continued) {
       commit(continued.text);
       setForced(continued.sel);

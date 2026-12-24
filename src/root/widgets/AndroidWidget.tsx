@@ -58,7 +58,8 @@ function useSharedHeight(card: RootCard) {
   const other = partnerCard?.type === 'android' ? (partnerCard.data as unknown as AndroidWidgetData) : null;
   const lo = Math.max(own.minHeightDp, other?.minHeightDp ?? 0);
   const hi = Math.max(lo, Math.min(own.maxHeightDp ?? DEFAULT_MAX_DP, other ? (other.maxHeightDp ?? DEFAULT_MAX_DP) : DEFAULT_MAX_DP));
-  const snap = (h: number) => Math.round(Math.min(hi, Math.max(lo, h)) / STEP_DP) * STEP_DP;
+  // Limits last: rounding to a step must not land outside them.
+  const snap = (h: number) => Math.min(hi, Math.max(lo, Math.round(h / STEP_DP) * STEP_DP));
   return {
     height: snap(Math.max(own.heightDp, other?.heightDp ?? 0)),
     snap,
@@ -104,7 +105,6 @@ function AndroidWidgetBody({ card, expanded, fullscreen, header }: WidgetBodyPro
   const cardGesture = useCardGesture();
   const compact = useUiStore((state) => state.compactCards);
   const [liveHeight, setLiveHeight] = useState<number | null>(null);
-  const [startHeight, setStartHeight] = useState(0);
   const height = liveHeight ?? shared.height;
   // No frame: the widget is the whole card - no title, no padding, never folded away.
   const bare = !fullscreen && data.frame === 'none';
@@ -119,13 +119,11 @@ function AndroidWidgetBody({ card, expanded, fullscreen, header }: WidgetBodyPro
   let resize = Gesture.Pan()
     .runOnJS(true)
     .minDistance(2)
-    .onStart(() => {
-      setStartHeight(shared.height);
-      haptics.step();
-    })
-    .onUpdate((e) => setLiveHeight(shared.snap(startHeight + e.translationY)))
+    .onStart(() => haptics.step())
+    // The saved height doesn't change until the drag ends, so it is where the drag started.
+    .onUpdate((e) => setLiveHeight(shared.snap(shared.height + e.translationY)))
     .onEnd((e) => {
-      shared.apply(startHeight + e.translationY);
+      shared.apply(shared.height + e.translationY);
       haptics.align();
     })
     .onFinalize(() => setLiveHeight(null));

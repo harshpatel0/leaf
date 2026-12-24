@@ -33,10 +33,16 @@ function startOfDay(t: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
+/** Local midnight `days` days on: by the calendar, since a day is 23 or 25 hours long when the clocks change. */
+function addDays(t: number, days: number): number {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime();
+}
+
 /** Monday of the week containing `t`. */
 function startOfWeek(t: number): number {
   const day = new Date(t).getDay();
-  return startOfDay(t) - ((day + 6) % 7) * DAY_MS;
+  return addDays(t, -((day + 6) % 7));
 }
 
 interface CalendarData {
@@ -107,6 +113,12 @@ function CalendarBody({ card, expanded, fullscreen, narrow, header }: WidgetBody
   const now = useNow();
   const today = startOfDay(now);
   const [selected, setSelected] = useState(today);
+  // Past midnight, a card left on today moves on to the new today (the launcher stays open for days).
+  const [shownToday, setShownToday] = useState(today);
+  if (shownToday !== today) {
+    setShownToday(today);
+    if (selected === shownToday) setSelected(today);
+  }
   const [granted, setGranted] = useState<boolean | null>(null);
   const [events, setEvents] = useState<DayEvent[]>([]);
   const weekStart = startOfWeek(selected);
@@ -126,21 +138,27 @@ function CalendarBody({ card, expanded, fullscreen, narrow, header }: WidgetBody
   const load = useCallback(async () => {
     const hidden = new Set(hiddenKey.split(','));
     const calendars = (await getCalendars()).filter((c) => c.isVisible !== false && !hidden.has(c.id));
-    if (calendars.length === 0) return setEvents([]);
-    const list = await listEvents(calendars, new Date(weekStart), new Date(weekStart + 7 * DAY_MS));
-    setEvents(
-      dedupe(
-        list
-          .map(toDayEvent)
-          .filter((e) => !(hideAllDay && e.allDay))
-          .sort((a, b) => a.start - b.start),
-      ),
+    if (calendars.length === 0) return [];
+    const list = await listEvents(calendars, new Date(weekStart), new Date(addDays(weekStart, 7)));
+    return dedupe(
+      list
+        .map(toDayEvent)
+        .filter((e) => !(hideAllDay && e.allDay))
+        .sort((a, b) => a.start - b.start),
     );
   }, [weekStart, hiddenKey, hideAllDay]);
 
   // Reload for the shown week, and each minute (new or changed events).
   useEffect(() => {
-    if (granted) void load().catch(() => setEvents([]));
+    if (!granted) return;
+    // A slow answer for a week you've left must not replace the one showing.
+    let cancelled = false;
+    load()
+      .then((next) => !cancelled && setEvents(next))
+      .catch(() => !cancelled && setEvents([]));
+    return () => {
+      cancelled = true;
+    };
   }, [granted, load, now]);
 
   // The assistant and the summary read the same events from a small cache: keep it fresh while the card is shown.
@@ -149,7 +167,7 @@ function CalendarBody({ card, expanded, fullscreen, narrow, header }: WidgetBody
   }, [granted, hiddenKey, hideAllDay, now]);
 
   const dayEvents = useMemo(
-    () => events.filter((e) => e.start < selected + DAY_MS && e.end > selected),
+    () => events.filter((e) => e.start < addDays(selected, 1) && e.end > selected),
     [events, selected],
   );
 
@@ -194,13 +212,13 @@ function CalendarBody({ card, expanded, fullscreen, narrow, header }: WidgetBody
       {(expanded || fullscreen) && narrow ? (
         // Half width: seven day cells won't fit - step through the days instead.
         <View style={styles.dayStep}>
-          <Pressable hitSlop={10} onPress={() => { haptics.step(); setSelected(selected - DAY_MS); }}>
+          <Pressable hitSlop={10} onPress={() => { haptics.step(); setSelected(addDays(selected, -1)); }}>
             <ArrowLeft size={20} color={colors.textMuted} />
           </Pressable>
           <Text style={[styles.dayStepLabel, { color: selected === today ? colors.accentText : colors.text, fontFamily: fonts.semibold }]}>
             {selected === today ? 'Today' : `${WEEKDAYS[date.getDay()].slice(0, 3)} ${date.getDate()}`}
           </Text>
-          <Pressable hitSlop={10} onPress={() => { haptics.step(); setSelected(selected + DAY_MS); }}>
+          <Pressable hitSlop={10} onPress={() => { haptics.step(); setSelected(addDays(selected, 1)); }}>
             <ArrowRight size={20} color={colors.textMuted} />
           </Pressable>
         </View>
@@ -208,14 +226,14 @@ function CalendarBody({ card, expanded, fullscreen, narrow, header }: WidgetBody
 
       {(expanded || fullscreen) && !narrow ? (
         <View style={styles.week}>
-          <Pressable hitSlop={8} onPress={() => setSelected(selected - 7 * DAY_MS)}>
+          <Pressable hitSlop={8} onPress={() => setSelected(addDays(selected, -7))}>
             <ArrowLeft size={20} color={colors.textMuted} />
           </Pressable>
           {Array.from({ length: 7 }, (_, i) => {
-            const day = weekStart + i * DAY_MS;
+            const day = addDays(weekStart, i);
             const d = new Date(day);
             const isSelected = day === selected;
-            const hasEvents = events.some((e) => e.start < day + DAY_MS && e.end > day);
+            const hasEvents = events.some((e) => e.start < addDays(day, 1) && e.end > day);
             return (
               <Pressable
                 key={day}
@@ -241,7 +259,7 @@ function CalendarBody({ card, expanded, fullscreen, narrow, header }: WidgetBody
               </Pressable>
             );
           })}
-          <Pressable hitSlop={8} onPress={() => setSelected(selected + 7 * DAY_MS)}>
+          <Pressable hitSlop={8} onPress={() => setSelected(addDays(selected, 7))}>
             <ArrowRight size={20} color={colors.textMuted} />
           </Pressable>
         </View>
@@ -252,7 +270,8 @@ function CalendarBody({ card, expanded, fullscreen, narrow, header }: WidgetBody
       ) : (
         (expanded || fullscreen ? dayEvents : dayEvents.slice(0, 2)).map((e) => (
           <Pressable
-            key={e.id}
+            // Two runs of one repeating event (last night's and tonight's) share an id.
+            key={`${e.id}-${e.start}`}
             onPress={() => void e.event.openInCalendar().catch(() => {})}
             style={({ pressed }) => [styles.event, narrow && styles.eventNarrow, { borderTopColor: colors.border }, pressed && styles.pressed]}
           >
@@ -349,10 +368,10 @@ function formatIn(ms: number): string {
 function describeWhen(e: DayEvent, now: number): string {
   if (e.start <= now) return `now · until ${formatClock(e.end)}`;
   const today = startOfDay(now);
-  if (e.start < today + DAY_MS) {
+  if (e.start < addDays(today, 1)) {
     return e.start - now <= 3 * 60 * 60_000 ? `${formatIn(e.start - now)} · ${formatClock(e.start)}` : formatClock(e.start);
   }
-  if (e.start < today + 2 * DAY_MS) return `tomorrow ${formatClock(e.start)}`;
+  if (e.start < addDays(today, 2)) return `tomorrow ${formatClock(e.start)}`;
   return `${WEEKDAYS[new Date(e.start).getDay()].slice(0, 3)} ${formatClock(e.start)}`;
 }
 

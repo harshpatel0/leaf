@@ -36,7 +36,11 @@ export function usePolledRefresh({ enabled = true, fullscreen, intervalMs, settl
     const at = latest.current.checkedAt;
     const fresh = at && Date.now() - at < intervalMs;
     const first = fresh ? null : setTimeout(run, settleMs);
-    const id = setInterval(run, intervalMs);
+    // Full screen, the card on Root is still mounted and polling too: data the other copy fetched within half an interval will do.
+    const id = setInterval(() => {
+      const age = Date.now() - (latest.current.checkedAt ?? 0);
+      if (age < 0 || age >= intervalMs / 2) run();
+    }, intervalMs);
     return () => {
       cancelled = true;
       if (first) clearTimeout(first);

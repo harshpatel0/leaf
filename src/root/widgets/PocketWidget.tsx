@@ -20,13 +20,10 @@ const DAY_MS = 86_400_000;
 
 type Choosing = { id: string; kind: 'remind' | 'todo' };
 
-const startOfDay = (t: number) => {
+/** `hour`:00 on the day of `t`, or `days` days after it (by the calendar: a day isn't 24 hours when the clocks change). */
+const atHour = (t: number, hour: number, days = 0) => {
   const d = new Date(t);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-};
-const atHour = (t: number, hour: number) => {
-  const d = new Date(t);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour, 0, 0).getTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, hour, 0, 0).getTime();
 };
 
 /** Written to the card as it is now, not as this render saw it (a share can land while the card is open). */
@@ -78,19 +75,19 @@ function PocketBody({ card, expanded, narrow, header }: WidgetBodyProps) {
 
   const chipsFor = (item: PocketItem): { label: string; run: () => void; picker?: boolean }[] => {
     if (choosing?.kind === 'remind') {
-      const tonight = atHour(now, 20) > now ? atHour(now, 20) : atHour(now + DAY_MS, 20);
+      const tonight = atHour(now, 20) > now ? atHour(now, 20) : atHour(now, 20, 1);
       return [
         { label: 'In 1 hour', run: () => remind(item, now + HOUR_MS) },
         { label: 'Tonight', run: () => remind(item, tonight) },
-        { label: 'Tomorrow 9am', run: () => remind(item, atHour(now + DAY_MS, 9)) },
+        { label: 'Tomorrow 9am', run: () => remind(item, atHour(now, 9, 1)) },
         { label: 'Pick a time', run: () => pickDateTime(now + HOUR_MS, (at) => remind(item, at)), picker: true },
       ];
     }
-    const today = startOfDay(now);
+    const today = atHour(now, 0);
     return [
       { label: 'Today', run: () => todo(item, today) },
-      { label: 'Tomorrow', run: () => todo(item, startOfDay(now + DAY_MS)) },
-      { label: 'In a week', run: () => todo(item, startOfDay(now + 7 * DAY_MS)) },
+      { label: 'Tomorrow', run: () => todo(item, atHour(now, 0, 1)) },
+      { label: 'In a week', run: () => todo(item, atHour(now, 0, 7)) },
       { label: 'Pick a date', run: () => pickDate(now + DAY_MS, (day) => todo(item, day)), picker: true },
     ];
   };

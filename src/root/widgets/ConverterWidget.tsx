@@ -32,6 +32,12 @@ interface ConverterData {
   currencies?: Record<string, string>;
 }
 
+/** The amount typed: one comma is a decimal comma ("1,5"), but beside a point, or more than one, they group digits ("1,234.50"). */
+function parseAmount(text: string): number {
+  const groups = text.includes('.') || text.indexOf(',') !== text.lastIndexOf(',');
+  return parseFloat(text.replace(/,/g, groups ? '' : '.'));
+}
+
 /**
  * Converter: currency (live ECB rates via Frankfurter) plus length, weight,
  * temperature, volume, speed and area. Type an amount, pick the two units,
@@ -45,25 +51,29 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
   const category = data.category ?? 'currency';
   const [from, to] = data.units?.[category] ?? DEFAULT_UNITS[category];
   const amountText = data.amount ?? '1';
-  const amount = parseFloat(amountText.replace(',', '.'));
+  const amount = parseAmount(amountText);
   const [picking, setPicking] = useState<'from' | 'to' | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const inflight = useRef(false);
+  /** The currency whose rates couldn't be fetched. */
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+  const error = failedFor === from ? 'Couldn’t reach the rates service' : null;
+  /** The currency being fetched: picking another starts its own fetch, and the late answer is dropped. */
+  const inflight = useRef<string | null>(null);
 
   // Currency: keep rates for the "from" currency fresh.
   useEffect(() => {
-    if (category !== 'currency' || inflight.current) return;
+    if (category !== 'currency' || inflight.current === from) return;
     const fresh = data.rates && data.rates.base === from && now - data.rates.fetchedAt < RATES_STALE_MS;
     if (fresh && data.currencies) return;
-    inflight.current = true;
+    inflight.current = from;
     Promise.all([fresh ? Promise.resolve(data.rates) : fetchRates(from), data.currencies ? Promise.resolve(data.currencies) : fetchCurrencies()])
       .then(([rates, currencies]) => {
-        setError(null);
+        if (inflight.current !== from) return;
+        setFailedFor(null);
         update({ rates, currencies });
       })
-      .catch(() => setError('Couldn’t reach the rates service'))
+      .catch(() => inflight.current === from && setFailedFor(from))
       .finally(() => {
-        inflight.current = false;
+        if (inflight.current === from) inflight.current = null;
       });
     // `update` is recreated every render; category, base currency and staleness drive this.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -121,7 +121,8 @@ const KIND_OF: Record<Exclude<LineFormat, 'heading'>, BlockKind> = { bullet: 'bu
 
 /** Sets (or, if every line already has it, removes) a line format on the lines the selection touches. */
 export function toggleLine(text: string, sel: Sel, format: LineFormat): Edit {
-  const first = text.lastIndexOf('\n', sel.start - 1) + 1;
+  // (lastIndexOf reads -1 as 0, which would find a newline at the very start.)
+  const first = sel.start === 0 ? 0 : text.lastIndexOf('\n', sel.start - 1) + 1;
   const stop = text.indexOf('\n', Math.max(sel.end, sel.start));
   const last = stop === -1 ? text.length : stop;
   const lines = text.slice(first, last).split('\n');
@@ -150,12 +151,14 @@ export function toggleLine(text: string, sel: Sel, format: LineFormat): Edit {
 
 /**
  * Pressing Enter at the end of a list line starts the next item (an empty item ends the list). `next` is the
- * text after the keypress, `prev` before it; null when it wasn't that.
+ * text after the keypress, `prev` before it (and `caret` where the caret was); null when it wasn't that.
  */
-export function continueList(prev: string, next: string): Edit | null {
+export function continueList(prev: string, next: string, caret?: number): Edit | null {
   if (next.length !== prev.length + 1) return null;
   let at = 0;
   while (at < prev.length && prev[at] === next[at]) at += 1;
+  // With another line below, the text alone can't tell which of the newlines in a row is the new one: the caret can.
+  if (caret !== undefined && caret < at && /^\n+$/.test(next.slice(caret, at + 1))) at = caret;
   if (next[at] !== '\n' || next.slice(0, at) + next.slice(at + 1) !== prev) return null;
   const lineStart = next.lastIndexOf('\n', at - 1) + 1;
   const line = next.slice(lineStart, at);
@@ -168,8 +171,8 @@ export function continueList(prev: string, next: string): Edit | null {
   let marker = line.slice(0, block.prefix);
   if (block.kind === 'number') marker = `${parseInt(marker, 10) + 1}. `;
   if (block.kind === 'done') marker = '- [ ] ';
-  const caret = at + 1 + marker.length;
-  return { text: next.slice(0, at + 1) + marker + next.slice(at + 1), sel: { start: caret, end: caret } };
+  const after = at + 1 + marker.length;
+  return { text: next.slice(0, at + 1) + marker + next.slice(at + 1), sel: { start: after, end: after } };
 }
 
 /** The note's first line as plain words: no #, list marker, quote mark or inline syntax. */

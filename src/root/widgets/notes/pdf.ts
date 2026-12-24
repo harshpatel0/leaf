@@ -59,10 +59,10 @@ function bodyHtml(markdown: string): string {
     else if (open === 'quote') out.push('</blockquote>');
     open = null;
   };
-  const start = (kind: 'ul' | 'ol' | 'quote') => {
+  const start = (kind: 'ul' | 'ol' | 'quote', number = 1) => {
     if (open === kind) return;
     close();
-    out.push(kind === 'ul' ? '<ul>' : kind === 'ol' ? '<ol>' : '<blockquote>');
+    out.push(kind === 'ul' ? '<ul>' : kind === 'ol' ? `<ol style="counter-reset: item ${number - 1}">` : '<blockquote>');
     open = kind;
   };
   for (const line of markdown.split('\n')) {
@@ -88,7 +88,8 @@ function bodyHtml(markdown: string): string {
         out.push(`<li>${body}</li>`);
         break;
       case 'number':
-        start('ol');
+        // Counts from the number written, so a list carried on after a blank line doesn't start over at 1.
+        start('ol', parseInt(line, 10));
         out.push(`<li>${body}</li>`);
         break;
       case 'todo':
@@ -164,7 +165,7 @@ export async function sharePdf(markdown: string, palette: PdfPalette, font: PdfF
     try {
       const named = new File(Paths.cache, `${plainTitle(markdown, 'Note').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'Note'}.pdf`);
       if (named.exists) named.delete();
-      new File(printed.uri).copy(named);
+      await new File(printed.uri).copy(named);
       uri = named.uri;
     } catch {
       // The random name still shares fine.

@@ -16,6 +16,7 @@ import { titleOf } from '@/root/widgets/notes/markdown';
 import { NoteEditor } from '@/root/widgets/notes/NoteEditor';
 import { sharePdf } from '@/root/widgets/notes/pdf';
 import { pdfFontLabel } from '@/root/widgets/notes/pdfFont';
+import { uniqueIds } from '@/root/widgets/uniqueIds';
 import { toast } from '@/ui/toast';
 
 interface NotePage {
@@ -33,7 +34,7 @@ interface NotesData {
 
 /** The card's pages - an old single note reads as page 1. */
 export function notePages(data: NotesData): NotePage[] {
-  return data.pages && data.pages.length > 0 ? data.pages : [{ id: 'p0', text: data.text ?? '' }];
+  return data.pages && data.pages.length > 0 ? uniqueIds(data.pages) : [{ id: 'p0', text: data.text ?? '' }];
 }
 
 function currentIndex(data: NotesData, pages: NotePage[]): number {
@@ -120,7 +121,9 @@ function NotesBody({ card, expanded, fullscreen, narrow, header, update }: Widge
           onRename={(i, name) => {
             // A page is called by its first line: renaming changes that line (keeping a "# " heading mark).
             const lines = pages[i].text.split('\n');
-            lines[0] = `${/^#{1,6}\s+/.exec(lines[0])?.[0] ?? ''}${name}`;
+            // (The first line with something on it: that's the one the tab shows.)
+            const titleLine = Math.max(0, lines.findIndex((l) => l.trim()));
+            lines[titleLine] = `${/^#{1,6}\s+/.exec(lines[titleLine])?.[0] ?? ''}${name}`;
             update({ pages: pages.map((p, at) => (at === i ? { ...p, text: lines.join('\n') } : p)), text: undefined });
           }}
           targets={() =>

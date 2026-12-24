@@ -50,7 +50,8 @@ function StopwatchBody({ card, expanded, fullscreen, narrow, header, update }: W
   const appActive = useAppActive();
   const frame = useFrameClock(running && appActive && (onRoot || fullscreen));
   const banked = data.accumulatedMs ?? 0;
-  const elapsed = banked + (running && frame > 0 ? frame - (data.startedAt as number) : 0);
+  // (Just resumed, the last tick is from before the start.)
+  const elapsed = banked + (running && frame > 0 ? Math.max(0, frame - (data.startedAt as number)) : 0);
   const laps = data.laps ?? [];
 
   const toggle = () => {
@@ -115,6 +116,8 @@ function StopwatchBody({ card, expanded, fullscreen, narrow, header, update }: W
             return (
               <View key={index} style={[styles.lap, { borderTopColor: colors.border }]}>
                 <LapName
+                  // Named in the other copy of the card (full screen): start again from the new name.
+                  key={lapNames[index - 1] ?? ''}
                   value={lapNames[index - 1] ?? ''}
                   placeholder={`Lap ${index}`}
                   onSave={(name) => renameLap(index, name)}
@@ -161,7 +164,8 @@ function StopwatchPinned({ card, update }: { card: RootCard; update: (patch: Rec
   const appActive = useAppActive();
   const frame = useFrameClock(running && appActive);
   const banked = data.accumulatedMs ?? 0;
-  const elapsed = banked + (running && frame > 0 ? frame - (data.startedAt as number) : 0);
+  // (Just resumed, the last tick is from before the start.)
+  const elapsed = banked + (running && frame > 0 ? Math.max(0, frame - (data.startedAt as number)) : 0);
   const toggle = () => {
     if (running) update({ startedAt: null, accumulatedMs: banked + (Date.now() - (data.startedAt as number)) });
     else update({ startedAt: Date.now() });

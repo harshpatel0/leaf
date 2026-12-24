@@ -11,6 +11,7 @@ import { useNow } from '@/hooks/useNow';
 import { PageTabs } from '@/root/PageTabs';
 import { SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
+import { uniqueIds } from '@/root/widgets/uniqueIds';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock, formatWeekdayDate } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
@@ -50,7 +51,7 @@ export const makeId = (prefix: string) => `${prefix}_${Date.now()}_${nextId++}`;
 
 /** The card's lists - an old single list reads as list 1. */
 export function todoLists(data: TodoData): TodoList[] {
-  return data.lists && data.lists.length > 0 ? data.lists : [{ id: 'l0', name: '', items: data.items ?? [] }];
+  return data.lists && data.lists.length > 0 ? uniqueIds(data.lists) : [{ id: 'l0', name: '', items: data.items ?? [] }];
 }
 
 function currentIndex(data: TodoData, lists: TodoList[]): number {
@@ -108,7 +109,7 @@ function tomorrowAt(hour: number, now: number): number {
 function tonightAt(now: number): number {
   const d = new Date(now);
   const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 20, 0, 0).getTime();
-  return t > now ? t : t + 86_400_000;
+  return t > now ? t : tomorrowAt(20, now);
 }
 
 /** `item` added to `items`: a timed one goes before the first still-open task due later, so the timed ones stay soonest first. */
@@ -137,6 +138,17 @@ function writeFresh(cardId: string, change: (lists: TodoList[]) => TodoList[]) {
   const card = useRootStore.getState().cards.find((c) => c.id === cardId);
   if (!card) return;
   useRootStore.getState().updateCardData(cardId, { lists: change(todoLists(card.data as TodoData)), items: undefined });
+}
+
+/**
+ * A task's new alarm has been scheduled, before it is written: if the task was deleted meanwhile, the alarm goes too; if a
+ * second tap got there first, the alarm it set goes, so the task never rings twice.
+ */
+function settleAlarm(cardId: string, item: TodoItem, alarmId: string | null) {
+  const card = useRootStore.getState().cards.find((c) => c.id === cardId);
+  const current = card && todoLists(card.data as TodoData).flatMap((l) => l.items).find((i) => i.id === item.id);
+  if (!current) void cancelTimerAlarm(alarmId);
+  else if (current.alarmId !== item.alarmId) void cancelTimerAlarm(current.alarmId);
 }
 
 /** Ids of the timed tasks still to come that have no system alarm. */
@@ -199,14 +211,15 @@ function TodoBody({ card, expanded, narrow, header, update }: WidgetBodyProps) {
     if (timing && when === null) return;
     const listId = list.id;
     const item: TodoItem = { id: makeId('todo'), text, done: false };
+    // Cleared before the alarm is scheduled: a second tap while it is must not add the task twice.
+    setDraft('');
+    setWhen(null);
     if (timing && when !== null) {
       haptics.success();
       item.at = when;
       item.alarmId = await scheduleReminderAlarm(when, text);
     }
     writeFresh(card.id, (all) => all.map((l) => (l.id === listId ? { ...l, items: withItem(l.items, item) } : l)));
-    setDraft('');
-    setWhen(null);
   };
 
   const toggle = (item: TodoItem) => {
@@ -217,9 +230,10 @@ function TodoBody({ card, expanded, narrow, header, update }: WidgetBodyProps) {
     // (A time already past schedules nothing.)
     const alarm = done ? Promise.resolve(null) : scheduleReminderAlarm(item.at, item.text);
     const listId = list.id;
-    void alarm.then((alarmId) =>
-      writeFresh(card.id, (all) => all.map((l) => (l.id === listId ? { ...l, items: l.items.map((i) => (i.id === item.id ? { ...i, done, alarmId } : i)) } : l))),
-    );
+    void alarm.then((alarmId) => {
+      settleAlarm(card.id, item, alarmId);
+      writeFresh(card.id, (all) => all.map((l) => (l.id === listId ? { ...l, items: l.items.map((i) => (i.id === item.id ? { ...i, done, alarmId } : i)) } : l)));
+    });
   };
 
   // Tap a task to edit its text in place; a timed task's alarm is set again with the new words.
@@ -233,7 +247,10 @@ function TodoBody({ card, expanded, narrow, header, update }: WidgetBodyProps) {
       );
     if (item.at === undefined || item.done || item.at <= Date.now()) return patch();
     void cancelTimerAlarm(item.alarmId);
-    void scheduleReminderAlarm(item.at, text).then(patch);
+    void scheduleReminderAlarm(item.at, text).then((alarmId) => {
+      settleAlarm(card.id, item, alarmId);
+      patch(alarmId);
+    });
   };
 
   const remove = (item: TodoItem) => {
