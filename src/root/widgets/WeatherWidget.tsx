@@ -2,7 +2,7 @@ import { CloudRain, CloudSun, LocateFixed, Search, Sun, Sunrise, Sunset, Wind } 
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { RootCard } from '@/data/rootStore';
+import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
@@ -49,37 +49,48 @@ function WeatherBody({ card, expanded, fullscreen, narrow, header, update }: Wid
   const fonts = useFontFamily();
   const now = useNow();
   const [error, setError] = useState<string | null>(null);
-  const inflight = useRef(false);
+  /** The place being fetched for. */
+  const inflight = useRef<Place | null>(null);
 
   // Refresh when stale - checked every minute via `now`, and on return to foreground.
   useEffect(() => {
     const place = data.place;
-    if (!place || inflight.current) return;
+    if (!place || inflight.current === place) return;
     if (data.forecast && data.forecast.daily.sunrise && now - data.forecast.fetchedAt < STALE_MS) return;
-    inflight.current = true;
+    inflight.current = place;
+    let target = place;
+    // Another city may be picked while this is on its way (from the settings too): its answer is then dropped.
+    // (A tour preview isn't in the store: nothing else can change its place.)
+    const stillWanted = () => {
+      const saved = useRootStore.getState().cards.find((c) => c.id === card.id);
+      return !saved || saved.data.place === target;
+    };
     const refresh = async () => {
-      let target = place;
+      let locateError: string | null = null;
       // Following the phone: check where it is now (never prompting), and move the card if it has gone somewhere else.
       if (place.here) {
         try {
           const here = await locateHere({ ask: false });
+          if (!stillWanted()) return;
           if (distanceMetres(place, here) > MOVED_M || here.name !== place.name) {
             target = here;
+            inflight.current = here;
             update({ place: here });
           }
         } catch (e) {
           // Keep the last place it knew, and say why it couldn't check.
-          setError(e instanceof Error ? e.message : 'Couldn’t find where you are');
+          locateError = e instanceof Error ? e.message : 'Couldn’t find where you are';
         }
       }
       const forecast = await fetchForecast(target);
-      setError(null);
+      if (!stillWanted()) return;
+      setError(locateError);
       update({ forecast });
     };
     refresh()
-      .catch(() => setError('Couldn’t reach the weather service'))
+      .catch(() => stillWanted() && setError('Couldn’t reach the weather service'))
       .finally(() => {
-        inflight.current = false;
+        if (inflight.current === target) inflight.current = null;
       });
     // `update` is recreated each render; place + staleness drive this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -226,7 +237,7 @@ function Details({ forecast, now }: { forecast: Forecast; now: number }) {
   if (sunrise?.[0]) tiles.push({ key: 'rise', label: 'SUNRISE', icon: <Sunrise size={20} color={colors.accent} />, value: clock(sunrise[0]) });
   if (sunset?.[0]) tiles.push({ key: 'set', label: 'SUNSET', icon: <Sunset size={20} color={colors.accent} />, value: clock(sunset[0]) });
   if (rain !== undefined) tiles.push({ key: 'rain', label: 'CHANCE OF RAIN', icon: <CloudRain size={20} color={colors.accent} />, value: `${Math.round(rain)}%`, sub: 'today' });
-  if (uv !== undefined) tiles.push({ key: 'uv', label: 'UV INDEX', icon: <Sun size={20} color={colors.accent} />, value: String(Math.round(uv)), sub: uvLabel(uv) });
+  if (uv !== undefined) tiles.push({ key: 'uv', label: 'UV INDEX', icon: <Sun size={20} color={colors.accent} />, value: String(Math.round(uv)), sub: uvLabel(Math.round(uv)) });
   if (air) tiles.push({ key: 'air', label: 'AIR QUALITY', icon: <Wind size={20} color={colors.accent} />, value: String(Math.round(air.aqi)), sub: aqiLabel(air.aqi) });
   tiles.push({
     key: 'moon',
@@ -320,11 +331,22 @@ function PlacePicker({ onPick, onCancel }: { onPick: (place: Place) => void; onC
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
 
+  // Finding the phone can take a while: once this has closed (a city was picked, or Cancel), its answer is no longer wanted.
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
+
   const useMyLocation = () => {
     setLocating(true);
     setLocationError(null);
     locateHere({ ask: true })
-      .then(onPick)
+      .then((place) => {
+        if (!closed.current) onPick(place);
+      })
       .catch((e: unknown) => setLocationError(e instanceof Error ? e.message : 'Couldn’t find where you are'))
       .finally(() => setLocating(false));
   };
@@ -333,6 +355,7 @@ function PlacePicker({ onPick, onCancel }: { onPick: (place: Place) => void; onC
   useEffect(() => {
     if (query.trim().length < 2) {
       setResults([]);
+      setBusy(false);
       return;
     }
     let cancelled = false;

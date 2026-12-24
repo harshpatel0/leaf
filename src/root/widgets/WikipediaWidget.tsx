@@ -42,6 +42,8 @@ interface WikipediaData {
   pending?: string;
 }
 
+const TODAY_RETRY_MS = 5 * 60_000;
+
 const langOf = (data: WikipediaData) => data.lang?.trim() || 'en';
 
 /** Whole articles read this session, so opening one again (or going full screen after expanding) is instant. */
@@ -81,6 +83,7 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
 
   const show = (next: WikiPage) => {
     haptics.step();
+    setError(null);
     update({ page: next, summary: undefined, results: undefined });
   };
 
@@ -136,18 +139,24 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
   const d = new Date(now);
   const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const todayDay = data.today?.day;
+  const [todayRetry, setTodayRetry] = useState(0);
   useEffect(() => {
     if (page || todayDay === dayKey) return;
     let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     fetchToday(lang, new Date())
       .then((today) => !cancelled && update({ today }))
-      .catch(() => {});
+      .catch(() => {
+        // Offline as the day began, say: without another go, yesterday's would stay all day.
+        if (!cancelled) retry = setTimeout(() => setTodayRetry((n) => n + 1), TODAY_RETRY_MS);
+      });
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
     // `update` is recreated every render; whether there's a page and which day is saved drive this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, todayDay, dayKey, lang]);
+  }, [page, todayDay, dayKey, lang, todayRetry]);
   const today = data.today;
 
   // The whole article, once there's room for more than the summary.
@@ -156,6 +165,7 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
   const [articleFailed, setArticleFailed] = useState(false);
   useEffect(() => {
     if (!open || !page || !cacheKey) return;
+    setArticleFailed(false);
     const cached = articles.get(cacheKey);
     if (cached) {
       setBlocks(cached);
@@ -163,7 +173,6 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
     }
     let cancelled = false;
     setBlocks(null);
-    setArticleFailed(false);
     fetchArticle(lang, page.title)
       .then((result) => {
         articles.set(cacheKey, result);
@@ -310,7 +319,7 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
                 <Text style={[styles.paragraph, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={expanded ? undefined : 5}>
                   {extract}
                 </Text>
-              ) : (
+              ) : summary || error ? null : (
                 <ActivityIndicator color={colors.textFaint} style={styles.loading} />
               )}
               {expanded && nextParagraph ? (

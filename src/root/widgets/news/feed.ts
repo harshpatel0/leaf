@@ -34,13 +34,17 @@ export const PRESET_FEEDS: FeedSource[] = [
   { title: 'Hacker News', url: 'https://hnrss.org/frontpage' },
 ];
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'",
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', ndash: '–', mdash: '—', hellip: '…', bull: '•', middot: '·', pound: '£', euro: '€', copy: '©', reg: '®', trade: '™' };
+
+/** A numbered character ("&#8217;", "&#128512;"); nothing for a number that isn't one. */
+const char = (n: number) => (n <= 0x10ffff ? String.fromCodePoint(n) : '');
 
 function decode(text: string): string {
   return text
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n: string) => char(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => char(parseInt(n, 16)))
     .replace(/&([a-z#0-9]+);/gi, (m, name: string) => ENTITIES[name.toLowerCase()] ?? m);
 }
 
@@ -67,8 +71,15 @@ function tag(block: string, name: string): string | null {
 }
 
 function attr(block: string, name: string, attribute: string): string | null {
-  const match = new RegExp(`<${name}[^>]*\\s${attribute}="([^"]+)"`, 'i').exec(block);
-  return match ? decode(match[1]) : null;
+  const match = new RegExp(`<${name}[^>]*\\s${attribute}=(?:"([^"]+)"|'([^']+)')`, 'i').exec(block);
+  return match ? decode(match[1] ?? match[2]) : null;
+}
+
+/** An Atom entry's page: its "alternate" link (Blogger lists the comments and edit links first). */
+function atomLink(block: string): string {
+  const links = block.match(/<link\s[^>]*>/gi) ?? [];
+  const page = links.find((l) => (attr(l, 'link', 'rel') ?? 'alternate') === 'alternate') ?? links[0];
+  return (page && attr(page, 'link', 'href')) ?? '';
 }
 
 export function parseFeed(xml: string, url: string): Feed {
@@ -79,7 +90,7 @@ export function parseFeed(xml: string, url: string): Feed {
 
   const items = blocks.slice(0, 30).map((block): FeedItem => {
     const link = isAtom
-      ? (attr(block, 'link', 'href') ?? '')
+      ? atomLink(block)
       : plain(tag(block, 'link') ?? '') || (attr(block, 'link', 'href') ?? '');
     const rawDate = tag(block, 'pubDate') ?? tag(block, 'published') ?? tag(block, 'updated') ?? tag(block, 'dc:date');
     const parsed = rawDate ? Date.parse(plain(rawDate)) : NaN;
@@ -188,7 +199,11 @@ export function htmlToBlocks(html: string, baseUrl: string): ArticleBlock[] {
     }
     const kind = match[1].toLowerCase();
     const text = plain(match[2]);
-    if (!text) continue;
+    if (!text) {
+      // A paragraph that is only a picture: look inside it.
+      token.lastIndex = match.index + match[0].indexOf('>') + 1;
+      continue;
+    }
     if (kind === 'figcaption') {
       const last = blocks[blocks.length - 1];
       if (last?.type === 'image' && !last.caption) last.caption = text;

@@ -175,15 +175,22 @@ export async function fetchScoreboard(league: League): Promise<Game[]> {
 export async function fetchTeamGames(league: League, teamId: string): Promise<Game[]> {
   // Cricket has no per-team schedule: the matches in the feed that include the team.
   if (league.cricket) return (await fetchCricket()).filter((g) => g.home.id === teamId || g.away.id === teamId).sort((a, b) => a.date.localeCompare(b.date));
+  let failed = false;
+  const none = () => {
+    failed = true;
+    return { events: [] };
+  };
   const [results, fixtures, board] = await Promise.all([
-    getJson<{ events?: RawEvent[] }>(`${API}/${league.path}/teams/${teamId}/schedule`).catch(() => ({ events: [] })),
-    getJson<{ events?: RawEvent[] }>(`${API}/${league.path}/teams/${teamId}/schedule?fixture=true`).catch(() => ({ events: [] })),
+    getJson<{ events?: RawEvent[] }>(`${API}/${league.path}/teams/${teamId}/schedule`).catch(none),
+    getJson<{ events?: RawEvent[] }>(`${API}/${league.path}/teams/${teamId}/schedule?fixture=true`).catch(none),
     fetchScoreboard(league).catch(() => [] as Game[]),
   ]);
   const byId = new Map<string, Game>();
   for (const e of [...(results.events ?? []), ...(fixtures.events ?? [])]) byId.set(e.id, toGame(e));
   // The scoreboard has the live state - it wins for games on it.
   for (const g of board) if (g.home.id === teamId || g.away.id === teamId) byId.set(g.id, g);
+  // Nothing because it couldn't be asked (offline) isn't "no games": the ones already shown stay.
+  if (failed && byId.size === 0) throw new Error('Sports failed');
   return [...byId.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 

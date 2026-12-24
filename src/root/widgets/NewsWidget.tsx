@@ -74,17 +74,22 @@ function NewsBody({ card, expanded, fullscreen, header, update, openFullscreen }
 
   useEffect(() => {
     if (inflight.current === feedUrl) return;
-    if (data.feed && data.feed.url === feedUrl && now - data.feed.fetchedAt < REFRESH_MS) return;
+    if (data.feed && data.feed.url === feedUrl && now - data.feed.fetchedAt < REFRESH_MS) {
+      // Any other source still on its way is no longer wanted.
+      inflight.current = null;
+      return;
+    }
     inflight.current = feedUrl;
     fetchFeed(feedUrl)
       .then((feed) => {
+        if (inflight.current !== feedUrl) return;
         setError(null);
         // Keep the source's key the address it was added under.
         update({ feed: { ...feed, url: feedUrl } });
       })
-      .catch(() => setError('Couldn’t load this feed'))
+      .catch(() => inflight.current === feedUrl && setError('Couldn’t load this feed'))
       .finally(() => {
-        inflight.current = null;
+        if (inflight.current === feedUrl) inflight.current = null;
       });
     // `update` is recreated every render; the feed URL and staleness drive this.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -132,7 +132,14 @@ export function PackManager() {
               setChecking(true);
               const results = await Promise.all(packs.map((p) => checkUpdate(p)));
               setChecking(false);
-              toast(results.some(Boolean) ? 'There’s an update - tap the refresh button on the language' : 'Your dictionaries are up to date', true);
+              toast(
+                results.some(Boolean)
+                  ? 'There’s an update - tap the refresh button on the language'
+                  : results.includes(null)
+                    ? 'Couldn’t reach kaikki.org'
+                    : 'Your dictionaries are up to date',
+                true,
+              );
             }}
           >
             <View style={styles.inline}>

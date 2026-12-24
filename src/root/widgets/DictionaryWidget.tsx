@@ -68,7 +68,7 @@ function HitRow({ hit, roman, reveal = true, onReveal }: { hit: DictionaryHit; r
 /** Today's word for a card: the same all day (the card's `nudge` picks another), never explicit unless the card allows it. */
 function useWordOfDay(data: DictionaryData, lang: string | null): DictionaryHit | null {
   const now = useNow();
-  const day = Math.floor((now + 8 * 3600_000) / DAY_MS);
+  const day = Math.floor((now - new Date(now).getTimezoneOffset() * 60_000) / DAY_MS);
   const nudge = data.nudge ?? 0;
   const explicitOk = data.explicitWotd === true;
   const [word, setWord] = useState<DictionaryHit | null>(null);

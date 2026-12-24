@@ -91,7 +91,10 @@ function SportsBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
       <Text style={[styles.sub, { color: colors.textFaint, fontFamily: fonts.medium }]}>
         {data.team ? `${data.team.name} · ${league.name}` : league.name}
       </Text>
-      {games.length === 0 && !error ? <ActivityIndicator color={colors.textFaint} /> : null}
+      {!data.games && !error ? <ActivityIndicator color={colors.textFaint} /> : null}
+      {data.games && games.length === 0 && !error ? (
+        <Text style={[styles.note, { color: colors.textFaint, fontFamily: fonts.regular }]}>No games right now</Text>
+      ) : null}
       {shown.map((game) => (
         <GameRow key={game.id} game={game} teamId={teamId} />
       ))}
@@ -161,6 +164,8 @@ function SportsSettings({ card, update, expanded }: WidgetSettingsProps) {
 
   useEffect(() => {
     let cancelled = false;
+    // Not the last league's teams: their ids mean nothing in this one.
+    setTeams(null);
     fetchTeams(league)
       .then((list) => !cancelled && setTeams(list))
       .catch(() => !cancelled && setTeams([]));

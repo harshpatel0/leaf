@@ -68,15 +68,15 @@ export async function remove(name: string): Promise<void> {
   await refreshPacks();
 }
 
-/** Asks the server (one small HEAD request) whether a downloaded pack's source has changed. */
-export async function checkUpdate(pack: PackStatus): Promise<boolean> {
+/** Asks the server (one small HEAD request) whether a downloaded pack's source has changed; null when it couldn't be asked. */
+export async function checkUpdate(pack: PackStatus): Promise<boolean | null> {
   try {
     const info = await sizeOf(pack.language);
     const newer = (!!info.modified && info.modified !== pack.sourceModified) || (!info.modified && info.bytes > 0 && info.bytes !== pack.sourceBytes);
     set((s) => ({ updates: { ...s.updates, [pack.language]: newer } }));
     return newer;
   } catch {
-    return false;
+    return null;
   }
 }
 

@@ -99,6 +99,7 @@ async function getChart(symbol: string, range: string, interval: string) {
 export async function fetchQuote(symbol: string): Promise<Quote> {
   const result = await getChart(symbol, '1d', '5m');
   const meta = result.meta;
+  if (typeof meta.regularMarketPrice !== 'number') throw new Error('No price');
   const quote = result.indicators?.quote?.[0];
   return {
     symbol: meta.symbol,
@@ -185,7 +186,8 @@ export function formatVolume(value: number): string {
 /**
  * The price at a moment in the past: the first trade at or after it (so a buy on a weekend or overnight
  * gets the next open). Minute bars reach back 7 days, 5-minute bars about 60; older than that
- * ponytail: it uses that day's opening price, so it is only approximate.
+ * ponytail: it uses that day's opening price, so it is only approximate. With no trade since then (just now,
+ * or the market is shut), it's the latest price.
  */
 export async function fetchPriceAt(symbol: string, atMs: number): Promise<number> {
   const at = Math.floor(atMs / 1000);
@@ -201,6 +203,9 @@ export async function fetchPriceAt(symbol: string, atMs: number): Promise<number
   const bars = times.map((t, i) => ({ t, open: opens[i] })).filter((b): b is { t: number; open: number } => typeof b.open === 'number');
   // A daily bar is stamped at its day's open, so the day containing the moment is the last one at or before it.
   const bar = daily ? ([...bars].reverse().find((b) => b.t <= at) ?? bars[0]) : bars.find((b) => b.t >= at);
-  if (!bar) throw new Error('No price then');
-  return bar.open;
+  if (bar) return bar.open;
+  // Bars are stamped when they start, so a moment just gone has none after it yet.
+  const last = result?.meta;
+  if (days >= 0 && typeof last?.regularMarketPrice === 'number' && (last.regularMarketTime ?? Infinity) < at + 300) return last.regularMarketPrice;
+  throw new Error('No price then');
 }

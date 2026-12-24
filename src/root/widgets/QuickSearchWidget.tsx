@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { ChevronRight, Search } from 'lucide-react-native';
 import { GoogleLogo, YoutubeLogo } from 'phosphor-react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { useConnectionsStore, type ServiceId } from '@/data/connectionsStore';
@@ -74,13 +74,15 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
     const [query, setQuery] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const asking = useRef(false);
     // Always read (hooks can't be conditional); only used by engines that show results here.
     const key = useConnectionsStore((state) => (engine.inline ? state.keys[engine.inline.service] : undefined));
     const inline = engine.inline && key ? { search: engine.inline.search, key } : null;
 
     const run = (raw: string) => {
       const q = raw.trim();
-      if (!q) return;
+      // One at a time: each search here costs quota, and a slow one would replace a later one's results.
+      if (!q || asking.current) return;
       const nextRecent = remember ? [{ q, at: Date.now() }, ...recent.filter((r) => r.q !== q)].slice(0, MAX_RECENT) : recent;
       setQuery('');
       if (!inline) {
@@ -88,13 +90,17 @@ function makeQuickSearch(engine: Engine): WidgetDefinition {
         void Linking.openURL(engine.url(q));
         return;
       }
+      asking.current = true;
       setBusy(true);
       setError(null);
       inline
         .search(inline.key, q)
         .then((items) => update({ recent: nextRecent, results: { q, items, at: Date.now() } }))
         .catch((e: unknown) => setError(e instanceof Error ? e.message : `${engine.name} didn’t answer`))
-        .finally(() => setBusy(false));
+        .finally(() => {
+          asking.current = false;
+          setBusy(false);
+        });
     };
 
     const shown = expanded ? recent : recent.slice(0, COLLAPSED_RECENT);

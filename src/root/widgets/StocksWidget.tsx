@@ -241,7 +241,10 @@ function MarketIcon({ quote, now }: { quote: Quote; now: number }) {
 
 /** Value and profit or loss across your holdings (in the first one's currency), or null with none. */
 function portfolio(data: StocksData): { text: string; up: boolean } | null {
+  const symbols = data.symbols ?? DEFAULT_SYMBOLS;
   const held = Object.entries(data.holdings ?? {}).flatMap(([symbol, raw]) => {
+    // A stock taken off the card keeps its purchases (for if it's added back), but its price is no longer refreshed.
+    if (!symbols.includes(symbol)) return [];
     const q = data.quotes?.[symbol];
     const lots = lotsOf(raw);
     return q && lots.length ? [{ pos: positionOf(lots), q }] : [];
@@ -411,7 +414,10 @@ function StocksSettings({ card, update, expanded }: WidgetSettingsProps) {
 
   useEffect(() => {
     const q = query.trim();
-    if (!q) return;
+    if (!q) {
+      setSearching(false);
+      return;
+    }
     let cancelled = false;
     const timer = setTimeout(() => {
       setSearching(true);
@@ -485,7 +491,8 @@ function StocksSettings({ card, update, expanded }: WidgetSettingsProps) {
             disabled={added}
             onPress={() => {
               haptics.step();
-              update({ symbols: [...symbols, m.symbol] });
+              // Checked again straight away, so the new one has its price without waiting for the next round.
+              update({ symbols: [...symbols, m.symbol], checkedAt: undefined });
               setQuery('');
               setMatches([]);
             }}
