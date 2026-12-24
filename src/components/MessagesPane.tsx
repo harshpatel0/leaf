@@ -18,7 +18,7 @@ import { useNow } from '@/hooks/useNow';
 import { useOnResume } from '@/hooks/usePageResume';
 import { LiveFullBody, MediaBackdropFill, MediaFullBody, RideFullBody, useMediaBackdrop } from '@/components/pinned/GlanceStrip';
 import { LiveProgressBar } from '@/root/live/LiveNotificationView';
-import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
+import { BoxedFigures } from '@/ui/BoxedTime';
 import { chatPicture, invokeNotificationAction, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
 import { BlurActiveContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
 import { toast } from '@/ui/toast';

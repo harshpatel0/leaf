@@ -43,7 +43,7 @@ export interface ExportedWallpaper {
 
 /** One of Leaf's own live notifications (a running timer, a flight in the air). */
 export interface LiveUpdateSpec {
-  kind: 'timer' | 'stopwatch' | 'flight' | 'sports' | 'commute';
+  kind: 'timer' | 'stopwatch' | 'flight' | 'sports';
   title: string;
   text?: string;
   subText?: string;

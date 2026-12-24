@@ -25,7 +25,7 @@ export const useExploreSettings = create<{ open: boolean; setOpen: (open: boolea
 /** Cards that changed most since 1.3, for someone coming from it. */
 const BETTER: { type: WidgetType; text: string }[] = [
   { type: 'gps', text: 'Turn-by-turn navigation: tap Go, pick a route, and it guides you with live traffic, speed limits and spoken directions. A map that turns to your heading, and nearby flights.' },
-  { type: 'commute', text: 'Live Transperth times blended with the downloaded timetable, journeys in groups (“To work”), live notifications, and maps where trains and buses glide.' },
+  { type: 'transtrack', text: 'Your journeys from the TransTrack app: what’s leaving next, when to set off, and the ride you’re on.' },
   { type: 'notes', text: 'Markdown as you type, a formatting toolbar, export to a file or PDF, and pages.' },
   { type: 'media', text: 'Synced lyrics that follow the song, and a Genius overview of it.' },
   { type: 'todo', text: 'Tasks can have a time and ring as a notification, even with Leaf closed - Reminders now live on To do as a page.' },

@@ -21,6 +21,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.15.0',
+    date: '2026-12-24',
+    changes: [
+      { kind: 'improved', text: 'The TransTrack app card is now just called TransTrack. Leaf Assistant’s train and bus answers come from the TransTrack app too.' },
+      { kind: 'removed', text: 'The older TransTrack card, which asked Transperth itself. Its stops go with it, so add any you still need in the TransTrack app. The timetable it downloaded is cleared off your phone.' },
+      { kind: 'removed', text: 'The OpenRouteService connection: only the older card used it. TransTrack works out your leave alerts.' },
+    ],
+  },
+  {
     version: '1.14.0',
     date: '2026-12-23',
     changes: [

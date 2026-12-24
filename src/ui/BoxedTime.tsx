@@ -9,7 +9,7 @@ const NOW_MS = 45_000;
 /** This close, the figures light up in the accent. */
 const SOON_MS = 2 * 60_000;
 
-/** Text as boxed figures, each character on its own split tile (":" bare, a space or dash a gap). Shared by the Commute times and At a Glance codes. */
+/** Text as boxed figures, each character on its own split tile (":" bare, a space or dash a gap). Shared by departure times and At a Glance codes. */
 export function BoxedFigures({ text, ink, size = 'regular' }: { text: string; ink?: string; size?: 'regular' | 'small' }) {
   const colors = useColors();
   const fonts = useFontFamily();

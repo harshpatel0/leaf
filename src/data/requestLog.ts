@@ -61,11 +61,11 @@ export interface LoggedRequest {
   /** Real API: a documented, public API. Fake API: an unofficial / undocumented endpoint, or a page read for its data. */
   kind: RequestKind;
   invocation: Invocation;
-  /** Which service it went to ("Transperth"). */
+  /** Which service it went to ("Open-Meteo"). */
   service: string;
-  /** What for ("Live train times"). */
+  /** What for ("Forecast"). */
   purpose: string;
-  /** Which card it's for ("commute"), or "-" when none. */
+  /** Which card it's for ("weather"), or "-" when none. */
   card: string;
   /** Milliseconds since the previous request to the same service for the same purpose; null for the first. */
   sinceLastMs: number | null;
@@ -116,12 +116,6 @@ const host = (u: URL, ...names: string[]) => names.some((n) => u.hostname === n 
 const path = (u: URL, text: string) => u.pathname.includes(text);
 
 const RULES: Rule[] = [
-  { match: (u) => host(u, 'transperth.wa.gov.au') && path(u, '/API/TrainLiveTimes'), service: 'Transperth', card: 'commute', purpose: 'Live train times', name: 'Train live board', description: 'The next trains at one station, with delays, platform and cars (unofficial live feed).', kind: 'fake', invocation: 'polled' },
-  { match: (u) => host(u, 'transperth.wa.gov.au') && path(u, '/Service-Updates'), service: 'Transperth', card: 'commute', purpose: 'Service alerts', name: 'Service alerts page', description: 'Transperth’s service-updates page, read for closures and changes on your lines.', kind: 'fake', invocation: 'polled' },
-  { match: (u) => host(u, 'transperth.wa.gov.au') && path(u, 'GetStopTimetableAsync'), service: 'Transperth', card: 'commute', purpose: 'Realtime bus times', name: 'Bus stop times', description: 'Tracked bus times and positions for one stop (unofficial feed).', kind: 'fake', invocation: 'polled' },
-  { match: (u) => host(u, 'transperth.wa.gov.au') && path(u, '/Journey-Planner'), service: 'Transperth', card: 'commute', purpose: 'Realtime bus session', name: 'Bus feed session', description: 'Fetches the page that hands out the token the bus feed needs.', kind: 'fake', invocation: 'polled' },
-  { match: (u) => host(u, 'transperth.wa.gov.au') && path(u, 'GoogleTransit'), service: 'Transperth', card: 'commute', purpose: 'Timetable download', name: 'Timetable (GTFS)', description: 'The official timetable download, for bus times and as the train fallback.', kind: 'real', invocation: 'polled' },
-  { match: (u) => host(u, 'transperth.wa.gov.au'), service: 'Transperth', card: 'commute', purpose: 'Transperth page', name: 'Transperth', description: 'A Transperth web request.', kind: 'fake' },
 
   { match: (u) => host(u, 'geocoding-api.open-meteo.com'), service: 'Open-Meteo', card: 'weather', purpose: 'Place search', name: 'Weather place search', description: 'Finds a place by name for the weather card.', kind: 'real', invocation: 'on demand' },
   { match: (u) => host(u, 'open-meteo.com'), service: 'Open-Meteo', card: 'weather', purpose: 'Forecast', name: 'Weather forecast', description: 'The forecast and current conditions for a place.', kind: 'real', invocation: 'polled' },
@@ -143,8 +137,6 @@ const RULES: Rule[] = [
   { match: (u) => host(u, 'googleapis.com') && path(u, '/youtube/'), service: 'YouTube', card: 'youtube', purpose: 'Video search', name: 'YouTube search', description: 'Videos matching a search.', kind: 'real', invocation: 'on demand' },
   { match: (u) => host(u, 'project-osrm.org'), service: 'OSRM', card: 'traffic', purpose: 'Route', name: 'Route', description: 'A route between two places (keyless).', kind: 'real', invocation: 'polled' },
   { match: (u) => host(u, 'komoot.io'), service: 'Photon', card: 'traffic', purpose: 'Place search', name: 'Place search', description: 'Finds or names places.', kind: 'real', invocation: 'on demand' },
-  { match: (u) => host(u, 'nominatim.openstreetmap.org'), service: 'Nominatim', card: 'commute', purpose: 'Place search', name: 'Address lookup', description: 'Turns an address into a place.', kind: 'real', invocation: 'on demand' },
-  { match: (u) => host(u, 'openrouteservice.org'), service: 'OpenRouteService', card: 'commute', purpose: 'Travel time', name: 'Travel time to a stop', description: 'Walking, cycling or driving time, for the leave alert.', kind: 'real', invocation: 'polled' },
 
   { match: (u) => host(u, 'themoviedb.org'), service: 'TMDB', card: 'popcorn', purpose: 'Movies & TV', name: 'TMDB lookup', description: 'Movies, TV and anime details.', kind: 'real', invocation: 'on demand' },
   { match: (u) => host(u, 'unsplash.com'), service: 'Unsplash', card: '-', purpose: 'Wallpaper search', name: 'Wallpaper search', description: 'Finds wallpapers (Settings → Background).', kind: 'real', invocation: 'on demand' },

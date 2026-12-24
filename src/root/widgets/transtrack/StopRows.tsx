@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { openTransTrack } from '@/native/transtrack';
-import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
+import { BoxedTime } from '@/ui/BoxedTime';
 import { act } from '@/transtrack/act';
 import { distanceText, statusOf, stopLink, stopSettingsLink, upcoming } from '@/transtrack/describe';
 import type { Departure, FeedAction, FeedLines, JourneyStop } from '@/transtrack/feed';

@@ -20,7 +20,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { ExpandVeil } from '@/root/ExpandVeil';
 import { MediaPlayer } from '@/root/live/MediaPlayer';
 import { LiveNotificationView, LiveProgressBar } from '@/root/live/LiveNotificationView';
-import { BoxedFigures } from '@/root/widgets/commute/BoxedTime';
+import { BoxedFigures } from '@/ui/BoxedTime';
 import { launchApp } from '@/native/apps';
 import { chatPicture, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
 import { RideBullet } from '@/transtrack/RideBullet';

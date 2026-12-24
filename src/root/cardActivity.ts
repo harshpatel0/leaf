@@ -5,11 +5,10 @@ import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { WIDGETS } from '@/root/registry';
-import { lastEdge, type CommuteSchedule } from '@/root/widgets/commute/schedule';
 import { isNavigating } from '@/root/widgets/gps/nav/navStore';
 
 /**
- * Switching cards off without deleting them. A card that asks a web source (weather, commute, flights...)
+ * Switching cards off without deleting them. A card that asks a web source (weather, traffic, flights...)
  * can be turned off: it collapses to a title with a Turn on button, drops its pin (remembering it) and
  * nothing of it runs - no polling, no live notification. Expanding it (or Turn on) brings it back and
  * pins it again. Deleting a card uses the same step (`stopCard`), then removes the card as well.
@@ -74,32 +73,11 @@ function lastOccurrence(minutes: number, now: number): number {
   return t;
 }
 
-/**
- * A TransTrack card with its weekly schedule on wakes and sleeps by it. Each wake or sleep moment is applied once (remembered on the
- * card), so turning the card on or off by hand sticks until the next one. Returns whether the schedule has the card (so the idle
- * sleep and the daily wake-up leave it alone).
- */
-function applySchedule(card: RootCard, now: number): boolean {
-  const schedule = (card.data as { schedule?: CommuteSchedule }).schedule;
-  if (!schedule?.enabled) return false;
-  const edge = lastEdge(schedule, now);
-  if (!edge || (card.data as { scheduleEdge?: number }).scheduleEdge === edge.at) return true;
-  if (edge.awake) {
-    if (card.deactivated) activateCard(card, false);
-  } else if (!card.deactivated && canDeactivate(card)) {
-    deactivateCard(card, true);
-  }
-  useRootStore.getState().updateCardData(card.id, { scheduleEdge: edge.at });
-  return true;
-}
-
 function sweep(): void {
   const { pauseIdleMinutes, wakeAtMinutes, settledPage, sleepTypes } = useUiStore.getState();
   const now = Date.now();
   const watching = AppState.currentState === 'active' && settledPage === PageId.Root;
   for (const card of useRootStore.getState().cards) {
-    // TransTrack's own weekly schedule stands in for the idle sleep and the wake-up time below (see commute/schedule.ts).
-    if (card.type === 'commute' && applySchedule(card, now)) continue;
     if (card.deactivated) {
       if (card.deactivated.auto && wakeAtMinutes >= 0 && card.deactivated.at < lastOccurrence(wakeAtMinutes, now)) {
         activateCard(card, false);

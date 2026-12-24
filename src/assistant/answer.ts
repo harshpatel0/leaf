@@ -14,7 +14,7 @@ import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from 
 import { busRouteIn, definitionOf, dictionaryAsk, explicitSearch, flightCodeIn, mathFrom, songQuery, subjectOf, videoQuery } from '@/assistant/specifiers';
 import { playMedia } from '@/assistant/playMedia';
 import { helpLines } from '@/assistant/suggestions';
-import { busWhereLookup, dictionaryLookup, isNeeds, lookupFor, namesStation, webLookup, youtubeLookup, youtubeSearchUrl, type Looked, type Lookup, type Needs } from '@/assistant/lookups';
+import { dictionaryLookup, isNeeds, lookupFor, webLookup, youtubeLookup, youtubeSearchUrl, type Looked, type Lookup, type Needs } from '@/assistant/lookups';
 import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { journeysLookup, placeIn, placeLookup, routeLookup } from '@/transtrack/lookups';
 import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
@@ -26,7 +26,6 @@ import { activateCard, canDeactivate, deactivateCard } from '@/root/cardActivity
 import type { Command } from '@/root/commands';
 import { cardTitle, isWidgetEnabled, WIDGETS } from '@/root/registry';
 import { askForLocation, useLocationStore } from '@/location/locationStore';
-import { stopTitle, upcomingFor, useCommuteStore, visibleStops, type CommuteData, type CommuteStop } from '@/root/widgets/commute/store';
 import { labelOf } from '@/root/widgets/dictionary/languages';
 import { usePackStore } from '@/root/widgets/dictionary/packs';
 import { notePages } from '@/root/widgets/NotesWidget';
@@ -93,8 +92,6 @@ export interface Reply {
 }
 
 // Regexes built once, not per keystroke.
-const RE_BUS = /\bbus(es)?\b/i;
-const RE_TRAIN = /\btrains?\b/i;
 const RE_TODO_LIST_NAME = /^(?:to[- ]?do|todo|tasks?|list|my list|the list|to[- ]?do list|task list)$/i;
 const RE_TIME_WORD = /\btime\b/i;
 const RE_PLAYBACK_WORD = /^(?:pause|play|next|previous)$/;
@@ -269,54 +266,16 @@ async function runLookup(type: WidgetType, lookup: Lookup): Promise<ActResult> {
 
 // ------------------------------------------------------------------ the answers
 
-const minutesTo = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 60_000));
-const inMinutes = (m: number, approx: boolean) => (m <= 0 ? 'now' : `in ${approx ? '~' : ''}${m} min`);
-
-/** Transport questions go to the TransTrack app once its card is on Root (and awake); until then the older card answers. */
-const asksTransTrack = () => isWidgetEnabled('transtrack') && useRootStore.getState().cards.some((c) => c.type === 'transtrack' && !c.deactivated);
-
 function transTrackReply(intent: string, lookup: Lookup): Reply {
   return { ...lookupReply(intent, 'transtrack', lookup), lines: ['TransTrack answers this.'], source: 'Press go · asks TransTrack' };
 }
 
-function nextDeparture(question: string, matches: AssistantMatch[]): Reply {
-  if (asksTransTrack()) {
-    const place = placeIn(question);
-    return transTrackReply('next_departure', place ? placeLookup(place, question) : journeysLookup(question));
-  }
-  const named = firstOf(matches, 'stop');
-  const namedCard = named ? findCard(cardIdOf(named.id)) : null;
-  // A station you name that isn't one of the card's stops ("next train from Perth"): that station, not the card's first.
-  if (!named && assistantUsesTempCards() && namesStation(question)) {
-    const found = lookupFor('commute', question);
-    if (found && !isNeeds(found)) return lookupReply('next_departure', 'commute', found);
-  }
-  const gate = available('next_departure', 'commute', namedCard, { question });
+/** Trains and buses: TransTrack answers, once its card is on Root (or looking things up without a card is allowed). */
+function nextDeparture(question: string): Reply {
+  const gate = available('next_departure', 'transtrack', null, { question });
   if ('reply' in gate) return gate.reply;
-  const card = gate.card;
-  let stop: CommuteStop | null = null;
-  const wantsBus = RE_BUS.test(question);
-  const wantsTrain = RE_TRAIN.test(question);
-  if (named && namedCard?.id === card.id) stop = ((card.data as CommuteData).stops ?? []).find((s) => s.id === partOf(named.id)) ?? null;
-  if (!stop) {
-    const stops = visibleStops(card.data as CommuteData);
-    stop = (wantsBus ? stops.find((s) => s.kind === 'bus') : wantsTrain ? stops.find((s) => s.kind === 'train') : null) ?? stops[0] ?? null;
-  }
-  if (!stop) return reply('next_departure', 'Your TransTrack card has no station or stop yet.', { ...opener(card) });
-
-  const now = Date.now();
-  const list = upcomingFor(stop, useCommuteStore.getState(), now, 3);
-  const title = stopTitle(stop);
-  if (list.length === 0) return reply('next_departure', `Nothing is due from ${title} soon.`, { ...opener(card) });
-  const [next, ...later] = list;
-  const approx = next.kind === 'bus' && !next.live;
-  const where = `${next.route ? `${next.route} ` : ''}to ${next.destination}`;
-  const status = next.train?.status ? ` · ${next.train.status}` : '';
-  const then = later.map((d) => inMinutes(minutesTo(d.time, now), d.kind === 'bus' && !d.live).replace('in ', '')).join(', ');
-  return reply('next_departure', `${title} ${inMinutes(minutesTo(next.time, now), approx)}`, {
-    lines: [`${where}${status}`, ...(then ? [`Then ${then}`] : [])],
-    ...opener(card),
-  });
+  const place = placeIn(question);
+  return transTrackReply('next_departure', place ? placeLookup(place, question) : journeysLookup(question));
 }
 
 function readList(matches: AssistantMatch[]): Reply {
@@ -423,7 +382,7 @@ interface Target {
 }
 
 function cardFor(matches: AssistantMatch[]): Target | null {
-  for (const kind of ['card', 'list', 'note', 'stop', 'place', 'widget']) {
+  for (const kind of ['card', 'list', 'note', 'place', 'widget']) {
     const m = firstOf(matches, kind);
     if (!m) continue;
     if (kind === 'widget') return { type: typeOfWidgetId(m.id), card: null };
@@ -600,7 +559,7 @@ const preciseAct = (): Act => ({
 
 /** A question about a card kind (or a card by name): gate it (off / missing / asleep), then read it. */
 function aboutType(intent: string, type: WidgetType, question: string, matches: AssistantMatch[], preferred: RootCard | null, patch?: Record<string, unknown>): Reply {
-  if (type === 'commute') return nextDeparture(question, matches);
+  if (type === 'transtrack') return nextDeparture(question);
   if (type === 'todo') return readList(preferred ? [...matches.filter((m) => m.kind !== 'card'), ...(matches.some((m) => m.kind === 'list') ? [] : [{ kind: 'card', id: preferred.id, name: cardTitle(preferred), score: 1 } as AssistantMatch])] : matches);
   if (type === 'worldtime') return timeNow(matches, question);
   if (type === 'weather') return weatherAnswer(question, matches);
@@ -960,7 +919,7 @@ const TOPIC_CLASS: Record<string, WidgetType> = {
   topic_news: 'news', topic_stocks: 'stocks', topic_sports: 'sports', topic_calendar: 'calendar', topic_popcorn: 'popcorn', topic_countdown: 'countdown',
   topic_screentime: 'screentime', topic_notes: 'notes', topic_flight: 'flight', topic_gps: 'gps', topic_converter: 'converter', topic_reminders: 'todo',
   topic_dictionary: 'dictionary', topic_excuse: 'no',
-  weather: 'weather', traffic: 'traffic', media: 'media', next_departure: 'commute', read_list: 'todo', time_now: 'worldtime',
+  weather: 'weather', traffic: 'traffic', media: 'media', next_departure: 'transtrack', read_list: 'todo', time_now: 'worldtime',
 };
 
 /** The most other cards shown under an answer. */
@@ -1089,7 +1048,7 @@ function answerFromModel(text: string): Reply | null {
 
   switch (intent) {
     case 'next_departure':
-      return nextDeparture(text, matches);
+      return nextDeparture(text);
     case 'read_list':
       return readList(matches);
     case 'open_card': {
@@ -1156,10 +1115,9 @@ function answerFromModel(text: string): Reply | null {
     const fitted = cardCommand(candidate);
     if (fitted) return commandReply(fitted, false);
   }
-  // "Where is the 950": where that bus should be by the timetable (and live lateness, if known) - Leaf doesn't track buses.
+  // "Where is the 950": where that bus should be by the timetable (and live lateness, if known) - TransTrack knows.
   const busRoute = busRouteIn(text);
-  if (busRoute && asksTransTrack()) return transTrackReply('bus_where', routeLookup(busRoute));
-  if (busRoute) return lookupReply('bus_where', 'commute', busWhereLookup(busRoute));
+  if (busRoute) return transTrackReply('bus_where', routeLookup(busRoute));
   // A flight number with a flight question ("where is QF72", "is BA 15 late") is about the Flight card without saying so.
   const topic = topicFor(text) ?? topicsFor(text).find((t) => useRootStore.getState().cards.some((c) => c.type === t.type))?.type ?? (flightCodeIn(text) && RE_FLIGHT_QUESTION.test(text) ? 'flight' : null);
   if (topic) return aboutType('topic', topic, text, matches, cardFor(matches)?.type === topic ? cardFor(matches)!.card : null);

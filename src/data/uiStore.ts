@@ -80,8 +80,6 @@ interface UiState {
   searchHiddenApps: boolean;
   /** Running cards (timer, stopwatch, flight, live game) show as ongoing notifications. */
   ownLiveUpdates: boolean;
-  /** TransTrack's stop alert: two quiet beeps shortly before your stop, on headphones only. Off unless turned on. */
-  stopBeeps: boolean;
   /** Search finds shortcuts of hidden apps ("new incognito tab") without the apps themselves. */
   searchHiddenShortcuts: boolean;
   /** Coming home: Leaf's own close (the app shrinking into its tile) on top of Android's. Off: just a landing bounce. */
@@ -161,7 +159,6 @@ interface UiState {
   setPinnedStripOnRoot: (pinnedStripOnRoot: boolean) => void;
   setSearchHiddenApps: (searchHiddenApps: boolean) => void;
   setOwnLiveUpdates: (ownLiveUpdates: boolean) => void;
-  setStopBeeps: (stopBeeps: boolean) => void;
   setSearchHiddenShortcuts: (searchHiddenShortcuts: boolean) => void;
   setCloseAnimation: (closeAnimation: boolean) => void;
   setSlimPinned: (slimPinned: boolean) => void;
@@ -233,7 +230,6 @@ export const useUiStore = create<UiState>()(
       pinnedStripOnRoot: true,
       searchHiddenApps: false,
       ownLiveUpdates: true,
-      stopBeeps: false,
       searchHiddenShortcuts: false,
       // Off by default: with gesture navigation Android always plays its own close, and both at once fight.
       closeAnimation: false,
@@ -248,7 +244,7 @@ export const useUiStore = create<UiState>()(
       pauseIdleMinutes: 0,
       wakeAtMinutes: -1,
       // The ones that run on live outside data or your location; weather, news and the like are left awake.
-      sleepTypes: ['commute', 'traffic', 'gps'],
+      sleepTypes: ['traffic', 'gps'],
       connectionLog: false,
       connectionLogMax: 400,
       connectionLogAutoOffMs: 0,
@@ -292,7 +288,6 @@ export const useUiStore = create<UiState>()(
       setPinnedStripOnRoot: (pinnedStripOnRoot) => set({ pinnedStripOnRoot }),
       setSearchHiddenApps: (searchHiddenApps) => set({ searchHiddenApps }),
       setOwnLiveUpdates: (ownLiveUpdates) => set({ ownLiveUpdates }),
-      setStopBeeps: (stopBeeps) => set({ stopBeeps }),
       setSearchHiddenShortcuts: (searchHiddenShortcuts) => set({ searchHiddenShortcuts }),
       setCloseAnimation: (closeAnimation) => set({ closeAnimation }),
       setSlimPinned: (slimPinned) => set({ slimPinned }),
@@ -317,8 +312,8 @@ export const useUiStore = create<UiState>()(
     }),
     {
       name: 'canopy.ui',
-      version: 4,
-      // v1: pinned tiles tuck away by default. v2: Fraunces became Source Serif 4. v3: folderBubbles became folderOpen. v4: Midnight became the Accent theme.
+      version: 5,
+      // v1: pinned tiles tuck away by default. v2: Fraunces became Source Serif 4. v3: folderBubbles became folderOpen. v4: Midnight became the Accent theme. v5: the card with its own Transperth code went.
       migrate: (persisted, version) => {
         let state = persisted as Partial<UiState>;
         if (version < 1) state = { ...state, hidePinnedTiles: true };
@@ -328,6 +323,7 @@ export const useUiStore = create<UiState>()(
           state = { ...rest, folderOpen: folderBubbles ? 'bubbles' : 'inline' };
         }
         if (version < 4 && (state.theme as string) === 'midnight') state = { ...state, theme: 'accent' };
+        if (version < 5 && state.sleepTypes) state = { ...state, sleepTypes: state.sleepTypes.filter((type) => type !== 'commute') };
         return state;
       },
       storage: createJSONStorage(() => mmkvStorage),
@@ -364,7 +360,6 @@ export const useUiStore = create<UiState>()(
         pinnedStripOnRoot: state.pinnedStripOnRoot,
         searchHiddenApps: state.searchHiddenApps,
         ownLiveUpdates: state.ownLiveUpdates,
-        stopBeeps: state.stopBeeps,
         searchHiddenShortcuts: state.searchHiddenShortcuts,
         closeAnimation: state.closeAnimation,
         slimPinned: state.slimPinned,

@@ -8,7 +8,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow, useNowEvery } from '@/hooks/useNow';
-import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
+import { BoxedTime } from '@/ui/BoxedTime';
 import { TEXT_TICK_MS, type TransTrackData } from '@/root/widgets/transtrack/data';
 import { journeyFor, nearestStop, nextFrom, statusOf, whereTo } from '@/transtrack/describe';
 import { useTransTrackStore, useTransTrackWatch } from '@/transtrack/store';

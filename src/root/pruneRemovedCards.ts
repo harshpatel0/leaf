@@ -1,6 +1,9 @@
+import { Directory, Paths } from 'expo-file-system';
+
 import { SERVICES, useConnectionsStore } from '@/data/connectionsStore';
 import { LIVE_CARD_ID, usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type ArchiveSet } from '@/data/rootStore';
+import { mmkvStorage } from '@/data/storage';
 import { migrateReminders } from '@/root/migrateReminders';
 import { WIDGETS } from '@/root/registry';
 
@@ -12,6 +15,7 @@ import { WIDGETS } from '@/root/registry';
  *   - "switched off" entries, and kept data of deleted cards, for widgets that no longer exist
  *   - pins that point at a card that's gone
  *   - saved keys for a service that no longer exists
+ *   - the timetable and polling settings of the card that asked Transperth itself (TransTrack has its own)
  * It runs on every start, so a backup restored from an older Leaf is cleaned the same way.
  * Nothing else is touched: cards of widgets that still exist keep their data.
  */
@@ -19,6 +23,7 @@ export function pruneRemovedCards(): void {
   // Reminders moved into To do: bring their data across before the card type counts as gone.
   migrateReminders();
   normaliseArchives();
+  clearOldTransit();
   const known = (type: string) => type in WIDGETS;
   const pins = usePinnedStore.getState();
   const root = useRootStore.getState();
@@ -48,6 +53,17 @@ export function pruneRemovedCards(): void {
   const staleKeys = Object.keys(keys).filter((id) => !services.has(id));
   if (staleKeys.length > 0) {
     useConnectionsStore.setState({ keys: Object.fromEntries(Object.entries(keys).filter(([id]) => services.has(id))) });
+  }
+}
+
+/** The old transport card's own files: a downloaded timetable of many megabytes, and what it remembered between starts. */
+function clearOldTransit(): void {
+  for (const key of ['canopy.commuteDelays.v1', 'canopy.trainGate.v1', 'canopy.transperthPolling']) void mmkvStorage.removeItem(key);
+  try {
+    const timetable = new Directory(Paths.document, 'transit');
+    if (timetable.exists) timetable.delete();
+  } catch {
+    // Only space on the phone: the next start tries again.
   }
 }
 

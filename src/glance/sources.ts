@@ -25,7 +25,7 @@ export const GLANCE_SOURCES = [
   { id: 'calls', label: 'Missed calls', description: 'Who rang while you were away: tap to open it', Icon: PhoneMissed },
   { id: 'codes', label: 'Verification codes', description: 'A code from a text or app, for ten minutes: tap to copy it', Icon: KeyRound },
   { id: 'parcels', label: 'Parcel tracking', description: 'Out for delivery, arriving today, delivered', Icon: Package },
-  { id: 'leave', label: 'Trains and buses', description: 'Leave alerts, the ride you are on, or the train you are tracking', Icon: TrainFront },
+  { id: 'leave', label: 'Trains and buses', description: 'Leave alerts and the ride you are on, from TransTrack', Icon: TrainFront },
   { id: 'calendar', label: 'Calendar', description: 'The event on now, or starting within 15 minutes', Icon: CalendarDays },
   { id: 'todos', label: 'To-dos', description: 'Tasks due within the hour, or overdue', Icon: ListChecks },
   { id: 'countdowns', label: 'Countdowns', description: 'Events within three days', Icon: Hourglass },
@@ -233,8 +233,8 @@ function countdowns(i: GlanceInput): GlanceItem[] {
     });
 }
 
-/** What a card already says in its live notification (a leave alert, a live game), reused as is. */
-function fromSpecs(i: GlanceInput, type: 'commute' | 'sports', source: 'leave' | 'sports', Icon: Icon): GlanceItem[] {
+/** What a card already says in its live notification (a live game), reused as is. */
+function fromSpecs(i: GlanceInput, type: 'sports', source: 'sports', Icon: Icon): GlanceItem[] {
   return i.cards
     .filter((c) => c.type === type && !c.deactivated)
     .flatMap((c) => {
@@ -371,7 +371,7 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
     ...(i.liveInGlance && on('live') ? liveItems(i) : []),
     ...(i.mediaInGlance && on('media') ? nowPlaying(i) : []),
     ...(on('traffic') ? traffic(i) : []),
-    ...(on('leave') ? [...transTrackLeave(i), ...transTrackRides(i), ...fromSpecs(i, 'commute', 'leave', TrainFront)] : []),
+    ...(on('leave') ? [...transTrackLeave(i), ...transTrackRides(i)] : []),
     ...code,
     ...missed,
     ...msgs,

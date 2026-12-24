@@ -10,9 +10,9 @@ interface Suggestion {
 /** Groups, so a handful of suggestions covers different things instead of five ways to ask about the weather. */
 const POOL: Record<string, Suggestion[]> = {
   travel: [
-    { say: 'When’s my next train?', needs: 'commute' },
-    { say: 'Is my bus running late?', needs: 'commute' },
-    { say: 'Next train from Claremont', needs: 'commute' },
+    { say: 'When’s my next train?', needs: 'transtrack' },
+    { say: 'Is my bus running late?', needs: 'transtrack' },
+    { say: 'Next train from Claremont', needs: 'transtrack' },
     { say: 'Is there traffic?', needs: 'traffic' },
     { say: 'How long to drive to Fremantle?', needs: 'traffic' },
     { say: 'When should I leave for the airport?', needs: 'traffic' },
@@ -95,7 +95,7 @@ const POOL: Record<string, Suggestion[]> = {
     { say: 'Pin the weather card' },
     { say: 'Open my notes' },
     { say: 'Go to the app drawer' },
-    { say: 'Turn off the commute card' },
+    { say: 'Turn off the TransTrack card' },
     { say: 'Add a stocks card' },
     { say: 'What can you do?' },
   ],

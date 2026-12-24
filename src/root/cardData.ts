@@ -1,7 +1,6 @@
 import { useRootStore, type WidgetType } from '@/data/rootStore';
 import { clearSongCache } from '@/root/live/songInfo';
 import { WIDGETS } from '@/root/registry';
-import { clearDownloadedTimetable } from '@/root/widgets/commute/store';
 
 /**
  * Erases everything saved for a widget: what was kept from deleted cards, and what its cards still
@@ -12,8 +11,6 @@ import { clearDownloadedTimetable } from '@/root/widgets/commute/store';
 export function clearCardData(type: WidgetType): void {
   const root = useRootStore.getState();
   root.forgetArchived(type);
-  // Commute's downloaded bus timetable lives on disk, not in the cards.
-  if (type === 'commute') void clearDownloadedTimetable();
   // The Media card's kept lyrics and Genius summaries live on disk too.
   if (type === 'media') clearSongCache();
   if (type === 'android') return;

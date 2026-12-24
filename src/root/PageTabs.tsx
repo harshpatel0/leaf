@@ -138,7 +138,7 @@ export function PageTabs({
 
 /**
  * Holding what it wraps is a gesture of its own that holds the card's hold back - otherwise holding a tab would also open
- * the card's actions. Used by every tab with a menu (page tabs here, Commute's group tabs).
+ * the card's actions. Used by every tab with a menu (page tabs here).
  */
 /** Marks the card's hold guard with the time (a module-level worklet, so the gesture callbacks stay free of impure calls). */
 function stamp(guard: { value: number } | null | undefined) {

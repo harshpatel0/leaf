@@ -3,8 +3,6 @@ import { useRootStore } from '@/data/rootStore';
 import type { AssistantEntity } from '@/native/assistant';
 import { TOPICS } from '@/assistant/topics';
 import { cardName, cardTitle, isWidgetEnabled, WIDGET_ORDER, WIDGETS } from '@/root/registry';
-import { groupOf, stopTitle, type CommuteData } from '@/root/widgets/commute/store';
-import { stationLabel } from '@/root/widgets/commute/trains';
 import { notePages } from '@/root/widgets/NotesWidget';
 import { plainTitle } from '@/root/widgets/notes/markdown';
 import { useAssistantStore } from '@/assistant/store';
@@ -24,7 +22,7 @@ export const typeOfWidgetId = (id: string) => id.replace(/^widget:/, '') as Widg
 /**
  * Every name the assistant may be asked about: the cards on Root (switched-off ones too, so it can say they're off),
  * every REGISTERED kind of card (so "popcorn" is understood even with none on Root - and answered with how to add or
- * turn it on), to-do lists, notes pages, Commute stops (and the groups they're in), World time cities and Weather places.
+ * turn it on), to-do lists, notes pages, World time cities and Weather places.
  */
 export function buildEntities(): AssistantEntity[] {
   const { cards } = useRootStore.getState();
@@ -34,7 +32,7 @@ export function buildEntities(): AssistantEntity[] {
     if (!isWidgetEnabled(card.type)) continue;
     answering.add(card.type);
     out.push({ kind: 'card', id: card.id, names: cardNames(card) });
-    // A switched-off card gives nothing to read: only its own name stays (so it can say it's off), never its lists, stops or places.
+    // A switched-off card gives nothing to read: only its own name stays (so it can say it's off), never its lists or places.
     if (card.deactivated) continue;
     if (card.type === 'todo') {
       for (const list of todoLists(card.data as Parameters<typeof todoLists>[0])) {
@@ -51,15 +49,6 @@ export function buildEntities(): AssistantEntity[] {
       for (const page of notePages(card.data as Parameters<typeof notePages>[0])) {
         const title = plainTitle(page.text, '').trim();
         if (title) out.push({ kind: 'note', id: `${card.id}|${page.id}`, names: [title] });
-      }
-    } else if (card.type === 'commute') {
-      const data = card.data as CommuteData;
-      for (const stop of data.stops ?? []) {
-        const names = [stopTitle(stop)];
-        if (stop.kind === 'train' && stop.towards) names.push(stationLabel(stop.towards));
-        const group = groupOf(data, stop)?.name.trim();
-        if (group) names.push(group);
-        out.push({ kind: 'stop', id: `${card.id}|${stop.id}`, names });
       }
     } else if (card.type === 'worldtime') {
       for (const zone of (card.data as { zones?: string[] }).zones ?? []) out.push({ kind: 'zone', id: zone, names: [cityFor(zone)] });

@@ -34,9 +34,7 @@ export const TOPICS: Record<WidgetType, Topic> = {
   calculator: { words: ['calculator', 'calculate', 'maths', 'math', 'sum'], aliases: ['calc', 'maths'] },
   converter: { words: ['convert', 'conversion', 'exchange', 'currency', 'exchange rate'], aliases: ['converter', 'currency', 'unit converter'] },
   flight: { words: ['flight', 'plane', 'aircraft', 'airline', 'landing', 'takeoff', 'airport'], aliases: ['flights', 'plane tracker'] },
-  commute: { words: ['commute', 'transtrack', 'train', 'bus', 'tram', 'ferry', 'station', 'platform', 'timetable', 'journey', 'transperth'], aliases: ['commute', 'transtrack', 'journey', 'trains', 'buses'] },
-  // Transport words stay with commute: answer.ts hands them to TransTrack when its card is on Root.
-  transtrack: { words: [], aliases: ['transtrack app'] },
+  transtrack: { words: ['commute', 'transtrack', 'train', 'bus', 'tram', 'ferry', 'station', 'platform', 'timetable', 'journey', 'transperth'], aliases: ['commute', 'transtrack', 'journey', 'trains', 'buses'] },
   traffic: { words: ['traffic', 'jam', 'congestion', 'congested', 'roadwork', 'drive', 'driving', 'road', 'eta'], aliases: ['drive', 'road'] },
   worldtime: { words: ['timezone', 'time zone', 'clocks', 'world time'], aliases: ['world time', 'clocks', 'time zones'] },
   google: { words: ['google'], aliases: [] },
@@ -149,8 +147,8 @@ export function topicFor(question: string): WidgetType | null {
 
 /** Other names people give a card, beyond its aliases: "add trains", "add maps". */
 const CARD_NAMES: Record<string, WidgetType> = {
-  transtrack: 'commute', train: 'commute', trains: 'commute', bus: 'commute', buses: 'commute', tram: 'commute', trams: 'commute',
-  ferry: 'commute', transport: 'commute', 'public transport': 'commute', transit: 'commute', transperth: 'commute',
+  transtrack: 'transtrack', train: 'transtrack', trains: 'transtrack', bus: 'transtrack', buses: 'transtrack', tram: 'transtrack', trams: 'transtrack',
+  ferry: 'transtrack', transport: 'transtrack', 'public transport': 'transtrack', transit: 'transtrack', transperth: 'transtrack',
   map: 'gps', maps: 'gps', gps: 'gps', navigation: 'gps', navigator: 'gps', speedometer: 'gps', compass: 'gps',
   traffic: 'traffic', 'traffic map': 'traffic', todo: 'todo', 'to do': 'todo', 'to do list': 'todo', list: 'todo', lists: 'todo', task: 'todo', tasks: 'todo',
   reminder: 'todo', reminders: 'todo', note: 'notes', notes: 'notes', clock: 'worldtime', clocks: 'worldtime', 'time zones': 'worldtime', 'world clock': 'worldtime',

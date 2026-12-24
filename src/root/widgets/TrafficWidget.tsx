@@ -25,7 +25,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { Chip, ChipRow, ConnectionsRow, SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
-import { BoxedTime } from '@/root/widgets/commute/BoxedTime';
+import { BoxedTime } from '@/ui/BoxedTime';
 import type { Incident, Spot } from '@/root/widgets/traffic/api';
 import { boxAround, type LatLon, type Level, type Run } from '@/root/widgets/traffic/geo';
 import {

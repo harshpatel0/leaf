@@ -335,7 +335,7 @@ export function planAction(question: string, now = Date.now()): Plan | null {
   }
   if ((m = /^(?:make|create|start|add|new)\s+(?:me\s+)?(?:a\s+|another\s+)?(?:new\s+)?(?:to[- ]?do\s+|task\s+)?list\s+(?:called|named|for|about|:)?\s*(.+)$/i.exec(t))) return { kind: 'list-add', name: capitalise(m[1].replace(/\s+list$/i, '').trim()) };
 
-  // Cards on and off - "turn off commute", "switch on the weather card", "add a stocks card".
+  // Cards on and off - "turn off TransTrack", "switch on the weather card", "add a stocks card".
   if ((m = /^(?:turn|switch)\s+(on|off)\s+(?:the\s+|my\s+)?(.+?)(?:\s+card)?$/i.exec(t))) return { kind: 'power', op: m[1].toLowerCase() as 'on' | 'off', target: m[2] };
   if ((m = /^(enable|disable)\s+(?:the\s+|my\s+)?(.+?)(?:\s+card)?$/i.exec(t))) return { kind: 'power', op: m[1].toLowerCase() === 'enable' ? 'on' : 'off', target: m[2] };
   if ((m = /^(?:add|create|new|make)\s+(?:me\s+)?(?:a|an|the)?\s*(.+?)\s+card$/i.exec(t))) return { kind: 'power', op: 'add', target: m[1] };

@@ -39,7 +39,7 @@ import { pad } from '@/utils/formatTime';
  *   time nairobi perth · note … · todo … · stock AAPL · google … · youtube …
  *   traffic · drive to work · when to leave for the airport (see traffic/command.ts)
  *   play · pause · next · previous · now playing · no · news bbc · movie dune
- *   scores nba · arsenal score · a card's name ("commute", "work") → its live summary
+ *   scores nba · arsenal score · a card's name ("weather", "work") → its live summary
  * Each returns a preview (often the answer itself) and what running it does.
  */
 export interface Command {
@@ -633,7 +633,7 @@ const sports: Parser = (input) => {
   };
 };
 
-/** A card's name or kind on its own ("commute", "work", "stocks") → its live summary; runs to open it. */
+/** A card's name or kind on its own ("weather", "work", "stocks") → its live summary; runs to open it. */
 const card: Parser = (input) => {
   const q = input.toLowerCase();
   const cards = useRootStore.getState().cards;

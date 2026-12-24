@@ -991,7 +991,7 @@ export default function SettingsScreen() {
                 variant="nav"
                 icon={<Power size={18} color={colors.textMuted} />}
                 label="Cards that sleep"
-                description="Choose which ones: the ones on live outside data or your location - Transperth, nearby traffic, GPS - or any other · the rest stay awake"
+                description="Choose which ones: the ones on live outside data or your location - TransTrack, nearby traffic, GPS - or any other · the rest stay awake"
                 keywords="sleep idle pause which cards choose commute transtrack traffic gps weather"
                 value={`${sleepTypeCount} card${sleepTypeCount === 1 ? "" : "s"}`}
                 onPress={() => setSheet("sleepCards")}

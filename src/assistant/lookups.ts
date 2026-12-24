@@ -1,6 +1,5 @@
 import * as Location from 'expo-location';
 
-import { newId } from '@/utils/newId';
 import { currentFix } from '@/location/locationStore';
 import { definitionOf, destinationIn, explicitSearch, flightCodeIn, longestMentioned, stockQuery } from '@/assistant/specifiers';
 import { searchUrl as youtubeSearchUrl, searchYouTube, videoUrl } from '@/root/widgets/youtube/api';
@@ -10,10 +9,7 @@ import { assistantUsesDeleted } from '@/assistant/store';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { serviceKey } from '@/data/connectionsStore';
 import { isWidgetEnabled, WIDGETS } from '@/root/registry';
-import { getRouteTimetable } from '@/native/transit';
-import { busesOnRoute, describeBus } from '@/root/widgets/commute/routeFinder';
-import { stopTitle, upcomingFor, useCommuteStore, visibleStops, refreshTrains, ensureTimetable, type CommuteData } from '@/root/widgets/commute/store';
-import { fetchTrainDepartures, lineStations, stationLabel, TRAIN_LINES, type TrainDeparture } from '@/root/widgets/commute/trains';
+import { journeysLookup, placeIn, placeLookup } from '@/transtrack/lookups';
 import { fetchAnswer, hasAnswer, searchUrl } from '@/root/widgets/duckduckgo/api';
 import { pickWord, searchPack, type DictionaryHit } from '@/native/dictionary';
 import { labelOf } from '@/root/widgets/dictionary/languages';
@@ -76,55 +72,6 @@ const unsaved = (type: WidgetType, data: Data): RootCard => ({ id: 'lookup', typ
 const savedFor = (type: WidgetType): Data => (assistantUsesDeleted() ? ((useRootStore.getState().archived[type]?.[0]?.data ?? {}) as Data) : {});
 
 const USED_DELETED = 'Using what an archived card kept - delete it in Settings → Root → Card data.';
-const minutesTo = (t: number, now: number) => Math.max(0, Math.ceil((t - now) / 60_000));
-const inMinutes = (t: number, now: number) => (minutesTo(t, now) <= 0 ? 'now' : `in ${minutesTo(t, now)} min`);
-
-/** Every train station on the Transperth lines, with the lines that stop there. */
-const STATIONS = (() => {
-  const byName = new Map<string, { station: string; label: string; lines: string[] }>();
-  for (const line of TRAIN_LINES) {
-    for (const station of lineStations(line)) {
-      const entry = byName.get(station) ?? { station, label: stationLabel(station), lines: [] };
-      entry.lines.push(line);
-      byName.set(station, entry);
-    }
-  }
-  return [...byName.values()];
-})();
-
-/** Whether the question names a train station ("from Claremont"). */
-export const namesStation = (question: string): boolean => longestMentioned(question, STATIONS, (s) => s.label) !== null;
-
-/**
- * "Where is the 950": the route's timetable says where each bus on it should be by the clock, and the lateness live data last showed
- * for the route (if the experimental live buses are on and a stop has one) moves them along. It isn't tracking - the buses are
- * placed, not followed - so the answer says so. Transperth's own app is what follows a bus.
- */
-export function busWhereLookup(code: string): Lookup {
-  return {
-    name: `where the ${code} is`,
-    run: async () => {
-      void ensureTimetable();
-      const table = await getRouteTimetable(code);
-      if (!table) return null;
-      const now = Date.now();
-      // The freshest lateness seen for this route at any stop the Commute card follows.
-      let recent: { sec: number; at: number } | null = null;
-      for (const entry of Object.values(useCommuteStore.getState().busLive)) {
-        const seen = entry.delays?.[code];
-        if (seen && now - seen.at < 10 * 60_000 && (!recent || seen.at > recent.at)) recent = seen;
-      }
-      const lateMs = recent ? recent.sec * 1000 : 0;
-      const buses = busesOnRoute(table, now, lateMs);
-      if (buses.length === 0) return { say: `No ${code} should be running right now.`, lines: ['Going by the timetable.'], keep: null };
-      const lines = buses.slice(0, 5).map((b) => `To ${b.headsign || 'the end of the route'}: ${describeBus(b)}`);
-      const more = buses.length > 5 ? [`And ${buses.length - 5} more on the route.`] : [];
-      const how = recent ? `By the timetable, moved ${Math.abs(Math.round(recent.sec / 60))} min ${recent.sec >= 0 ? 'late' : 'early'} by live data.` : 'By the timetable - Leaf doesn’t track buses.';
-      return { say: `${buses.length === 1 ? 'A' : buses.length} ${code} ${buses.length === 1 ? 'bus is' : 'buses are'} out: ${describeBus(buses[0])}`, lines: [...lines.slice(1), ...more, how], keep: null };
-    },
-  };
-}
-
 /** The Tavily key, when the Web Search card hasn't been switched off (Leaf → Cards) - it's that card's connection. */
 const webSearchKey = () => (isWidgetEnabled('websearch') ? serviceKey('tavily') : null);
 
@@ -241,52 +188,9 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
       };
     }
 
-    case 'commute': {
-      // A station named in the question - no card needed for that.
-      const named = longestMentioned(question, STATIONS, (s) => s.label);
-      if (named) {
-        return {
-          name: `trains from ${named.label}`,
-          run: async () => {
-            let board: TrainDeparture[] = [];
-            try {
-              for (const line of named.lines.slice(0, 3)) board = board.concat(await fetchTrainDepartures(line, named.station));
-            } catch {
-              return { say: 'Transperth didn’t answer just now.', lines: ['Try again in a moment.'], keep: null };
-            }
-            const now = Date.now();
-            const next = board.filter((d) => !d.cancelled && d.time >= now - 30_000).sort((a, b) => a.time - b.time).slice(0, 4);
-            if (next.length === 0) return { say: `Nothing is due from ${named.label} soon.`, lines: [], keep: null };
-            const where = (d: TrainDeparture) => `${d.destination}${d.platform ? ` · platform ${d.platform}` : ''}${d.status && !/on time/i.test(d.status) ? ` · ${d.status}` : ''}`;
-            return {
-              say: `${named.label} ${inMinutes(next[0].time, now)}`,
-              lines: [where(next[0]), ...next.slice(1).map((d) => `Then ${inMinutes(d.time, now).replace('in ', '')} - ${d.destination}`)],
-              keep: { stops: [{ kind: 'train', id: newId(), line: next[0].line, station: named.station }] },
-            };
-          },
-        };
-      }
-      const savedStops = visibleStops(saved as unknown as CommuteData).filter((s) => s.kind === 'train').slice(0, 2);
-      if (savedStops.length === 0) {
-        return { needs: { say: 'I don’t know which trains you use.', lines: ['Say a station - “next train from Claremont” - or add a TransTrack card.'] } };
-      }
-      return {
-        name: stopTitle(savedStops[0]),
-        run: async () => {
-          void ensureTimetable();
-          await Promise.all(savedStops.map((s) => (s.kind === 'train' ? refreshTrains(s, 0) : Promise.resolve())));
-          const now = Date.now();
-          const lines: string[] = [];
-          let say = `Nothing is due from ${stopTitle(savedStops[0])} soon.`;
-          savedStops.forEach((stop, i) => {
-            const next = upcomingFor(stop, useCommuteStore.getState(), now, 3);
-            if (next.length === 0) return;
-            if (i === 0) say = `${stopTitle(stop)} ${inMinutes(next[0].time, now)}`;
-            lines.push(`${stopTitle(stop)}: ${next.map((d) => `${d.destination} ${inMinutes(d.time, now)}`).join(', ')}`);
-          });
-          return { say, lines: note(lines), keep: null };
-        },
-      };
+    case 'transtrack': {
+      const place = placeIn(question);
+      return place ? placeLookup(place, question) : journeysLookup(question);
     }
 
     case 'traffic': {

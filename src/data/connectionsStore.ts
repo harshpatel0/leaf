@@ -7,10 +7,10 @@ import { mmkvStorage } from '@/data/storage';
 /**
  * Connections: keys for outside services, kept once and shared by every card
  * (and Background's Unsplash search) that uses them (Settings → Root →
- * Connections) - so two Traffic cards, or Traffic and Commute, don't each
+ * Connections) - so two Traffic cards, or Traffic and GPS, don't each
  * need the Google Maps key typed in.
  */
-export type ServiceId = 'google-maps' | 'openrouteservice' | 'tomtom' | 'tmdb' | 'unsplash' | 'youtube' | 'genius' | 'tavily';
+export type ServiceId = 'google-maps' | 'tomtom' | 'tmdb' | 'unsplash' | 'youtube' | 'genius' | 'tavily';
 
 /** Where a key is used: a Root card, or Settings → Background. */
 export type ServiceUse = WidgetType | 'background';
@@ -44,14 +44,6 @@ export const SERVICES: Service[] = [
     howTo: 'A Google Maps Platform key (console.cloud.google.com) with the Routes API on, and Places API (New) for place search. Google bills each lookup past its free allowance.',
     url: 'https://console.cloud.google.com/google/maps-apis',
     placeholder: 'API key',
-  },
-  {
-    id: 'openrouteservice',
-    name: 'OpenRouteService',
-    uses: [{ card: 'commute', what: 'real walking, cycling and driving routes to your stop for the leave alert (without it the time is estimated from distance)' }],
-    howTo: 'Free - openrouteservice.org → sign up → Request a token (Free plan). About 2,000 routes a day, no credit card.',
-    url: 'https://openrouteservice.org/dev/#/signup',
-    placeholder: 'Free token',
   },
   {
     id: 'tmdb',
@@ -144,7 +136,6 @@ export function adoptCardKeys(): void {
   };
   for (const card of useRootStore.getState().cards) {
     const data = card.data as Record<string, unknown>;
-    if (card.type === 'commute') take('google-maps', data.mapsKey);
     if (card.type === 'traffic') {
       take('tomtom', data.tomtomKey);
       take('google-maps', data.googleKey);

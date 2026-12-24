@@ -169,8 +169,7 @@ export const transTrackWidget: WidgetDefinition = {
   polls: true,
   half: true,
   type: 'transtrack',
-  // The card with its own Transperth code is still called TransTrack until this one replaces it.
-  name: 'TransTrack app',
+  name: 'TransTrack',
   Icon: TrainFront,
   title: (card) => journeyFor(useTransTrackStore.getState().answer, (card.data as TransTrackData).journey)?.name ?? 'TransTrack',
   Body: TransTrackBody,
