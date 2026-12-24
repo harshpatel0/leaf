@@ -6,6 +6,11 @@
  * fresher fix wins. Nothing about the user is sent beyond the code they typed.
  */
 
+import { withTimeout } from '@/utils/withTimeout';
+
+/** A tracker that never answers mustn't hold up the next look. */
+const TIMEOUT_MS = 15_000;
+
 type Kind = FlightQuery['kind'];
 const SOURCES: ((kind: Kind, value: string) => string)[] = [
   (kind, value) => `https://api.adsb.lol/v2/${kind}/${encodeURIComponent(value)}`,
@@ -31,9 +36,10 @@ export function parseQuery(raw: string): FlightQuery | null {
   const q = raw.trim().toUpperCase().replace(/\s+/g, '');
   if (!q) return null;
   if (q.includes('-') || /^N\d{1,5}[A-Z]{0,2}$/.test(q)) return { kind: 'reg', value: q };
-  if (/^[0-9A-F]{6}$/.test(q) && !/^[A-Z]{2,3}\d/.test(q)) return { kind: 'hex', value: q.toLowerCase() };
+  // Before the hex check: 6E1234 (IndiGo) and B61234 (JetBlue) are six hex digits too.
   const iata = /^([A-Z0-9]{2})(\d{1,4}[A-Z]?)$/.exec(q);
   if (iata && AIRLINES[iata[1]]) return { kind: 'callsign', value: `${AIRLINES[iata[1]]}${iata[2]}` };
+  if (/^[0-9A-F]{6}$/.test(q) && !/^[A-Z]{2,3}\d/.test(q)) return { kind: 'hex', value: q.toLowerCase() };
   return { kind: 'callsign', value: q };
 }
 
@@ -102,12 +108,19 @@ type RawAircraft = {
   seen_pos?: number;
 };
 
+/** A tracker's answer; says when it's rate limiting, and gives up on one that hangs. */
+function getTracker<T>(url: string): Promise<T> {
+  return withTimeout(TIMEOUT_MS, async (signal) => {
+    const res = await fetch(url, { signal });
+    if (res.status === 429) throw new RateLimitedError('Rate limited');
+    if (!res.ok) throw new Error(`Tracking failed (${res.status})`);
+    return (await res.json()) as T;
+  });
+}
+
 async function lookOne(url: string): Promise<RawAircraft | null> {
-  const res = await fetch(url);
-  if (res.status === 429) throw new RateLimitedError('Rate limited');
-  if (!res.ok) throw new Error(`Tracking failed (${res.status})`);
   // adsb.lol says `ac`; adsb.fi says `ac` or `aircraft` depending on the endpoint.
-  const json = (await res.json()) as { ac?: RawAircraft[]; aircraft?: RawAircraft[] };
+  const json = await getTracker<{ ac?: RawAircraft[]; aircraft?: RawAircraft[] }>(url);
   return (json.ac ?? json.aircraft ?? []).find((a) => typeof a.lat === 'number' && typeof a.lon === 'number') ?? null;
 }
 
@@ -161,12 +174,12 @@ export async function fetchRoute(callsign: string): Promise<Route | null> {
 }
 
 async function fetchRouteExact(callsign: string): Promise<Route | null> {
-  const res = await fetch(`${ROUTES}/${callsign.slice(0, 2)}/${callsign}.json`);
-  if (!res.ok) return null;
-  const json = (await res.json()) as {
-    _airports?: { name: string; icao: string; iata: string; location: string; lat: number; lon: number }[];
-  };
-  const airports = json._airports ?? [];
+  type Standing = { _airports?: { name: string; icao: string; iata: string; location: string; lat: number; lon: number }[] };
+  const json = await withTimeout(TIMEOUT_MS, async (signal) => {
+    const res = await fetch(`${ROUTES}/${callsign.slice(0, 2)}/${callsign}.json`, { signal });
+    return res.ok ? ((await res.json()) as Standing) : null;
+  });
+  const airports = json?._airports ?? [];
   if (airports.length < 2) return null;
   const toAirport = (a: (typeof airports)[number]): Airport => ({
     iata: a.iata || a.icao,
@@ -225,10 +238,7 @@ export async function fetchNearbyAircraft(lat: number, lon: number, radiusNm: nu
   let failure: unknown = null;
   for (const url of urls) {
     try {
-      const res = await fetch(url);
-      if (res.status === 429) throw new RateLimitedError('Rate limited');
-      if (!res.ok) throw new Error(`Tracking failed (${res.status})`);
-      const json = (await res.json()) as { ac?: RawNearby[]; aircraft?: RawNearby[] };
+      const json = await getTracker<{ ac?: RawNearby[]; aircraft?: RawNearby[] }>(url);
       return (json.ac ?? json.aircraft ?? []).flatMap((ac): NearbyAircraft[] => {
         if (typeof ac.lat !== 'number' || typeof ac.lon !== 'number' || !ac.hex) return [];
         const aircraft: NearbyAircraft = {

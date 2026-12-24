@@ -32,12 +32,14 @@ export function simplify(pts: LatLon[], tolerance = 0.00008): LatLon[] {
     const [by, bx] = pts[b];
     const dx = bx - ax;
     const dy = by - ay;
-    const len = Math.hypot(dx, dy) || 1e-12;
+    const len2 = dx * dx + dy * dy;
     let worst = -1;
     let worstD = tolerance;
     for (let i = a + 1; i < b; i++) {
       const [py, px] = pts[i];
-      const d = Math.abs(dy * px - dx * py + bx * ay - by * ax) / len;
+      // From the stretch itself, not the endless line through it: a road driven out and back lies along that line.
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+      const d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
       if (d > worstD) {
         worst = i;
         worstD = d;

@@ -6,6 +6,9 @@
 
 import { tagged } from '@/data/requestLog';
 import type { LatLon } from '@/root/widgets/traffic/geo';
+import { withTimeout } from '@/utils/withTimeout';
+
+const TIMEOUT_MS = 15_000;
 
 interface WeatherSpot {
   label: string;
@@ -36,14 +39,16 @@ export async function fetchRoadWeather(places: { label: string; at: LatLon }[], 
     'timezone=auto',
     'timeformat=unixtime',
   ].join('&');
-  // The Traffic card's own, whatever happens to a Weather card.
-  const response = await tagged({ card: 'traffic', service: 'Open-Meteo', purpose: 'Road weather', invocation: 'polled' }, () => fetch(`https://api.open-meteo.com/v1/forecast?${params}`));
-  if (!response.ok) throw new Error(`Weather: HTTP ${response.status}`);
   type One = {
     current: { temperature_2m: number; weather_code: number; is_day: number };
     hourly: { time: number[]; weather_code: number[]; precipitation_probability: (number | null)[]; visibility: (number | null)[]; wind_gusts_10m: (number | null)[]; temperature_2m: number[] };
   };
-  const json = (await response.json()) as One | One[];
+  const json = await withTimeout(TIMEOUT_MS, async (signal) => {
+    // The Traffic card's own, whatever happens to a Weather card.
+    const response = await tagged({ card: 'traffic', service: 'Open-Meteo', purpose: 'Road weather', invocation: 'polled' }, () => fetch(`https://api.open-meteo.com/v1/forecast?${params}`, { signal }));
+    if (!response.ok) throw new Error(`Weather: HTTP ${response.status}`);
+    return (await response.json()) as One | One[];
+  });
   // One place comes back as an object, several as a list.
   const list = Array.isArray(json) ? json : [json];
   return {

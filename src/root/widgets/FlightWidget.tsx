@@ -110,9 +110,10 @@ function useFlightPolling(card: RootCard, update: (patch: Record<string, unknown
         setLive({ query: raw, aircraft, at });
         setError(null);
         const newCallsign = !!aircraft?.callsign && aircraft.callsign !== saved.aircraft?.callsign;
-        const needRoute = !!aircraft?.callsign && (newCallsign || !saved.route);
         const appeared = (aircraft === null) !== (saved.aircraft === null) || saved.aircraft === undefined;
         const stale = !saved.checkedAt || at - saved.checkedAt >= SAVE_MS;
+        // A flight with no known route is asked about again with the minute's save, not on every fast look.
+        const needRoute = !!aircraft?.callsign && (newCallsign || (!saved.route && stale));
         if (needRoute || appeared || stale) {
           const route = needRoute ? await fetchRoute(aircraft!.callsign as string).catch(() => null) : saved.route ?? null;
           if (cancelled) return;

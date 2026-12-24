@@ -167,7 +167,9 @@ export const useTrafficStatus = create<{ busy: Record<string, boolean>; error: R
   location: null,
 }));
 
-const inflight = new Set<string>();
+const inflight = new Map<string, Promise<void>>();
+/** Which part each card's error came from. */
+const errorFrom = new Map<string, string>();
 
 function setError(cardId: string, error: string | null) {
   useTrafficStatus.setState((s) => ({ error: { ...s.error, [cardId]: error } }));
@@ -180,20 +182,37 @@ function dataOf(cardId: string): TrafficData | null {
 
 const save = (cardId: string, patch: Partial<TrafficData>) => useRootStore.getState().updateCardData(cardId, patch);
 
-/** Runs `job` once at a time per card + part. */
-async function once(cardId: string, part: string, job: () => Promise<void>) {
+/** The error shown is the drive's (or what's near you) and still stands: the weather arriving doesn't mean that's fixed. */
+function mainErrorStands(cardId: string): boolean {
+  const from = errorFrom.get(cardId);
+  const data = dataOf(cardId);
+  return (from === 'drives' && !!data?.to) || (from === 'incidents' && !!data && !data.to && !!trafficKeys().tomtom);
+}
+
+/** Runs `job` once at a time per card + part; asking again while it's running waits for that one. */
+function once(cardId: string, part: string, job: () => Promise<void>): Promise<void> {
   const k = `${cardId}:${part}`;
-  if (inflight.has(k)) return;
-  inflight.add(k);
+  const running = inflight.get(k);
+  if (running) return running;
+  const run = runPart(cardId, part, k, job);
+  inflight.set(k, run);
+  return run;
+}
+
+async function runPart(cardId: string, part: string, k: string, job: () => Promise<void>) {
   useTrafficStatus.setState((s) => ({ busy: { ...s.busy, [cardId]: true } }));
   try {
     await job();
-    setError(cardId, null);
+    if (errorFrom.get(cardId) === part || !mainErrorStands(cardId)) {
+      errorFrom.delete(cardId);
+      setError(cardId, null);
+    }
   } catch (e) {
+    errorFrom.set(cardId, part);
     setError(cardId, (e as Error).message || 'Couldn’t get traffic');
   } finally {
     inflight.delete(k);
-    const still = [...inflight].some((x) => x.startsWith(`${cardId}:`));
+    const still = [...inflight.keys()].some((x) => x.startsWith(`${cardId}:`));
     useTrafficStatus.setState((s) => ({ busy: { ...s.busy, [cardId]: still } }));
   }
 }
@@ -233,9 +252,11 @@ export async function refreshTraffic(cardId: string, drivesOnly = false): Promis
     if (!data.here || now - data.here.fetchedAt > HERE_MS) {
       await once(cardId, 'here', async () => {
         const at = await locate();
-        const moved = data?.here ? distanceM(data.here.at, at) : Infinity;
+        // As it is now: its route may have been changed while finding you.
+        const card = dataOf(cardId);
+        const moved = card?.here ? distanceM(card.here.at, at) : Infinity;
         // Moved far enough that the drive (or what's near) is somewhere else: refetch, keeping what's shown till then.
-        save(cardId, { here: { at, fetchedAt: Date.now() }, ...(moved > MOVED_M && data ? staled(data) : {}) });
+        save(cardId, { here: { at, fetchedAt: Date.now() }, ...(moved > MOVED_M && card ? staled(card) : {}) });
       });
       data = dataOf(cardId);
       if (!data) return;
@@ -245,6 +266,12 @@ export async function refreshTraffic(cardId: string, drivesOnly = false): Promis
   const keys = trafficKeys();
   const source = sourceOf(data, keys);
   const key = keyFor(keys, source);
+  // The route can be changed in the card's settings while an answer is on its way: one for the old route isn't kept.
+  const asked = data;
+  const same = () => {
+    const card = dataOf(cardId);
+    return !!card && card.to === asked.to && card.from === asked.from && card.ways === asked.ways && card.prefer === asked.prefer;
+  };
 
   if (!data.to) {
     // Near you: incidents (TomTom only) and the weather here.
@@ -254,13 +281,14 @@ export async function refreshTraffic(cardId: string, drivesOnly = false): Promis
     if (tomtom && (!data.incidents || now - data.incidents.fetchedAt > INCIDENTS_MS)) {
       void once(cardId, 'incidents', async () => {
         const list = await fetchIncidents(tomtom, boxAround(here, NEARBY_RADIUS_M));
-        save(cardId, { incidents: { fetchedAt: Date.now(), center: here, list } });
+        if (same()) save(cardId, { incidents: { fetchedAt: Date.now(), center: here, list } });
       });
     }
     if (!data.weather || now - data.weather.fetchedAt > WEATHER_MS) {
       void once(cardId, 'weather', async () => {
         const name = (await areaName(here).catch(() => null)) ?? 'Here';
-        save(cardId, { weather: await fetchRoadWeather([{ label: name, at: here }], (data?.aheadHours ?? 3) + 2) });
+        const weather = await fetchRoadWeather([{ label: name, at: here }], (data?.aheadHours ?? 3) + 2);
+        if (same()) save(cardId, { weather });
       });
     }
     return;
@@ -276,10 +304,13 @@ export async function refreshTraffic(cardId: string, drivesOnly = false): Promis
     await once(cardId, 'drives', async () => {
       const drives: Drive[] = [];
       for (const way of ways) drives.push({ ...(await fetchRoute(source, key, stopsFor(way))), wayId: way.id });
-      save(cardId, { drives });
+      if (same()) save(cardId, { drives });
     });
+    if (dataOf(cardId) && !same()) return refreshTraffic(cardId, drivesOnly);
     data = dataOf(cardId);
     if (!data?.to) return;
+    // Waited on a look that was for the route before this one: whoever started it is asking again, and carries on from there.
+    if (!data.drives && errorFrom.get(cardId) !== 'drives') return;
   }
   if (drivesOnly) return;
 
@@ -287,7 +318,7 @@ export async function refreshTraffic(cardId: string, drivesOnly = false): Promis
   if (source !== 'osm' && (!data.outlook || data.outlook.wayId !== way.id || now - data.outlook.fetchedAt > OUTLOOK_MS[source])) {
     void once(cardId, 'outlook', async () => {
       const outlook = await fetchOutlook(source, key, stopsFor(way), outlookTimes(data!, Date.now()));
-      save(cardId, { outlook: { ...outlook, wayId: way.id } });
+      if (same() && dataOf(cardId)?.aheadHours === asked.aheadHours) save(cardId, { outlook: { ...outlook, wayId: way.id } });
     });
   }
 
@@ -305,7 +336,8 @@ export async function refreshTraffic(cardId: string, drivesOnly = false): Promis
         ...mids.map((at, i) => ({ label: midNames[i] ?? 'On the way', at })),
         { label: toName, at: end },
       ];
-      save(cardId, { weather: await fetchRoadWeather(places, (dataOf(cardId)?.aheadHours ?? 3) + 2) });
+      const weather = await fetchRoadWeather(places, (dataOf(cardId)?.aheadHours ?? 3) + 2);
+      if (same()) save(cardId, { weather });
     });
   }
 }

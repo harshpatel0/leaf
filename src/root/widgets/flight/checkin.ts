@@ -63,21 +63,29 @@ async function checkCard(card: RootCard) {
   const query = data.query ? parseQuery(data.query) : null;
   if (!query) return;
   const update = (patch: Record<string, unknown>) => useRootStore.getState().updateCardData(card.id, patch);
+  // The card can be given another flight, switched to tracking, turned off or removed while a look is out: drop that answer.
+  const current = () => {
+    const now = useRootStore.getState().cards.find((c) => c.id === card.id);
+    return !!now && !now.deactivated && isWaiting(now.data as FlightData) && (now.data as FlightData).query === data.query;
+  };
 
   let route = data.route ?? null;
   if (!data.routeTried && query.kind === 'callsign') {
     route = await fetchRoute(query.value).catch(() => null);
-    update({ route, routeTried: true });
+    if (!current()) return;
+    if (route) update({ route, routeTried: true });
   }
 
   const aircraft = await fetchAircraft(query);
   if (aircraft?.callsign && !route) route = await fetchRoute(aircraft.callsign).catch(() => null);
+  if (!current()) return;
   if (isAirborne(aircraft)) {
     markDeparted(card, aircraft as Aircraft, route);
     return;
   }
   // Still on the ground (or its transponder is off): note what was seen.
-  update({ aircraft, route, checkedAt: Date.now() });
+  // The route counts as tried only now something has answered (offline, it's looked up again next time).
+  update({ aircraft, route, routeTried: true, checkedAt: Date.now() });
 }
 
 let started = false;

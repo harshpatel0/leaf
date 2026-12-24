@@ -94,8 +94,10 @@ function incidentKind(category: number): { Icon: LucideIcon; label: string } {
 const magnitudeLevel = (m: number): Level => (m >= 3 ? 3 : m === 2 ? 2 : 1);
 
 /** Keeps the card fresh while it's on screen: checked each minute (each part has its own pace). */
-function useTrafficRefresh(cardId: string, active: boolean, keys: TrafficKeys) {
+function useTrafficRefresh(cardId: string, data: TrafficData, active: boolean, keys: TrafficKeys) {
   const now = useNow();
+  // So does a new route, or another way picked: not up to a minute of "Finding the way…".
+  const { to, from, ways, pick, prefer, aheadHours } = data;
   // A key added or changed in Connections refreshes straight away.
   const keyed = `${keys.tomtom ?? ''}|${keys.google ?? ''}`;
   useEffect(() => {
@@ -103,7 +105,7 @@ function useTrafficRefresh(cardId: string, active: boolean, keys: TrafficKeys) {
     // A beat after landing, so the cards' first fetches don't all fire in the settle frame.
     const first = setTimeout(() => void refreshTraffic(cardId), SETTLE_DELAY.traffic);
     return () => clearTimeout(first);
-  }, [active, cardId, now, keyed]);
+  }, [active, cardId, now, keyed, to, from, ways, pick, prefer, aheadHours]);
 }
 
 /**
@@ -126,7 +128,7 @@ function TrafficBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
   const busy = useTrafficStatus((s) => s.busy[card.id] ?? false);
   const permission = useTrafficStatus((s) => s.location);
   const keys = useTrafficKeys();
-  useTrafficRefresh(card.id, active, keys);
+  useTrafficRefresh(card.id, data, active, keys);
   useEffect(() => {
     if (needsLocation(data) && permission === null) void checkLocationPermission();
   }, [data, permission]);
@@ -141,7 +143,11 @@ function TrafficBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
       <View style={styles.gap}>
         {header}
         {permission === 'granted' || permission === null ? (
-          <ActivityIndicator color={colors.textFaint} style={styles.loading} />
+          error ? (
+            <Text style={[styles.note, { color: colors.danger, fontFamily: fonts.regular }]}>{error}</Text>
+          ) : (
+            <ActivityIndicator color={colors.textFaint} style={styles.loading} />
+          )
         ) : (
           <>
             <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>
@@ -716,6 +722,7 @@ function PlaceSearch({
   useEffect(() => {
     if (query.trim().length < 2) {
       setResults([]);
+      setBusy(false);
       return;
     }
     let cancelled = false;
@@ -795,7 +802,7 @@ function TrafficPinned({ card }: { card: RootCard; update: (patch: Record<string
   const slim = useUiStore((s) => s.slimPinned);
   const onTiles = useUiStore((s) => s.settledPage === PageId.Tiles);
   const appActive = useAppActive();
-  useTrafficRefresh(card.id, appActive && onTiles, useTrafficKeys());
+  useTrafficRefresh(card.id, data, appActive && onTiles, useTrafficKeys());
   const way = pickedWay(data);
   const best = data.outlook && data.outlook.wayId === way.id ? bestTime(data.outlook, now) : null;
   const text = trafficSummary(card);
@@ -841,6 +848,8 @@ export function trafficSummary(card: RootCard): string {
     if (!trafficKeys().tomtom) return 'Add a TomTom key (Settings → Connections) for traffic near you';
     const jams = (data.incidents?.list ?? []).filter((i) => i.magnitude > 0 || i.delaySeconds > 0);
     const line = weatherLine(data.weather ?? null, now);
+    // Nothing has come back yet: not the same as nothing slowing things down.
+    if (!data.incidents) return ['Checking the roads…', line].filter(Boolean).join(' · ');
     return [jams.length ? `${jams.length} ${jams.length === 1 ? 'hold-up' : 'hold-ups'} near you` : 'Roads clear near you', line].filter(Boolean).join(' · ');
   }
   const way = pickedWay(data);

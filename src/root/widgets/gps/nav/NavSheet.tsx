@@ -37,6 +37,8 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
   const [planning, setPlanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const session = useRef(newId());
+  /** Which pick is being planned: changing your mind (or closing the sheet) drops the one before. */
+  const plan = useRef(0);
 
   // A fresh sheet each time it opens.
   useEffect(() => {
@@ -46,11 +48,14 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
     setDest(null);
     setRoutes(null);
     setError(null);
+    plan.current += 1;
+    setPlanning(false);
   }, [visible]);
 
   useEffect(() => {
     if (dest || query.trim().length < 2) {
       setResults([]);
+      setSearching(false);
       return;
     }
     let cancelled = false;
@@ -61,7 +66,6 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
         .then((found) => {
           if (cancelled) return;
           setResults(found);
-          setError(null);
         })
         .catch((e: Error) => !cancelled && setError(e.message))
         .finally(() => !cancelled && setSearching(false));
@@ -79,18 +83,22 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
       setError('Waiting for your location - try again in a moment');
       return;
     }
+    const mine = ++plan.current;
     setPlanning(true);
     setError(null);
     resolveSuggestion(s, null, session.current)
       .then(async (spot) => {
+        if (plan.current !== mine) return;
         setDest(spot);
-        setRoutes(await tagged({ card: 'gps', invocation: 'manual' }, () => fetchNavRoutes([fix.lat, fix.lon], [spot.lat, spot.lon])));
+        const found = await tagged({ card: 'gps', invocation: 'manual' }, () => fetchNavRoutes([fix.lat, fix.lon], [spot.lat, spot.lon]));
+        if (plan.current === mine) setRoutes(found);
       })
       .catch((e: Error) => {
+        if (plan.current !== mine) return;
         setDest(null);
         setError(e.message);
       })
-      .finally(() => setPlanning(false));
+      .finally(() => plan.current === mine && setPlanning(false));
   };
 
   const go = (route: NavRoute) => {
@@ -120,7 +128,11 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
             <Search size={15} color={colors.textMuted} />
             <TextInput
               value={query}
-              onChangeText={setQuery}
+              onChangeText={(text) => {
+                setQuery(text);
+                // Not when a search succeeds: one runs again when planning a route fails, and would wipe the reason.
+                setError(null);
+              }}
               placeholder="Search for a place or address"
               placeholderTextColor={colors.textFaint}
               autoCorrect={false}
@@ -132,6 +144,8 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
         ) : (
           <Pressable
             onPress={() => {
+              plan.current += 1;
+              setPlanning(false);
               setDest(null);
               setRoutes(null);
             }}

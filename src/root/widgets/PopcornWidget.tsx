@@ -120,7 +120,12 @@ function seasonsNeeded(t: SavedTitle): number[] {
   const want = new Set([t.progress.season]);
   const next = nextOf(t);
   if (next) want.add(next.season);
-  return [...want].filter((s) => !t.seasonInfo?.[s]);
+  return [...want].filter((s) => seasonShort(t, t.seasonInfo?.[s], s));
+}
+
+/** Not looked at yet, or kept from before more episodes were listed (a show still airing). */
+function seasonShort(t: Pick<TitleDetails, 'seasons'>, info: SeasonInfo | null | undefined, season: number): boolean {
+  return !info || info.episodes.length < (t.seasons[season - 1] ?? 0);
 }
 
 /** Fetches seasons; whatever arrives is returned (a failed one is just left out). */
@@ -139,7 +144,8 @@ export function stepEpisode(t: SavedTitle, delta: 1 | -1): { season: number; epi
   let { season, episode } = at;
   episode += delta;
   const inSeason = (s: number) => t.seasons[s - 1] ?? 0;
-  if (delta > 0 && inSeason(season) && episode > inSeason(season) && season < t.seasons.length) {
+  // Only from inside the season: a show numbered straight through (season 1, episode 1100) just counts on.
+  if (delta > 0 && at.episode <= inSeason(season) && episode > inSeason(season) && season < t.seasons.length) {
     season += 1;
     episode = 1;
   }
@@ -206,6 +212,9 @@ function PopcornBody({ card, expanded, fullscreen, header, update, openFullscree
     const q = query.trim();
     if (!apiKey || q.length < 2) {
       setHits(null);
+      // A search cut short by clearing the box never gets to do these itself.
+      setSearching(false);
+      setError(null);
       return;
     }
     let cancelled = false;
@@ -612,7 +621,7 @@ function DetailView({
   const seasonCount = details?.type === 'tv' ? details.seasons.length : 0;
   const seasonOf = (n: number) => saved?.seasonInfo?.[n] ?? localSeasons[n] ?? null;
   const wanted = seasonCount
-    ? [...new Set([seasonShown, ...(saved ? seasonsNeeded(saved) : [])])].filter((n) => !seasonOf(n)).join(',')
+    ? [...new Set([seasonShown, ...(saved ? seasonsNeeded(saved) : [])])].filter((n) => details && seasonShort(details, seasonOf(n), n)).join(',')
     : '';
   useEffect(() => {
     if (!wanted) return;

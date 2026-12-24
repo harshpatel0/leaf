@@ -35,7 +35,7 @@ function cardFor(place: string, from?: string): RootCard | null {
   return (
     trafficCards().find((card) => {
       const data = card.data as TrafficData;
-      if (f && !(data.from?.name.toLowerCase().startsWith(f) ?? false)) return false;
+      if (f && !norm(data.from?.name ?? '').startsWith(f)) return false;
       const name = norm(cardName(card));
       const to = data.to ? norm(data.to.name) : '';
       return (name && name.startsWith(q)) || (to && (to.startsWith(q) || q.startsWith(to)));
@@ -71,7 +71,7 @@ export function trafficCommand(input: string): Command | null {
   }
 
   const m =
-    /^(?:traffic|drive|driving|route|directions|commute|how\s+long(?:\s+(?:is\s+it|will\s+it\s+take|does\s+it\s+take)(?:\s+to\s+(?:get|go|drive))?)?|eta|(?:when\s+(?:should\s+i|to|do\s+i)\s+)?leave)\s+(?:(?:from\s+(.+?)\s+)?(?:to|for)\s+)?(.+)$/i.exec(
+    /^(?:traffic|drive|driving|route|directions|commute|how\s+long(?:\s+(?:is\s+it|will\s+it\s+take|does\s+it\s+take))?(?:\s+to\s+(?:get|go|drive))?|eta|(?:when\s+(?:should\s+i|to|do\s+i)\s+)?leave)\s+(?:(?:from\s+(.+?)\s+)?(?:to|for)\s+)?(.+)$/i.exec(
       input,
     );
   if (!m) return null;

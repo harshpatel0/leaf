@@ -18,9 +18,10 @@ const WORTH_SWITCHING_S = 120;
 /** A fix older than this is ignored (the GPS went quiet). */
 const STALE_MS = 10_000;
 
-function say(text: string): void {
+/** Says it now, cutting off what's being said - or `after` that, when both matter. */
+function say(text: string, after = false): void {
   if (!text || !useNavStore.getState().voice) return;
-  void Speech.stop();
+  if (!after) void Speech.stop();
   Speech.speak(text, { language: 'en-GB', rate: 1.0 });
 }
 
@@ -129,7 +130,8 @@ export function NavRunner() {
         cameraAhead = { metres: camera.offset - snap.offset, kmh: camera.kmh };
         if (!camerasSaid.current.has(camera.id)) {
           camerasSaid.current.add(camera.id);
-          say('Speed camera ahead');
+          // After the turn, which can be announced on this same fix.
+          say('Speed camera ahead', true);
         }
       }
     }
