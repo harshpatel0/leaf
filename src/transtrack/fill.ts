@@ -4,11 +4,12 @@ import type { Bullet, FeedLines, Journey, JourneysAnswer, JourneyStop, Ride } fr
 /** `/journeys` as a TransTrack from before rides in full, leave alerts and actions tells it: those fields are missing. */
 type Sent<T, Always extends keyof T> = Pick<T, Always> & Partial<T>;
 type SentRide = Sent<Ride, 'id' | 'journeyId' | 'vehicle' | 'place' | 'boardAt' | 'arriveAt' | 'boarded' | 'note'>;
-type SentStop = Omit<JourneyStop, 'getOff' | 'following'> & Partial<JourneyStop>;
-export type SentJourneys = Omit<JourneysAnswer, 'journeys' | 'rides' | 'leave' | 'actions'> & {
+type SentStop = Omit<JourneyStop, 'getOff' | 'following' | 'triedAt' | 'alerts' | 'weather'> & Partial<JourneyStop>;
+export type SentJourneys = Omit<JourneysAnswer, 'journeys' | 'rides' | 'leave' | 'alertsAt' | 'actions'> & {
   journeys?: (Omit<Journey, 'stops' | 'alerts'> & { stops: SentStop[]; alerts?: Journey['alerts'] })[];
   rides?: SentRide[];
   leave?: JourneysAnswer['leave'];
+  alertsAt?: number | null;
   actions?: JourneysAnswer['actions'];
 };
 
@@ -34,9 +35,10 @@ export function fillJourneys(sent: SentJourneys): JourneysAnswer {
   return {
     ...sent,
     lines,
-    journeys: (sent.journeys ?? []).map((j) => ({ ...j, alerts: j.alerts ?? [], stops: j.stops.map((s) => ({ ...s, getOff: s.getOff ?? null, following: s.following ?? false })) })),
+    journeys: (sent.journeys ?? []).map((j) => ({ ...j, alerts: j.alerts ?? [], stops: j.stops.map((s) => ({ ...s, getOff: s.getOff ?? null, following: s.following ?? false, triedAt: s.triedAt ?? null, alerts: s.alerts ?? [], weather: s.weather ?? null })) })),
     rides: (sent.rides ?? []).map((r) => fillRide(r, lines)),
     leave: sent.leave ?? [],
+    alertsAt: sent.alertsAt ?? null,
     actions: sent.actions ?? [],
   };
 }

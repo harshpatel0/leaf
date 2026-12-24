@@ -71,6 +71,25 @@ export interface JourneyStop extends Board {
   getOff: string | null;
   /** The whistle: TransTrack's live notification is following this stop. */
   following: boolean;
+  /** When live times were last asked for, whether or not any came; null when never. Changes once a `refresh` is finished. */
+  triedAt: number | null;
+  /** Transperth's service alerts for its line or routes. */
+  alerts: ServiceAlert[];
+  weather: StopWeather | null;
+}
+
+/** The weather where a stop is. */
+export interface StopWeather {
+  at: number;
+  /** Degrees C. */
+  temp: number;
+  /** WMO weather code. */
+  code: number;
+  /** km/h */
+  wind: number;
+  day: boolean;
+  /** What Transperth's heat limit for the line means for its trains now; null when there's no limit to go by (and for buses). */
+  effect: 'none' | 'slower' | 'much_slower' | null;
 }
 
 export interface Journey {
@@ -158,6 +177,8 @@ export interface JourneysAnswer extends FeedHead {
   rides: Ride[];
   /** The next one of each plan that's on, soonest first; not those done for today. */
   leave: LeaveAlert[];
+  /** When the service alerts were last fetched; null when never, so none listed doesn't mean none. */
+  alertsAt: number | null;
   /** The actions this TransTrack takes; Leaf only offers these. */
   actions: FeedAction[];
 }
@@ -235,6 +256,8 @@ export type FeedAction =
   | 'end'
   /** Start or stop following a stop with the whistle (arg: stop id). */
   | 'follow'
+  /** Ask for a saved stop's live times now, wherever you are (arg: stop id). */
+  | 'refresh'
   /** A leave alert is done for today (arg: plan id). */
   | 'leaveDone';
 

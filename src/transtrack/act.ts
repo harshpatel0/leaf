@@ -1,6 +1,7 @@
 import { askToAct, openTransTrack, type FeedRead } from '@/native/transtrack';
 import { PROBLEM_TEXT } from '@/transtrack/ask';
 import { FEED_VERSION, type ActionAnswer, type FeedAction, type JourneysAnswer } from '@/transtrack/feed';
+import { stopIn } from '@/transtrack/describe';
 import { refreshTransTrack, useTransTrackStore } from '@/transtrack/store';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
@@ -21,6 +22,8 @@ function happened(action: FeedAction, id: string, before: JourneysAnswer | null,
       return !now?.rides.some((r) => r.id === id);
     case 'follow':
       return following(now) !== following(before);
+    case 'refresh':
+      return stopIn(now, id)?.triedAt !== stopIn(before, id)?.triedAt;
     case 'leaveDone':
       // A new answer lists the plan's next time instead.
       return now?.leave.find((l) => l.id === id)?.leaveAt !== before?.leave.find((l) => l.id === id)?.leaveAt;
@@ -58,4 +61,6 @@ export async function act(action: FeedAction, id: string): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
     await refreshTransTrack();
   }
+  const stop = action === 'refresh' ? stopIn(useTransTrackStore.getState().answer, id) : null;
+  if (stop && stop.source !== 'live') toast(`No live times for ${stop.name} right now. These are from the timetable.`);
 }

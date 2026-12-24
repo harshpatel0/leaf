@@ -1,5 +1,5 @@
-import { ExternalLink, TrainFront, TriangleAlert } from 'lucide-react-native';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ExternalLink, TrainFront } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
 import type { RootCard } from '@/data/rootStore';
@@ -14,6 +14,7 @@ import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/r
 import { TEXT_TICK_MS, type TransTrackData } from '@/root/widgets/transtrack/data';
 import { LeaveRow } from '@/root/widgets/transtrack/LeaveRow';
 import { TransTrackPinned } from '@/root/widgets/transtrack/Pinned';
+import { AlertLines } from '@/root/widgets/transtrack/StopNotes';
 import { StopRows } from '@/root/widgets/transtrack/StopRows';
 import { PROBLEM_TEXT, type FeedProblem } from '@/transtrack/ask';
 import { currentLeave, currentRides, inMinutes, journeyFor, journeyLink, journeySettingsLink, LEAVE_LINK, nearestStop, nextFrom, SETTINGS_LINK, whereTo } from '@/transtrack/describe';
@@ -56,6 +57,10 @@ function TransTrackBody({ card, expanded, fullscreen, narrow, header }: WidgetBo
   const nearest = nearestStop(journey.stops);
   const shown = open ? journey.stops : nearest ? [nearest] : [];
   const hidden = journey.stops.length - shown.length;
+  // Alerts sit under the stop they're for; an older TransTrack only says the journey's.
+  const placed = new Set(journey.stops.flatMap((stop) => stop.alerts.map((alert) => alert.title)));
+  const otherAlerts = journey.alerts.filter((alert) => !placed.has(alert.title));
+  const noAlerts = placed.size === 0 && otherAlerts.length === 0;
   const quiet = problem !== null && now - readAt > QUIET_MS;
   return (
     <View style={styles.gap}>
@@ -72,14 +77,10 @@ function TransTrackBody({ card, expanded, fullscreen, narrow, header }: WidgetBo
         <StopRows key={stop.id} stop={stop} lines={answer.lines} limit={open ? EXPANDED_ROWS : COLLAPSED_ROWS} now={now} narrow={narrow} open={open} riding={rides.length > 0} />
       ))}
       {hidden > 0 ? <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.medium }]}>{`+${hidden} more`}</Text> : null}
-      {open
-        ? journey.alerts.map((alert) => (
-            <Pressable key={alert.title} disabled={!alert.url} style={styles.alert} onPress={() => alert.url && void Linking.openURL(alert.url)}>
-              <TriangleAlert size={15} color={colors.danger} />
-              <Text style={[styles.alertText, { color: colors.text, fontFamily: fonts.medium }]}>{alert.title}</Text>
-            </Pressable>
-          ))
-        : null}
+      {open ? <AlertLines alerts={otherAlerts} /> : null}
+      {open && noAlerts && answer.alertsAt !== null ? (
+        <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.medium }]}>{`No service alerts · checked ${formatAgo(answer.alertsAt, now)}`}</Text>
+      ) : null}
       {open ? <OpenButton label="Open in TransTrack" link={journeyLink(journey.id)} /> : null}
     </View>
   );
@@ -184,6 +185,4 @@ const styles = StyleSheet.create({
   more: { fontSize: 12 },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 14 },
   buttonText: { fontSize: 12 },
-  alert: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
-  alertText: { flex: 1, fontSize: 13 },
 });

@@ -1,11 +1,12 @@
-import { BusFront, CalendarClock, Play, Signal, TrainFront } from 'lucide-react-native';
+import { BusFront, CalendarClock, Play, RefreshCw, Signal, TrainFront } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { openTransTrack } from '@/native/transtrack';
 import { BoxedTime } from '@/ui/BoxedTime';
+import { AlertLines, WeatherLine } from '@/root/widgets/transtrack/StopNotes';
 import { act } from '@/transtrack/act';
 import { distanceText, statusOf, stopLink, stopSettingsLink, upcoming } from '@/transtrack/describe';
 import type { Departure, FeedAction, FeedLines, JourneyStop } from '@/transtrack/feed';
@@ -53,7 +54,10 @@ export function StopRows({ stop, lines, limit, now, narrow, open, riding }: Stop
             {sub}
           </Text>
         ) : null}
+        <RefreshStop stop={stop} />
       </View>
+      {stop.weather ? <WeatherLine weather={stop.weather} line={stop.line} narrow={narrow} /> : null}
+      <AlertLines alerts={stop.alerts} short={!open} />
       {rows.length === 0 ? (
         <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>Nothing leaving soon</Text>
       ) : (
@@ -63,6 +67,28 @@ export function StopRows({ stop, lines, limit, now, narrow, open, riding }: Stop
         <Text style={[styles.fresh, { color: colors.textFaint, fontFamily: fonts.medium }]}>{`Live · ${formatAgo(stop.liveAt, now)}`}</Text>
       ) : null}
       {narrow ? null : <StopActions stop={stop} open={open} riding={riding} />}
+    </Pressable>
+  );
+}
+
+/** Asks for the stop's live times now, wherever you are; left out when this TransTrack can't. */
+function RefreshStop({ stop }: { stop: JourneyStop }) {
+  const colors = useColors();
+  const [busy, setBusy] = useState(false);
+  if (!useCanAct('refresh')) return null;
+  return (
+    <Pressable
+      style={styles.refresh}
+      hitSlop={12}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={`Get live times for ${stop.name}`}
+      onPress={() => {
+        setBusy(true);
+        void act('refresh', stop.id).finally(() => setBusy(false));
+      }}
+    >
+      {busy ? <ActivityIndicator size="small" color={colors.textMuted} /> : <RefreshCw size={16} color={colors.textMuted} />}
     </Pressable>
   );
 }
@@ -154,6 +180,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 15, flexShrink: 1 },
   lineDot: { width: 8, height: 8, borderRadius: 4 },
   sub: { fontSize: 12, flexShrink: 1 },
+  refresh: { marginLeft: 'auto', width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   note: { fontSize: 13 },
   fresh: { fontSize: 10 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 2 },

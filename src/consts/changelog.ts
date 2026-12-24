@@ -24,6 +24,8 @@ export const CHANGELOG: Release[] = [
     version: '1.15.0',
     date: '2026-12-24',
     changes: [
+      { kind: 'new', text: 'TransTrack card: a refresh button beside each stop gets its live times now, wherever you are. Needs the newest TransTrack.' },
+      { kind: 'new', text: 'Each stop shows its service alerts and the weather there, and says when the heat may slow its trains. Needs the newest TransTrack too.' },
       { kind: 'improved', text: 'The TransTrack app card is now just called TransTrack. Leaf Assistant’s train and bus answers come from the TransTrack app too.' },
       { kind: 'removed', text: 'The older TransTrack card, which asked Transperth itself. Its stops go with it, so add any you still need in the TransTrack app. The timetable it downloaded is cleared off your phone.' },
       { kind: 'removed', text: 'The OpenRouteService connection: only the older card used it. TransTrack works out your leave alerts.' },

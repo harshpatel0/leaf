@@ -1,4 +1,4 @@
-import type { Board, Departure, Journey, JourneysAnswer, JourneyStop, LeaveAlert, Ride } from '@/transtrack/feed';
+import type { Board, Departure, Journey, JourneysAnswer, JourneyStop, LeaveAlert, Ride, StopWeather } from '@/transtrack/feed';
 
 /** A departure stays up this long after its time (it's often still at the platform). */
 const GONE_MS = 30_000;
@@ -48,6 +48,16 @@ export function nearestStop(stops: JourneyStop[]): JourneyStop | null {
   let best: JourneyStop | null = null;
   for (const stop of stops) if (stop.metres != null && (best?.metres == null || stop.metres < best.metres)) best = stop;
   return best ?? stops[0] ?? null;
+}
+
+export const stopIn = (answer: JourneysAnswer | null, stopId: string): JourneyStop | null =>
+  answer?.journeys.flatMap((j) => j.stops).find((s) => s.id === stopId) ?? null;
+
+/** What the heat does to a line's trains: "Yanchep Line trains may run slower". Null when there's no limit to go by. */
+export function heatText(effect: StopWeather['effect'], line: string | null): string | null {
+  if (effect === null) return null;
+  if (effect === 'none') return 'No heat slowdowns';
+  return `${line ? `${line} trains` : 'Trains'} may run ${effect === 'much_slower' ? 'much slower' : 'slower'}`;
 }
 
 export function distanceText(metres: number): string {
