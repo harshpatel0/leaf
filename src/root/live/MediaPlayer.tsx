@@ -373,6 +373,12 @@ function SeekBar({ session }: { session: NativeMediaSession }) {
     setScrub(ms);
   };
 
+  const seekTo = (x: number) => {
+    const ms = toMs(x);
+    seekedTo.current = { ms, at: wallClock(), stamp: session.capturedAt };
+    void mediaCommand(session.key, 'seek', ms);
+  };
+
   let pan = Gesture.Pan()
     .runOnJS(true)
     .enabled(session.canSeek)
@@ -382,9 +388,7 @@ function SeekBar({ session }: { session: NativeMediaSession }) {
     .onUpdate((e) => holdAt(e.x))
     .onEnd((e) => {
       haptics.step();
-      const ms = toMs(e.x);
-      seekedTo.current = { ms, at: wallClock(), stamp: session.capturedAt };
-      void mediaCommand(session.key, 'seek', ms);
+      seekTo(e.x);
     })
     .onFinalize(() => {
       scrubbing.current = false;
@@ -394,10 +398,20 @@ function SeekBar({ session }: { session: NativeMediaSession }) {
     });
   if (pagerGesture) pan = pan.blocksExternalGesture(pagerGesture);
   if (cardGesture) pan = pan.blocksExternalGesture(cardGesture);
+  // A touch that never moves isn't a pan (it fails as the finger lifts), so a tap is its own gesture.
+  const tap = Gesture.Tap()
+    .runOnJS(true)
+    .enabled(session.canSeek)
+    .maxDistance(10)
+    .onEnd((e) => {
+      haptics.step();
+      seekTo(e.x);
+      setResync((n) => n + 1);
+    });
 
   return (
     <View style={styles.seekWrap}>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={Gesture.Race(pan, tap)}>
         <View
           style={styles.seekHit}
           onLayout={(e: LayoutChangeEvent) => {

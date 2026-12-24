@@ -67,10 +67,13 @@ export function setViewing(cardId: string, on: boolean): void {
 /** The latest moment at or before `now` that the clock read `minutes` after midnight. */
 function lastOccurrence(minutes: number, now: number): number {
   const at = new Date(now);
-  at.setHours(0, 0, 0, 0);
-  let t = at.getTime() + minutes * 60_000;
-  if (t > now) t -= 86_400_000;
-  return t;
+  // By the clock, not by adding hours: a day with a clock change isn't 24 of them.
+  at.setHours(0, minutes, 0, 0);
+  if (at.getTime() > now) {
+    at.setDate(at.getDate() - 1);
+    at.setHours(0, minutes, 0, 0);
+  }
+  return at.getTime();
 }
 
 function sweep(): void {

@@ -92,6 +92,9 @@ export async function currentFix({ maxAgeMs = 2 * 60_000, accuracyM = Infinity }
   const known = useLocationStore.getState().fix;
   if (good(known)) return known;
   if (!(await hasLocationPermission())) return null;
+  // Someone else's request may have asked for less than this one needs: then this makes its own.
+  const shared = lookup ? await lookup : null;
+  if (good(shared)) return shared;
   if (!lookup) {
     lookup = (async () => {
       try {
@@ -99,7 +102,10 @@ export async function currentFix({ maxAgeMs = 2 * 60_000, accuracyM = Infinity }
           Number.isFinite(maxAgeMs) ? { maxAge: maxAgeMs, ...(Number.isFinite(accuracyM) ? { requiredAccuracy: accuracyM } : {}) } : {},
         );
         const found = last ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-        useLocationStore.getState().setFix(fixOf(found));
+        const fix = fixOf(found);
+        useLocationStore.getState().setFix(fix);
+        // The newest fix may be too rough where this one isn't.
+        if (good(fix)) return fix;
       } catch {
         // No position to be had (location switched off, no signal): the caller gets whatever is known.
       }

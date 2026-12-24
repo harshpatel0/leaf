@@ -33,7 +33,7 @@ function boardAnswer(name: string, board: Board, link: string, route: string | n
   };
 }
 
-const RE_PLACE = /\b(?:from|at|leaving)\s+(?:the\s+)?(.+?)(?:\s+(?:today|tonight|now|please|soon))*\s*[?.!]*$/i;
+const RE_PLACE = /\b(?:(?:leaving\s+)?(?:from|at)|leaving)\s+(?:the\s+)?(.+?)(?:\s+(?:today|tonight|now|please|soon))*\s*[?.!]*$/i;
 const RE_CLOCK = /^\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?$/i;
 /** "stop 12345", or the five digits on the sign alone. */
 const RE_STOP_NUMBER = /\b(?:stop\s+(?:number\s+)?(\d{3,6})|(\d{5}))\b/i;

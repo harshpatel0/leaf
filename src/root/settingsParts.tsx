@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Check, KeyRound, type LucideIcon } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { SERVICES, useConnectionsStore, type ServiceId } from '@/data/connectionsStore';
@@ -99,6 +99,27 @@ export function ConnectionsRow({ services }: { services: ServiceId[] }) {
   );
 }
 
+/**
+ * Saves a text field that goes away while it's still being typed in (the settings closed with their ✓): no blur event reaches it
+ * then. Call the returned function as its text changes; a field that wasn't typed in saves nothing.
+ */
+export function useSaveOnClose(save: () => void): () => void {
+  const typed = useRef(false);
+  const latest = useRef(save);
+  useEffect(() => {
+    latest.current = save;
+  });
+  useEffect(
+    () => () => {
+      if (typed.current) latest.current();
+    },
+    [],
+  );
+  return () => {
+    typed.current = true;
+  };
+}
+
 /** A text setting (a key, an address), saved when you leave the field or press done. Shared with widgets. */
 export function TextSetting({
   label,
@@ -125,12 +146,16 @@ export function TextSetting({
     const next = text.trim();
     if (next !== value) onSave(next);
   };
+  const typing = useSaveOnClose(save);
   return (
     <SettingRow label={label}>
       <Surface material="inset" radius={17} style={[styles.field, { width }]}>
         <TextInput
           value={text}
-          onChangeText={setText}
+          onChangeText={(next) => {
+            typing();
+            setText(next);
+          }}
           onBlur={save}
           onSubmitEditing={save}
           returnKeyType="done"

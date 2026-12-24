@@ -74,7 +74,7 @@ export function SongExtras({ session, fullscreen, auto, onAllowApp }: { session:
   return (
     <View style={styles.gap}>
       {held ? <FetchPrompt onFetch={fetchNow} missing={missing} appLabel={session.appLabel} onAllowApp={onAllowApp} /> : null}
-      {info.lyrics ? <Lyrics session={session} lines={info.lyrics} fullscreen={fullscreen} /> : null}
+      {info.lyrics ? <Lyrics key={`${session.artist ?? ''}|${session.title}`} session={session} lines={info.lyrics} fullscreen={fullscreen} /> : null}
       {info.overview ? (
         <>
           <View style={styles.about}>

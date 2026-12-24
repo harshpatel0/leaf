@@ -36,7 +36,10 @@ function steady(next: GlanceItem[]): GlanceItem[] {
 /** Everything worth a glance now (see buildGlance). While `enabled` and Tiles is showing it keeps the shade and calendar current. */
 export function useGlanceItems(enabled: boolean): GlanceItem[] {
   const chats = useMessagesStore((s) => s.chats);
-  const cards = useRootStore((s) => s.cards);
+  const everyCard = useRootStore((s) => s.cards);
+  const disabledWidgets = useRootStore((s) => s.disabledWidgets);
+  // A switched-off widget's cards say nothing (and ask nothing) here either.
+  const cards = useMemo(() => everyCard.filter((c) => !disabledWidgets.includes(c.type)), [everyCard, disabledWidgets]);
   const events = useCalendarCache((s) => s.events);
   const off = useUiStore((s) => s.glanceOff);
   const glanceApps = useUiStore((s) => s.glanceApps);
@@ -54,7 +57,8 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
 
   const wantsShade = !off.includes('messages') || !off.includes('codes') || !off.includes('parcels') || !off.includes('calls') || (!off.includes('apps') && glanceApps.length > 0);
   const wantsCalendar = !off.includes('calendar');
-  const hiddenCalendars = (cards.find((c) => c.type === 'calendar')?.data as { hiddenCalendarIds?: string[] } | undefined)?.hiddenCalendarIds;
+  // Read with the Calendar card's own settings: the two share a cache, and would otherwise keep reading it over each other.
+  const { hiddenCalendarIds: hiddenCalendars, hideAllDay } = (everyCard.find((c) => c.type === 'calendar')?.data ?? {}) as { hiddenCalendarIds?: string[]; hideAllDay?: boolean };
   const live = active && onTiles && enabled;
   useEffect(() => {
     if (!live || !wantsShade) return;
@@ -80,8 +84,8 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
   useTransTrackWatch(live && wantsRides);
   const journeys = useTransTrackStore((s) => (wantsRides ? s.answer : null));
   useEffect(() => {
-    if (live && wantsCalendar) void refreshCalendarCache(hiddenCalendars ?? []);
-  }, [live, wantsCalendar, hiddenCalendars, now]);
+    if (live && wantsCalendar) void refreshCalendarCache(hiddenCalendars ?? [], !!hideAllDay);
+  }, [live, wantsCalendar, hiddenCalendars, hideAllDay, now]);
 
   return useMemo(
     () =>

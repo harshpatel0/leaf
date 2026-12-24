@@ -125,7 +125,11 @@ export function RootPage() {
     if (group && useRootStore.getState().foldedGroups.includes(group)) useRootStore.getState().toggleGroup(group);
     const timer = setTimeout(() => {
       const y = cardY.current.get(focusCardId);
-      if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - insets.top - 12), animated: true });
+      if (y !== undefined) {
+        // Not the newest card: the feed leaves the bottom for it (or it would jump back down as the card opens).
+        if (useRootStore.getState().cards.at(-1)?.id !== focusCardId) userScrolled.current = true;
+        scrollRef.current?.scrollTo({ y: Math.max(0, y - insets.top - 12), animated: true });
+      }
       useRootStore.getState().setFocusCard(null);
     }, 250);
     return () => clearTimeout(timer);
@@ -183,7 +187,8 @@ export function RootPage() {
           </View>
         ) : (
           shown.map((item) => {
-            const placed = (card: { id: string }) => (e: LayoutChangeEvent) => cardY.current.set(card.id, e.nativeEvent.layout.y);
+            // On the row itself: a view inside it is measured from the row's top, not the feed's.
+            const placed = (...ids: string[]) => (e: LayoutChangeEvent) => ids.forEach((id) => cardY.current.set(id, e.nativeEvent.layout.y));
             switch (item.kind) {
               case 'header':
                 return <GroupHeader key={`group:${item.header}`} name={item.header} count={item.count} folded={foldedGroups.includes(item.header)} />;
@@ -191,20 +196,20 @@ export function RootPage() {
                 // No layout transition here: it could leave a card drawn where it used to be
                 // (on top of the Live card) when something above changed size.
                 return (
-                  <Fade key={item.card.id} on={!!item.card.group} spring={springing}>
-                  <View onLayout={placed(item.card)}>
+                  <Fade key={item.card.id} on={!!item.card.group} spring={springing} onLayout={placed(item.card.id)}>
+                  <View>
                     <CardFrame card={item.card} />
                   </View>
                   </Fade>
                 );
               case 'pair':
                 return (
-                  <Fade key={`${item.a.id}+${item.b.id}`} on={!!item.a.group} spring={springing}>
+                  <Fade key={`${item.a.id}+${item.b.id}`} on={!!item.a.group} spring={springing} onLayout={placed(item.a.id, item.b.id)}>
                   <View style={[styles.pair, { maxHeight: rowMaxHeight(item.a, item.b) }]}>
-                    <View style={styles.half} onLayout={placed(item.a)}>
+                    <View style={styles.half}>
                       <CardFrame card={item.a} fill capped={rowMaxHeight(item.a, item.b) !== undefined} />
                     </View>
-                    <View style={styles.half} onLayout={placed(item.b)}>
+                    <View style={styles.half}>
                       <CardFrame card={item.b} fill capped={rowMaxHeight(item.a, item.b) !== undefined} />
                     </View>
                   </View>
@@ -212,9 +217,9 @@ export function RootPage() {
                 );
               case 'half':
                 return (
-                  <Fade key={item.card.id} on={!!item.card.group} spring={springing}>
+                  <Fade key={item.card.id} on={!!item.card.group} spring={springing} onLayout={placed(item.card.id)}>
                   <View style={styles.pair}>
-                    <View style={styles.half} onLayout={placed(item.card)}>
+                    <View style={styles.half}>
                       <CardFrame card={item.card} fill />
                     </View>
                     {item.pull ? (
@@ -297,10 +302,10 @@ const settleOut = () => {
 /** Cards in a group settle in and out as the group opens and closes, as a card's content does. */
 const GROUP_SPRING = LinearTransition.springify().duration(540).dampingRatio(0.9);
 
-function Fade({ on, spring, children }: { on: boolean; spring: boolean; children: React.ReactNode }) {
+function Fade({ on, spring, onLayout, children }: { on: boolean; spring: boolean; onLayout: (e: LayoutChangeEvent) => void; children: React.ReactNode }) {
   // Always the same wrapper (so a card never remounts); it only animates its place while a group is opening or closing.
   return (
-    <Animated.View entering={on ? settleIn : undefined} exiting={on ? settleOut : undefined} layout={spring ? GROUP_SPRING : undefined}>
+    <Animated.View onLayout={onLayout} entering={on ? settleIn : undefined} exiting={on ? settleOut : undefined} layout={spring ? GROUP_SPRING : undefined}>
       {children}
     </Animated.View>
   );

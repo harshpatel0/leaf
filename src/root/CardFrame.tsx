@@ -22,7 +22,7 @@ import { ExpandVeil } from '@/root/ExpandVeil';
 import { isHalf, usePairStore } from '@/root/halfPairs';
 import { WidthRow } from '@/root/WidthRow';
 import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
-import { Chip, ChipRow, SettingRow, SmallButton } from '@/root/settingsParts';
+import { Chip, ChipRow, SettingRow, SmallButton, useSaveOnClose } from '@/root/settingsParts';
 import { Portal } from '@/ui/Portal';
 import { retireCard } from '@/root/retireCard';
 import { OnCardContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
@@ -566,6 +566,8 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
         visible={fullscreen}
         onClose={() => {
           setFullscreen(false);
+          // Archive tapped once in here doesn't count as the first of two taps later.
+          setConfirmDelete(false);
           def.onFullscreenClose?.(card, update);
         }}
       />
@@ -791,12 +793,16 @@ function NameRow({ card, update }: { card: RootCard; update: (patch: Record<stri
     const next = text.trim();
     if (next !== saved) update({ name: next || undefined });
   };
+  const typing = useSaveOnClose(save);
   return (
     <SettingRow label="Name">
       <Surface material="inset" radius={17} style={styles.nameBox}>
         <TextInput
           value={text}
-          onChangeText={setText}
+          onChangeText={(next) => {
+            typing();
+            setText(next);
+          }}
           onBlur={save}
           onSubmitEditing={save}
           returnKeyType="done"
@@ -820,13 +826,17 @@ function GroupRow({ card }: { card: RootCard }) {
   const save = () => {
     if (text.trim() !== (card.group ?? '')) setGroup(card.id, text);
   };
+  const typing = useSaveOnClose(save);
   return (
     <>
       <SettingRow label="Group">
         <Surface material="inset" radius={17} style={styles.nameBox}>
           <TextInput
             value={text}
-            onChangeText={setText}
+            onChangeText={(next) => {
+              typing();
+              setText(next);
+            }}
             onBlur={save}
             onSubmitEditing={save}
             returnKeyType="done"
@@ -994,14 +1004,20 @@ function FullscreenShell({
     return () => clearTimeout(timer);
   }, [visible, grow]);
 
+  // Listened for once per opening: the last to listen is asked first, so listening again as the card's data
+  // changes would put this ahead of a sheet open on top of it.
+  const latestClose = useRef(onClose);
+  useEffect(() => {
+    latestClose.current = onClose;
+  });
   useEffect(() => {
     if (!visible) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
+      latestClose.current();
       return true;
     });
     return () => sub.remove();
-  }, [visible, onClose]);
+  }, [visible]);
 
   if (!present) return null;
 

@@ -151,8 +151,9 @@ export function startOwnLiveUpdates(): () => void {
     const now = Date.now();
     const wanted = new Map<string, LiveUpdateSpec>();
     if (useUiStore.getState().ownLiveUpdates) {
-      for (const card of useRootStore.getState().cards) {
-        if (card.deactivated) continue;
+      const { cards, disabledWidgets } = useRootStore.getState();
+      for (const card of cards) {
+        if (card.deactivated || disabledWidgets.includes(card.type)) continue;
         const spec = specFor(card, now);
         if (spec) wanted.set(card.id, spec);
       }
@@ -172,7 +173,12 @@ export function startOwnLiveUpdates(): () => void {
     // Android 13+ needs permission to show them: asked once, the first time there's one to show.
     if (!asked) {
       asked = true;
-      void ensureNotificationPermission();
+      void ensureNotificationPermission().then((granted) => {
+        if (!granted) return;
+        // What was posted while Android was still asking never showed: post it again.
+        for (const id of [...posted.keys()]) posted.set(id, '');
+        sync();
+      });
     }
     for (const [id, spec] of wanted) {
       const json = JSON.stringify(spec);
@@ -186,13 +192,18 @@ export function startOwnLiveUpdates(): () => void {
   const pollSports = async () => {
     const now = Date.now();
     if (!useUiStore.getState().ownLiveUpdates) return;
-    for (const card of useRootStore.getState().cards) {
+    const { cards, disabledWidgets } = useRootStore.getState();
+    if (disabledWidgets.includes('sports')) return;
+    for (const card of cards) {
       if (card.deactivated || card.type !== 'sports' || !liveGame(card, now)) continue;
       const data = card.data as { league?: string; team?: Team | null; checkedAt?: number };
       if (data.checkedAt && now - data.checkedAt < SPORTS_POLL_MS - 5000) continue;
       const league = LEAGUES.find((l) => l.key === data.league) ?? LEAGUES[0];
       try {
         const games = data.team?.id ? await fetchTeamGames(league, data.team.id) : await fetchScoreboard(league);
+        // Another league or team was picked meanwhile: these games aren't the card's any more.
+        const current = useRootStore.getState().cards.find((c) => c.id === card.id)?.data as typeof data | undefined;
+        if (!current || current.league !== data.league || current.team?.id !== data.team?.id) continue;
         useRootStore.getState().updateCardData(card.id, { games, checkedAt: Date.now() });
       } catch {
         // Try again next round.
@@ -201,7 +212,7 @@ export function startOwnLiveUpdates(): () => void {
   };
 
   const unsubCards = useRootStore.subscribe((state, prev) => {
-    if (state.cards !== prev.cards) sync();
+    if (state.cards !== prev.cards || state.disabledWidgets !== prev.disabledWidgets) sync();
   });
   const unsubUi = useUiStore.subscribe((state, prev) => {
     if (state.ownLiveUpdates !== prev.ownLiveUpdates) sync();

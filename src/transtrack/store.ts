@@ -24,6 +24,11 @@ export const useTransTrackStore = create<TransTrackState>()(
     version: 1,
     storage: createJSONStorage(() => mmkvStorage),
     partialize: ({ answer, readAt }) => ({ answer, readAt }) as TransTrackState,
+    // Saved by an older Leaf, the answer lacks the fields added since.
+    merge: (saved, current) => {
+      const { answer, readAt } = (saved ?? {}) as Partial<TransTrackState>;
+      return { ...current, answer: answer ? fillJourneys(answer) : null, readAt: readAt ?? 0 };
+    },
   }),
 );
 

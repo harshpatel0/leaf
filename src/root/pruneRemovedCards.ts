@@ -20,9 +20,10 @@ import { WIDGETS } from '@/root/registry';
  * Nothing else is touched: cards of widgets that still exist keep their data.
  */
 export function pruneRemovedCards(): void {
+  // First, as moving Reminders adds to To do's list of kept sets.
+  normaliseArchives();
   // Reminders moved into To do: bring their data across before the card type counts as gone.
   migrateReminders();
-  normaliseArchives();
   clearOldTransit();
   const known = (type: string) => type in WIDGETS;
   const pins = usePinnedStore.getState();

@@ -55,21 +55,25 @@ async function getJson(url: string, headers?: Record<string, string>): Promise<u
 
 /** "Song (feat. X) - Remastered 2011" → "Song": what a catalogue is likely to know it as. */
 function cleanTitle(title: string): string {
-  return title
+  const clean = title
     .replace(/\s*[([][^)\]]*[)\]]/g, '')
     .replace(/\s+-\s+(remaster(ed)?|live|radio edit|single version|mono|stereo|\d{4}).*$/i, '')
     .trim();
+  // "(Untitled)" is all brackets: that is its name.
+  return clean || title.trim();
 }
 
 /** "[01:23.45] words" lines → timed lines; anything else is plain text, one line each. */
 function parseLyrics(synced: string | null | undefined, plain: string | null | undefined): LyricLine[] | null {
   if (synced) {
     const timed: LyricLine[] = [];
-    for (const raw of synced.split('\n')) {
-      const match = /^\[(\d+):(\d+(?:\.\d+)?)\]\s?(.*)$/.exec(raw);
-      if (match) timed.push({ at: Math.round((Number(match[1]) * 60 + Number(match[2])) * 1000), text: match[3].trim() });
+    for (const raw of synced.split(/\r?\n/)) {
+      // A repeated line can carry several times: "[00:12.00][01:15.00] words".
+      const match = /^((?:\[\d+:\d+(?:\.\d+)?\])+)\s?(.*)$/.exec(raw);
+      if (!match) continue;
+      for (const [, m, s] of match[1].matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)) timed.push({ at: Math.round((Number(m) * 60 + Number(s)) * 1000), text: match[2].trim() });
     }
-    if (timed.length > 0) return timed;
+    if (timed.length > 0) return timed.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   }
   if (plain && plain.trim()) return plain.split('\n').map((text) => ({ at: null, text: text.trim() }));
   return null;
@@ -102,7 +106,8 @@ async function fetchLyrics(title: string, artist: string, album: string | null, 
   return null;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+/** Letters and digits only. Just punctuation goes: names in other scripts must stay, or every Japanese title would be the same "". */
+const norm = (s: string) => s.toLowerCase().replace(/[\s!-/:-@[-`{-~\u00a1-\u00bf\u2010-\u2027\u2030-\u205e]+/g, '');
 
 /** lyrics.ovh (free, no key): plain text only, so it can't follow the song - the last resort. */
 async function fetchLyricsOvh(title: string, artist: string): Promise<LyricLine[] | null> {
@@ -140,7 +145,10 @@ async function fetchOverview(title: string, artist: string, token: string): Prom
   const search = (await getJson(`https://api.genius.com/search?${new URLSearchParams({ q: `${artist} ${cleanTitle(title)}` })}`, auth)) as GeniusSearch;
   const want = norm(cleanTitle(title));
   const hit = (search.response?.hits ?? []).find(
-    (h) => h.type === 'song' && (norm(h.result.title).includes(want) || want.includes(norm(h.result.title))),
+    (h) => {
+      const got = norm(h.result.title);
+      return h.type === 'song' && want !== '' && got !== '' && (got.includes(want) || want.includes(got));
+    },
   );
   if (!hit) return { overview: null, url: null };
   const song = (await getJson(`https://api.genius.com/songs/${hit.result.id}?text_format=plain`, auth)) as GeniusSong;
