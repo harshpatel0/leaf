@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -48,6 +48,8 @@ export function RideStops({ ride, now }: { ride: Ride; now: number }) {
   const done = useAnimatedStyle(() => ({ height: along.value * ROW }));
 
   const y = Math.max(0, at - KEEP_ABOVE) * ROW;
+  // Where it opens; after that only the glide below moves it (a changing contentOffset jumps).
+  const [openAt] = useState(y);
   const opened = useRef(false);
   useEffect(() => {
     list.current?.scrollTo({ y, animated: opened.current });
@@ -55,7 +57,7 @@ export function RideStops({ ride, now }: { ride: Ride; now: number }) {
   }, [y]);
 
   return (
-    <ScrollView ref={list} nestedScrollEnabled showsVerticalScrollIndicator={false} style={styles.list} contentOffset={{ x: 0, y }}>
+    <ScrollView ref={list} nestedScrollEnabled showsVerticalScrollIndicator={false} style={styles.list} contentOffset={{ x: 0, y: openAt }}>
       <View style={[styles.line, { height: last * ROW, backgroundColor: colors.borderStrong }]} />
       <Animated.View style={[styles.line, { backgroundColor: ride.color }, done]} />
       {line.map((stop, i) => {

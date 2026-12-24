@@ -57,11 +57,12 @@ function addTask(item: TodoItem, reminder: boolean): void {
   useRootStore.getState().updateCardData(id, { lists: next, items: undefined });
 }
 
-/** A reminder: a task with a time on the To do card's Reminders page, with a system alarm that rings it. */
-export async function sendReminder(text: string, at: number): Promise<void> {
+/** A reminder: a task with a time on the To do card's Reminders page, with a system alarm that rings it. False if it won't ring (notifications are off). */
+export async function sendReminder(text: string, at: number): Promise<boolean> {
   const line = firstLine(text);
   const alarmId = await scheduleReminderAlarm(at, line);
   addTask({ id: makeId('todo'), text: line, done: false, at, alarmId }, true);
+  return alarmId !== null;
 }
 
 /** A task with a due date (a day, no time, no alarm) on the To do card. */

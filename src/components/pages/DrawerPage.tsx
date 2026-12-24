@@ -19,7 +19,9 @@ import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { useVisibleApps } from '@/hooks/useVisibleApps';
 import { AppTile, AppTileSkeleton, TILE_HEIGHT_RATIO } from '@/ui/AppTile';
 import { useStickyStripSpace } from '@/data/pinnedStripStore';
+import { Bump } from '@/ui/micro';
 import { SurfaceFill } from '@/ui/Surface';
+import { haptics } from '@/utils/haptics';
 
 const NUM_COLUMNS = 5;
 const SKELETON_COUNT = 30;
@@ -221,6 +223,7 @@ function LetterRail({
       if (letter !== lastLetter.current) {
         lastLetter.current = letter;
         setActive(letter);
+        haptics.hover();
         onLetter(letter);
       }
     },
@@ -262,7 +265,9 @@ function LetterRail({
       </GestureDetector>
       {active ? (
         <View pointerEvents="none" style={[styles.bubble, { top: top + 40 }]}>
-          <Text style={[styles.bubbleText, { color: activeColor, fontFamily: fonts.bold }]}>{active}</Text>
+          <Bump value={active}>
+            <Text style={[styles.bubbleText, { color: activeColor, fontFamily: fonts.bold }]}>{active}</Text>
+          </Bump>
         </View>
       ) : null}
     </>

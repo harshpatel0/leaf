@@ -52,12 +52,13 @@ function DuckDuckGoBody({ card, expanded, fullscreen, header, update }: WidgetBo
   // A question handed over by the command line.
   const pending = data.pending;
   useEffect(() => {
-    if (!pending) return;
+    // One at a time: a question that arrives during another waits its turn.
+    if (!pending || busy) return;
     update({ pending: undefined });
     ask(pending);
     // `update` and `ask` are recreated every render; the pending question drives this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending]);
+  }, [pending, busy]);
 
   const result = data.result;
   const answer = result?.answer;

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 
 /**
  * Something pinned to the strip at the top of Tiles. A discriminated union so
@@ -64,7 +64,7 @@ export const useShortcutRefsStore = create<{ refs: Record<string, ShortcutRef>; 
     }),
     {
       name: 'canopy.shortcutRefs',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (state) => ({ refs: state.refs }),
     },
   ),
@@ -288,7 +288,7 @@ export const usePinnedStore = create<PinnedState>()(
     }),
     {
       name: 'canopy.pinned',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (state) => ({ items: state.items }),
     },
   ),

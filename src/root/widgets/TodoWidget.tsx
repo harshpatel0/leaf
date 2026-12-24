@@ -12,6 +12,7 @@ import { PageTabs } from '@/root/PageTabs';
 import { SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { uniqueIds } from '@/root/widgets/uniqueIds';
+import { Bump, ScaleIn } from '@/ui/micro';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock, formatWeekdayDate } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
@@ -224,8 +225,8 @@ function TodoBody({ card, expanded, narrow, header, update }: WidgetBodyProps) {
 
   const toggle = (item: TodoItem) => {
     const done = !item.done;
-    if (item.at === undefined) return setItems(items.map((i) => (i.id === item.id ? { ...i, done } : i)));
     haptics.step();
+    if (item.at === undefined) return setItems(items.map((i) => (i.id === item.id ? { ...i, done } : i)));
     void cancelTimerAlarm(item.alarmId);
     // (A time already past schedules nothing.)
     const alarm = done ? Promise.resolve(null) : scheduleReminderAlarm(item.at, item.text);
@@ -301,11 +302,13 @@ function TodoBody({ card, expanded, narrow, header, update }: WidgetBodyProps) {
       <View style={styles.headerRow}>
         <View style={styles.headerTitle}>{header}</View>
         {items.length > 0 ? (
+          <Bump value={left.length}>
           <Surface material={left.length > 0 ? 'accent' : 'inset'} radius={13} style={styles.count}>
             <Text style={[styles.countText, { color: left.length > 0 ? colors.accentInk : colors.textMuted, fontFamily: fonts.bold }]}>
               {left.length}
             </Text>
           </Surface>
+          </Bump>
         ) : null}
       </View>
 
@@ -360,7 +363,9 @@ function TodoBody({ card, expanded, narrow, header, update }: WidgetBodyProps) {
               item.done ? { backgroundColor: colors.accent, borderColor: colors.accent } : { borderColor: colors.textFaint },
             ]}
           >
-            {item.done ? <Check size={13} color={colors.accentInk} strokeWidth={3} /> : null}
+            <ScaleIn on={item.done}>
+              <Check size={13} color={colors.accentInk} strokeWidth={3} />
+            </ScaleIn>
           </Pressable>
           <View style={styles.itemBody}>
             <ItemText item={item} expanded={expanded} onSave={(text) => rename(item, text)} />

@@ -2,7 +2,7 @@ import * as Linking from 'expo-linking';
 import { Sparkles, type LucideIcon } from 'lucide-react-native';
 
 import { ask } from '@/assistant/answer';
-import { placeOnly } from '@/assistant/actions';
+import { placeOnly, planAction } from '@/assistant/actions';
 import { cardSearchQuery, searchCards } from '@/assistant/search';
 import { cardKindNamed } from '@/assistant/topics';
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
@@ -18,8 +18,8 @@ import { refreshPacks, usePackStore } from '@/root/widgets/dictionary/packs';
 import { searchPack } from '@/native/dictionary';
 import { fetchNo } from '@/root/widgets/NoWidget';
 import { withNewPage } from '@/root/widgets/NotesWidget';
-import { withPocketItem } from '@/root/widgets/pocket/model';
-import { withNewTask } from '@/root/widgets/TodoWidget';
+import { sendReminder, withPocketItem } from '@/root/widgets/pocket/model';
+import { whenLabel, withNewTask } from '@/root/widgets/TodoWidget';
 import { trafficCommand } from '@/root/widgets/traffic/command';
 import { parseQuery } from '@/root/widgets/flight/api';
 import { convertUnits, UNITS, unitLabel, type ConverterCategory } from '@/root/widgets/converter/units';
@@ -28,6 +28,7 @@ import { searchTitles } from '@/root/widgets/popcorn/tmdb';
 import { fetchTeams, LEAGUES } from '@/root/widgets/sports/api';
 import { searchPlaces } from '@/root/widgets/weather/api';
 import { CITIES, cityFor, DEFAULT_ZONES, partsIn } from '@/root/widgets/WorldTimeWidget';
+import { toast } from '@/ui/toast';
 import { evaluate, formatNumber } from '@/utils/calc';
 import { mediaLine } from '@/utils/mediaArtist';
 import { cancelTimerAlarm, scheduleTimerAlarm } from '@/utils/timerAlarm';
@@ -72,7 +73,7 @@ const RE_DDG = /^(?:ddg|duck|duckduckgo|ask|web|find)\s+(.+)$/i;
 const RE_SCREENTIME = /^(screen ?time|usage)$/i;
 const RE_CALC_PREFIX = /^(?:calc|calculator|=)\s*(.+)$/i;
 const RE_MATHS_ONLY = /^[\d\s.+\-*/x×÷%()]+$/i;
-const RE_MATHS_OP = /\d\s*[+\-*/x×÷%]\s*[\d(]/i;
+const RE_MATHS_OP = /[\d)]\s*[+\-*/x×÷%]\s*[\d(]/i;
 const RE_CONVERT = /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*([a-z°$€£¥/²]+[23]?(?:\s[a-z]+)?)\s+(?:to|in|into|->|→)\s+([a-z°$€£¥/²]+[23]?(?:\s[a-z]+)?)$/i;
 const RE_TIME_START = /^(what\s+)?time\b/i;
 const RE_TIME_PREFIX = /^(what\s+)?time(\s+is\s+it)?/i;
@@ -521,6 +522,22 @@ const note: Parser = (input) => {
 };
 
 const todo: Parser = (input) => {
+  // "Remind me to call mum at 5pm" has a time in it, so it rings then rather than sitting on the list as words.
+  const plan = /^remind me/i.test(input.trim()) ? planAction(input) : null;
+  if (plan?.kind === 'reminder') {
+    return {
+      key: `reminder:${plan.at}:${plan.text}`,
+      type: 'todo',
+      title: `Remind me: ${plan.text}`,
+      sub: whenLabel(plan.at, Date.now()),
+      run: () => {
+        void sendReminder(plan.text, plan.at).then((rings) => {
+          if (rings) toast(`Reminder set for ${whenLabel(plan.at, Date.now())}`);
+          else toast('It’s on your To do card, but it won’t ring: notifications are off for Leaf', true);
+        });
+      },
+    };
+  }
   const m = RE_TODO.exec(input);
   if (!m) return null;
   const text = m[1].trim();

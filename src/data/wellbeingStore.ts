@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 import { setWellbeingLimits, takePendingBlock } from '@/native/apps';
 
 export type LimitMode = 'strict' | 'gentle';
@@ -48,7 +48,7 @@ export const useWellbeingStore = create<WellbeingState>()(
     }),
     {
       name: 'canopy.wellbeing.v1',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (state) => ({ enabled: state.enabled, limits: state.limits }),
     },
   ),

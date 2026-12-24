@@ -28,6 +28,7 @@ import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { Appear } from '@/ui/micro';
 import { SurfaceFill } from '@/ui/Surface';
 import { retireCard } from '@/root/retireCard';
 import { haptics } from '@/utils/haptics';
@@ -232,7 +233,9 @@ export function BottomBar() {
     return () => change.remove();
   }, []);
   const leafBounce = useBounceStyle('leaf');
-  const leafStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - openProgress.value * 0.1 }] }));
+  const leafStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 - openProgress.value * 0.1 }, { rotate: `${openProgress.value * -24}deg` }],
+  }));
 
   const isLightTheme = useIsLightTheme();
   const nearPage = useUiStore((state) => state.nearPage);
@@ -264,7 +267,7 @@ export function BottomBar() {
 
       <Animated.View pointerEvents="none" style={[styles.menu, { bottom: menuBottom, right: BAR_SIDE + LEAF_INSET + (LEAF_SIZE - ITEM_SIZE) / 2 }, menuStyle]}>
         {items.map((item, index) => (
-          <LeafMenuRow key={item.key} item={item} index={index} activeIndex={activeIndex} isLightTheme={isLightTheme} />
+          <LeafMenuRow key={item.key} item={item} index={index} activeIndex={activeIndex} openProgress={openProgress} isLightTheme={isLightTheme} />
         ))}
       </Animated.View>
 
@@ -287,9 +290,12 @@ export function BottomBar() {
               style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
             />
           ) : (
-            <Text style={[styles.placeholder, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
-              {placeholder}
-            </Text>
+            // The words change with the page: the new ones rise in.
+            <Appear key={placeholder} style={styles.placeholderWrap}>
+              <Text style={[styles.placeholder, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
+                {placeholder}
+              </Text>
+            </Appear>
           )}
           {/* Apps with no tile on screen collapse back into the Leaf, which dips as they land. */}
           <Animated.View ref={registerLeaf} collapsable={false} style={leafBounce}>
@@ -309,11 +315,13 @@ function LeafMenuRow({
   item,
   index,
   activeIndex,
+  openProgress,
   isLightTheme,
 }: {
   item: LeafMenuItem;
   index: number;
   activeIndex: SharedValue<number>;
+  openProgress: SharedValue<number>;
   isLightTheme: boolean;
 }) {
   const colors = useColors();
@@ -333,7 +341,12 @@ function LeafMenuRow({
   }));
   const activeIconStyle = useAnimatedStyle(() => ({ opacity: active.value }));
   // The row under your finger leans out a touch toward it.
-  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -active.value * 6 }] }));
+  // As the menu opens the rows slide in one after another from the Leaf's side, nearest the thumb first.
+  const rowStyle = useAnimatedStyle(() => {
+    const start = Math.min(0.6, index * 0.07);
+    const shown = Math.min(1, Math.max(0, (openProgress.value - start) / (1 - start)));
+    return { opacity: shown, transform: [{ translateX: (1 - shown) * 22 - active.value * 6 }] };
+  });
 
   const { Icon } = item;
   return (
@@ -361,8 +374,10 @@ const styles = StyleSheet.create({
     paddingLeft: 22,
     paddingRight: LEAF_INSET,
   },
-  placeholder: {
+  placeholderWrap: {
     flex: 1,
+  },
+  placeholder: {
     fontSize: 15,
   },
   input: {

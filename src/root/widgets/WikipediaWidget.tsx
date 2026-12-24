@@ -112,12 +112,13 @@ function WikipediaBody({ card, expanded, fullscreen, header, update, openFullscr
   // A lookup handed over by the command line.
   const pending = data.pending;
   useEffect(() => {
-    if (!pending) return;
+    // One at a time: a lookup that arrives during another waits its turn.
+    if (!pending || busy) return;
     update({ pending: undefined });
     search(pending, true);
     // `update` and `search` are recreated every render; the pending lookup drives this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending]);
+  }, [pending, busy]);
 
   // The summary for the article on show, fetched when it's picked (or the language changes).
   const wanted = page?.title;

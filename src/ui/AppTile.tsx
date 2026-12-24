@@ -1,7 +1,6 @@
 import { Image } from 'expo-image';
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import type { TileStyle } from '@/data/tilesStore';
 import { useColors } from '@/hooks/useColors';
@@ -59,9 +58,6 @@ export const AppTile = memo(function AppTile({
 }: AppTileProps) {
   const colors = useColors();
   const fonts = useFontFamily();
-  // A gentle squash while pressed, springing back on release.
-  const squash = useSharedValue(1);
-  const squashStyle = useAnimatedStyle(() => ({ transform: [{ scale: squash.value }] }));
 
   // Marker = filled with the accent (dark/light ink on top); Highlight = a brighter tile.
   const onAccent = tileStyle === 'marker';
@@ -98,14 +94,8 @@ export const AppTile = memo(function AppTile({
   ) : null;
 
   return (
-    <Animated.View style={squashStyle}>
     <PressableSurface
-      onPressIn={() => {
-        squash.value = withTiming(0.94, { duration: 90 });
-      }}
-      onPressOut={() => {
-        squash.value = withSpring(1, { damping: 11, stiffness: 320, mass: 0.6 });
-      }}
+      squash={0.94}
       material={onAccent ? 'accent' : 'tile'}
       color={tileStyle === 'highlight' ? colors.tileBright : undefined}
       radius={TILE_RADIUS}
@@ -160,7 +150,6 @@ export const AppTile = memo(function AppTile({
 
       {hasNotification ? <View style={[styles.dot, { backgroundColor: dotColor }]} /> : null}
     </PressableSurface>
-    </Animated.View>
   );
 });
 

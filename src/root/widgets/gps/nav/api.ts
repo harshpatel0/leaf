@@ -169,14 +169,42 @@ export interface CameraPoint {
   kmh: number | null;
 }
 
+/** How close to the route a camera has to be to count. */
+const CAMERA_M = 40;
+
+/** Metres from `at` to the route around its nearest point `index` (to the road between points, not just the points). */
+function metresOff(points: LatLon[], index: number, at: LatLon): number {
+  const kx = 111_320 * Math.cos((at[0] * Math.PI) / 180);
+  let best = distanceM(points[index], at);
+  for (const [a, b] of [[index - 1, index], [index, index + 1]]) {
+    if (a < 0 || b >= points.length) continue;
+    const ax = (points[a][1] - at[1]) * kx;
+    const ay = (points[a][0] - at[0]) * 111_320;
+    const dx = (points[b][1] - points[a][1]) * kx;
+    const dy = (points[b][0] - points[a][0]) * 111_320;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, -(ax * dx + ay * dy) / len2));
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return best;
+}
+
 /**
  * Cameras the OpenStreetMap map has marked within 40 m of the route (highway=speed_camera). It's a volunteer
  * map - it has some fixed cameras and misses others, and it knows nothing of mobile ones.
  */
 export async function fetchCameras(route: NavRoute): Promise<CameraPoint[]> {
-  const sparse = simplify(route.points, 0.0003);
-  const coords = (sparse.length > 300 ? sparse.filter((_, i) => i % Math.ceil(sparse.length / 300) === 0) : sparse).map((p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join(',');
-  const query = `[out:json][timeout:25];node["highway"="speed_camera"](around:40,${coords});out;`;
+  // Coarser until it's short enough to ask with; the search widens by as much as the line may have moved, and what
+  // comes back is measured against the real route below.
+  let tolerance = 0.0003;
+  let sparse = simplify(route.points, tolerance);
+  while (sparse.length > 300 && tolerance < 0.02) {
+    tolerance *= 1.6;
+    sparse = simplify(route.points, tolerance);
+  }
+  const reach = Math.round(CAMERA_M + tolerance * 111_320);
+  const coords = sparse.map((p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join(',');
+  const query = `[out:json][timeout:25];node["highway"="speed_camera"](around:${reach},${coords});out;`;
   const json = await getJson<{ elements?: { id: number; lat: number; lon: number; tags?: { maxspeed?: string } }[] }>('https://overpass-api.de/api/interpreter', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Leaf launcher (Android home screen; GPS card)' },
@@ -185,8 +213,10 @@ export async function fetchCameras(route: NavRoute): Promise<CameraPoint[]> {
   const out: CameraPoint[] = [];
   for (const e of json.elements ?? []) {
     const index = nearestIndex(route.points, [e.lat, e.lon], 0);
-    const kmh = e.tags?.maxspeed ? Number.parseInt(e.tags.maxspeed, 10) : NaN;
-    out.push({ id: e.id, lat: e.lat, lon: e.lon, offset: route.cum[index], kmh: Number.isFinite(kmh) ? kmh : null });
+    if (metresOff(route.points, index, [e.lat, e.lon]) > CAMERA_M) continue;
+    const posted = e.tags?.maxspeed ?? '';
+    const kmh = Number.parseInt(posted, 10) * (/mph/i.test(posted) ? 1.609344 : 1);
+    out.push({ id: e.id, lat: e.lat, lon: e.lon, offset: route.cum[index], kmh: Number.isFinite(kmh) ? Math.round(kmh) : null });
   }
   return out.sort((a, b) => a.offset - b.offset);
 }

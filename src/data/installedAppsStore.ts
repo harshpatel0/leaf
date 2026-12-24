@@ -1,9 +1,9 @@
 import * as Application from 'expo-application';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { useAppOverridesStore, type AppOverride } from '@/data/appOverridesStore';
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 import { getApps, getWebApps, onPackagesChanged, onWebAppsChanged, removeWebApp, type NativeAppCategory } from '@/native/apps';
 
 /** What Leaf's own entry in the drawer is called: it opens Leaf's settings. */
@@ -109,7 +109,7 @@ export const useInstalledAppsStore = create<InstalledAppsState>()(
     }),
     {
       name: 'canopy.installedApps.v2',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       // No icons in here (they're files on disk), so this stays a few KB and MMKV
       // hydrates it synchronously before first render - the drawer paints instantly
       // from last session's list while `refresh()` re-checks in the background.

@@ -1,9 +1,25 @@
 /**
- * A tiny calculator engine: + − × ÷ and %, decimals, standard precedence.
+ * A tiny calculator engine: + − × ÷ and %, decimals, brackets, standard precedence.
  * Hand-written (no eval). `%` is "percent of": 50 + 10% = 55, 200 × 5% = 10.
  */
 
 type Token = { kind: 'num'; value: number } | { kind: 'op'; op: '+' | '−' | '×' | '÷' } | { kind: 'pct' };
+
+/** Where the bracket opened at `open` closes, or -1. */
+function closing(expr: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < expr.length; i++) {
+    if (expr[i] === '(') depth++;
+    else if (expr[i] === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** "2(3 + 4)": a bracket right after a number (or another bracket) multiplies it. */
+function timesIfTouching(tokens: Token[]) {
+  const last = tokens[tokens.length - 1];
+  if (last && last.kind !== 'op') tokens.push({ kind: 'op', op: '×' });
+}
 
 function tokenize(expr: string): Token[] | null {
   const tokens: Token[] = [];
@@ -16,11 +32,21 @@ function tokenize(expr: string): Token[] | null {
     }
     // A leading minus, or one right after an operator, belongs to the number.
     const unaryMinus = ch === '−' && (tokens.length === 0 || tokens[tokens.length - 1].kind === 'op');
-    if (/[0-9.]/.test(ch) || unaryMinus) {
+    const open = unaryMinus ? i + 1 : i;
+    if (expr[open] === '(') {
+      // A bracket is worked out on its own and becomes a number.
+      const close = closing(expr, open);
+      const value = close < 0 ? null : evaluate(expr.slice(open + 1, close));
+      if (value === null) return null;
+      timesIfTouching(tokens);
+      tokens.push({ kind: 'num', value: unaryMinus ? -value : value });
+      i = close + 1;
+    } else if (/[0-9.]/.test(ch) || unaryMinus) {
       let j = unaryMinus ? i + 1 : i;
       while (j < expr.length && /[0-9.]/.test(expr[j])) j++;
       const text = expr.slice(unaryMinus ? i + 1 : i, j);
       if (!text || text === '.' || text.split('.').length > 2) return null;
+      if (expr[i - 1] === ')') timesIfTouching(tokens);
       tokens.push({ kind: 'num', value: (unaryMinus ? -1 : 1) * parseFloat(text) });
       i = j;
     } else if (ch === '+' || ch === '−' || ch === '×' || ch === '÷') {

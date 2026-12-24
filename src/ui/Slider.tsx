@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { useColors } from '@/hooks/useColors';
 import { Surface } from '@/ui/Surface';
@@ -26,6 +27,10 @@ export function Slider({ value, onChange, onStep, steps = 10 }: SliderProps) {
   const [width, setWidth] = useState(0);
   const lastStep = useRef(Math.round(value * steps));
 
+  // The knob swells while it's held.
+  const grip = useSharedValue(1);
+  const knobStyle = useAnimatedStyle(() => ({ transform: [{ scale: grip.value }] }));
+
   const setFromX = (x: number) => {
     if (width <= 0) return;
     const usable = width - KNOB;
@@ -42,8 +47,14 @@ export function Slider({ value, onChange, onStep, steps = 10 }: SliderProps) {
   const gesture = Gesture.Pan()
     .runOnJS(true)
     .minDistance(0)
-    .onBegin((e) => setFromX(e.x))
-    .onUpdate((e) => setFromX(e.x));
+    .onBegin((e) => {
+      grip.value = withTiming(1.22, { duration: 90 });
+      setFromX(e.x);
+    })
+    .onUpdate((e) => setFromX(e.x))
+    .onFinalize(() => {
+      grip.value = withSpring(1, { damping: 11, stiffness: 320, mass: 0.6 });
+    });
 
   const knobLeft = (width - KNOB) * value;
 
@@ -53,7 +64,7 @@ export function Slider({ value, onChange, onStep, steps = 10 }: SliderProps) {
         <Surface material="inset" radius={TRACK_HEIGHT / 2} style={styles.track}>
           <View style={[styles.fill, { width: knobLeft + KNOB + 4, backgroundColor: colors.accent }]} />
         </Surface>
-        <View style={[styles.knob, { left: knobLeft, backgroundColor: colors.accentInk, borderColor: colors.accent }]} />
+        <Animated.View style={[styles.knob, { left: knobLeft, backgroundColor: colors.accentInk, borderColor: colors.accent }, knobStyle]} />
       </View>
     </GestureDetector>
   );

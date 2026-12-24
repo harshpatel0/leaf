@@ -44,8 +44,16 @@ export function useNearbyFlights(enabled: boolean): FlightPin[] {
               const code = ac.callsign ?? ac.registration ?? ac.hex.toUpperCase();
               let route: Route | null = null;
               if (ac.callsign) {
-                if (!routes.has(ac.callsign)) routes.set(ac.callsign, await fetchRoute(ac.callsign).catch(() => null));
-                route = routes.get(ac.callsign) ?? null;
+                if (routes.has(ac.callsign)) route = routes.get(ac.callsign) ?? null;
+                else {
+                  // Only a real answer is kept; one that failed is asked again next time round.
+                  try {
+                    route = await fetchRoute(ac.callsign);
+                    routes.set(ac.callsign, route);
+                  } catch {
+                    route = null;
+                  }
+                }
               }
               return {
                 id: ac.hex,

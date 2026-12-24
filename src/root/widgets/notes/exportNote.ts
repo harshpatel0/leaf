@@ -1,9 +1,9 @@
 import { Directory, File } from 'expo-file-system';
 import { Share } from 'react-native';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 
 /**
  * Exporting notes writes into a folder the user picked with Android's own folder picker: that grants Leaf
@@ -24,7 +24,7 @@ export const useExportFolderStore = create<ExportFolderState>()(
       folderName: null,
       setFolder: (folderUri, folderName) => set({ folderUri, folderName }),
     }),
-    { name: 'canopy.notes.exportFolder', storage: createJSONStorage(() => mmkvStorage) },
+    { name: 'canopy.notes.exportFolder', storage: persistStorage() },
   ),
 );
 

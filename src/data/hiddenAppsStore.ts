@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 
 interface HiddenAppsState {
   hiddenAppPackages: string[];
@@ -28,7 +28,7 @@ export const useHiddenAppsStore = create<HiddenAppsState>()(
     }),
     {
       name: 'canopy.hiddenApps',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (state) => ({ hiddenAppPackages: state.hiddenAppPackages }),
     },
   ),

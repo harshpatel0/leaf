@@ -1,9 +1,9 @@
 import { File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 
 /** What you've changed about one app: its name and / or its icon (a square picture kept in Leaf's own files). */
 export interface AppOverride {
@@ -83,7 +83,7 @@ export const useAppOverridesStore = create<AppOverridesState>()(
     }),
     {
       name: 'canopy.appOverrides',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (state) => ({ overrides: state.overrides }),
     },
   ),

@@ -1,6 +1,6 @@
 import { BusFront, CalendarClock, Play, RefreshCw, Signal, TrainFront } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -13,6 +13,7 @@ import type { Departure, FeedAction, FeedLines, JourneyStop } from '@/transtrack
 import { useCanAct } from '@/transtrack/store';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatAgo, formatClock } from '@/utils/formatTime';
+import { SpinWhile } from '@/ui/micro';
 import { haptics } from '@/utils/haptics';
 
 interface StopRowsProps {
@@ -88,7 +89,9 @@ function RefreshStop({ stop }: { stop: JourneyStop }) {
         void act('refresh', stop.id).finally(() => setBusy(false));
       }}
     >
-      {busy ? <ActivityIndicator size="small" color={colors.textMuted} /> : <RefreshCw size={16} color={colors.textMuted} />}
+      <SpinWhile on={busy}>
+        <RefreshCw size={16} color={colors.textMuted} />
+      </SpinWhile>
     </Pressable>
   );
 }

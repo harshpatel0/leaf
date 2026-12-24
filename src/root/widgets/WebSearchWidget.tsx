@@ -56,12 +56,13 @@ function WebSearchBody({ card, expanded, fullscreen, header, update }: WidgetBod
   // A search handed over by the command line.
   const pending = data.pending;
   useEffect(() => {
-    if (!pending || !key) return;
+    // One at a time: a search that arrives during another waits its turn.
+    if (!pending || !key || busy) return;
     update({ pending: undefined });
     ask(pending);
     // `update` and `ask` are recreated every render; the pending search drives this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, key]);
+  }, [pending, key, busy]);
 
   const result = data.result;
   const shown = result?.hits.slice(0, fullscreen ? 8 : expanded ? 5 : 1) ?? [];

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 
 /**
  * Cards where a second copy makes no sense (one library, one player, one calculator): adding one brings back the
@@ -269,7 +269,7 @@ export const useRootStore = create<RootState>()(
     }),
     {
       name: 'canopy.root',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (state) => ({ cards: state.cards, disabledWidgets: state.disabledWidgets, foldedGroups: state.foldedGroups, archived: state.archived }),
     },
   ),

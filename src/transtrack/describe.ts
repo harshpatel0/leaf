@@ -60,8 +60,10 @@ export function heatText(effect: StopWeather['effect'], line: string | null): st
 }
 
 export function distanceText(metres: number): string {
-  if (metres < 1000) return `${Math.round(metres / 10) * 10} m`;
-  return `${(metres / 1000).toFixed(metres < 10_000 ? 1 : 0)} km`;
+  // Rounded first, so 996 m is "1.0 km", not "1000 m".
+  const near = Math.round(metres / 10) * 10;
+  if (near < 1000) return `${near} m`;
+  return `${(metres / 1000).toFixed(metres < 9950 ? 1 : 0)} km`;
 }
 
 /** Links into TransTrack for what Leaf shows itself (anything looked up brings its own). */

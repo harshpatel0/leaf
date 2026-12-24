@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 
 /** One web page Tavily found: its address and the part of it that matches the question. */
 export interface WebHit {
@@ -37,7 +37,7 @@ export const useSearchUsage = create<UsageState>()(
         set(get().month === month ? { count: get().count + 1 } : { month, count: 1 });
       },
     }),
-    { name: 'canopy.websearch.usage', storage: createJSONStorage(() => mmkvStorage) },
+    { name: 'canopy.websearch.usage', storage: persistStorage() },
   ),
 );
 

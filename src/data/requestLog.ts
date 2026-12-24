@@ -5,6 +5,7 @@ import { PageId } from '@/consts/pages';
 import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore } from '@/data/rootStore';
 import { mmkvStorage } from '@/data/storage';
+import { pad } from '@/utils/formatTime';
 import { useUiStore } from '@/data/uiStore';
 import { deviceState } from '@/native/apps';
 
@@ -458,7 +459,8 @@ export function formatGap(ms: number): string {
 export function logAsText(entries: LoggedRequest[]): string {
   return entries
     .map((e) => {
-      const t = new Date(e.at).toLocaleTimeString('en-AU', { hour12: false });
+      const d = new Date(e.at);
+      const t = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => pad(n)).join(':');
       return [
         `${t}  ${e.method} ${e.status ?? 'ERR'}  ${e.service} - ${e.purpose}`,
         `  ${e.name}: ${e.endpoint}`,

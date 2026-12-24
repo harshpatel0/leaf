@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 import type { CameraPoint } from '@/root/widgets/gps/nav/api';
 import type { NavRoute } from '@/root/widgets/gps/nav/engine';
 import type { Spot } from '@/root/widgets/traffic/api';
@@ -43,7 +43,7 @@ export const useNavStore = create<NavState>()(
     }),
     {
       name: 'canopy.nav.v1',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (s) => ({ active: s.active, voice: s.voice, cameraWarnings: s.cameraWarnings }),
     },
   ),

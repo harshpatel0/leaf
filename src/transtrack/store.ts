@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { useRootStore } from '@/data/rootStore';
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 import { onFeedChanged } from '@/native/transtrack';
 import { readAnswer, type FeedProblem } from '@/transtrack/ask';
 import type { FeedAction, JourneysAnswer } from '@/transtrack/feed';
@@ -22,7 +22,7 @@ export const useTransTrackStore = create<TransTrackState>()(
   persist((): TransTrackState => ({ answer: null, readAt: 0, problem: null }), {
     name: 'canopy.transtrack.v1',
     version: 1,
-    storage: createJSONStorage(() => mmkvStorage),
+    storage: persistStorage(),
     partialize: ({ answer, readAt }) => ({ answer, readAt }) as TransTrackState,
     // Saved by an older Leaf, the answer lacks the fields added since.
     merge: (saved, current) => {

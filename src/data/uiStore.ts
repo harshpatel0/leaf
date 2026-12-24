@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { removeMetroSettings } from '@/data/removeMetroSettings';
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 import { DEFAULT_PAGE, PageId } from '@/consts/pages';
 import type { FontFamilyId } from '@/consts/fonts';
 import { DEFAULT_ACCENT, type AccentTone, type SurfaceStyle, type ThemeId } from '@/consts/colors';
@@ -326,7 +326,7 @@ export const useUiStore = create<UiState>()(
         if (version < 5 && state.sleepTypes) state = { ...state, sleepTypes: state.sleepTypes.filter((type) => type !== 'commute') };
         return state;
       },
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       // currentPage isn't persisted: a launcher always reopens on Tiles, not wherever it was left.
       // isHomeApp and isSearching are runtime/device state, not user preference.
       partialize: (state) => ({

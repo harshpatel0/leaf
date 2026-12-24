@@ -59,9 +59,10 @@ function PocketBody({ card, expanded, narrow, header }: WidgetBodyProps) {
     if (at <= now) return toast('Pick a time that hasn’t passed yet', true);
     haptics.success();
     setChoosing(null);
-    void sendReminder(item.text, at).then(() => {
+    void sendReminder(item.text, at).then((rings) => {
       drop(item.id);
-      toast(`Reminder set for ${whenLabel(at, now)}`);
+      if (rings) toast(`Reminder set for ${whenLabel(at, now)}`);
+      else toast('It’s on your To do card, but it won’t ring: notifications are off for Leaf', true);
     });
   };
   // Add to To do: the item leaves the pocket for a task due on `day`.

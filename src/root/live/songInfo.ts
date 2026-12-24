@@ -240,6 +240,8 @@ function save(update: (current: Saved) => void) {
 const songKey = (artist: string, title: string) => `${norm(artist)}|${norm(cleanTitle(title))}`;
 
 const cache = new Map<string, SongInfo>();
+/** Lookups under way, so two views of the same track (the card and At a Glance) share one. */
+const lookups = new Map<string, Promise<SongInfo>>();
 
 /** What's known about the playing track; null until looked up (and while it can't be, e.g. a podcast). */
 export function useSongInfo(session: NativeMediaSession, enabled: boolean, auto: boolean): { info: SongInfo | null; loading: boolean; held: boolean; missing: { lyrics: boolean; genius: boolean }; fetchNow: () => void } {
@@ -275,7 +277,8 @@ export function useSongInfo(session: NativeMediaSession, enabled: boolean, auto:
       return;
     }
     setState({ key, info: null, loading: true });
-    void (async () => {
+    const lookup = `${key}|${session.durationMs ?? ''}`;
+    const look = async (): Promise<SongInfo> => {
       const [found, genius] = await Promise.all([
         // What was found before isn't asked for again.
         keptLyrics
@@ -302,8 +305,14 @@ export function useSongInfo(session: NativeMediaSession, enabled: boolean, auto:
       const info: SongInfo = { lyrics: found.lines, overview: genius.overview, geniusUrl: genius.url, problems };
       // A lookup that hit a problem isn't remembered: it's tried again next time the card opens.
       if (problems.length === 0) cache.set(key, info);
-      if (!cancelled) setState({ key, info, loading: false });
-    })();
+      return info;
+    };
+    let running = lookups.get(lookup);
+    if (!running) {
+      running = look().finally(() => lookups.delete(lookup));
+      lookups.set(lookup, running);
+    }
+    running.then((info) => !cancelled && setState({ key, info, loading: false })).catch(() => !cancelled && setState({ key, info: null, loading: false }));
     return () => {
       cancelled = true;
     };

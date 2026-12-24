@@ -22,6 +22,9 @@ const SPRING_CONFIG = { damping: 24, stiffness: 260, mass: 0.9 };
 const SWIPE_VELOCITY_THRESHOLD = 500;
 /** How far past an end page a drag has to push before it bumps. */
 const EDGE_BUMP_PX = 24;
+/** Past an end page the row still gives: this much of the drag, up to a limit, then it springs back. */
+const EDGE_GIVE = 0.2;
+const EDGE_GIVE_MAX = 44;
 
 interface PagerProps {
   pages: Record<PageId, React.ReactNode>;
@@ -121,9 +124,12 @@ export function Pager({ pages }: PagerProps) {
           const minX = Math.max(-(PAGE_ORDER.length - 1) * width, startX.value - width);
           const maxX = Math.min(0, startX.value + width);
           const wanted = startX.value + event.translationX;
-          translateX.value = Math.min(maxX, Math.max(minX, wanted));
           // Pulled past the first or last page: a soft bump (Microsoft's Collide), once.
-          const pastEdge = wanted > 0 || wanted < -(PAGE_ORDER.length - 1) * width;
+          const end = -(PAGE_ORDER.length - 1) * width;
+          const pastEdge = wanted > 0 || wanted < end;
+          const over = wanted > 0 ? wanted : wanted < end ? wanted - end : 0;
+          const give = Math.max(-EDGE_GIVE_MAX, Math.min(EDGE_GIVE_MAX, over * EDGE_GIVE));
+          translateX.value = Math.min(maxX, Math.max(minX, wanted)) + give;
           if (pastEdge && !edgeHit.value && Math.abs(event.translationX) > EDGE_BUMP_PX) {
             edgeHit.value = true;
             runOnJS(haptics.collide)();

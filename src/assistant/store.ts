@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { isWidgetEnabled } from '@/root/registry';
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 
 export type PullDownMode = 'off' | 'camera';
 
@@ -82,7 +82,7 @@ export const useAssistantStore = create<AssistantState>()(
       name: 'canopy.assistant.v1',
       // The old "from anywhere" option is gone: anyone who had it keeps the camera pull.
       merge: (saved, current) => ({ ...current, ...(saved as object), pullDownMode: (saved as { pullDownMode?: string })?.pullDownMode === 'off' ? 'off' : 'camera' }),
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (s) => ({ enabled: s.enabled, naas: s.naas, replaceSearch: s.replaceSearch, tempCards: s.tempCards, useDeleted: s.useDeleted, embedding: s.embedding, answerAnything: s.answerAnything, speakReplies: s.speakReplies, pullDownMode: s.pullDownMode, superchargeSeen: s.superchargeSeen }),
     },
   ),

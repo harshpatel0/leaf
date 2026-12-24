@@ -3,11 +3,11 @@ import { File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { PRESET_BACKGROUNDS, presetFullUrl, type PresetBackground } from '@/consts/backgrounds';
 import { serviceKey, useServiceKey } from '@/data/connectionsStore';
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 import {
   BUILT_IN_UNSPLASH_KEY,
   creditFor,
@@ -189,7 +189,7 @@ export const useBackgroundStore = create<BackgroundState>()(
     }),
     {
       name: 'canopy.background',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (state) => ({
         source: state.source,
         photoUri: state.photoUri,

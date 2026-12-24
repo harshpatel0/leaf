@@ -1,12 +1,15 @@
 import { Pin } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
+  ReduceMotion,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withSequence,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 
@@ -30,6 +33,67 @@ export function GrowInX({ style }: { style: StyleProp<ViewStyle> }) {
   }, [p]);
   const animated = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value * 2), transform: [{ scaleX: p.value }] }));
   return <Animated.View style={[style, animated]} />;
+}
+
+/** Springs in when `on` turns true and shrinks away when it turns false (a tick, a radio's dot). Still when it mounts. */
+export function ScaleIn({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const p = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    p.value = on ? withSpring(1, { damping: 10, stiffness: 340, mass: 0.6 }) : withTiming(0, { duration: 110 });
+  }, [on, p]);
+  const style = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value * 2), transform: [{ scale: p.value }] }));
+  return (
+    <Animated.View pointerEvents="none" style={style}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Fades in and rises a few pixels when it mounts. Give it a `key` to play again for new content. */
+export function Appear({ children, style, from = 6 }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; from?: number }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) });
+  }, [p]);
+  const animated = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * from }] }));
+  return <Animated.View style={[style, animated]}>{children}</Animated.View>;
+}
+
+/** A small hop each time `value` changes (a count going down, the letter under your finger). */
+export function Bump({ value, children, style }: { value: string | number; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const scale = useSharedValue(1);
+  const shown = useRef(value);
+  useEffect(() => {
+    if (shown.current === value) return;
+    shown.current = value;
+    scale.value = withSequence(withTiming(1.18, { duration: 80 }), withSpring(1, { damping: 10, stiffness: 320, mass: 0.6 }));
+  }, [value, scale]);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return <Animated.View style={[style, animated]}>{children}</Animated.View>;
+}
+
+/** Turns while `on` (a refresh button at work), then finishes the turn it's in. Turns even with animations reduced: it's how you know it's busy. */
+export function SpinWhile({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const turn = useSharedValue(0);
+  const spun = useRef(false);
+  useEffect(() => {
+    if (on) {
+      spun.current = true;
+      turn.value = 0;
+      turn.value = withRepeat(
+        withTiming(360, { duration: 800, easing: Easing.linear, reduceMotion: ReduceMotion.Never }),
+        -1,
+        false,
+        undefined,
+        ReduceMotion.Never,
+      );
+    } else if (spun.current) {
+      spun.current = false;
+      turn.value = withTiming(360, { duration: 260, easing: Easing.out(Easing.quad) });
+    }
+  }, [on, turn]);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
+  return <Animated.View style={style}>{children}</Animated.View>;
 }
 
 /** One quick side-to-side shake each time `run` goes up (the bin asking "again?"). */

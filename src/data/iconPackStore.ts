@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 import { resolveIconPackIcons } from '@/native/iconpack';
 
 interface IconPackState {
@@ -72,7 +72,7 @@ export const useIconPackStore = create<IconPackState>()(
     }),
     {
       name: 'canopy.iconPacks',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (state) => ({ selectedPacks: state.selectedPacks, iconsByPackage: state.iconsByPackage }),
     },
   ),

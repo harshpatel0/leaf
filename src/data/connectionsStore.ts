@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { useRootStore, type WidgetType } from '@/data/rootStore';
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 
 /**
  * Connections: keys for outside services, kept once and shared by every card
@@ -108,7 +108,7 @@ export const useConnectionsStore = create<ConnectionsState>()(
     }),
     {
       name: 'canopy.connections',
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
     },
   ),
 );

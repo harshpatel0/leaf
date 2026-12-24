@@ -166,9 +166,10 @@ function calls(i: GlanceInput): GlanceItem[] {
     });
 }
 
-function parcels(i: GlanceInput): GlanceItem[] {
+/** Deliveries - except one already showing as a code (`asCodes`: its ids), so it isn't there twice. */
+function parcels(i: GlanceInput, asCodes: Set<string>): GlanceItem[] {
   return i.notifs
-    .filter((n) => plain(n) && n.category !== 'msg' && n.category !== 'call' && (COURIERS.test(n.packageName) || PARCEL_WORDS.test(body(n))) && (n.title || n.text))
+    .filter((n) => plain(n) && !asCodes.has(`code:${n.key}`) && n.category !== 'msg' && n.category !== 'call' && (COURIERS.test(n.packageName) || PARCEL_WORDS.test(body(n))) && (n.title || n.text))
     .map((n) => ({ id: `parcel:${n.key}`, source: 'parcels' as const, title: n.title ?? 'Parcel', text: n.text ?? undefined, Icon: Package, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) }));
 }
 
@@ -363,7 +364,7 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
   const code = [...fromNotifs, ...fromTexts];
   // A text that is a code is shown as the code, not again as a chat.
   const codeKeys = new Set(fromNotifs.map((c) => c.id.slice(5)));
-  const par = on('parcels') ? parcels(i) : [];
+  const par = on('parcels') ? parcels(i, new Set(fromNotifs.map((c) => c.id))) : [];
   const missed = on('calls') ? calls(i) : [];
   const msgs = on('messages') ? messages(i, codeKeys, fromTexts.length > 0) : [];
   const shown = new Set([...codeKeys, ...missed.map((c) => c.id.slice(5)), ...par.map((p) => p.id.slice(7)), ...msgs.map((m) => m.id.slice(5))]);

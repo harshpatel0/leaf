@@ -9,7 +9,9 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useOnReturn } from '@/hooks/useOnReturn';
 import { Portal } from '@/ui/Portal';
+import { ScaleIn } from '@/ui/micro';
 import { SurfaceFill } from '@/ui/Surface';
+import { haptics } from '@/utils/haptics';
 
 interface SheetProps {
   visible: boolean;
@@ -50,6 +52,8 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, k
   const [mounted, setMounted] = useState(visible);
   const progress = useSharedValue(0);
   const dragY = useSharedValue(0);
+  /** Dragged far enough to close if let go now. */
+  const pastDismiss = useSharedValue(false);
   // Negative while the keyboard is up (its height, animated with it).
   const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
 
@@ -109,8 +113,15 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, k
   }, [dismissals, dragY]);
 
   const drag = Gesture.Pan()
+    .onStart(() => {
+      pastDismiss.value = false;
+    })
     .onUpdate((e) => {
       dragY.value = Math.max(0, e.translationY);
+      // One pulse as it reaches the point where letting go closes it.
+      const past = dragY.value > DISMISS_DRAG;
+      if (past && !pastDismiss.value) runOnJS(haptics.align)();
+      pastDismiss.value = past;
     })
     .onEnd((e) => {
       if (dragY.value > DISMISS_DRAG || e.velocityY > 800) {
@@ -120,7 +131,9 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, k
       }
     });
 
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+  // The dim lifts as the panel is pulled down, and the handle stretches with it.
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.value * (1 - Math.min(0.6, dragY.value / screenHeight)) }));
+  const handleStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: 1 + Math.min(1, dragY.value / DISMISS_DRAG) * 0.4 }] }));
   const maxHeight = screenHeight * 0.88;
   const restGap = insets.bottom + bottomGap;
   const panelStyle = useAnimatedStyle(() => {
@@ -154,7 +167,7 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, k
           <SurfaceFill material="sheet" />
           <GestureDetector gesture={drag}>
             <View style={styles.handleZone}>
-              <View style={[styles.handle, { backgroundColor: colors.textFaint }]} />
+              <Animated.View style={[styles.handle, { backgroundColor: colors.textFaint }, handleStyle]} />
               {title ? (
                 <Text style={[styles.title, { color: colors.text, fontFamily: fonts.bold }]}>{title}</Text>
               ) : null}
@@ -172,7 +185,9 @@ export function Radio({ selected }: { selected: boolean }) {
   const colors = useColors();
   return (
     <View style={[styles.radio, { borderColor: selected ? colors.text : colors.textFaint }]}>
-      {selected ? <View style={[styles.radioDot, { backgroundColor: colors.text }]} /> : null}
+      <ScaleIn on={selected}>
+        <View style={[styles.radioDot, { backgroundColor: colors.text }]} />
+      </ScaleIn>
     </View>
   );
 }

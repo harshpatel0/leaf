@@ -166,10 +166,16 @@ export async function fetchAircraft(query: FlightQuery): Promise<Aircraft | null
 
 /** The route for a callsign, trying its other spellings too. */
 export async function fetchRoute(callsign: string): Promise<Route | null> {
+  let failed: unknown = null;
   for (const spelling of callsignVariants(callsign)) {
-    const route = await fetchRouteExact(spelling).catch(() => null);
+    const route = await fetchRouteExact(spelling).catch((e: unknown) => {
+      failed = e ?? new Error('No answer');
+      return null;
+    });
     if (route) return route;
   }
+  // No answer isn't the same as no route: callers that remember "none" mustn't remember a dropped connection.
+  if (failed) throw failed;
   return null;
 }
 

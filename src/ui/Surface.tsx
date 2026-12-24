@@ -10,6 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { accentParts, baseStyle, CARD_FILLS, colourfulParts, isColourful, isLightTheme, youParts, type AccentTone, SEE_THROUGH_CARD, type SurfaceMaterial, type SurfaceStyle, type ThemeId } from '@/consts/colors';
@@ -269,24 +270,49 @@ export function Surface({
   );
 }
 
-/** A Surface that's also a button: shows the material's pressed state while held. */
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/**
+ * A Surface that's also a button: shows the material's pressed state while held, and gives a little under the finger,
+ * springing back on release (on the UI thread, so it keeps up however busy the press makes the app).
+ */
 export function PressableSurface({
   material = 'inset',
   radius = 0,
   color,
   style,
   children,
+  squash = 0.96,
+  onPressIn,
+  onPressOut,
   ...pressableProps
-}: SurfaceBaseProps & Omit<PressableProps, 'style' | 'children'>) {
+}: SurfaceBaseProps &
+  Omit<PressableProps, 'style' | 'children'> & {
+    /** Its size while held (1: it doesn't move). */
+    squash?: number;
+  }) {
+  const scale = useSharedValue(1);
+  const squashStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
-    <Pressable {...pressableProps} style={[{ borderRadius: radius }, styles.clip, style]}>
+    <AnimatedPressable
+      {...pressableProps}
+      onPressIn={(e) => {
+        scale.value = withTiming(squash, { duration: 90 });
+        onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        scale.value = withSpring(1, { damping: 11, stiffness: 320, mass: 0.6 });
+        onPressOut?.(e);
+      }}
+      style={[{ borderRadius: radius }, styles.clip, style, squashStyle]}
+    >
       {({ pressed }) => (
         <>
           <SurfaceFill material={material} pressed={pressed} borderRadius={radius} color={color} />
           {children}
         </>
       )}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 

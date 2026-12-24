@@ -8,6 +8,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { Chip } from '@/root/settingsParts';
 import { Sheet } from '@/ui/Sheet';
+import { pad } from '@/utils/formatTime';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -37,7 +38,11 @@ const STATES: { id: string; label: string; test: (e: LoggedRequest) => boolean }
   { id: 'drawer', label: 'On Drawer', test: (e) => e.context?.page === 'Drawer' },
 ];
 
-const clock = (at: number) => new Date(at).toLocaleTimeString('en-AU', { hour12: false });
+/** "00:05:09" (by hand: with `hour12: false`, just after midnight can read "24:05:09"). */
+const clock = (at: number) => {
+  const d = new Date(at);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => pad(n)).join(':');
+};
 
 /**
  * Settings → Advanced → View the connection log: every request noted while the log was on - name, what it's for,

@@ -21,6 +21,24 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.16.0',
+    date: '2026-12-24',
+    changes: [
+      { kind: 'improved', text: 'Smoother page swipes: Leaf no longer saves all of its settings several times during each one.' },
+      { kind: 'improved', text: 'Search keeps up with fast typing: the results and answers follow a moment behind the letters instead of holding them up.' },
+      { kind: 'new', text: 'Small touches: buttons give under your finger, the first and last pages stretch a little, the Leaf menu slides in row by row, ticks and radio dots spring in, and sheets tell you when letting go will close them.' },
+      { kind: 'new', text: 'Tap anywhere on a setting’s row to switch it, not just the switch.' },
+      { kind: 'new', text: 'In Root’s search, “remind me to call mum at 5pm” sets a reminder that rings, and sums can have brackets.' },
+      { kind: 'fixed', text: 'App Limiter: a block can’t be slipped past by being quick, and time around midnight counts properly.' },
+      { kind: 'fixed', text: 'What a deleted card kept is no longer overwritten when you add the card again. Backups now include app shortcuts.' },
+      { kind: 'fixed', text: 'Messages: a reply can’t end up in another chat, and one that fails to send keeps its text.' },
+      { kind: 'fixed', text: 'Leaf Assistant understands more ways of saying a time, and closing it always turns the microphone off.' },
+      { kind: 'fixed', text: 'Dragging a shortcut out of an app’s sheet, tapping lyrics to seek, and Back in Settings and full-screen cards all work as they should.' },
+      { kind: 'fixed', text: 'Weather, News, Stocks, Sports, Flight, Traffic and Wikipedia: late answers for something you’ve moved on from no longer replace what’s showing, and spinners don’t get stuck.' },
+      { kind: 'fixed', text: 'GPS: speed cameras posted in mph show the right limit, and long routes no longer miss some.' },
+    ],
+  },
+  {
     version: '1.15.0',
     date: '2026-12-24',
     changes: [

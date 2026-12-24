@@ -1,9 +1,9 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { DEFAULT_DRAWER_ICON, type DrawerIconKey } from '@/consts/drawerIcons';
 import { usePinnedStore } from '@/data/pinnedStore';
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 
 export interface Drawer {
   id: string;
@@ -187,7 +187,7 @@ export const useTilesStore = create<TilesState>()(
     {
       name: 'canopy.tiles',
       version: 2,
-      storage: createJSONStorage(() => mmkvStorage),
+      storage: persistStorage(),
       partialize: (state) => ({ drawers: state.drawers, tileSettings: state.tileSettings }),
       // v1 kept drawers and standalone app tiles in one `tiles` list. Drawers carry
       // over; standalone apps become pinned items at the top of Tiles.

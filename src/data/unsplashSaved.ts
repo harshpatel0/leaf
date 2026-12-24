@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 import type { UnsplashPhoto } from '@/data/unsplash';
 
 interface SavedState {
@@ -17,6 +17,6 @@ export const useUnsplashSaved = create<SavedState>()(
       toggle: (photo) =>
         set((s) => ({ photos: s.photos.some((p) => p.id === photo.id) ? s.photos.filter((p) => p.id !== photo.id) : [photo, ...s.photos] })),
     }),
-    { name: 'canopy.unsplash.saved', storage: createJSONStorage(() => mmkvStorage) },
+    { name: 'canopy.unsplash.saved', storage: persistStorage() },
   ),
 );

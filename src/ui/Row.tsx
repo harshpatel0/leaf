@@ -4,6 +4,7 @@ import { useSettingsSearchQuery } from '@/context/SettingsSearchContext';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { SettingMediaView } from '@/ui/SettingMediaView';
+import { haptics } from '@/utils/haptics';
 
 interface BaseRowProps {
   label: string;
@@ -52,6 +53,14 @@ export function Row(props: RowProps) {
     return <Text style={[styles.header, { fontFamily: fonts.medium, color: colors.textFaint }]}>{props.label}</Text>;
   }
 
+  const flip =
+    props.variant === 'toggle'
+      ? (value: boolean) => {
+          haptics.step();
+          props.onValueChange(value);
+        }
+      : undefined;
+
   const content = (
     <View style={styles.row}>
       {props.icon ? <View style={styles.icon}>{props.icon}</View> : null}
@@ -66,7 +75,9 @@ export function Row(props: RowProps) {
       {props.variant === 'toggle' ? (
         <Switch
           value={props.value}
-          onValueChange={props.onValueChange}
+          onValueChange={flip}
+          // The row is the switch to a screen reader; this is its picture.
+          importantForAccessibility="no"
           trackColor={{ false: colors.borderStrong, true: colors.accent }}
           thumbColor={props.value ? colors.accentInk : colors.text}
         />
@@ -98,9 +109,17 @@ export function Row(props: RowProps) {
     );
   }
 
+  // Anywhere on the row flips it, not just the switch.
   return (
     <>
-      {content}
+      <Pressable
+        onPress={() => flip?.(!props.value)}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: props.value }}
+        style={({ pressed }) => pressed && { backgroundColor: colors.tilePressed }}
+      >
+        {content}
+      </Pressable>
       {media}
     </>
   );

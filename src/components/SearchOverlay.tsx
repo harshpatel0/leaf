@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { CornerDownLeft, Download, Plus, Search, Sparkles } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
@@ -18,6 +18,7 @@ import { useVisibleApps } from '@/hooks/useVisibleApps';
 import { launchShortcut, type NativeShortcut } from '@/native/shortcuts';
 import { parseCommand, type Command } from '@/root/commands';
 import { cardTitle, useEnabledWidgets, WIDGETS } from '@/root/registry';
+import { Appear } from '@/ui/micro';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
@@ -62,13 +63,17 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('');
   const assistantOn = useAssistantStore((state) => state.enabled);
   // On Root the search is also a command line ("weather perth", "timer 5m", "2*2"…).
-  const command = useMemo(() => (mode === 'widgets' ? parseCommand(query) : null), [mode, query]);
+  // Worked out just behind the typing, so letters land at once however long the answer takes.
+  const settled = useDeferredValue(query);
+  const command = useMemo(() => (mode === 'widgets' ? parseCommand(settled) : null), [mode, settled]);
   const runCommand = useCallback(() => {
-    if (!command) return;
+    // Enter can beat the deferred answer: run what's typed now, not what was typed a moment ago.
+    const latest = settled === query ? command : mode === 'widgets' ? parseCommand(query) : null;
+    if (!latest) return;
     haptics.success();
-    void command.run();
+    void latest.run();
     onClose();
-  }, [command, onClose]);
+  }, [command, onClose, settled, query, mode]);
 
   // Focus once the sheet is on screen, so the keyboard reliably pops up.
   useEffect(() => {
@@ -80,11 +85,15 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
   return (
     <View style={styles.body}>
       {mode === 'widgets' ? (
-        <WidgetResults query={command ? '' : query} hideEmpty={!!command} onDone={onClose} />
+        <WidgetResults query={command ? '' : settled} hideEmpty={!!command} onDone={onClose} />
       ) : (
-        <AppResults query={query} onDone={onClose} />
+        <AppResults query={settled} onDone={onClose} />
       )}
-      {command ? <CommandRow command={command} onRun={runCommand} /> : null}
+      {command ? (
+        <Appear>
+          <CommandRow command={command} onRun={runCommand} />
+        </Appear>
+      ) : null}
       {/* Opaque (the sheet material), so the bar underneath doesn't show through the copy. */}
       <Surface material="sheet" radius={SEARCH_BAR.height / 2} style={styles.field}>
         <Search size={18} color={colors.textFaint} />
@@ -133,33 +142,38 @@ function AppResults({ query, onDone }: { query: string; onDone: () => void }) {
     void useShortcutsStore.getState().refresh();
   }, []);
 
+  // Lower-cased once when search opens, not for every app and shortcut on every letter.
+  const appIndex = useMemo(() => apps.map((app) => ({ label: app.label.toLowerCase(), hit: { kind: 'app', app } as const })), [apps]);
+  const shortcutIndex = useMemo(() => {
+    const byPackage = new Map(shortcutApps.map((app) => [app.packageName, app.label]));
+    return shortcuts.flatMap((shortcut) => {
+      const appLabel = byPackage.get(shortcut.packageName);
+      if (appLabel === undefined) return [];
+      const label = (shortcut.longLabel || shortcut.shortLabel).toLowerCase();
+      return [{ full: `${appLabel.toLowerCase()} ${label}`, hit: { kind: 'shortcut', shortcut, appLabel } as const }];
+    });
+  }, [shortcuts, shortcutApps]);
+
   const results = useMemo<AppResult[]>(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
     // Apps: prefix matches first, then anywhere in the name.
-    const starts: InstalledApp[] = [];
-    const contains: InstalledApp[] = [];
-    for (const app of apps) {
-      const label = app.label.toLowerCase();
-      if (label.startsWith(q)) starts.push(app);
-      else if (label.includes(q)) contains.push(app);
+    const starts: AppResult[] = [];
+    const contains: AppResult[] = [];
+    for (const { label, hit } of appIndex) {
+      if (label.startsWith(q)) starts.push(hit);
+      else if (label.includes(q)) contains.push(hit);
     }
-    const appHits: AppResult[] = [...starts, ...contains].slice(0, 16).map((app) => ({ kind: 'app', app }));
+    const appHits = [...starts, ...contains].slice(0, 16);
 
     // Shortcuts of visible apps whose label - or app name + label - matches ("chrome incog").
-    const byPackage = new Map(shortcutApps.map((app) => [app.packageName, app.label]));
-    const shortcutHits: AppResult[] = shortcuts
-      .filter((shortcut) => byPackage.has(shortcut.packageName))
-      .filter((shortcut) => {
-        const label = (shortcut.longLabel || shortcut.shortLabel).toLowerCase();
-        const appLabel = (byPackage.get(shortcut.packageName) ?? '').toLowerCase();
-        return label.includes(q) || `${appLabel} ${label}`.includes(q);
-      })
+    const shortcutHits: AppResult[] = shortcutIndex
+      .filter(({ full }) => full.includes(q))
       .slice(0, 12)
-      .map((shortcut) => ({ kind: 'shortcut', shortcut, appLabel: byPackage.get(shortcut.packageName) ?? '' }));
+      .map(({ hit }) => hit);
 
     return [...appHits, ...shortcutHits];
-  }, [apps, shortcutApps, shortcuts, query]);
+  }, [appIndex, shortcutIndex, query]);
 
   if (query.trim() && results.length === 0) {
     return <NoMatch query={query.trim()} onDone={onDone} />;
@@ -226,7 +240,7 @@ function NoMatch({ query, onDone }: { query: string; onDone: () => void }) {
 }
 
 /** A shortcut result: its icon (or the app's), its label, and which app it's from. */
-function ShortcutRow({
+const ShortcutRow = memo(function ShortcutRow({
   shortcut,
   appLabel,
   onDone,
@@ -270,9 +284,9 @@ function ShortcutRow({
       </View>
     </Pressable>
   );
-}
+});
 
-function AppRow({ app, onDone }: { app: InstalledApp; onDone: () => void }) {
+const AppRow = memo(function AppRow({ app, onDone }: { app: InstalledApp; onDone: () => void }) {
   const { launchApp } = useAppActions(app.packageName);
   const iconUri = useResolvedAppIcon(app.packageName, app.iconUri);
   const fonts = useFontFamily();
@@ -299,7 +313,7 @@ function AppRow({ app, onDone }: { app: InstalledApp; onDone: () => void }) {
       </Text>
     </Pressable>
   );
-}
+});
 
 /** The command's answer / action, top and centre in the accent: tap (or Enter) runs it. */
 function CommandRow({ command, onRun }: { command: Command; onRun: () => void }) {

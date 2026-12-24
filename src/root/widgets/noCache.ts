@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { mmkvStorage } from '@/data/storage';
+import { persistStorage } from '@/data/storage';
 
 const POOL_MAX = 200;
 
@@ -33,7 +33,7 @@ export const useNoCache = create<NoCacheState>()(
       last: null,
       add: (reason) => set((s) => ({ pool: [reason, ...s.pool.filter((r) => r !== reason)].slice(0, POOL_MAX) })),
     }),
-    { name: 'canopy.no-cache', storage: createJSONStorage(() => mmkvStorage), partialize: (s) => ({ pool: s.pool, last: s.last }) },
+    { name: 'canopy.no-cache', storage: persistStorage(), partialize: (s) => ({ pool: s.pool, last: s.last }) },
   ),
 );
 

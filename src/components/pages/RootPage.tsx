@@ -24,7 +24,7 @@ import { expandForSettings, layoutRows, PAIR_GAP, publishPairs, rowMaxHeight, us
 import { supportsHalf } from '@/root/halfSupport';
 import { LiveCard } from '@/root/live/LiveCard';
 import { RideCards } from '@/root/live/RideCards';
-import { useEnabledWidgets, WIDGETS } from '@/root/registry';
+import { cardTitle, useEnabledWidgets, WIDGETS } from '@/root/registry';
 import '@/root/PinnedCardStrip';
 import { ChipScroll } from '@/ui/ChipScroll';
 import { useStickyStripSpace } from '@/data/pinnedStripStore';
@@ -231,7 +231,7 @@ export function RootPage() {
                         }}
                       >
                         <Text style={[styles.slotText, shadow, { color: colors.onPageMuted, fontFamily: fonts.medium }]}>
-                          Tap to put {WIDGETS[item.pull.type].title(item.pull)} beside this
+                          Tap to put {cardTitle(item.pull)} beside this
                         </Text>
                       </Pressable>
                     ) : (
