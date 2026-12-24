@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useId } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Fragment, useContext, useEffect, useId } from 'react';
+import { RootTagContext, StyleSheet, View, type RootTag } from 'react-native';
 import { create } from 'zustand';
 
 interface PortalState {
   /** In mount order, so later portals draw on top. */
-  entries: { id: string; node: React.ReactNode }[];
+  entries: { id: string; root: RootTag; node: React.ReactNode }[];
 }
 
 const usePortalStore = create<PortalState>(() => ({ entries: [] }));
@@ -17,16 +17,18 @@ const usePortalStore = create<PortalState>(() => ({ entries: [] }));
  */
 export function Portal({ children }: { children: React.ReactNode }) {
   const id = useId();
+  // The "Save to Leaf" window is a second React root sharing this store: each host draws only its own window's portals.
+  const root = useContext(RootTagContext);
 
   useEffect(() => {
     usePortalStore.setState((state) => {
       const index = state.entries.findIndex((entry) => entry.id === id);
-      if (index === -1) return { entries: [...state.entries, { id, node: children }] };
+      if (index === -1) return { entries: [...state.entries, { id, root, node: children }] };
       const entries = [...state.entries];
-      entries[index] = { id, node: children };
+      entries[index] = { id, root, node: children };
       return { entries };
     });
-  }, [id, children]);
+  }, [id, root, children]);
 
   useEffect(
     () => () => usePortalStore.setState((state) => ({ entries: state.entries.filter((entry) => entry.id !== id) })),
@@ -36,9 +38,11 @@ export function Portal({ children }: { children: React.ReactNode }) {
   return null;
 }
 
-/** Where portals draw. Mounted once, last, in the root layout. */
+/** Where portals draw. Mounted once per window, last, in its root layout. */
 export function PortalHost() {
-  const entries = usePortalStore((state) => state.entries);
+  const root = useContext(RootTagContext);
+  const all = usePortalStore((state) => state.entries);
+  const entries = all.filter((entry) => entry.root === root);
   if (entries.length === 0) return null;
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>

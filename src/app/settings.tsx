@@ -2,7 +2,7 @@ import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { reloadAppAsync } from "expo";
 import * as Application from "expo-application";
 import * as IntentLauncher from "expo-intent-launcher";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   BellRing,
   EyeOff,
@@ -499,14 +499,17 @@ export default function SettingsScreen() {
     setBack(true);
     setPage((current) => (current === "manage" ? "cards" : null));
   }, []);
-  useEffect(() => {
-    if (page === null) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      goBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [page, goBack]);
+  // Only while this screen is in front: Digital Wellbeing, the tour and the overview open over it, and Back is theirs.
+  useFocusEffect(
+    useCallback(() => {
+      if (page === null) return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        goBack();
+        return true;
+      });
+      return () => sub.remove();
+    }, [page, goBack]),
+  );
   const everyCard = useRootStore((state) => state.cards);
   const disabledWidgets = useRootStore((state) => state.disabledWidgets);
   const rootCards = everyCard.filter((card) => !disabledWidgets.includes(card.type));

@@ -1,6 +1,6 @@
 import * as Linking from 'expo-linking';
 import { Check, CircleAlert, ExternalLink, Eye, EyeOff, Image as ImageIcon } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { SERVICES, useConnectionsStore, type Service } from '@/data/connectionsStore';
@@ -47,6 +47,8 @@ function ServiceBlock({ service }: { service: Service }) {
     if (!key || !canValidate(service.id)) return setCheck(null);
     setCheck('checking');
     void validateKey(service.id, key).then((result) => {
+      // A slow answer about a key that has since been changed says nothing about the one there now.
+      if (useConnectionsStore.getState().keys[service.id] !== key) return;
       setCheck(result);
       if (result?.state === 'ok') markVerified(service.id, key);
     });
@@ -62,6 +64,10 @@ function ServiceBlock({ service }: { service: Service }) {
     setKey(service.id, text);
     test(text.trim());
   };
+  // Closing the sheet with the field still focused unmounts it without a blur: what was typed is still kept.
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => () => saveRef.current(), []);
   const rejected = typeof check === 'object' && check?.state === 'bad';
 
   return (

@@ -11,7 +11,7 @@ import {
   Leaf as LeafGlyph,
   Sparkles,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
   BackHandler,
@@ -150,15 +150,18 @@ export default function Onboarding() {
     setIndex(STEPS.indexOf("background"));
   }, []);
 
-  // Back steps back, until the first step.
+  // Back steps back, until the first step. Registered once per step (not each time the app list refreshes), or it would
+  // jump ahead of an open sheet's own Back.
+  const goRef = useRef(go);
+  goRef.current = go;
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (index === 0) return false;
-      go(-1);
+      goRef.current(-1);
       return true;
     });
     return () => sub.remove();
-  }, [index, go]);
+  }, [index]);
 
   const finish = () => {
     haptics.success();
@@ -166,7 +169,9 @@ export default function Onboarding() {
     // The update prompt is for people coming from an older Leaf; this setup has just covered it.
     useUiStore.getState().setSettingsTourSeen(true);
     // The home-app switch (permissions step) is still on: the picker opens once home appears.
-    router.replace("/");
+    // Replayed from Settings, home is still underneath: go back to it rather than mounting a second one.
+    if (router.canDismiss()) router.dismissAll();
+    else router.replace("/");
   };
 
   const last = index === STEPS.length - 1;

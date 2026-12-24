@@ -46,6 +46,7 @@ export function BackgroundSheet({ visible, onClose }: { visible: boolean; onClos
 export function BackgroundPicker() {
   const source = useBackgroundStore((state) => state.source);
   const presetId = useBackgroundStore((state) => state.presetId);
+  const photoUri = useBackgroundStore((state) => state.photoUri);
   const fromUnsplash = useBackgroundStore((state) => state.unsplash !== null);
   const [unsplashOpen, setUnsplashOpen] = useState(false);
   const [generatedOpen, setGeneratedOpen] = useState(false);
@@ -127,7 +128,8 @@ export function BackgroundPicker() {
         </View>
 
         {source === 'photo' && fromUnsplash ? <UnsplashCredit /> : null}
-        {source === 'photo' ? <SetAsWallpaper /> : null}
+        {/* Keyed by the picture, so the ticks don't carry over to the next one. */}
+        {source === 'photo' ? <SetAsWallpaper key={photoUri} /> : null}
 
         <Carousel tone="mine" title="My Collection" />
         <Carousel tone="color" title="Colour" />

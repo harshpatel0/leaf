@@ -95,13 +95,24 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, c
     return () => sub.remove();
   }, [visible, onClose]);
 
+  // Dragged down, but `onClose` only stepped back inside the sheet (an Unsplash photo to its results): the
+  // panel is still open, so put it back where it rests. The count lands after the parent's own update.
+  const [dismissals, setDismissals] = useState(0);
+  const dismiss = () => {
+    onClose();
+    setDismissals((n) => n + 1);
+  };
+  useEffect(() => {
+    if (dismissals > 0 && visibleRef.current) dragY.value = withTiming(0, { duration: 150 });
+  }, [dismissals, dragY]);
+
   const drag = Gesture.Pan()
     .onUpdate((e) => {
       dragY.value = Math.max(0, e.translationY);
     })
     .onEnd((e) => {
       if (dragY.value > DISMISS_DRAG || e.velocityY > 800) {
-        runOnJS(onClose)();
+        runOnJS(dismiss)();
       } else {
         dragY.value = withTiming(0, { duration: 150 });
       }

@@ -96,7 +96,13 @@ function Browser({ apiKey, onPick }: { apiKey: string; onPick: (photo: UnsplashP
         setPage(p);
         setMore(result.more);
       } catch (e) {
-        if (id === request.current) setError(e instanceof Error ? e.message : 'Unsplash couldn’t be reached');
+        if (id !== request.current) return;
+        setError(e instanceof Error ? e.message : 'Unsplash couldn’t be reached');
+        // A new search that failed: don't leave the last one's photos under its name.
+        if (p === 1) {
+          setPhotos([]);
+          setMore(false);
+        }
       } finally {
         if (id === request.current) setLoading(false);
       }
@@ -111,6 +117,8 @@ function Browser({ apiKey, onPick }: { apiKey: string; onPick: (photo: UnsplashP
   const submit = () => {
     const q = text.trim();
     if (q !== query) setQuery(q);
+    // The same search again after it failed: try once more.
+    else if (error && photos.length === 0) void load(q, 1);
   };
 
   return (
@@ -171,16 +179,20 @@ function Browser({ apiKey, onPick }: { apiKey: string; onPick: (photo: UnsplashP
               saved.length === 0 ? (
                 <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>Tap the heart on a photo to keep it here</Text>
               ) : null
-            ) : error ? (
+            ) : error && !more ? (
               <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>{error}</Text>
             ) : loading ? (
               <ActivityIndicator color={colors.textMuted} style={styles.spinner} />
             ) : photos.length === 0 ? (
               <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>Nothing on Unsplash for that</Text>
             ) : more ? (
-              <PressableSurface material="inset" radius={16} style={styles.more} onPress={() => void load(query, page + 1)}>
-                <Text style={[styles.moreText, { color: colors.text, fontFamily: fonts.medium }]}>Load more</Text>
-              </PressableSurface>
+              <>
+                {/* The next page didn't load: say so, and keep the button to try again. */}
+                {error ? <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>{error}</Text> : null}
+                <PressableSurface material="inset" radius={16} style={styles.more} onPress={() => void load(query, page + 1)}>
+                  <Text style={[styles.moreText, { color: colors.text, fontFamily: fonts.medium }]}>Load more</Text>
+                </PressableSurface>
+              </>
             ) : null}
 
             <PoweredBy />
@@ -373,7 +385,15 @@ function PhotoDetail({ photo, onBack }: { photo: UnsplashPhoto; onBack: () => vo
 async function downloadForWallpaper(photo: UnsplashPhoto): Promise<string> {
   const key = unsplashKey();
   const target = new File(Paths.cache, `unsplash-${photo.id}.jpg`);
-  if (!target.exists) await File.downloadFileAsync(unsplashScreenUrl(photo), target);
+  if (!target.exists) {
+    try {
+      await File.downloadFileAsync(unsplashScreenUrl(photo), target);
+    } catch (e) {
+      // Don't leave half a file behind to be mistaken for the picture next time.
+      if (target.exists) target.delete();
+      throw e;
+    }
+  }
   if (key) trackUnsplashDownload(photo, key);
   return target.uri;
 }

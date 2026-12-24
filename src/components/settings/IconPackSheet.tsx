@@ -84,6 +84,12 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
     if (adding) useUiStore.getState().setIconSource('iconpack');
   };
 
+  // Above the pack shown over it. A chosen pack that has since been uninstalled keeps its (unseen) place, so one step may not do it.
+  const raise = (pkg: string, above: string) => {
+    const place = (p: string) => useIconPackStore.getState().selectedPacks.indexOf(p);
+    while (place(above) !== -1 && place(pkg) > place(above)) movePackUp(pkg);
+  };
+
   return (
     <Sheet visible={visible} onClose={onClose} title="Icon packs">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
@@ -124,7 +130,7 @@ export function IconPackSheet({ visible, onClose }: { visible: boolean; onClose:
                 coverage={covered.has(pack.packageName) ? percent(covered.get(pack.packageName)?.size ?? 0) : undefined}
                 adds={index > 0 && knowsCoverage ? adds[index] : undefined}
                 onToggle={() => toggle(pack.packageName)}
-                onRaise={index > 0 ? () => movePackUp(pack.packageName) : undefined}
+                onRaise={index > 0 ? () => raise(pack.packageName, selected[index - 1].packageName) : undefined}
               />
             ))}
             {selected.length > 0 && others.length > 0 ? (
