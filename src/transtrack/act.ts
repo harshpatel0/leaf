@@ -54,9 +54,8 @@ export async function act(action: FeedAction, id: string): Promise<void> {
     return;
   }
   await refreshTransTrack();
-  if (answer.status === 'done') return;
   const until = Date.now() + WAIT_MS;
-  while (!happened(action, id, before, useTransTrackStore.getState().answer)) {
+  while (answer.status === 'started' && !happened(action, id, before, useTransTrackStore.getState().answer)) {
     if (Date.now() >= until) return toast('TransTrack is taking a while. Open it to check.', true);
     await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
     await refreshTransTrack();
