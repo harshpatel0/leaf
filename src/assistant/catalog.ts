@@ -69,6 +69,7 @@ function kindNames(type: WidgetType): string[] {
 }
 
 function cardNames(card: RootCard): string[] {
-  const names = [cardName(card), cardTitle(card), ...kindNames(card.type)];
+  // Weather calls itself "Today", which is a word in half the questions ("what's on today"), not a name for it.
+  const names = [cardName(card), card.type === 'weather' ? '' : cardTitle(card), ...kindNames(card.type)];
   return [...new Set(names.map((n) => n.trim()).filter(Boolean))];
 }

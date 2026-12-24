@@ -40,6 +40,9 @@ export interface VoiceHandlers {
   onStop: (error?: number) => void;
 }
 
+/** Quietly drops the listeners of the listening in progress (a cancelled one sends no last event to do it). */
+let dropCurrent: (() => void) | null = null;
+
 /**
  * Listens on the phone (never online) and reports what it hears. Asks for the microphone the first time. Returns a function
  * that stops it, or null when voice isn't available or the microphone isn't allowed.
@@ -51,12 +54,18 @@ export async function listen(handlers: VoiceHandlers): Promise<(() => void) | nu
   if (granted !== PermissionsAndroid.RESULTS.GRANTED) return null;
   let ended = false;
   const subs: Subscription[] = [];
+  const drop = () => {
+    ended = true;
+    if (dropCurrent === drop) dropCurrent = null;
+    subs.forEach((s) => s.remove());
+  };
   const finish = (error?: number) => {
     if (ended) return;
-    ended = true;
-    subs.forEach((s) => s.remove());
+    drop();
     handlers.onStop(error);
   };
+  dropCurrent?.();
+  dropCurrent = drop;
   subs.push(
     native.addListener('onVoiceResult', ({ text, final }) => {
       handlers.onText(text, final);
@@ -85,6 +94,7 @@ export function cancelListening() {
   } catch {
     // Nothing was listening.
   }
+  dropCurrent?.();
 }
 
 /** What's read out for an answer: the sentence, then its first lines - short enough to listen to. */

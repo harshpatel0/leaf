@@ -143,7 +143,10 @@ function usePullDownGesture(anywhere: boolean, page?: SharedValue<number>) {
         const commit = veil.pull.value >= COMMIT_PULL || e.velocityY > COMMIT_VELOCITY;
         if (!commit) {
           // Slides back up into the camera.
-          veil.pull.value = withTiming(0, { duration: 200, easing: Easing.bezier(0.4, 0, 0.2, 1) }, () => runOnJS(setVeilOn)(false));
+          veil.pull.value = withTiming(0, { duration: 200, easing: Easing.bezier(0.4, 0, 0.2, 1) }, (finished) => {
+            // Cut off by the next pull, which needs the veil.
+            if (finished) runOnJS(setVeilOn)(false);
+          });
           return;
         }
         veil.dropping.value = 1;
@@ -168,7 +171,9 @@ function usePullDownGesture(anywhere: boolean, page?: SharedValue<number>) {
       .onFinalize((_e, success) => {
         // Cancelled (not let go): slides back up like a short pull.
         if (success || veil.dropping.value || veil.pull.value === 0) return;
-        veil.pull.value = withTiming(0, { duration: 200 }, () => runOnJS(setVeilOn)(false));
+        veil.pull.value = withTiming(0, { duration: 200 }, (finished) => {
+          if (finished) runOnJS(setVeilOn)(false);
+        });
       });
   }, [anywhere, sweepTo, page]);
 }

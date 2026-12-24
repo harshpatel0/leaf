@@ -9,7 +9,7 @@ import { cardTitle, isWidgetEnabled, WIDGETS } from '@/root/registry';
 
 const CARD_SEARCH_PATTERNS = [
   // "search my cards for milk", "find in cards milk", "search through all cards: milk"
-  /^(?:search|find|look)\s+(?:through\s+|in\s+|across\s+)?(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+)?(?:cards?|leaf|notes?|lists?|to ?dos?)\s*(?:for\s+|:\s*)?(.+)$/i,
+  /^(?:search|find|look)\s+(?:through\s+|in\s+|across\s+)?(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+)?(?:cards?|leaf|notes?|lists?|to ?dos?)\b\s*(?:for\s+|:\s*)?(.+)$/i,
   // "find milk in my cards", "where is my passport number in my notes"
   /^(?:find|search(?:\s+for)?|where(?:'s|\s+is|\s+did\s+i\s+(?:put|write|save|add)))\s+(.+?)\s+(?:in|on|across|through)\s+(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+)?(?:cards?|notes?|lists?|to ?dos?|leaf)$/i,
   // "do I have a dentist on my lists", "did I write down milk in my notes"

@@ -51,6 +51,7 @@ export function tidy(question: string): string {
     .replace(/\s+/g, ' ')
     .replace(/^(?:hey |hi |ok |okay )?leaf[,:]?\s+/i, '')
     .replace(/^(?:(?:can|could|would|will) you\s+)?(?:please\s+)?/i, '')
+    .replace(/[.!?]+$/, '')
     .replace(/\s+(?:please|for me|thanks|thank you)$/i, '')
     .replace(/[.!?]+$/, '')
     .trim();
@@ -83,8 +84,8 @@ const MEDIA_VERB: Record<string, string> = {
 const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const SPOKEN_COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, 'half a': 0.5, 'half an': 0.5 };
 
-/** "5pm", "5:30 pm", "17:00", "5" with am/pm → hours and minutes; null when it isn't a time. */
-function clockWords(hourText: string, minuteText: string | undefined, meridiem: string | undefined): { h: number; min: number } | null {
+/** "5pm", "5:30 pm", "17:00", "5" with am/pm → hours and minutes; null when it isn't a time. `vague`: it could be morning or afternoon ("5", "5:30"). */
+function clockWords(hourText: string, minuteText: string | undefined, meridiem: string | undefined): { h: number; min: number; vague: boolean } | null {
   let h = Number(hourText);
   const min = minuteText ? Number(minuteText) : 0;
   if (!Number.isFinite(h) || min > 59) return null;
@@ -92,67 +93,89 @@ function clockWords(hourText: string, minuteText: string | undefined, meridiem: 
   if (ampm === 'pm' && h < 12) h += 12;
   if (ampm === 'am' && h === 12) h = 0;
   if (h > 23 || (!ampm && !minuteText && h > 12 && h < 24 && false)) return null;
-  return { h, min };
+  return { h, min, vague: !ampm && h >= 1 && h <= 12 && !hourText.startsWith('0') };
 }
+
+const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
+/** Days this doesn't read ("on 25 December", "on the 5th", "in 2 days"): better to ask again than to ring on the wrong one. */
+const UNREAD_DAY = new RegExp(
+  `(?:^|\\son|\\sfor)\\s+(?:the\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)\\b|\\d{1,2}\\s+(?:of\\s+)?${MONTH}\\b|${MONTH}\\s+(?:the\\s+)?\\d)|\\s(?:in|after)\\s+(?:\\d+|an?|one|two|three|four|five|six|seven|a few|a couple of)\\s+(?:days?|weeks?|fortnights?|months?|years?)\\b`,
+  'i',
+);
+const DAY_PART_HOUR: Record<string, number> = { morning: 9, afternoon: 15, evening: 18, night: 20 };
 
 /**
  * Finds when a reminder is for in free words - "in 20 minutes", "at 5pm", "tomorrow at 9", "tonight", "on friday at 3pm" -
  * and returns that time with the words left over. Null when the text names no time. `now` is passed in so it's testable.
  */
 function parseWhen(text: string, now: number): { at: number; rest: string } | null {
-  let rest = ` ${text} `;
+  let rest = ` ${text} `.replace(/\b([ap])\.\s?m\b\.?/gi, '$1m');
   const take = (pattern: RegExp): RegExpExecArray | null => {
     const found = pattern.exec(rest);
     if (found) rest = rest.replace(found[0], ' ');
     return found;
   };
 
-  // Relative: "in 20 minutes", "in an hour", "in half an hour".
-  const rel = take(/\s(?:in|after)\s+(\d+(?:\.\d+)?|half an?|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/i);
+  // Relative: "in 20 minutes", "in an hour", "in half an hour", "in an hour and a half", "in 1 hour 30 minutes".
+  const rel = take(
+    /\s(?:in|after)\s+(\d+(?:\.\d+)?|half an?|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)(\s+and\s+a\s+half)?\s*(hours?|hrs?|h|minutes?|mins?|m)(?![a-z])(?:(\s+and\s+a\s+half)\b|,?\s*(?:and\s+)?(\d+)\s*(?:minutes?|mins?|m)(?![a-z]))?/i,
+  );
   if (rel) {
-    const n = /^\d/.test(rel[1]) ? Number(rel[1]) : (SPOKEN_COUNT[rel[1].toLowerCase()] ?? 1);
-    const unit = rel[2].toLowerCase().startsWith('h') ? 3_600_000 : 60_000;
-    return { at: now + n * unit, rest: rest.replace(/\s+/g, ' ').trim() };
+    const n = (/^\d/.test(rel[1]) ? Number(rel[1]) : (SPOKEN_COUNT[rel[1].toLowerCase()] ?? 1)) + (rel[2] || rel[4] ? 0.5 : 0);
+    const unit = rel[3].toLowerCase().startsWith('h') ? 3_600_000 : 60_000;
+    return { at: now + n * unit + Number(rel[5] ?? 0) * 60_000, rest: rest.replace(/\s+/g, ' ').trim() };
   }
+  if (UNREAD_DAY.test(rest)) return null;
 
   const base = new Date(now);
   let day = new Date(base.getFullYear(), base.getMonth(), base.getDate());
   let explicitDay = false;
+  let dayPart: string | null = null;
   let defaultHour: number | null = null;
-  const part = take(/\s(tomorrow|tonight|today|this (?:morning|afternoon|evening))\b/i);
+  const part = take(/\s((?:the\s+)?day after tomorrow|tomorrow|tonight|today|this (?:morning|afternoon|evening))(?:\s+(morning|afternoon|evening|night))?\b(?!')/i);
   if (part) {
     const word = part[1].toLowerCase();
-    explicitDay = word !== 'today';
-    if (word === 'tomorrow') {
-      day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    explicitDay = true;
+    dayPart = part[2]?.toLowerCase() ?? (word === 'tonight' ? 'night' : (/^this (\w+)$/.exec(word)?.[1] ?? null));
+    if (word.endsWith('tomorrow')) {
+      day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + (word === 'tomorrow' ? 1 : 2));
       defaultHour = 9;
     } else if (word === 'tonight' || word === 'this evening') defaultHour = word === 'tonight' ? 20 : 18;
     else if (word === 'this morning') defaultHour = 9;
     else if (word === 'this afternoon') defaultHour = 15;
-    if (word !== 'tomorrow') explicitDay = true;
   }
-  const weekday = take(/\s(?:on\s+|next\s+|this\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+  const weekday = take(/\s(?:on\s+|next\s+|this\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?:\s+(morning|afternoon|evening|night))?\b(?!')/i);
   if (weekday) {
     const target = DAY_NAMES.indexOf(weekday[1].toLowerCase());
     const ahead = (target - day.getDay() + 7) % 7 || 7;
     day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + ahead);
     explicitDay = true;
     defaultHour = 9;
+    dayPart = weekday[2]?.toLowerCase() ?? dayPart;
   }
+  if (dayPart) defaultHour = DAY_PART_HOUR[dayPart] ?? defaultHour;
 
-  let clock: { h: number; min: number } | null = null;
-  const withAt = take(/\sat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
-  if (withAt) clock = clockWords(withAt[1], withAt[2], withAt[3]);
+  let clock: { h: number; min: number; vague: boolean } | null = null;
+  const named = take(/\sat\s+(noon|midday|midnight)\b/i);
+  const withAt = named ? null : take(/\sat\s+(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\b/i);
+  if (named) clock = { h: named[1].toLowerCase() === 'midnight' ? 24 : 12, min: 0, vague: false };
+  else if (withAt) clock = clockWords(withAt[1], withAt[2], withAt[3]);
   else {
-    const bare = take(/\s(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i) ?? take(/\s([01]?\d|2[0-3]):([0-5]\d)\b()/);
+    const bare = take(/\s(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i) ?? take(/\s([01]?\d|2[0-3]):([0-5]\d)\b()/);
     if (bare) clock = clockWords(bare[1], bare[2], bare[3] || undefined);
   }
   if (!clock && defaultHour === null && !explicitDay) return null;
-  const h = clock?.h ?? defaultHour ?? 9;
+  let h = clock?.h ?? defaultHour ?? 9;
   const min = clock?.min ?? 0;
-  let at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, min, 0).getTime();
-  // "at 5pm" said after 5pm means tomorrow's.
-  if (at <= now && !explicitDay) at += 86_400_000;
+  const timeOn = (hour: number, daysOn = 0) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + daysOn, hour, min, 0).getTime();
+  if (clock?.vague) {
+    // "tonight at 8" is 8 pm (and at 12, midnight); a bare "at 5" already gone this morning is this afternoon's.
+    if (dayPart && dayPart !== 'morning') h += h < 12 ? 12 : dayPart === 'night' ? 12 : 0;
+    else if (!dayPart && h < 12 && timeOn(h) <= now && timeOn(h + 12) > now) h += 12;
+  }
+  let at = timeOn(h);
+  // "at 5pm" said after 5pm means tomorrow's; "tonight" or "today" with no time, said too late in it, is an hour from now.
+  if (at <= now) at = clock ? timeOn(h, 1) : now + 3_600_000;
   return { at, rest: rest.replace(/\s+/g, ' ').trim() };
 }
 
@@ -301,11 +324,12 @@ export function planAction(question: string, now = Date.now()): Plan | null {
     if (when && text) return { kind: 'reminder', text, at: when.at };
   }
 
-  // Tasks already on a list.
+  // Tasks already on a list. "Put eggs back on the list" is an untick, not a new task called "eggs back".
+  if ((m = /^put\s+(.+?)\s+back(?:\s+(?:on|onto|to|in)\s+(?:my|the|our)?\s*(.+))?$/i.exec(t))) return { kind: 'task-op', op: 'undone', text: m[1], listHint: m[2] ?? '' };
   const listAfter = '(?:\\s+(?:on|in|from|off|of)\\s+(?:my|the|our)?\\s*(.+))?';
   if ((m = new RegExp(`^(?:tick|check|cross)\\s+off\\s+(.+?)${listAfter}$`, 'i').exec(t))) return { kind: 'task-op', op: 'done', text: m[1], listHint: m[2] ?? '' };
   // "tick fruit off the shopping list", "check milk off of my list" - the task first, then off.
-  if ((m = /^(?:tick|check)\s+(.+?)\s+off(?:\s+(?:of|on|from|in)\s+(?:my|the|our)?\s*(.+))?$/i.exec(t))) return { kind: 'task-op', op: 'done', text: m[1], listHint: m[2] ?? '' };
+  if ((m = /^(?:tick|check|cross)\s+(.+?)\s+off(?:\s+(?:(?:of|on|from|in)\s+)?(?:(?:my|the|our)\s+)?(.+))?$/i.exec(t))) return { kind: 'task-op', op: 'done', text: m[1], listHint: m[2] ?? '' };
   if ((m = new RegExp(`^(?:mark|set)\\s+(.+?)\\s+(?:as\\s+)?(?:done|complete|completed|finished)${listAfter}$`, 'i').exec(t))) return { kind: 'task-op', op: 'done', text: m[1], listHint: m[2] ?? '' };
   if ((m = new RegExp(`^(?:untick|uncheck|un-?mark)\\s+(.+?)${listAfter}$`, 'i').exec(t)) ?? (m = new RegExp(`^(?:mark|set)\\s+(.+?)\\s+(?:as\\s+)?(?:not done|incomplete|not finished|to do)${listAfter}$`, 'i').exec(t))) return { kind: 'task-op', op: 'undone', text: m[1], listHint: m[2] ?? '' };
   if ((m = /^(?:clear|remove|delete)\s+(?:all\s+)?(?:the\s+)?(?:completed|done|finished|ticked(?:[- ]off)?)(?:\s+(?:tasks?|items?|to-?dos?))?(?:\s+(?:from|on|in|of)\s+(?:my|the|our)?\s*(.+))?$/i.exec(t))) return { kind: 'task-op', op: 'clear-done', text: '', listHint: m[1] ?? '' };
@@ -349,9 +373,9 @@ export function planAction(question: string, now = Date.now()): Plan | null {
   if (/^(?:what(?:'s| is)?\s+)?(?:the\s+)?(?:date|day)(?:\s+(?:today|is it|it is|is it today))?$/i.test(t) || /^what day is (?:it|today)$/i.test(t) || /^(?:today's|todays)\s+date$/i.test(t)) return { kind: 'date' };
 
   // Timers - "set a timer for 5 minutes", "start a 10 minute timer", "timer 5m".
-  if ((m = /^(?:set|start|create|make|put on|begin)\s+(?:me\s+)?(?:a|an|the)?\s*(?:timer|alarm)\s+(?:for|of)\s+(.+)$/i.exec(t))) return { kind: 'command', command: `timer ${m[1]}`, auto: true };
-  if ((m = /^(?:set|start|create|make|put on|begin)\s+(?:me\s+)?(?:a|an|the)?\s*(\d.*?)\s*(?:timer|alarm)$/i.exec(t))) return { kind: 'command', command: `timer ${m[1]}`, auto: true };
-  if ((m = /^timer\s+(?:for\s+)?(\d.*)$/i.exec(t))) return { kind: 'command', command: `timer ${m[1]}`, auto: true };
+  if ((m = /^(?:set|start|create|make|put on|begin)\s+(?:me\s+)?(?:a|an|the)?\s*(timer|alarm)\s+(?:(?:for|of|to)\s+)?(.+)$/i.exec(t)) && !(/^alarm$/i.test(m[1]) && /^\d+$/.test(m[2]))) return { kind: 'command', command: `timer ${m[2]}`, auto: true };
+  if ((m = /^(?:set|start|create|make|put on|begin)\s+(?:me\s+)?(?:(?:a|an|the)\s+)?((?:half(?: an?)?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\b.*?|\d.*?)[\s-]*(?:timer|alarm)$/i.exec(t))) return { kind: 'command', command: `timer ${m[1]}`, auto: true };
+  if ((m = /^timer\s+(?:for\s+)?((?:\d|(?:half an?|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s).*)$/i.exec(t))) return { kind: 'command', command: `timer ${m[1]}`, auto: true };
   if (/^(?:start|begin|run)\s+(?:the|a|my)?\s*stop\s?watch$/i.test(t)) return { kind: 'command', command: 'stopwatch', auto: true };
 
   // Notes - "take a note that…", "note down…", "add a note: …".
@@ -361,7 +385,11 @@ export function planAction(question: string, now = Date.now()): Plan | null {
 
   // Tasks - "add milk to my shopping list", "add a task: call mum".
   if ((m = /^(?:add|new|create)\s+(?:a\s+)?(?:task|todo|to do)[:,]?\s+(.+)$/i.exec(t))) return { kind: 'task', text: m[1], listHint: '' };
-  if ((m = /^(?:add|put)\s+(.+?)\s+(?:to|on|onto|into|in)\s+(?:my|the|our)?\s*(.+)$/i.exec(t))) {
+  // The last "to my…" is the list: "add go to the shops to my shopping list".
+  if (
+    (m = /^(?:add|put)\s+(.+)\s+(?:to|on|onto|into|in)\s+(?:my|the|our)\s+((?:to[- ]?do\b\s*)?(?:(?!(?:to|on|onto|into|in)\s)\S+(?:\s+|$))*)$/i.exec(t)) ??
+    (m = /^(?:add|put)\s+(.+?)\s+(?:to|on|onto|into|in)\s+(?:my|the|our)?\s*(.+)$/i.exec(t))
+  ) {
     const target = m[2].trim();
     if (NOTE_WORDS.test(target)) return { kind: 'command', command: `note ${m[1]}`, auto: true };
     return { kind: 'task', text: m[1], listHint: target };
@@ -383,7 +411,7 @@ export function planAction(question: string, now = Date.now()): Plan | null {
   }
   const bare = spokenMaths(t);
   if (bare) return { kind: 'command', command: `calc ${bare}`, auto: false };
-  if ((m = /^how (?:many|much)\s+([a-z°]+)\s+(?:is|are|in)\s+(-?\d+(?:\.\d+)?)\s*([a-z°]+(?:\s[a-z]+)?)$/i.exec(t))) return { kind: 'command', command: `${m[2]} ${m[3]} to ${m[1]}`, auto: false };
+  if ((m = /^how (?:many|much)\s+([a-z°]+)\s+(?:is|are|in)\s+(-?\d+(?:\.\d+)?|an?(?=\s))\s*([a-z°]+(?:\s[a-z]+)?)$/i.exec(t))) return { kind: 'command', command: `${/^a/i.test(m[2]) ? 1 : m[2]} ${m[3]} to ${m[1]}`, auto: false };
   if ((m = /^(?:convert\s+)?(-?\d+(?:\.\d+)?\s*[a-z°$€£¥/]+(?:\s[a-z]+)?\s+(?:to|in|into)\s+[a-z°$€£¥/]+)$/i.exec(t))) return { kind: 'command', command: `convert ${m[1]}`, auto: false };
 
   // Lookups that go online once the card opens - a button, never automatic.
@@ -404,10 +432,32 @@ export function timePlace(question: string): string | null {
   return place && place.length >= 2 ? place : null;
 }
 
+const WEEKDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
+/** When, said after a place ("Perth tomorrow", "Perth on Friday"). */
+const WEATHER_WHEN = new RegExp(
+  `(?:^|\\s+)(?:(?:in|on|for|at|this|next)\\s+(?:the\\s+)?)?(?:right now|now|today|tomorrow|tonight|moment|later|week|weekend|(?:(?:tomorrow|${WEEKDAY})\\s+)?(?:morning|afternoon|evening|night)|${WEEKDAY})$`,
+  'i',
+);
+/** A time, not a place: "in the morning", "for the weekend", "at 5pm", "in the next hour". */
+const NOT_A_PLACE = /^(?:(?:the|near me|me|here|outside|moment|week|weekend|rest|evenings?|mornings?|afternoons?|noon|midday|midnight|lunch(?:time)?|dinner(?:time)?|general)$|\d|(?:next|coming|an?|rest of|\w+ (?:minutes?|hours?|days?))\b)/i;
+
+/** A place without the day or time said after it; "" when that's all there is. */
+export function placeOnly(text: string): string {
+  let place = text.trim();
+  for (let last = ''; last !== place; ) {
+    last = place;
+    place = place.replace(WEATHER_WHEN, '').trim();
+  }
+  return NOT_A_PLACE.test(place) ? '' : place;
+}
+
 /** "weather in perth" → "perth". */
 export function weatherPlace(question: string): string | null {
-  const m = /\b(?:in|for|at|near)\s+(?:the\s+)?([^?.!]+?)\s*(?:today|tomorrow|tonight|now|right now|this (?:week|weekend|morning|afternoon|evening))?\s*[?.!]*$/i.exec(tidy(question));
-  const place = m?.[1]?.trim();
-  if (!place || /^(?:my|the|this|that|it|here|outside|town|city|area)\b/i.test(place) || place.length < 2) return null;
+  const t = tidy(question);
+  const m =
+    /\b(?:in|for|at|near)\s+(?:the\s+)?([^?.!]+?)\s*(?:today|tomorrow|tonight|now|right now|this (?:week|weekend|morning|afternoon|evening))?\s*[?.!]*$/i.exec(t) ??
+    /^weather\s+(?!(?:like|doing|forecast|update|report|warnings?|radar|card|app|looking|going|is|was|will|later|outside|please)\b)([^?.!]+)$/i.exec(t);
+  const place = m ? placeOnly(m[1]) : '';
+  if (!place || /^(?:my|me|us|the|this|that|it|here|outside|town|city|area)\b/i.test(place) || place.length < 2) return null;
   return place;
 }

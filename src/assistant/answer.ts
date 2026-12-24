@@ -8,7 +8,7 @@ import { launchApp } from '@/native/apps';
 import { runAsAssistant } from '@/data/requestLog';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { fitToCommand, planAction, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
+import { fitToCommand, planAction, tidy, timePlace, untilTarget, weatherPlace, type Plan } from '@/assistant/actions';
 import { buildEntities, cardIdOf, partOf, typeOfWidgetId } from '@/assistant/catalog';
 import { assistantUsesDeleted, assistantUsesTempCards, useAssistantStore } from '@/assistant/store';
 import { busRouteIn, definitionOf, dictionaryAsk, explicitSearch, flightCodeIn, mathFrom, songQuery, subjectOf, videoQuery } from '@/assistant/specifiers';
@@ -100,6 +100,7 @@ const RE_ENDS_QUESTION = /\?$/;
 const RE_OFF_WORDS = /\b(?:off|hide|disable|stop|without|no more|remove|deactivate|don'?t|do not)\b/i;
 const RE_ON_WORDS = /\b(?:on|show|enable|start|use|activate|add)\b/i;
 const RE_REMINDERS_LIST = /^reminders?$/i;
+const RE_REMIND_ME = /^remind me\s+(?!(?:what|when|where|who|which|how)\b)/i;
 
 const REFUSAL =
   'I can only work with your cards - your trains, lists and notes, the weather, the traffic, what’s playing, the time - and do things with them, like set a timer or add a task. I can’t search the web or write things.';
@@ -130,6 +131,23 @@ function focus(cardId: string, patch?: Record<string, unknown>) {
 }
 
 const firstOf = (matches: AssistantMatch[], kind: string) => matches.find((m) => m.kind === kind);
+
+const LIST_FILLER = new Set(['list', 'lists', 'the', 'my', 'our', 'a', 'to', 'of', 'and']);
+const listWords = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !LIST_FILLER.has(w));
+
+/**
+ * The to-do list a request names. `hint` is where it said ("to my shopping list"): a list whose name is only a word of the task
+ * itself ("add work boots to my shopping list", with a Work list) isn't it.
+ */
+function listNamed(matches: AssistantMatch[], text: string, hint: string): AssistantMatch | undefined {
+  const lists = matches.filter((m) => m.kind === 'list');
+  if (!hint) return lists[0];
+  const said = listWords(hint);
+  const shared = (m: AssistantMatch) => listWords(m.name).filter((w) => said.includes(w)).length;
+  const inHint = lists.filter((m) => shared(m) > 0).sort((a, b) => shared(b) - shared(a));
+  const inTask = listWords(text);
+  return inHint[0] ?? lists.find((m) => !listWords(m.name).some((w) => inTask.includes(w)));
+}
 
 function findCard(id: string): RootCard | null {
   return useRootStore.getState().cards.find((c) => c.id === id) ?? null;
@@ -308,12 +326,16 @@ function readList(matches: AssistantMatch[]): Reply {
 
 /** Add a task: to the list the question names, or the one showing. Runs as soon as it's submitted. */
 function addTask(text: string, listHint: string, matches: AssistantMatch[]): Reply {
-  const listMatch = firstOf(matches, 'list');
+  const listMatch = listNamed(matches, text, listHint);
   // No To do card yet: it holds your own tasks, so it's made for real, with this one on it.
   if (isWidgetEnabled('todo') && !useRootStore.getState().cards.some((c) => c.type === 'todo')) {
     return reply('add_task', `Add “${text}” to a new To do card`, {
       type: 'todo',
-      act: { label: 'Add it', doneSay: `Added “${text}” - there’s a To do card on Root now.`, auto: true, closes: false, run: () => void focus(useRootStore.getState().addCard('todo', withNewTask({}, text))) },
+      act: { label: 'Add it', doneSay: `Added “${text}” - there’s a To do card on Root now.`, auto: true, closes: false, run: () => {
+          // Added empty first: it may bring back the lists a deleted card kept, and the task joins them.
+          const id = useRootStore.getState().addCard('todo');
+          focus(id, withNewTask((findCard(id)?.data ?? {}) as Parameters<typeof withNewTask>[0], text));
+        } },
     });
   }
   const gate = available('add_task', 'todo', listMatch ? findCard(cardIdOf(listMatch.id)) : null);
@@ -357,7 +379,12 @@ function commandReply(command: Command, auto: boolean): Reply {
     lines: [command.sub],
     type: command.type,
     source: `With your ${nameOf(command.type)} card`,
-    act: { label: command.title, doneSay: `Done · ${command.title}`, auto, closes: !auto, run: () => runAsAssistant([command.type], async () => void (await command.run())) },
+    act: { label: command.title, doneSay: `Done · ${command.title}`, auto, closes: !auto, run: () =>
+        runAsAssistant([command.type], async () => {
+          await command.run();
+          // The sheet closes onto whichever page it was opened from: go to the card it brought up.
+          if (!auto && useRootStore.getState().focusCardId) useUiStore.getState().setCurrentPage(PageId.Root);
+        }) },
   });
 }
 
@@ -706,7 +733,7 @@ function reminderReply(plan: Extract<Plan, { kind: 'reminder' }>): Reply {
 }
 
 function taskOpReply(plan: Extract<Plan, { kind: 'task-op' }>, matches: AssistantMatch[]): Reply {
-  const listMatch = firstOf(matches, 'list');
+  const listMatch = listNamed(matches, plan.text, plan.listHint);
   const gate = available('task', 'todo', listMatch ? findCard(cardIdOf(listMatch.id)) : null);
   if ('reply' in gate) return gate.reply;
   const card = gate.card;
@@ -719,6 +746,9 @@ function taskOpReply(plan: Extract<Plan, { kind: 'task-op' }>, matches: Assistan
   const base = opener(card, { list: only ?? showing });
 
   if (plan.op === 'clear-done') {
+    if (only === null && plan.listHint && !RE_TODO_LIST_NAME.test(plan.listHint.trim())) {
+      return reply('task', `I can’t find a list called “${plan.listHint.trim()}”.`, { lines: [`Your lists: ${lists.map((l, i) => l.name.trim() || `List ${i + 1}`).join(', ')}`], unresolved: true, ...base });
+    }
     const at = only ?? showing;
     const count = lists[at].items.filter((i) => i.done).length;
     if (count === 0) return reply('task', `Nothing ticked off on ${nameOfList(at)}.`, base);
@@ -726,7 +756,8 @@ function taskOpReply(plan: Extract<Plan, { kind: 'task-op' }>, matches: Assistan
   }
 
   const wantDone = plan.op === 'undone' ? 'done' : 'open';
-  const hit = findTask(lists, plan.text, wantDone, showing, only);
+  // A list's name that was only a word of the task ("tick off work boots") doesn't rule out the other lists.
+  const hit = findTask(lists, plan.text, wantDone, showing, only) ?? (only !== null && !plan.listHint ? findTask(lists, plan.text, wantDone, showing, null) : null);
   if (!hit) {
     const left = lists[only ?? showing].items.filter((i) => !i.done).map((i) => i.text);
     return reply('task', `I can’t find “${plan.text}” on ${nameOfList(only ?? showing)}.`, { lines: left.slice(0, 5), ...base });
@@ -812,13 +843,10 @@ function listAddReply(name: string): Reply {
     auto: true,
     closes: false,
     run: () => {
-      const store = useRootStore.getState();
-      const card = store.cards.find((c) => c.type === 'todo');
+      // Added empty when there's none: it may bring back the lists a deleted card kept, and this one joins them.
+      const card = useRootStore.getState().cards.find((c) => c.type === 'todo') ?? findCard(useRootStore.getState().addCard('todo'));
       const list = { id: `l_${Date.now()}`, name, items: [] };
-      if (!card) {
-        focus(store.addCard('todo', { lists: [list], list: 0 }));
-        return;
-      }
+      if (!card) return;
       const lists = todoLists(card.data as Parameters<typeof todoLists>[0]);
       const blank = lists.length === 1 && !lists[0].name.trim() && lists[0].items.length === 0;
       focus(card.id, { lists: blank ? [list] : [...lists, list], list: blank ? 0 : lists.length, items: undefined });
@@ -976,7 +1004,7 @@ function answerFor(question: string): Reply | null {
 
 /** The command line's own forms - things only it spoke until now - that are never a question: a keyword, then what it's about. */
 const COMMAND_FORM =
-  /^(?:(?:convert|calc|calculator|stock|stocks|ticker|google|youtube|yt|wiki|wikipedia|tavily|websearch|ddg|duck|duckduckgo|flight|track|check\s*-?\s*in|checkin|news|headlines|movie|film|popcorn|scores?|sports?|stopwatch|sw|screen\s?time)\b|=|\$\s*[a-z]|[\d(][\d\s.+\-*/x×÷%()]*\s*[a-z]*\s+(?:to|in|into)\s)/i;
+  /^(?:(?:convert|calc|calculator|stock|stocks|ticker|google|youtube|yt|note|pocket|todo|wiki|wikipedia|tavily|websearch|ddg|duck|duckduckgo|flight|track|check\s*-?\s*in|checkin|news|headlines|movie|film|popcorn|scores?|sports?|stopwatch|sw|screen\s?time)\b|=|\$\s*[a-z]|[\d(][\d\s.+\-*/x×÷%()]*\s*[a-z]*\s+(?:to|in|into)\s)/i;
 
 /** Cards matching a search, one reply each (the best leads), every one a way to go and look. */
 function searchReply(q: string): Reply {
@@ -1031,6 +1059,8 @@ function answerFromModel(text: string): Reply | null {
   if (plan?.kind === 'theme') return themeReply(plan.theme);
   if (plan?.kind === 'date') return dateReply();
   if (plan?.kind === 'flirt') return flirtReply(text);
+  // A reminder with no time (or a day it can't read): said so, rather than answered as a question about your lists.
+  if (!plan && RE_REMIND_ME.test(tidy(text))) return hint('reminder_add', 'When should I remind you?', 'remind me to call mum at 5pm');
   // "Play thriller by michael jackson": whichever music app Android picks (or the user chooses) plays the best match.
   const song = songQuery(text);
   if (song) return songReply(song);
@@ -1115,6 +1145,10 @@ function answerFromModel(text: string): Reply | null {
     const fitted = cardCommand(candidate);
     if (fitted) return commandReply(fitted, false);
   }
+  // A sum the plan's patterns don't know: "20 percent off 150", "1,000 + 5".
+  const sum = mathFrom(text);
+  const worked = sum ? cardCommand(`= ${sum}`) : null;
+  if (worked) return commandReply(worked, false);
   // "Where is the 950": where that bus should be by the timetable (and live lateness, if known) - TransTrack knows.
   const busRoute = busRouteIn(text);
   if (busRoute) return transTrackReply('bus_where', routeLookup(busRoute));

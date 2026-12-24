@@ -74,7 +74,8 @@ export function trafficCommand(input: string): Command | null {
     /^(?:traffic|drive|driving|route|directions|commute|how\s+long(?:\s+(?:is\s+it|will\s+it\s+take|does\s+it\s+take))?(?:\s+to\s+(?:get|go|drive))?|eta|(?:when\s+(?:should\s+i|to|do\s+i)\s+)?leave)\s+(?:(?:from\s+(.+?)\s+)?(?:to|for)\s+)?(.+)$/i.exec(
       input,
     );
-  if (!m) return null;
+  // "How long until Friday" is a countdown, not a drive.
+  if (!m || /^(?:until|till?)\b/i.test(m[2])) return null;
   const from = m[1]?.trim();
   const to = m[2].trim().replace(/^the\s+/i, '');
   if (to.length < 2) return null;

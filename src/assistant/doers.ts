@@ -77,8 +77,10 @@ function withDone(it: TodoItem, done: boolean): TodoItem {
     for (const card of useRootStore.getState().cards) {
       if (card.type !== 'todo') continue;
       const lists = todoLists(card.data as Parameters<typeof todoLists>[0]);
-      if (lists.some((l) => l.items.some((i) => i.id === it.id))) writeLists(card.id, lists.map((l) => ({ ...l, items: l.items.map((i) => (i.id === it.id ? { ...i, alarmId } : i)) })));
+      // Still there and still to do; ticked or removed while it was being scheduled, it must not ring.
+      if (lists.some((l) => l.items.some((i) => i.id === it.id && !i.done))) return writeLists(card.id, lists.map((l) => ({ ...l, items: l.items.map((i) => (i.id === it.id ? { ...i, alarmId } : i)) })));
     }
+    void cancelTimerAlarm(alarmId);
   });
   return { ...it, done };
 }
@@ -111,12 +113,9 @@ export function clearDoneTasks(cardId: string, list: number) {
 export async function addReminder(text: string, at: number): Promise<void> {
   const alarmId = await scheduleReminderAlarm(at, text);
   const item: TodoItem = { id: `rem_${Date.now()}_${Math.floor(at % 1000)}`, text, at, done: false, alarmId };
-  const store = useRootStore.getState();
-  const card = store.cards.find((c) => c.type === 'todo');
-  if (!card) {
-    store.addCard('todo', { lists: [{ id: 'l_rem', name: REMINDERS_LIST_NAME, items: [item] }], list: 0 });
-    return;
-  }
+  // A new card can bring back the lists a deleted one kept: added empty first, then written to, so they stay.
+  const card = useRootStore.getState().cards.find((c) => c.type === 'todo') ?? freshCard(useRootStore.getState().addCard('todo'));
+  if (!card) return;
   const lists = todoLists(card.data as Parameters<typeof todoLists>[0]);
   const at0 = lists.findIndex((l) => l.name.trim().toLowerCase() === REMINDERS_LIST_NAME.toLowerCase());
   if (at0 >= 0) return writeLists(card.id, lists.map((l, i) => (i === at0 ? { ...l, items: withItem(l.items, item) } : l)));
@@ -148,7 +147,10 @@ export async function timerAction(cardId: string, op: 'pause' | 'resume' | 'rese
   } else if (op === 'resume' && typeof d.remainingMs === 'number') {
     const endsAt = Date.now() + d.remainingMs;
     write(cardId, { endsAt, remainingMs: null });
-    write(cardId, { alarmId: await scheduleTimerAlarm(endsAt, 'Timer') });
+    const alarmId = await scheduleTimerAlarm(endsAt, 'Timer');
+    // Paused, reset or deleted while it was being scheduled: it must not ring.
+    if ((freshCard(cardId)?.data as TimerData | undefined)?.endsAt !== endsAt) return void cancelTimerAlarm(alarmId);
+    write(cardId, { alarmId });
   } else if (op === 'reset') {
     void cancelTimerAlarm(d.alarmId);
     write(cardId, { endsAt: null, remainingMs: null, alarmId: null });

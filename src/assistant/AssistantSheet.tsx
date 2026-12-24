@@ -72,6 +72,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   const [listening, setListening] = useState(false);
   const stopListening = useRef<(() => void) | null>(null);
   const spokenQuestion = useRef<string | null>(null);
+  const alive = useRef(true);
   const [canSpeak] = useState(() => voiceAvailable());
   // A fresh handful of things to try each time the sheet opens, only for cards that are on.
   const [examples] = useState(() => pickSuggestions(8, Math.random()));
@@ -187,6 +188,8 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
     setListening(true);
     const stop = await listen({
       onText: (heard, final) => {
+        // Heard for a sheet that has closed: a question here would act a second time.
+        if (!alive.current) return;
         setQuery(heard);
         if (final && heard.trim()) submit(heard, true);
       },
@@ -195,6 +198,11 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
         setListening(false);
       },
     });
+    // Closed while the microphone was being asked for.
+    if (!alive.current) {
+      cancelListening();
+      return;
+    }
     if (!stop) {
       setListening(false);
       return;
@@ -203,13 +211,14 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   };
 
   // Closing the sheet stops listening and talking.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
       cancelListening();
       stopSpeaking();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const Icon = reply?.type ? WIDGETS[reply.type].Icon : Sparkles;
   const act = reply?.act && !finished && !busy ? reply.act : null;

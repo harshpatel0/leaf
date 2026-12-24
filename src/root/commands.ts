@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import { Sparkles, type LucideIcon } from 'lucide-react-native';
 
 import { ask } from '@/assistant/answer';
+import { placeOnly } from '@/assistant/actions';
 import { cardSearchQuery, searchCards } from '@/assistant/search';
 import { cardKindNamed } from '@/assistant/topics';
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
@@ -29,7 +30,7 @@ import { searchPlaces } from '@/root/widgets/weather/api';
 import { CITIES, cityFor, DEFAULT_ZONES, partsIn } from '@/root/widgets/WorldTimeWidget';
 import { evaluate, formatNumber } from '@/utils/calc';
 import { mediaLine } from '@/utils/mediaArtist';
-import { scheduleTimerAlarm } from '@/utils/timerAlarm';
+import { cancelTimerAlarm, scheduleTimerAlarm } from '@/utils/timerAlarm';
 import { pad } from '@/utils/formatTime';
 
 /**
@@ -56,9 +57,11 @@ export interface Command {
 
 // Regexes are built once here, not on every keystroke (none is global except RE_DURATION_PART, which matchAll copies).
 const RE_DURATION_PLAIN = /^\d+(\.\d+)?$/;
-const RE_DURATION_PART = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?)\b/g;
-const RE_WEATHER = /^(?:weather|w)\s+(?:in\s+)?(.+)$/i;
-const RE_FLIGHT = /^(flight|track|check\s*-?\s*in|checkin)\s+(.+)$/i;
+const RE_DURATION_PART = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])/g;
+const RE_SPOKEN_COUNT = /\b(half(?:\s+an?)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)(\s+and\s+a\s+half)?[\s-]+(?=(?:hours?|minutes?|mins?|seconds?)\b)/g;
+const SPOKEN_COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30 };
+const RE_WEATHER = /^(?:weather|w)\s+(?:(?:in|for|at)\s+)?(.+)$/i;
+const RE_FLIGHT = /^(flight|track|check\s*-?\s*in|checkin)\s+(?:(?:to|for|on|my|the)\s+)*(?:flight\s+)?(.+)$/i;
 const RE_CHECK = /check/i;
 const RE_TIMER = /^(?:timer|t)\s+(.+)$/i;
 const RE_STOPWATCH = /^(stopwatch|sw)$/i;
@@ -70,18 +73,22 @@ const RE_SCREENTIME = /^(screen ?time|usage)$/i;
 const RE_CALC_PREFIX = /^(?:calc|calculator|=)\s*(.+)$/i;
 const RE_MATHS_ONLY = /^[\d\s.+\-*/x×÷%()]+$/i;
 const RE_MATHS_OP = /\d\s*[+\-*/x×÷%]\s*[\d(]/i;
-const RE_CONVERT = /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*([a-z°$€£¥/]+(?:\s[a-z]+)?)\s+(?:to|in|into|->|→)\s+([a-z°$€£¥/²]+(?:\s[a-z]+)?)$/i;
+const RE_CONVERT = /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*([a-z°$€£¥/²]+[23]?(?:\s[a-z]+)?)\s+(?:to|in|into|->|→)\s+([a-z°$€£¥/²]+[23]?(?:\s[a-z]+)?)$/i;
 const RE_TIME_START = /^(what\s+)?time\b/i;
 const RE_TIME_PREFIX = /^(what\s+)?time(\s+is\s+it)?/i;
+/** "what time is my next train", "what time should I leave": about a time, not the time in a place. */
+const RE_TIME_NOT_PLACE = /^\s*(?:is|are|am|do|does|did|should|will|would|can|could|was|were|has|have|left|remaining|until|till|to|my|the|for)\b/i;
 const RE_TIME_SPLIT = /\s*(?:,|&|\band\b|\btime\b|\bin\b)\s*/i;
 const RE_NOTE = /^note\s+(.+)$/i;
 const RE_POCKET = /^pocket\s+(.+)$/i;
-const RE_TODO = /^(?:todo|to do|task|remind me to)\s+(.+)$/i;
-const RE_STOCK = /^(?:(?:stock|stocks|ticker)\s+|\$\s*)([a-z0-9.^=-]{1,12})$/i;
+// "to do list" is the card, not a task called "list".
+const RE_TODO = /^(?:todo|to do|task|remind me to)\s+(?!lists?$)(.+)$/i;
+const RE_STOCK = /^(?:(?:stock|stocks|ticker)\s+|\$\s*(?=[a-z^]))([a-z0-9.^=-]{1,12})$/i;
 const RE_WEB = /^(google|g|youtube|yt)\s+(.+)$/i;
 const RE_NO = /^(?:no|nope|say no|give me a no|how (?:do i|to|can i) say no|an? excuse)[?.!]*$/i;
 const RE_NEWS = /^(?:news|headlines)(?:\s+(?:from\s+|on\s+)?(.+))?$/i;
-const RE_POPCORN = /^(?:movie|film|show|tv|series|anime|popcorn|watch|look up)\s+(.+)$/i;
+// "show me the weather", "show my notes" are for the cards, not titles.
+const RE_POPCORN = /^(?:movie|film|show(?!\s+(?:me|my)\b)|tv|series|anime|popcorn|watch|look up)\s+(.+)$/i;
 const RE_SPORTS = /^(?:scores?|sports?|results?|fixtures?)(?:\s+(?:for\s+)?(.+))?$|^(.+?)\s+(?:scores?|results?|fixtures?|game|match)$/i;
 const RE_ADD_CARD = /^(?:add|new)\s+(?:a\s+|an\s+|the\s+|my\s+)?(.+?)$/i;
 const RE_ASSISTANT_SHORT = /^(help|hi|hello|hey|thanks)$/i;
@@ -99,9 +106,23 @@ function openCard(type: WidgetType, patch: Record<string, unknown>, pick?: (card
   return id;
 }
 
+/** The card of a kind, or a new one. Added empty: a new card can bring back what a deleted one kept, so read it before adding to it. */
+function cardOf(type: WidgetType): RootCard | undefined {
+  const find = () => useRootStore.getState().cards.find((c) => c.type === type);
+  if (!find()) useRootStore.getState().addCard(type);
+  return find();
+}
+
 /** "5m", "1h30m", "90s", "1.5 h", "10 min", "5" (minutes) → ms. */
 function parseDuration(text: string): number | null {
-  const t = text.trim().toLowerCase();
+  const t = text
+    .trim()
+    .toLowerCase()
+    // "an hour and a half", "ten minutes", "half an hour", "1h30" said in figures.
+    .replace(/\b(hours?|minutes?)\s+and\s+a\s+half\b/g, (_all, unit: string) => `${unit} ${unit.startsWith('h') ? '30 min' : '30 s'}`)
+    .replace(/(\d)\s+and\s+a\s+half\b/g, '$1.5')
+    .replace(RE_SPOKEN_COUNT, (_all, count: string, half?: string) => `${(count.startsWith('half') ? 0.5 : SPOKEN_COUNT[count]) + (half ? 0.5 : 0)} `)
+    .replace(/(\d\s*(?:h|hr|hrs|hours?))\s*(\d{1,2})$/, '$1 $2 min');
   if (RE_DURATION_PLAIN.test(t)) return parseFloat(t) * 60_000;
   let total = 0;
   let found = false;
@@ -122,6 +143,11 @@ function formatDuration(ms: number): string {
   return [h ? `${h} h` : '', m ? `${m} min` : '', sec ? `${sec} s` : ''].filter(Boolean).join(' ') || '0 s';
 }
 
+/** A result as the calculator reads one back. */
+function plainNumber(value: number): string {
+  return Number(value.toPrecision(10)).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }).replace(/-/g, '−');
+}
+
 /** Typed maths → the calculator's symbols. */
 function toCalc(expr: string): string {
   return expr.replace(/\*/g, '×').replace(/[xX]/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/\s+/g, '');
@@ -135,6 +161,7 @@ const UNIT_ALIASES: Record<string, string> = {
   celsius: 'c', '°c': 'c', fahrenheit: 'f', '°f': 'f', kelvin: 'k', litre: 'l', litres: 'l', liter: 'l', liters: 'l',
   micrometre: 'um', micrometres: 'um', micron: 'um', microns: 'um', milligram: 'mg', milligrams: 'mg', carat: 'ct', carats: 'ct', tons: 'ton',
   centilitre: 'cl', centilitres: 'cl', centiliter: 'cl', centiliters: 'cl', decilitre: 'dl', decilitres: 'dl', pint: 'pt', pints: 'pt', ukpint: 'imppt', ukpints: 'imppt', 'uk pint': 'imppt', 'uk pints': 'imppt', imperialpint: 'imppt', schooners: 'schooner', middy: 'middy', middies: 'middy', quart: 'qt', quarts: 'qt',
+  cups: 'cup', gallon: 'gal', gallons: 'gal', 'fluid ounce': 'floz', 'fluid ounces': 'floz',
   'ft/s': 'fts', fps: 'fts', sqm: 'm2', 'm²': 'm2', 'km²': 'km2', 'cm²': 'cm2', 'ft²': 'ft2', sqft: 'ft2', acre: 'ac', acres: 'ac', hectare: 'ha', hectares: 'ha',
   b: 'byte', kilobyte: 'kb', kilobytes: 'kb', megabyte: 'mb', megabytes: 'mb', gigabyte: 'gb', gigabytes: 'gb', terabyte: 'tb', terabytes: 'tb', petabyte: 'pb', petabytes: 'pb',
   sec: 's', secs: 's', second: 's', millisecond: 'msec', milliseconds: 'msec', minute: 'min', mins: 'min', hour: 'h', hr: 'h', hrs: 'h',
@@ -157,7 +184,7 @@ function findUnit(word: string): { category: Exclude<ConverterCategory, 'currenc
   return null;
 }
 
-const CURRENCY_ALIASES: Record<string, string> = { $: 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY', dollars: 'USD', euros: 'EUR', pounds: 'GBP' };
+const CURRENCY_ALIASES: Record<string, string> = { $: 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY', dollars: 'USD', euro: 'EUR', euros: 'EUR', pounds: 'GBP', yen: 'JPY' };
 
 function findCurrency(word: string): string | null {
   if (CURRENCY_ALIASES[word.toLowerCase()]) return CURRENCY_ALIASES[word.toLowerCase()];
@@ -173,6 +200,21 @@ function findZone(name: string): string | null {
 }
 
 
+/** Places typed one after another ("nairobi perth", "new york tokyo"), when every word belongs to a city in the list; else the name as it is. */
+function splitCities(name: string): string[] {
+  if (findZone(name)) return [name];
+  const words = name.split(/\s+/);
+  const out: string[] = [];
+  for (let i = 0; i < words.length; ) {
+    let len = Math.min(4, words.length - i);
+    while (len > 0 && !findZone(words.slice(i, i + len).join(' '))) len--;
+    if (len === 0) return [name];
+    out.push(words.slice(i, i + len).join(' '));
+    i += len;
+  }
+  return out;
+}
+
 // --- the commands ------------------------------------------------------------
 
 type Parser = (input: string) => Command | null;
@@ -180,7 +222,9 @@ type Parser = (input: string) => Command | null;
 const weather: Parser = (input) => {
   const m = RE_WEATHER.exec(input);
   if (!m) return null;
-  const place = m[1].trim();
+  const place = placeOnly(m[1]);
+  // "weather today", "weather tomorrow": no place named, so the card you have.
+  if (!place) return card('weather');
   return {
     key: `weather:${place}`,
     type: 'weather',
@@ -200,6 +244,8 @@ const weather: Parser = (input) => {
 const flight: Parser = (input) => {
   const m = RE_FLIGHT.exec(input);
   if (!m || !parseQuery(m[2])) return null;
+  // Several words with no number ("flight to sydney", "track my parcel") aren't a flight.
+  if (!/[\d-]/.test(m[2]) && /\s/.test(input.slice(m[1].length).trim())) return null;
   const code = m[2].trim().toUpperCase();
   const checkin = RE_CHECK.test(m[1]);
   return {
@@ -231,6 +277,9 @@ const timer: Parser = (input) => {
         return typeof (card.data as { endsAt?: number | null }).endsAt !== 'number';
       });
       const alarmId = await scheduleTimerAlarm(endsAt, 'Timer');
+      // Paused, reset or deleted while it was being scheduled: it must not ring.
+      const current = useRootStore.getState().cards.find((c) => c.id === id)?.data as { endsAt?: number | null } | undefined;
+      if (current?.endsAt !== endsAt) return void cancelTimerAlarm(alarmId);
       useRootStore.getState().updateCardData(id, { alarmId });
     },
   };
@@ -244,7 +293,7 @@ const stopwatch: Parser = (input) => {
     title: 'Start the stopwatch',
     sub: 'From zero',
     run: () => {
-      openCard('stopwatch', { startedAt: Date.now(), accumulatedMs: 0, laps: [] });
+      openCard('stopwatch', { startedAt: Date.now(), accumulatedMs: 0, laps: [], lapNames: [] });
     },
   };
 };
@@ -355,7 +404,8 @@ const calc: Parser = (input) => {
     title: `${expr} = ${answer}`,
     sub: 'Opens it in the Calculator',
     run: () => {
-      openCard('calculator', { expr: String(value), last: `${expr} = ${answer}` });
+      // The calculator's own minus, and no exponent: what it can go on working with.
+      openCard('calculator', { expr: plainNumber(value), last: `${expr} = ${answer}` });
     },
   };
 };
@@ -383,7 +433,9 @@ const convert: Parser = (input) => {
   }
   const from = findCurrency(m[2]);
   const to = findCurrency(m[3]);
-  if (!from || !to || fromUnit || toUnit) return null;
+  // "100 pounds to euros": pounds are money beside a currency, though they're a weight too.
+  const unitOnly = (unit: unknown, word: string) => !!unit && !CURRENCY_ALIASES[word.toLowerCase()];
+  if (!from || !to || unitOnly(fromUnit, m[2]) || unitOnly(toUnit, m[3])) return null;
   return {
     key: `currency:${amount}:${from}:${to}`,
     type: 'converter',
@@ -399,11 +451,13 @@ const convert: Parser = (input) => {
 
 const time: Parser = (input) => {
   if (!RE_TIME_START.test(input)) return null;
-  const names = input
-    .replace(RE_TIME_PREFIX, '')
+  const asked = input.replace(RE_TIME_PREFIX, '').replace(/[?!.]+$/, '');
+  if (RE_TIME_NOT_PLACE.test(asked)) return null;
+  const names = asked
     .split(RE_TIME_SPLIT)
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .flatMap(splitCities);
   if (names.length === 0) return null;
   const known = names.map((name) => ({ name, zone: findZone(name) }));
   const now = Date.now();
@@ -426,7 +480,7 @@ const time: Parser = (input) => {
       );
       const typed = zones.filter((z): z is string => !!z);
       if (typed.length === 0) return;
-      const card = useRootStore.getState().cards.find((c) => c.type === 'worldtime');
+      const card = cardOf('worldtime');
       const existing = (card?.data as { zones?: string[] })?.zones ?? DEFAULT_ZONES;
       openCard('worldtime', { zones: [...typed, ...existing.filter((z) => !typed.includes(z))] });
     },
@@ -443,7 +497,7 @@ const pocket: Parser = (input) => {
     title: `Pocket: ${text}`,
     sub: 'Save it to your Pocket',
     run: () => {
-      const card = useRootStore.getState().cards.find((c) => c.type === 'pocket');
+      const card = cardOf('pocket');
       openCard('pocket', withPocketItem((card?.data ?? {}) as Parameters<typeof withPocketItem>[0], text));
     },
   };
@@ -460,7 +514,7 @@ const note: Parser = (input) => {
     sub: 'A new page in Notes',
     run: () => {
       // A new page on the notes card (or a new card with it as page 1).
-      const card = useRootStore.getState().cards.find((c) => c.type === 'notes');
+      const card = cardOf('notes');
       openCard('notes', withNewPage((card?.data ?? {}) as Parameters<typeof withNewPage>[0], text));
     },
   };
@@ -476,7 +530,7 @@ const todo: Parser = (input) => {
     title: `To do: ${text}`,
     sub: 'Added to your list',
     run: () => {
-      const card = useRootStore.getState().cards.find((c) => c.type === 'todo');
+      const card = cardOf('todo');
       openCard('todo', withNewTask((card?.data ?? {}) as Parameters<typeof withNewTask>[0], text));
     },
   };
@@ -486,6 +540,8 @@ const stock: Parser = (input) => {
   // "stocks" alone is the card (see `card`), not a ticker called S.
   const m = RE_STOCK.exec(input);
   if (!m) return null;
+  // "stock market", "stocks today" are the card too.
+  if (/^(?:markets?|prices?|today|now)$/i.test(m[1])) return card('stocks');
   const symbol = m[1].toUpperCase();
   return {
     key: `stock:${symbol}`,
@@ -493,7 +549,7 @@ const stock: Parser = (input) => {
     title: `Follow ${symbol}`,
     sub: 'Adds it to Stocks',
     run: () => {
-      const card = useRootStore.getState().cards.find((c) => c.type === 'stocks');
+      const card = cardOf('stocks');
       const symbols = (card?.data as { symbols?: string[] })?.symbols ?? ['^GSPC', 'AAPL', 'BTC-USD'];
       openCard('stocks', { symbols: symbols.includes(symbol) ? symbols : [symbol, ...symbols], checkedAt: undefined });
     },

@@ -389,7 +389,7 @@ export function dictionaryLookup(language: string, word: string | null): Lookup 
     name: word ? `“${word}” in ${label}` : `a ${label} word of the day`,
     run: async () => {
       if (word === null) {
-        const day = Math.floor((Date.now() + 8 * 3600_000) / 86_400_000);
+        const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60_000) / 86_400_000);
         const picked = await pickWord(language, day * 31, false);
         if (!picked) return null;
         return { say: `${picked.word}${picked.roman ? ` (${picked.roman})` : ''}`, lines: [picked.gloss, ...picked.more.slice(0, 2)], keep: { lang: language }, keepType: 'dictionary' };
