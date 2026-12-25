@@ -1,0 +1,80 @@
+diff --git a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp b/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
+index 2db064ce01b7c96533c14fb869af6f4183f4c09a..7ac945ada01a30f2006773d12371a8dbfaac3613 100644
+--- a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
++++ b/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
+@@ -46,7 +46,7 @@ jsi::Value AnimatedPropsRegistry::getUpdatesOlderThanTimestamp(
+     const double timestamp,
+     const double cleanupTimestamp) {
+   react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+-  removeUpdatesOlderThanTimestamp(cleanupTimestamp);
++  removeUpdatesOlderThanTimestamp(cleanupTimestamp, timestamp);
+ 
+   std::vector<std::pair<Tag, std::reference_wrapper<const folly::dynamic>>> updates;
+ 
+@@ -60,6 +60,12 @@ jsi::Value AnimatedPropsRegistry::getUpdatesOlderThanTimestamp(
+   const jsi::Array array(rt, updates.size());
+   size_t i = 0;
+   for (const auto &[viewTag, styleProps] : updates) {
++    // Handed to React now (or already, and this keeps when that was).
++    const auto viewTimestamp = timestampMap_.at(viewTag);
++    const auto handed = handedOverMap_.find(viewTag);
++    if (handed == handedOverMap_.end() || handed->second.first != viewTimestamp) {
++      handedOverMap_[viewTag] = {viewTimestamp, timestamp};
++    }
+     const jsi::Object item(rt);
+     item.setProperty(rt, "viewTag", viewTag);
+     item.setProperty(rt, "styleProps", jsi::valueFromDynamic(rt, styleProps.get()));
+@@ -69,11 +75,19 @@ jsi::Value AnimatedPropsRegistry::getUpdatesOlderThanTimestamp(
+   return jsi::Value(rt, array);
+ }
+ 
+-void AnimatedPropsRegistry::removeUpdatesOlderThanTimestamp(const double timestamp) {
++// Only what React was given goes, and only once it has had time to render it. With JS paused (the app left right after an
++// animation) nothing had been handed over by the time an update was old enough, so it was lost and the view went back to its
++// earlier props.
++void AnimatedPropsRegistry::removeUpdatesOlderThanTimestamp(const double timestamp, const double settledTimestamp) {
++  const double timeToRender = settledTimestamp - timestamp;
+   for (auto it = timestampMap_.begin(); it != timestampMap_.end();) {
+     const auto viewTag = it->first;
+     const auto viewTimestamp = it->second;
+-    if (viewTimestamp < timestamp) {
++    const auto handed = handedOverMap_.find(viewTag);
++    const bool isInReact = handed != handedOverMap_.end() && handed->second.first == viewTimestamp &&
++        settledTimestamp - handed->second.second >= timeToRender;
++    if (viewTimestamp < timestamp && isInReact) {
++      handedOverMap_.erase(handed);
+       it = timestampMap_.erase(it);
+       updatesRegistry_.erase(viewTag);
+     } else {
+@@ -85,6 +99,7 @@ void AnimatedPropsRegistry::removeUpdatesOlderThanTimestamp(const double timesta
+ void AnimatedPropsRegistry::removeTag(const Tag tag) {
+   updatesRegistry_.erase(tag);
+   timestampMap_.erase(tag);
++  handedOverMap_.erase(tag);
+ }
+ 
+ } // namespace reanimated
+diff --git a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.h b/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.h
+index 2197eec76c6fbf4883a404efb591d3bed795d83b..1b87d228285a98e6107be1bfb9bdc8deaeef7325 100644
+--- a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.h
++++ b/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.h
+@@ -7,6 +7,7 @@
+ #include <memory>
+ #include <string>
+ #include <unordered_map>
++#include <utility>
+ #include <vector>
+ 
+ namespace reanimated {
+@@ -20,8 +21,10 @@ class AnimatedPropsRegistry : public UpdatesRegistry {
+ 
+  private:
+   std::unordered_map<Tag, double> timestampMap_;
++  /// The timestamp of the update last handed to React, and when (as the settled timestamp of that call).
++  std::unordered_map<Tag, std::pair<double, double>> handedOverMap_;
+ 
+-  void removeUpdatesOlderThanTimestamp(double timestamp);
++  void removeUpdatesOlderThanTimestamp(double timestamp, double settledTimestamp);
+   void removeTag(Tag tag) override;
+ };
+ 
