@@ -156,6 +156,10 @@ From the computer:
 
 LeafDesk asks for it (`glance`) once a minute, and when something changes, but only while a window that shows it can be seen. The phone puts it together then, from the same sources as on Tiles and with what you've switched off left out (`src/desk/features/readGlance.ts`). It asks nothing of the internet for this. Messages, missed calls, parcels and other apps aren't in it, since LeafDesk has those as notifications. Codes, live notifications and what's playing need the `notifications` permission. Dismissing one, which needs `edit`, takes it off the phone's too.
 
+### Apps
+
+`apps` gives your apps with their names and icons, your pinned tiles and folders, and the drawers on Tiles, for any paired computer. Apps you've hidden aren't in it, nor are shortcuts. LeafDesk asks when it shows them and when the phone says `apps` changed, and keeps none of it. Icons are asked for with `image`, though not over Bluetooth, where there'd be too many. An app opens on the phone's screen or the desktop view, by scrcpy, or on the phone itself with `openApp`, which needs `edit` and is the only way for a web app. In a narrow window they're on a page of their own.
+
 ## Files
 
 Moving a file is between the Rust core and the phone's native code. It never passes through the window, or JS on the phone. The computer picks each transfer's `id`, and everything about it carries that id.

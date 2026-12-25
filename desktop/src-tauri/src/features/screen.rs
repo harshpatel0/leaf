@@ -35,6 +35,8 @@ pub struct Target {
     name: String,
     /// A desktop beside the phone's own screen, instead of that.
     desktop: bool,
+    /// An app to open there, by its package.
+    app: Option<String>,
     size: u16,
     /// Millions of bits a second.
     rate: u32,
@@ -141,9 +143,26 @@ pub async fn screen_pair(screens: State<'_, Screens>, locks: State<'_, Locks>, c
 #[tauri::command]
 pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: State<'_, Locks>, target: Target) -> Result<(), String> {
     locks.check(Area::Screen)?;
+    if target.app.as_deref().is_some_and(|name| !is_package(name)) {
+        return Err("That app can’t be opened from here".into());
+    }
     if let Some(window) = app.get_webview_window(WINDOW) {
         let same = lock(&screens.inner).target.as_ref().is_some_and(|before| before.hardware == target.hardware && before.desktop == target.desktop);
         if same {
+            if let Some(name) = target.app {
+                let control = {
+                    let mut inner = lock(&screens.inner);
+                    let control = inner.live.as_ref().map(|live| live.control.clone());
+                    // Still connecting: it's opened once that's done.
+                    if let (None, Some(target)) = (&control, &mut inner.target) {
+                        target.app = Some(name.clone());
+                    }
+                    control
+                };
+                if let Some(control) = control {
+                    control.send(&[Input::App { name }]).await?;
+                }
+            }
             let _ = window.unminimize();
             return window.set_focus().map_err(|e| e.to_string());
         }
@@ -174,6 +193,11 @@ pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: Sta
 fn desktop_size(app: &AppHandle) -> (f64, f64) {
     let screen = app.primary_monitor().ok().flatten().map(|monitor| monitor.size().to_logical::<f64>(monitor.scale_factor()));
     screen.map_or((1280.0, 800.0), |screen| ((screen.width * 0.8).min(1600.0), (screen.height * 0.8).min(1000.0)))
+}
+
+/// A name for an app and nothing else: scrcpy gives some other signs a meaning.
+fn is_package(name: &str) -> bool {
+    name.len() < 256 && name.contains('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
 }
 
 fn target(screens: &Screens) -> Result<Target, String> {
@@ -213,7 +237,14 @@ pub async fn start_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, 
         let why = screen.play(move |piece| pieces.send(InvokeResponseBody::Raw(piece)).is_ok()).await;
         let _ = to.send(InvokeResponseBody::Json(serde_json::json!({ "ended": why }).to_string()));
     });
-    lock(&screens.inner).live = Some(Live { serial, control, playing });
+    let app = {
+        let mut inner = lock(&screens.inner);
+        inner.live = Some(Live { serial, control: control.clone(), playing });
+        inner.target.as_mut().and_then(|target| target.app.take())
+    };
+    if let Some(name) = app {
+        control.send(&[Input::App { name }]).await?;
+    }
     Ok(())
 }
 
@@ -278,4 +309,17 @@ pub fn stop(app: &AppHandle) {
     let screens = app.state::<Screens>();
     lock(&screens.inner).live = None;
     tauri::async_runtime::block_on(screens.adb.stop());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_package;
+
+    #[test]
+    fn only_packages_are_opened() {
+        assert!(is_package("com.example.some_app2"));
+        for name in ["?clock", "+com.example.app", "clock", "com.example.app; reboot", "web:com.example/1"] {
+            assert!(!is_package(name), "{name}");
+        }
+    }
 }

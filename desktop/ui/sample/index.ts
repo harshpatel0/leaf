@@ -2,7 +2,7 @@ import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct
 
 import type { Commands, Guard, Host, HostEvent, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
 
-import { ALBUMS, CARDS, FOLDERS, GLANCE, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
+import { ALBUMS, CARDS, FOLDERS, APPS, GLANCE, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
 import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, throughPhone } from './sources';
 
 /**
@@ -24,7 +24,7 @@ let fast = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], glances: 0, sharing: false, kept: null as string | null };
+const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
@@ -82,6 +82,11 @@ function answerTo(asked: Ask): unknown {
       return { on: true, try: ['What’s the weather?', 'Add milk to my list'] };
     case 'say':
       return asked.question.includes('weather') ? { ...SAID, say: 'It’s 31° and mostly clear in Perth.', card: 'sample_weather', cardLabel: 'Open weather' } : asked.question.includes('milk') ? { ...SAID, say: 'Add “milk” to your list?', offers: [{ id: 'milk', label: 'Add it' }] } : null;
+    case 'apps':
+      return APPS;
+    case 'openApp':
+      done.opened.push(asked.app);
+      return true;
     case 'glance':
       done.glances++;
       glance = glance.filter((item) => item.id !== asked.dismiss);

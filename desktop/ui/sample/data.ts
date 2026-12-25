@@ -1,4 +1,4 @@
-import type { DeskAlbum, DeskCard, DeskFile, DeskGlance, DeskLook, DeskNotification, DeskPhoneStatus, DeskPhoto } from '@/desk/format';
+import type { DeskAlbum, DeskApps, DeskCard, DeskFile, DeskGlance, DeskLook, DeskNotification, DeskPhoneStatus, DeskPhoto } from '@/desk/format';
 
 const now = Date.now();
 const day = 86_400_000;
@@ -85,4 +85,16 @@ export const FOLDERS: Record<string, DeskFile[]> = {
   '': ['Pictures', 'Download', 'DCIM', 'Documents', 'Music'].map(folder),
   Download: [file('Rottnest map.png', 900_000), file('Quokka.mp4', 21_000_000), file('Ferry tickets.pdf', 184_000), file('track 10.mp3', 8_100_000), file('track 9.mp3', 7_400_000), folder('Receipts')],
   'Download/Receipts': [],
+};
+
+const APP_NAMES = ['Bom Weather', 'Calculator', 'Calendar', 'Camera', 'Chrome', 'Clock', 'Contacts', 'Files', 'Gmail', 'Keep Notes', 'Maps', 'Messages', 'Phone', 'Photos', 'Play Store', 'Signal', 'Spotify', 'TransTrack', 'Wallet with quite a long name', 'YouTube'];
+const packageOf = (name: string) => `com.sample.${name.toLowerCase().replace(/[^a-z]/g, '')}`;
+
+export const APPS: DeskApps = {
+  apps: [...APP_NAMES.map((name) => ({ app: packageOf(name), name })), { app: 'web:com.sample.chrome/1', name: 'Zed (web app)', web: true }],
+  pinned: ['Phone', 'Messages', 'Camera'].map(packageOf).map((app): DeskApps['pinned'][number] => app).concat({ folder: 'f1', name: 'Travel', apps: ['Maps', 'TransTrack', 'Bom Weather'].map(packageOf) }),
+  drawers: [
+    { id: 'd1', name: 'Social', icon: 'social', apps: ['Signal', 'Gmail'].map(packageOf) },
+    { id: 'd2', name: 'From a newer Leaf', icon: 'something', apps: ['Spotify', 'YouTube'].map(packageOf) },
+  ],
 };

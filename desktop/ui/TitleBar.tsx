@@ -13,12 +13,10 @@ import { IconButton } from './parts/IconButton';
 import { openMenu } from './parts/Menu';
 import { pressed, type Mouse } from './parts/mouse';
 import { TitleText } from './parts/TitleText';
-import { NARROW, WIDE } from './parts/widths';
+import { NARROW, TIGHT, WIDE } from './parts/widths';
 import { openSettings } from './Settings';
 
 export const TITLE_HEIGHT = 52;
-/** Below this the settings are only in the phone's menu, or the buttons would run into each other. */
-const TIGHT = 600;
 
 /** Dragging it moves the window (Tauri looks for this by name), apart from the buttons on it. */
 const drag = { dataSet: { tauriDragRegion: 'deep' } } as object;
@@ -30,7 +28,7 @@ export function TitleBar({ running, pairing, onPair }: { /** Started, and not lo
   const { width } = useWindowDimensions();
   const phone = link.phones.find((p) => p.id === link.phone);
   const here = running && connected(link);
-  const pages = here && !pairing ? FEATURES.flatMap(({ name, page }) => (page && link.may.includes(page.permission) ? [{ name, ...page }] : [])) : [];
+  const pages = here && !pairing ? FEATURES.flatMap(({ name, page }) => (page && !(page.narrow && width >= NARROW) && (!page.permission || link.may.includes(page.permission)) ? [{ name, ...page }] : [])) : [];
 
   const phoneMenu = (event: Mouse) => {
     if (!phone) return;

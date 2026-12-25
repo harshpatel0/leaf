@@ -5,6 +5,8 @@ import { persist } from 'zustand/middleware';
 export interface Prefs {
   /** What pressing a file does: puts it on the clipboard to paste elsewhere, or only saves it. */
   taking: 'copy' | 'download';
+  /** Where pressing an app opens it. */
+  opensIn: 'screen' | 'desktop';
   screen: {
     quality: 'sharp' | 'balanced' | 'light';
     /** Its sound plays here. */
@@ -14,4 +16,4 @@ export interface Prefs {
   };
 }
 
-export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', screen: { quality: 'balanced', sound: true, dark: false } }), { name: 'leafdesk' }));
+export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', opensIn: 'screen', screen: { quality: 'balanced', sound: true, dark: false } }), { name: 'leafdesk' }));

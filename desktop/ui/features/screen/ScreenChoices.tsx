@@ -14,7 +14,7 @@ export const QUALITY: Record<Prefs['screen']['quality'], { size: number; rate: n
 
 /** In LeafDesk's settings. */
 export function ScreenChoices() {
-  const { screen } = usePrefs();
+  const { screen, opensIn } = usePrefs();
   const set = (more: Partial<Prefs['screen']>) => usePrefs.setState({ screen: { ...screen, ...more } });
   return (
     <View style={styles.all}>
@@ -28,6 +28,16 @@ export function ScreenChoices() {
         ]}
         chosen={screen.quality}
         onChoose={(quality) => set({ quality })}
+      />
+      <Choices
+        title="Open apps in"
+        about="When you press one of your phone’s apps. A right click has the others."
+        choices={[
+          { id: 'screen', label: 'Your phone’s screen', about: 'As if you’d opened it on your phone' },
+          { id: 'desktop', label: 'Desktop view', about: 'Beside what’s on your phone. Not every phone can' },
+        ]}
+        chosen={opensIn}
+        onChoose={(where) => usePrefs.setState({ opensIn: where })}
       />
       <Row variant="toggle" label="Play its sound here" description="Instead of on your phone. Android 11 or later" value={screen.sound} onValueChange={(sound) => set({ sound })} />
       <Row variant="toggle" label="Turn off its own screen" description="Your phone stays dark while you use it from here" value={screen.dark} onValueChange={(dark) => set({ dark })} />

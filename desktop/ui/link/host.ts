@@ -66,6 +66,8 @@ export interface ScreenTarget {
   name: string;
   /** A desktop beside the phone's own screen, instead of that. */
   desktop: boolean;
+  /** Opens this app there, by its package. */
+  app: string | null;
   /** The picture's longer side. 0: as it is on the phone. */
   size: number;
   /** Millions of bits a second. */

@@ -6,7 +6,7 @@ A desktop companion for Leaf, modelled on Blloc's BllocDesk.
 
 - **Built, over WiFi, and Bluetooth for small things:** pairing, cards, notifications, clipboard, phone status, photos and albums, playing videos, a file explorer, Leaf Assistant, and Leaf's look with its wallpaper.
 - **Bluetooth differs from the plan:** the phone advertises, under a name that keeps changing, and the computer listens. Windows, macOS and Linux can all do that half. Android waking Leaf when a computer is near (CompanionDeviceManager) isn't built.
-- **Not built:** USB, screen mirroring, launching apps, unlocking, installing Leaf, the Tiles and Drawer pages, trusted networks, and the connection log.
+- **Not built:** USB as a full transport, installing Leaf, trusted networks, and the connection log.
 
 Explored 2026-09-30, with decisions added 2026-10-03 and 2026-10-05. Exported 2026-12-25 from the planning notes. Where a later decision replaced an earlier one, the later one is in the main text and the earlier one is listed under [Superseded and rejected](#superseded-and-rejected). Technical claims here (versions, file counts, platform behaviour) date from early October 2026, so check them before relying on them.
 

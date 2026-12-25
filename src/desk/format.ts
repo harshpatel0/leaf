@@ -143,6 +143,26 @@ export interface DeskReply {
  * What a computer can ask: what goes with each question, and what comes back. Those up to `recent` are answered by
  * modules/desk-module (DeskShare.kt), not in JS.
  */
+/** An app on the phone. `icon`: to ask for with `image`. */
+export interface DeskApp {
+  /** Its package, or for a web app a name of Leaf's own. */
+  app: string;
+  name: string;
+  icon?: string;
+  /** Only Leaf can open it, on the phone. */
+  web?: boolean;
+}
+
+/** Your apps, but for those you've hidden. The rest name them by `app`. */
+export interface DeskApps {
+  /** A to Z. */
+  apps: DeskApp[];
+  /** Pinned tiles, in order. */
+  pinned: (string | { folder: string; name: string; apps: string[] })[];
+  /** The drawers on Tiles. `icon` is one of DRAWER_ICONS. */
+  drawers: { id: string; name: string; icon: string; apps: string[] }[];
+}
+
 export interface DeskQuestions {
   /** Whether you've already said on the phone that this computer may use photos and files. Asking for any would have it ask you. */
   ready: { with: object; gives: boolean };
@@ -180,6 +200,9 @@ export interface DeskQuestions {
    * `dismiss`: takes that one away first, as swiping it does. Needs the `edit` permission.
    */
   glance: { with: { dismiss?: string }; gives: DeskGlance[] };
+  apps: { with: object; gives: DeskApps };
+  /** Opens it on the phone itself, which Android allows while the phone's unlocked. Needs the `edit` permission. */
+  openApp: { with: { app: string }; gives: boolean };
   /** What a `kit` card's source says: XML, for src/external/format.ts to read. A tap needs the `edit` permission. */
   card: { with: { card: string; question: DeskCardQuestion }; gives: string };
   /** A picture from a `kit` card's source, in base64. */

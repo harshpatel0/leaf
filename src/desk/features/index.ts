@@ -1,5 +1,6 @@
 import type { DeskFeature } from '@/desk/feature';
 
+import { apps } from './apps';
 import { assistant } from './assistant';
 import { cards, cardEdits } from './cards';
 import { cardSources } from './cardSources';
@@ -13,4 +14,4 @@ import { phoneSettings } from './phoneSettings';
 import { serviceKeys } from './serviceKeys';
 
 /** In the order a computer that has just connected hears from them. `look` says hello, so it's first; cards come after their keys and where they're from. */
-export const FEATURES: DeskFeature[] = [look, phoneStatus, clipboard, notifications, serviceKeys, phoneCalls, cardSources, cards, cardEdits, assistant, glance, phoneSettings];
+export const FEATURES: DeskFeature[] = [look, phoneStatus, clipboard, notifications, serviceKeys, phoneCalls, cardSources, cards, cardEdits, assistant, glance, apps, phoneSettings];

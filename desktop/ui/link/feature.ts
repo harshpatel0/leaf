@@ -37,8 +37,8 @@ export interface WindowFeature {
   Settings?: ComponentType;
   /** Over whatever page is open, while it's connected. It places itself. */
   Over?: ComponentType;
-  /** On the first page, in the order features are listed. `permission`: only for phones that allow it. `wifi`: too much for Bluetooth. `lock`: what it's behind when that's locked. */
-  home?: { place: Place; wifi?: boolean; lock?: Area; permission?: DeskPermission; Panel: ComponentType };
-  /** A page of its own, for phones that allow it. It fills the window and scrolls itself. `wifi` and `lock`: as for `home`. */
-  page?: { label: string; wifi?: boolean; lock?: Area; Icon: LucideIcon; permission: DeskPermission; Page: ComponentType };
+  /** On the first page, in the order features are listed. `permission`: only for phones that allow it. `wifi`: too much for Bluetooth. `lock`: what it's behind when that's locked. `roomy`: not in a narrow window. */
+  home?: { place: Place; roomy?: boolean; wifi?: boolean; lock?: Area; permission?: DeskPermission; Panel: ComponentType };
+  /** A page of its own. `permission`: only for phones that allow it. It fills the window and scrolls itself. `wifi` and `lock`: as for `home`. `narrow`: only listed when the window is, as its panel leads there otherwise. */
+  page?: { label: string; narrow?: boolean; wifi?: boolean; lock?: Area; Icon: LucideIcon; permission?: DeskPermission; Page: ComponentType };
 }

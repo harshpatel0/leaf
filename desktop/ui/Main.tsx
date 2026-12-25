@@ -26,7 +26,7 @@ export function Main() {
   const phone = link.phones.find((p) => p.id === link.phone);
   const adding = !phone || pairing === link.phones.length;
   const here = connected(link);
-  const current = here ? FEATURES.find((f) => f.name === open && f.page && link.may.includes(f.page.permission))?.page : undefined;
+  const current = here ? FEATURES.find((f) => f.name === open && f.page && (!f.page.permission || link.may.includes(f.page.permission)))?.page : undefined;
 
   const { begun } = link;
   const shut = begun?.state === 'locked' || isShut('app', guard);

@@ -18,12 +18,14 @@ interface Finding {
   open: boolean;
   /** What it's for. */
   kind: Kind;
+  /** To open once it's there. */
+  app: string | null;
   /** Starting adb takes a moment the first time. */
   busy: boolean;
   phones: ScreenPhone[];
 }
 
-export const useFinding = create<Finding>()(() => ({ open: false, kind: 'screen', busy: false, phones: [] }));
+export const useFinding = create<Finding>()(() => ({ open: false, kind: 'screen', app: null, busy: false, phones: [] }));
 
 export const close = () => useFinding.setState({ open: false });
 
@@ -46,19 +48,19 @@ export async function look(): Promise<ScreenPhone[]> {
 export async function show(chosen: ScreenPhone): Promise<void> {
   const { phone } = useLink.getState();
   const { screen } = usePrefs.getState();
-  const { kind } = useFinding.getState();
+  const { kind, app } = useFinding.getState();
   if (!phone) return;
   close();
   const { size, rate } = QUALITY[screen.quality];
-  const target = { phone, hardware: chosen.hardware, name: chosen.name, desktop: kind === 'desktop', size, rate, sound: screen.sound, dark: screen.dark, look: lookNow() };
+  const target = { phone, hardware: chosen.hardware, name: chosen.name, desktop: kind === 'desktop', app, size, rate, sound: screen.sound, dark: screen.dark, look: lookNow() };
   await host.call('open_screen', { target }).catch((e: unknown) => tell(String(e)));
 }
 
-/** Opens the phone's screen or a desktop of its own, or what's needed to set that up. */
-export async function openScreen(kind: Kind): Promise<void> {
+/** Opens the phone's screen or a desktop of its own, with an app in it if one's given (its package), or what's needed to set that up. */
+export async function openScreen(kind: Kind, app: string | null = null): Promise<void> {
   if (useFinding.getState().busy) return;
   if (isShut('screen') && !(await unlock('screen'))) return;
-  useFinding.setState({ busy: true, kind });
+  useFinding.setState({ busy: true, kind, app });
   try {
     const found = sure(await look());
     if (found) await show(found);
