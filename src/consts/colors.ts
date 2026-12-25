@@ -131,12 +131,13 @@ const FOCUS_BASE: BasePalette = {
   borderStrong: 'rgba(255, 255, 255, 0.12)',
 
   text: '#E8E8E8',
-  textMuted: 'rgba(255, 255, 255, 0.45)',
-  textFaint: 'rgba(255, 255, 255, 0.22)',
+  // Greys stay at 4.5:1 or better on black and on Focus's tiles, so small print is readable.
+  textMuted: 'rgba(255, 255, 255, 0.7)',
+  textFaint: 'rgba(255, 255, 255, 0.52)',
 
   onPage: '#E8E8E8',
-  onPageMuted: 'rgba(255, 255, 255, 0.45)',
-  onPageFaint: 'rgba(255, 255, 255, 0.22)',
+  onPageMuted: 'rgba(255, 255, 255, 0.7)',
+  onPageFaint: 'rgba(255, 255, 255, 0.52)',
   onPageShadow: 'transparent',
 
   danger: '#FF4D4D',
@@ -155,12 +156,13 @@ const SUN_BASE: BasePalette = {
   borderStrong: 'rgba(0, 0, 0, 0.12)',
 
   text: '#0A0A0A',
-  textMuted: 'rgba(0, 0, 0, 0.5)',
-  textFaint: 'rgba(0, 0, 0, 0.28)',
+  // As in Focus: greys stay at 4.5:1 or better on white and on Sun's tiles.
+  textMuted: 'rgba(0, 0, 0, 0.7)',
+  textFaint: 'rgba(0, 0, 0, 0.58)',
 
   onPage: '#0A0A0A',
-  onPageMuted: 'rgba(0, 0, 0, 0.5)',
-  onPageFaint: 'rgba(0, 0, 0, 0.28)',
+  onPageMuted: 'rgba(0, 0, 0, 0.7)',
+  onPageFaint: 'rgba(0, 0, 0, 0.58)',
   onPageShadow: 'transparent',
 
   danger: '#D23B3B',

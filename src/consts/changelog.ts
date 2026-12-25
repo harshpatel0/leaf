@@ -21,6 +21,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.16.1',
+    date: '2026-12-25',
+    changes: [{ kind: 'fixed', text: 'Focus and Sun themes: grey text stands out more, so it’s easier to read on black and on white.' }],
+  },
+  {
     version: '1.16.0',
     date: '2026-12-24',
     changes: [
