@@ -169,7 +169,7 @@ What encryption on the way doesn't cover is the computer having the key afterwar
 
 **Suggested:**
 
-- Its own permission for each computer, chosen when pairing like the others, and needing `edit` as well. Without it, cards with a key still work: they go through the phone, and the key stays there.
+- **Decided:** its own permission for each computer, off until switched on, chosen when pairing like the others. It should need `edit` as well. Without it, cards with a key still work: they go through the phone, and the key stays there.
 - Send a key only when it's asked for, for one source at a time, over the encrypted session. Never in `cards`, `hello` or `extra`.
 - On the computer, keep it in the system keychain, as LeafDesk does its own keys, and use it only in Rust. The window never sees it: it hands over a question and gets back an answer.
 - Delete it when the computer is unpaired, when the permission is switched off, and when the key or source is removed from Leaf. Say when unpairing that the server's owner can end the key for good.
@@ -199,12 +199,11 @@ A better way later might be a key of its own for each computer, made by the serv
 
 ## Still to decide
 
-1. **Is the switch for keys on or off when you pair a computer?** That LeafDesk can get them is decided. Suggested: off, as for notifications and files.
-2. **With the phone away,** a remote card could still load straight from its server. Should it? Refreshing seems fine. Taps go against "no edits while disconnected", and their `state` would reach the phone late. Suggested: refresh only.
-3. **Which phone-only cards may be shown on a computer at all?** Some show other apps' content.
-4. **Should direct requests appear in Leaf's Connection log?** It can't see them unless LeafDesk reports them.
-5. **Does Card data (`/{kind}/data`) belong on the computer?** Suggested: no, leave erasing to the phone.
-6. **At a Glance and Leaf Assistant** for these cards: nothing here covers them. LeafDesk's plan has the phone answer assistant questions, which would include these cards' phrases.
+1. **With the phone away,** a remote card could still load straight from its server. Should it? Refreshing seems fine. Taps go against "no edits while disconnected", and their `state` would reach the phone late. Suggested: refresh only.
+2. **Which phone-only cards may be shown on a computer at all?** Some show other apps' content.
+3. **Should direct requests appear in Leaf's Connection log?** It can't see them unless LeafDesk reports them.
+4. **Does Card data (`/{kind}/data`) belong on the computer?** Suggested: no, leave erasing to the phone.
+5. **At a Glance and Leaf Assistant** for these cards: nothing here covers them. LeafDesk's plan has the phone answer assistant questions, which would include these cards' phrases.
 
 ## How to check it
 
