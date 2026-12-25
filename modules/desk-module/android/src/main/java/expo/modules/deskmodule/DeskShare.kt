@@ -4,6 +4,9 @@ import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
+import android.util.Base64
+import android.webkit.MimeTypeMap
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
@@ -12,6 +15,10 @@ import java.util.concurrent.Executors
 /** What a computer has to be allowed for each. */
 private const val PHOTOS = "photos"
 private const val FILES = "files"
+
+/** Of a video at a time. LeafDesk asks for no more (scheme.rs). */
+private const val PART = 1024 * 1024
+private const val RECENT = 40
 
 /**
  * One connected computer's use of the phone's photos and files. Done here and not in JS: files are big, and Android rests
@@ -27,10 +34,47 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
 
   /** Questions answered here. A new one is a line here, and its types in `DeskQuestions` in src/desk/format.ts. */
   private val answers: Map<String, (JSONObject) -> Any> = mapOf(
-    "photos" to { asked -> allow(PHOTOS); photos.list(asked.optString("before").ifEmpty { null }) },
+    "photos" to { asked -> allow(PHOTOS); photos.list(asked.optString("before").ifEmpty { null }, asked.optString("album").ifEmpty { null }) },
+    "albums" to { _ -> allow(PHOTOS); photos.albums() },
     "picture" to { asked -> allow(PHOTOS); photos.picture(asked.optString("photo"), asked.optInt("size")) },
     "folder" to { asked -> allow(FILES); folder.list(asked.optString("path")) },
+    "recent" to { _ -> allow(FILES); recent() },
+    "part" to { asked -> part(asked) },
+    // Leaf's own, so not a matter of files: see DeskPictures.
+    "image" to { asked -> pictures.read(asked.optString("uri")) },
   )
+
+  private val pictures = DeskPictures(context)
+
+  /** Files Android has listed lately that aren't photos or videos, which have their own place. */
+  private fun recent(): JSONArray {
+    val shown = photos.recentFiles().mapNotNull { file -> folder.describe(file) }
+    return JSONArray(shown.take(RECENT))
+  }
+
+  /** Part of a video or sound, for playing it from here. */
+  private fun part(asked: JSONObject): JSONObject {
+    val from = asked.optLong("from").coerceAtLeast(0)
+    val length = asked.optInt("length").coerceIn(1, PART)
+    val (type, source) = if (asked.has("photo")) {
+      allow(PHOTOS)
+      photos.seek(asked.getString("photo"))
+    } else {
+      allow(FILES)
+      folder.seek(asked.optString("path")).let { typeOf(it.name) to it.inputStream() }
+    }
+    return source.use {
+      if (type?.startsWith("video/") != true && type?.startsWith("audio/") != true) throw DeskRefusal("That isn’t something to play")
+      val size = it.channel.size()
+      val bytes = ByteArray(minOf(length.toLong(), (size - from).coerceAtLeast(0)).toInt())
+      it.channel.position(from)
+      var read = 0
+      while (read < bytes.size) read += it.read(bytes, read, bytes.size - read).also { n -> if (n < 0) throw DeskRefusal("That file changed on your phone") }
+      JSONObject().put("type", type).put("size", size).put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+    }
+  }
+
+  private fun typeOf(name: String): String? = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
 
   private val store = object : DeskStore {
     override fun open(asked: JSONObject): DeskStore.Source =

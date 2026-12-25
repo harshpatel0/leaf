@@ -40,7 +40,7 @@ function describe({ state, toPhone, bytes, size, message }: Transfer): string {
     case 'moving':
       return `${toPhone ? 'To your phone' : 'To this computer'} · ${sizeText(bytes)} of ${sizeText(size)}`;
     case 'done':
-      return `${toPhone ? 'On your phone' : 'In Downloads'} · ${sizeText(size)}`;
+      return `${toPhone ? 'On your phone' : 'In Downloads/LeafDesk'} · ${sizeText(size)}`;
     default:
       return `${message ?? 'That didn’t work'}.`;
   }

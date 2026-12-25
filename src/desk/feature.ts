@@ -1,4 +1,5 @@
-import type { DeskPermission, FromDesk, ToDesk } from '@/desk/format';
+import type { DeskPermission, DeskQuestions, FromDesk, ToDesk } from '@/desk/format';
+import { AskError } from '@/external/question';
 
 export type Send = (message: ToDesk) => boolean;
 
@@ -29,3 +30,25 @@ export interface DeskFeature {
   hear?: Handlers;
   refuse?: Handlers;
 }
+
+type Answers = { [Q in keyof DeskQuestions]?: (asked: DeskQuestions[Q]['with'], asker: Asker) => Promise<DeskQuestions[Q]['gives']> | DeskQuestions[Q]['gives'] };
+
+/** `hear.ask` for the questions given, leaving the rest to other features. Throw an AskError with words for a person to say no. */
+export function answering(answers: Answers): NonNullable<Handlers['ask']> {
+  return async (asked, asker) => {
+    if (!Object.hasOwn(answers, asked.what)) return;
+    // Each answer takes its own question, which is the one looked up here.
+    const answer = answers[asked.what] as (asked: unknown, asker: Asker) => unknown;
+    let said: ToDesk;
+    try {
+      said = { t: 'reply', id: asked.id, ok: true, value: await answer(asked, asker) };
+    } catch (e) {
+      said = { t: 'reply', id: asked.id, ok: false, ...(e instanceof AskError ? { message: e.message, waitMs: e.waitMs || undefined } : { message: 'Your phone couldn’t do that' }) };
+    }
+    // What it changed goes first.
+    asker.flush();
+    asker.send(said);
+  };
+}
+
+export const LOOK_ONLY = 'This computer can only look. You can change that in Leaf’s settings';

@@ -64,7 +64,7 @@ export interface Commands {
   ask_server: (args: { url: string; accept: string; body?: string; most: number }) => ServerAnswer;
   /** Opens a web page in the browser. */
   open_link: (args: { url: string }) => void;
-  /** Copies a file from the phone to Downloads. How it goes comes as `file` events. */
+  /** Copies a file from the phone to Downloads/LeafDesk. How it goes comes as `file` events. */
   get_file: (args: { phone: string; what: DeskFileRef }) => void;
   /** Asks which files, and sends them to a folder on the phone. Without one, to its downloads. */
   send_files: (args: { phone: string; folder?: string }) => void;

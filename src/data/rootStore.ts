@@ -120,7 +120,8 @@ interface RootState {
   /** Card to scroll to and flash - set when a chip jumps to an existing card. Session only. */
   focusCardId: string | null;
 
-  addCard: (type: WidgetType, data?: Record<string, unknown>) => string;
+  /** `id`: one it already has elsewhere (LeafDesk). */
+  addCard: (type: WidgetType, data?: Record<string, unknown>, id?: string) => string;
   /** Delete a card. `keep` is its data to set aside for when the widget is added again (null / empty: nothing). */
   removeCard: (id: string, keep?: Record<string, unknown> | null) => void;
   moveCard: (id: string, delta: -1 | 1) => void;
@@ -172,8 +173,7 @@ export const useRootStore = create<RootState>()(
           foldedGroups: state.foldedGroups.includes(name) ? state.foldedGroups.filter((g) => g !== name) : [...state.foldedGroups, name],
         })),
 
-      addCard: (type, data = {}) => {
-        const id = makeId();
+      addCard: (type, data = {}, id = makeId()) => {
         set((state) => {
           const sets = state.archived[type] ?? [];
           // Deleted before? With one set, what it held comes back (whatever this add asks for on top wins) and leaves the archive.

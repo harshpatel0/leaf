@@ -1,6 +1,6 @@
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { kindOf } from '@/desk/cards/kinds';
-import type { DeskFeature } from '@/desk/feature';
+import { answering, LOOK_ONLY, type DeskFeature } from '@/desk/feature';
 import type { DeskCardQuestion, DeskSource, ToDesk } from '@/desk/format';
 import { AskError } from '@/external/ask';
 import { LIMITS } from '@/external/format';
@@ -55,14 +55,6 @@ function kitOf(id: string) {
   return { card, kit };
 }
 
-async function reply(id: string, answer: () => Promise<unknown>): Promise<ToDesk> {
-  try {
-    return { t: 'reply', id, ok: true, value: await answer() };
-  } catch (e) {
-    return { t: 'reply', id, ok: false, ...(e instanceof AskError ? { message: e.message, waitMs: e.waitMs || undefined } : { message: 'Your phone couldn’t do that.' }) };
-  }
-}
-
 /** Where cards drawn from CardKit come from, and asking there for a computer that can't by itself. */
 export const cardSources: DeskFeature = {
   watch: (changed) => {
@@ -78,28 +70,20 @@ export const cardSources: DeskFeature = {
     };
   },
   hear: {
-    ask: async (asked, { send, may, flush }) => {
-      if (asked.what === 'card') {
-        const said = await reply(asked.id, async () => {
-          const { card, kit } = kitOf(asked.card);
-          const question = readQuestion(asked.question);
-          if (!question) throw new AskError('Update Leaf or LeafDesk to use this card here.');
-          if (question.ask === 'event' && !may.includes('edit')) throw new AskError('This computer can only look. You can change that in Leaf’s settings.');
-          return kit.answer(card, question);
-        });
-        // A tap may have changed the card: that first, as with an edit.
-        flush();
-        send(said);
-      } else if (asked.what === 'cardPicture') {
-        send(
-          await reply(asked.id, async () => {
-            const { card, kit } = kitOf(asked.card);
-            const picture = isText(asked.src) ? await kit.picture?.(card, asked.src) : null;
-            if (!picture) throw new AskError('That picture can’t be had.');
-            return picture;
-          }),
-        );
-      }
-    },
+    ask: answering({
+      card: async ({ card: id, question: asked }, { may }) => {
+        const { card, kit } = kitOf(id);
+        const question = readQuestion(asked);
+        if (!question) throw new AskError('Update Leaf or LeafDesk to use this card here.');
+        if (question.ask === 'event' && !may.includes('edit')) throw new AskError(LOOK_ONLY);
+        return kit.answer(card, question);
+      },
+      cardPicture: async ({ card: id, src }) => {
+        const { card, kit } = kitOf(id);
+        const picture = isText(src) ? await kit.picture?.(card, src) : null;
+        if (!picture) throw new AskError('That picture can’t be had.');
+        return picture;
+      },
+    }),
   },
 };

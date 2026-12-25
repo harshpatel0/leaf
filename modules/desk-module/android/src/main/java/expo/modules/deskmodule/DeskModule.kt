@@ -52,8 +52,8 @@ class DeskModule : Module() {
   @Volatile
   private var pairMay = emptyList<String>()
 
-  /** Whether each computer may use files this time around. */
-  private val gate = DeskGate { tell() }
+  /** Whether each computer may use files, this time around or always. */
+  private val gate = DeskGate({ id -> vault.computers.any { it.id == id && it.files } }) { tell() }
 
   /** Each connected computer's use of files, by its id. */
   private val shares = ConcurrentHashMap<String, DeskShare>()
@@ -141,11 +141,13 @@ class DeskModule : Module() {
       computer != null && server?.send(computer.key, json) == true
     }
 
-    /** Your answer to whether a computer may use files, until LeafDesk is turned off. */
-    Function("allowFiles") { id: String, yes: Boolean ->
+    /** Your answer to whether a computer may use files: `yes` until LeafDesk is turned off, `always`, or `no`. */
+    Function("allowFiles") { id: String, answer: String ->
       worker.execute {
+        val yes = answer != "no"
         gate.answer(id, yes)
         vault.computers.find { it.id == id }?.let {
+          vault.put(it.copy(files = answer == "always"))
           if (!yes && shares.containsKey(id)) share(it)
           server?.send(it.key, """{"t":"files","allowed":$yes}""")
         }

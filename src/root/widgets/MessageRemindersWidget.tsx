@@ -1,5 +1,6 @@
 import { MessageCircle, X } from 'lucide-react-native';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { removeQueued, type QueuedMessage } from '@/data/messagesStore';
 import { useColors } from '@/hooks/useColors';

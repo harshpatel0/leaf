@@ -18,7 +18,7 @@ async function post(id: string, name: string) {
 }
 
 /**
- * A computer wants to use photos or files, and that's yours to allow, on the phone, each time LeafDesk is on. The answer
+ * A computer wants to use photos or files, and that's yours to allow, on the phone: each time LeafDesk is on, or for good. The answer
  * is given on the LeafDesk screen, which a locked phone won't open.
  */
 export function watchFilesAsking(): void {

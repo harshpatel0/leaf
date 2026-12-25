@@ -8,28 +8,36 @@ import { todo } from './todo';
 const simple: DeskCardKind = {};
 
 /**
- * The card types a computer draws in full. Left out on purpose: those that need the phone itself, or show other apps'
- * content (android, gps, screentime, messagereminders, media, pocket, transtrack, dictionary, calendar).
+ * The card types a computer draws in full. What one needs from the phone itself (what's playing, where it is) it asks for with
+ * src/desk/calls.ts. Only `android` is left out: a widget is drawn by Android, on the phone.
  */
 const KINDS: Record<string, DeskCardKind | undefined> = {
   app: external,
+  calendar: simple,
   calculator: simple,
   converter: simple,
   countdown: simple,
+  dictionary: simple,
   duckduckgo: simple,
   flight: simple,
   google: simple,
+  gps: simple,
+  media: simple,
+  messagereminders: simple,
   news: simple,
   no: simple,
   notes: simple,
+  pocket: simple,
   popcorn: simple,
   remote: external,
+  screentime: simple,
   sports: simple,
   stocks: simple,
   stopwatch: simple,
   timer,
   todo,
   traffic: simple,
+  transtrack: simple,
   weather: simple,
   websearch: simple,
   wikipedia: simple,

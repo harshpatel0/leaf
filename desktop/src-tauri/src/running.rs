@@ -9,7 +9,7 @@ use leafdesk_core::{Cache, Desk, DeskEvent};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::{features::copies::Copies, keys};
+use crate::{features::copies::Copies, keys, service_keys::ServiceKeys};
 
 /// Everything the commands work with.
 pub struct Running {
@@ -35,6 +35,7 @@ pub fn say(app: &AppHandle, event: impl Serialize + Clone) {
 pub fn start(app: &AppHandle) {
     let started = Started::default();
     app.manage(started.clone());
+    app.manage(Arc::new(ServiceKeys::default()));
     let app = app.clone();
     thread::spawn(move || started.set(run(&app)));
 }
@@ -52,11 +53,21 @@ fn run(app: &AppHandle) -> Result<Running, String> {
     };
     let (cache, desk, mut events) = ready().map_err(|e| format!("LeafDesk couldn’t start: {e}"))?;
 
+    let service_keys = app.state::<Arc<ServiceKeys>>().inner().clone();
+    for phone in desk.phones() {
+        service_keys.load(&phone.id);
+    }
     let (window, kept) = (app.clone(), cache.clone());
-    tauri::async_runtime::spawn(async move {
-        while let Some(event) = events.recv().await {
-            if let DeskEvent::Unpaired { phone } = &event {
-                let _ = kept.remove(phone);
+    // On a thread of its own: the keychain can keep it waiting, and messages have to stay in order.
+    thread::spawn(move || {
+        while let Some(mut event) = events.blocking_recv() {
+            match &mut event {
+                DeskEvent::Unpaired { phone } => {
+                    let _ = kept.remove(phone);
+                    service_keys.forget(phone);
+                }
+                DeskEvent::Message { phone, message } => service_keys.heard(phone, message),
+                _ => {}
             }
             say(&window, event);
         }

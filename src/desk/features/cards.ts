@@ -1,7 +1,8 @@
 import { useRootStore, type RootCard } from '@/data/rootStore';
+import { arrange } from '@/desk/cards/arrange';
 import { applyAct, applyEdit, type Refusal } from '@/desk/cards/edit';
 import { kindOf, watchExtras } from '@/desk/cards/kinds';
-import type { DeskFeature } from '@/desk/feature';
+import { LOOK_ONLY, type DeskFeature } from '@/desk/feature';
 import type { DeskCard, ToDesk } from '@/desk/format';
 import { cardTitle, WIDGETS } from '@/root/registry';
 
@@ -59,7 +60,7 @@ export const cards: DeskFeature = {
 
 const result = (id: string, refusal: Refusal | null): ToDesk => (refusal ? { t: 'result', id, ok: false, ...refusal } : { t: 'result', id, ok: true });
 
-const LOOK_ONLY: Refusal = { clash: false, message: 'This computer can only look. You can change that in Leaf’s settings' };
+const refused: Refusal = { clash: false, message: LOOK_ONLY };
 
 /** Changing them. Apart from `cards`, since not every computer may. */
 export const cardEdits: DeskFeature = {
@@ -71,6 +72,11 @@ export const cardEdits: DeskFeature = {
       flush();
       send(result(edit.id, refusal));
     },
+    arrange: (asked, { send, flush }) => {
+      const outcome = arrange(asked);
+      flush();
+      send(Array.isArray(outcome) ? { t: 'result', id: asked.id, ok: true, sets: outcome } : result(asked.id, outcome));
+    },
     act: async (asked, { send, flush }) => {
       const refusal = await applyAct(asked);
       flush();
@@ -78,7 +84,8 @@ export const cardEdits: DeskFeature = {
     },
   },
   refuse: {
-    edit: ({ id }, { send }) => send(result(id, LOOK_ONLY)),
-    act: ({ id }, { send }) => send(result(id, LOOK_ONLY)),
+    edit: ({ id }, { send }) => send(result(id, refused)),
+    arrange: ({ id }, { send }) => send(result(id, refused)),
+    act: ({ id }, { send }) => send(result(id, refused)),
   },
 };

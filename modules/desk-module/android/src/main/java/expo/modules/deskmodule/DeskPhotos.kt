@@ -5,29 +5,69 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Size
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
 
 private const val PAGE = 60
 private const val LARGEST = 2048
 private const val GONE = "That’s no longer on your phone"
+private const val KINDS =
+  "(${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}))"
 
 /** Photos and videos, newest first, as Android's own list has them. */
 class DeskPhotos(private val context: Context) {
   private val files = MediaStore.Files.getContentUri("external")
 
-  /** A page of them. `before` is where the last page ended: `<when>.<id>`. */
-  fun list(before: String?): JSONObject {
-    val kinds = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
+  /** The folders they're in, the one used last first. */
+  fun albums(): JSONArray {
+    class Album(val name: String, val cover: String, var count: Int = 0)
+    val albums = LinkedHashMap<String, Album>()
+    val columns = arrayOf(MediaStore.MediaColumns._ID, MediaStore.Images.ImageColumns.BUCKET_ID, MediaStore.Images.ImageColumns.BUCKET_DISPLAY_NAME)
+    context.contentResolver.query(files, columns, KINDS, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC, ${MediaStore.MediaColumns._ID} DESC")?.use { rows ->
+      while (rows.moveToNext()) {
+        val id = rows.getString(1) ?: continue
+        albums.getOrPut(id) { Album(rows.getString(2) ?: "Other", rows.getLong(0).toString()) }.count++
+      }
+    }
+    return JSONArray(albums.map { (id, album) -> JSONObject().put("id", id).put("name", album.name).put("count", album.count).put("cover", album.cover) })
+  }
+
+  /** Other files Android has noticed lately, newest first. More than are wanted, as some won't be shown. */
+  @Suppress("DEPRECATION")
+  fun recentFiles(): List<File> {
+    val path = MediaStore.MediaColumns.DATA
+    val found = ArrayList<File>()
+    // Folders are in the list too, without a type.
+    val where = "NOT $KINDS AND ${MediaStore.MediaColumns.MIME_TYPE} IS NOT NULL AND ${MediaStore.MediaColumns.SIZE} > 0 AND $path NOT LIKE '%/Android/%'"
+    context.contentResolver.query(files, arrayOf(path), where, null, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { rows ->
+      while (found.size < 120 && rows.moveToNext()) rows.getString(0)?.let { found.add(File(it)) }
+    }
+    return found
+  }
+
+  /** For reading any part of a video. */
+  fun seek(id: String): Pair<String?, FileInputStream> {
+    val found = find(id)
+    val file = context.contentResolver.openFileDescriptor(found.uri, "r") ?: throw DeskRefusal(GONE)
+    return context.contentResolver.getType(found.uri) to ParcelFileDescriptor.AutoCloseInputStream(file)
+  }
+
+  /** A page of them. `before` is where the last page ended: `<when>.<id>`. `album`: only what's in it. */
+  fun list(before: String?, album: String?): JSONObject {
+    val kinds = if (album == null) KINDS else "$KINDS AND ${MediaStore.Images.ImageColumns.BUCKET_ID} = ?"
+    val inAlbum = listOfNotNull(album)
     val added = MediaStore.MediaColumns.DATE_ADDED
     val key = MediaStore.MediaColumns._ID
     val from = before?.split(".")?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 2 }
     val where = if (from == null) kinds else "$kinds AND ($added < ? OR ($added = ? AND $key < ?))"
-    val values = from?.let { (time, id) -> arrayOf("$time", "$time", "$id") }
+    val values = (inAlbum + from?.let { (time, id) -> listOf("$time", "$time", "$id") }.orEmpty()).toTypedArray().ifEmpty { null }
     val columns = arrayOf(key, added, MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE)
 
     val items = JSONArray()

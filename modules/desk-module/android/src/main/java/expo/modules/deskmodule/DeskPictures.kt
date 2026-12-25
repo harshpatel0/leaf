@@ -1,0 +1,53 @@
+package expo.modules.deskmodule
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlin.math.max
+
+/** Sent as it is up to this size. Anything bigger is made smaller first. */
+private const val SMALL = 400 * 1024L
+private const val LONGEST_SIDE = 1920
+private const val GONE = "That picture is no longer on your phone"
+
+/**
+ * Pictures Leaf keeps in its own folders: app icons, covers, faces, the wallpaper. A computer knows their addresses only from
+ * what it's been sent. Nothing but pictures, and nothing from anywhere else: files are DeskFolder's, with a permission.
+ */
+class DeskPictures(context: Context) {
+  private val folders = listOf(context.filesDir, context.cacheDir).map { it.canonicalPath + File.separator }
+
+  fun read(address: String): JSONObject {
+    val uri = Uri.parse(address)
+    val file = uri.path?.takeIf { uri.scheme == "file" }?.let { File(it).canonicalFile } ?: throw DeskRefusal(GONE)
+    if (folders.none { file.path.startsWith(it) } || !file.isFile) throw DeskRefusal(GONE)
+    val about = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, about)
+    val type = about.outMimeType ?: throw DeskRefusal(GONE)
+    if (file.length() <= SMALL) return JSONObject().put("type", type).put("data", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+    return smaller(file, max(about.outWidth, about.outHeight))
+  }
+
+  private fun smaller(file: File, side: Int): JSONObject {
+    // Read at a half, a quarter…, then to size: a wallpaper can be larger than there's memory for.
+    var step = 1
+    while (side / (step * 2) >= LONGEST_SIDE) step *= 2
+    val read = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = step }) ?: throw DeskRefusal(GONE)
+    val scale = LONGEST_SIDE.toFloat() / max(read.width, read.height)
+    val fit = if (scale < 1) Bitmap.createScaledBitmap(read, max(1, (read.width * scale).toInt()), max(1, (read.height * scale).toInt()), true) else read
+    return try {
+      val clear = fit.hasAlpha()
+      val out = ByteArrayOutputStream()
+      fit.compress(if (clear) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 85, out)
+      JSONObject().put("type", if (clear) "image/png" else "image/jpeg").put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
+    } finally {
+      if (fit !== read) fit.recycle()
+      read.recycle()
+    }
+  }
+}

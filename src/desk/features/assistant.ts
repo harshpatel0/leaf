@@ -1,0 +1,78 @@
+import { ask, type Act, type Reply } from '@/assistant/answer';
+import { useAssistantStore } from '@/assistant/store';
+import { pickSuggestions } from '@/assistant/suggestions';
+import { useRootStore } from '@/data/rootStore';
+import { answering, LOOK_ONLY, type DeskFeature } from '@/desk/feature';
+import type { DeskOffer, DeskReply } from '@/desk/format';
+import { AskError } from '@/external/question';
+
+/** What it lately offered to do, by the id a computer has for it. Used once. */
+const offers = new Map<string, Act>();
+const MOST = 60;
+let made = 0;
+
+function offer(act: Act): DeskOffer {
+  const id = `offer-${++made}`;
+  offers.set(id, act);
+  for (const old of offers.keys()) {
+    if (offers.size <= MOST) break;
+    offers.delete(old);
+  }
+  return { id, label: act.label };
+}
+
+const words = (say: string, lines: string[] = [], acts: (Act | null | undefined)[] = []): DeskReply => ({
+  say,
+  lines,
+  source: null,
+  card: null,
+  cardLabel: null,
+  go: false,
+  offers: acts.flatMap((act) => (act ? [offer(act)] : [])),
+  also: [],
+});
+
+function forDesk(reply: Reply): DeskReply {
+  // Going to the card itself would turn the phone's own pages.
+  const card = reply.jump && reply.type ? useRootStore.getState().cards.find((c) => c.type === reply.type)?.id : undefined;
+  return {
+    ...words(reply.say, reply.lines, [reply.act]),
+    source: reply.source,
+    card: card ?? null,
+    cardLabel: card ? reply.jumpLabel : null,
+    go: !!card && reply.autoJump,
+    also: reply.also.map(forDesk),
+  };
+}
+
+async function run(act: Act): Promise<DeskReply> {
+  try {
+    const found = await act.run();
+    return words(found?.say ?? act.doneSay, found?.lines, [found?.then, ...(found?.more ?? [])]);
+  } catch {
+    return words('That didn’t work - try opening the card.');
+  }
+}
+
+/** Leaf Assistant, asked from a computer. It answers here, where your cards and its own small model are. */
+export const assistant: DeskFeature = {
+  hear: {
+    ask: answering({
+      assistant: () => ({ on: useAssistantStore.getState().enabled, try: pickSuggestions(6, Math.random()) }),
+      say: ({ question, now }, { may }) => {
+        if (!useAssistantStore.getState().enabled) throw new AskError('Leaf Assistant is off on your phone');
+        if (typeof question !== 'string') throw new AskError('Update Leaf or LeafDesk');
+        const reply = ask(question.slice(0, 500));
+        if (!reply) return null;
+        return now && reply.act?.auto && may.includes('edit') ? run(reply.act) : forDesk(reply);
+      },
+      accept: ({ offer: id }, { may }) => {
+        if (!may.includes('edit')) throw new AskError(LOOK_ONLY);
+        const act = offers.get(id);
+        offers.delete(id);
+        if (!act) throw new AskError('Ask that again');
+        return run(act);
+      },
+    }),
+  },
+};

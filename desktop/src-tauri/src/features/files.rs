@@ -1,5 +1,5 @@
 //! Files to and from the phone. The window never names a file on this computer: it's chosen in the system's own dialog, or
-//! dropped on the window, and what comes from the phone goes to Downloads.
+//! dropped on the window, and what comes from the phone goes to a LeafDesk folder in Downloads.
 
 use std::{path::PathBuf, sync::Mutex};
 
@@ -39,13 +39,13 @@ fn send(started: &State<Started>, phone: &str, paths: Vec<PathBuf>, folder: Opti
     Ok(())
 }
 
-/// Copies a file from the phone to Downloads. `what` is a `DeskFileRef`: the phone decides whether it may be had.
+/// Copies a file from the phone to Downloads/LeafDesk. `what` is a `DeskFileRef`: the phone decides whether it may be had.
 #[tauri::command]
 pub fn get_file(app: AppHandle, state: State<Started>, phone: &str, what: Value) -> Result<(), String> {
     if !what.is_object() {
         return Err("Which file?".into());
     }
-    let folder = app.path().download_dir().map_err(|e| e.to_string())?;
+    let folder = app.path().download_dir().map_err(|e| e.to_string())?.join("LeafDesk");
     if running(&state)?.desk.get_file(phone, what, folder) { Ok(()) } else { Err("Your phone isn’t connected".into()) }
 }
 

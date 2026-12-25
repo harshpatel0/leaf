@@ -30,7 +30,7 @@ export default function DeskScreen() {
   const fonts = useFontFamily();
   const params = useLocalSearchParams<{ v?: string; k?: string; s?: string }>();
   const { on, address, pairing, problem, computers } = useDeskStore();
-  const [may, setMay] = useState<DeskPermission[]>(['edit']);
+  const [may, setMay] = useState<DeskPermission[]>(['edit', 'keys']);
   const [access, setAccess] = useState(true);
   const [fileAccess, setFileAccess] = useState(hasAllFilesAccess);
   const [badCode, setBadCode] = useState(false);
@@ -133,22 +133,34 @@ export default function DeskScreen() {
             {computer.files === 'asking' ? (
               <>
                 <Text style={[styles.body, { fontFamily: fonts.medium, color: colors.text }]}>
-                  It wants to use your {fileWords(computer)}. Allow this until LeafDesk turns off? Say no if this isn’t you.
+                  It wants to use your {fileWords(computer)}. Say no if this isn’t you.
                 </Text>
                 <View style={styles.buttons}>
-                  {button('Allow', () => allowDeskFiles(computer.id, true), true)}
-                  {button('Don’t allow', () => allowDeskFiles(computer.id, false), false)}
+                  {button('Allow this time', () => allowDeskFiles(computer.id, 'yes'), true)}
+                  {button('Always allow', () => allowDeskFiles(computer.id, 'always'), false)}
+                  {button('Don’t allow', () => allowDeskFiles(computer.id, 'no'), false)}
                 </View>
               </>
-            ) : computer.files === 'none' || !usesFiles(computer) ? null : (
-              <Row
-                variant="toggle"
-                label={`Using your ${fileWords(computer)}`}
-                description="Until LeafDesk turns off"
-                value={computer.files === 'yes'}
-                onValueChange={(yes) => allowDeskFiles(computer.id, yes)}
-              />
-            )}
+            ) : usesFiles(computer) ? (
+              <>
+                {computer.files === 'yes' || computer.files === 'no' ? (
+                  <Row
+                    variant="toggle"
+                    label={`Using your ${fileWords(computer)}`}
+                    description="Until LeafDesk turns off"
+                    value={computer.files === 'yes'}
+                    onValueChange={(yes) => allowDeskFiles(computer.id, yes ? 'yes' : 'no')}
+                  />
+                ) : null}
+                <Row
+                  variant="toggle"
+                  label={`Always allow your ${fileWords(computer)}`}
+                  description="Your phone won’t ask again, so anyone using this computer can open them while LeafDesk is on"
+                  value={computer.files === 'always'}
+                  onValueChange={(always) => allowDeskFiles(computer.id, always ? 'always' : 'no')}
+                />
+              </>
+            ) : null}
             <View style={styles.buttons}>{button('Unpair', () => confirmUnpair(computer), false)}</View>
           </Surface>
         ))}
@@ -169,7 +181,8 @@ const PERMISSIONS: { id: DeskPermission; label: string; description: string }[] 
   { id: 'edit', label: 'Change cards', description: 'Edit notes, tick tasks, start timers' },
   { id: 'notifications', label: 'Notifications', description: 'See, dismiss and reply to them' },
   { id: 'clipboard', label: 'Share clipboard', description: 'What you copy goes both ways. From your phone, only while you’re in Leaf' },
-  { id: 'photos', label: 'Photos', description: 'See and copy them. Your phone asks you each time LeafDesk is on' },
+  { id: 'keys', label: 'Keys for services', description: 'Popcorn, Traffic and others use your keys from Connections. They’re kept in the computer’s own password store' },
+  { id: 'photos', label: 'Photos', description: 'See and copy them. Your phone asks you each time, unless you always allow it' },
   { id: 'files', label: 'Files', description: 'Look through them, copy them and add more. Your phone asks for this too' },
 ];
 

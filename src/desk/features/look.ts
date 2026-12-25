@@ -1,11 +1,22 @@
+import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { useBackgroundStore } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
 import type { DeskFeature } from '@/desk/feature';
 import type { DeskLook } from '@/desk/format';
+import { exportSystemWallpaper, hasAllFilesAccess } from '@/native/apps';
+
+/** The phone's own wallpaper, for when Leaf lets it show through rather than drawing a picture. */
+let system: string | null = null;
+
+function wallpaper(): string | null {
+  const { source, photoUri, systemUri } = useBackgroundStore.getState();
+  if (!THEME_SHOWS_WALLPAPER[useUiStore.getState().theme]) return null;
+  return source === 'photo' ? photoUri : source === 'system' ? systemUri : system;
+}
 
 function now(): DeskLook {
-  const { theme, accent, accentTone, surfaceStyle, fontFamily } = useUiStore.getState();
-  return { theme, accent, accentTone, surfaceStyle, fontFamily, seed: useBackgroundStore.getState().seed ?? null };
+  const { theme, accent, accentTone, surfaceStyle, fontFamily, blurEnabled, compactCards } = useUiStore.getState();
+  return { theme, accent, accentTone, surfaceStyle, fontFamily, blurEnabled, compactCards, seed: useBackgroundStore.getState().seed ?? null, wallpaper: wallpaper() };
 }
 
 /** The first message: what the computer may do, and Leaf's look, so LeafDesk's is the same. */
@@ -18,7 +29,19 @@ export const look: DeskFeature = {
       if (next !== last) changed();
       last = next;
     };
-    const stops = [useUiStore.subscribe(check), useBackgroundStore.subscribe(check)];
+    const readSystem = async () => {
+      if (useBackgroundStore.getState().source !== 'none' || !hasAllFilesAccess()) return;
+      system = (await exportSystemWallpaper().catch(() => null))?.uri ?? null;
+      check();
+    };
+    void readSystem();
+    const stops = [
+      useUiStore.subscribe(check),
+      useBackgroundStore.subscribe((state, before) => {
+        check();
+        if (state.source !== before.source) void readSystem();
+      }),
+    ];
     return () => stops.forEach((stop) => stop());
   },
   join: (send, may) => {

@@ -37,6 +37,17 @@ class DeskFolder(root: File, private val added: (File) -> Unit) {
     return JSONObject().put("items", items).put("more", shown.size > MOST)
   }
 
+  /** For a list of files from all over, with its path. Null for one that's gone, hidden, or in a hidden folder. */
+  fun describe(file: File): JSONObject? {
+    val here = file.canonicalFile
+    if (!here.path.startsWith(root.path + File.separator) || !here.isFile) return null
+    val path = here.path.removePrefix(root.path + File.separator)
+    if (path.split(File.separator).any { it.startsWith(".") }) return null
+    return JSONObject().put("name", here.name).put("path", path).put("folder", false).put("size", here.length()).put("time", here.lastModified())
+  }
+
+  fun seek(path: String): File = at(path).also { if (!it.isFile) throw DeskRefusal(GONE) }
+
   fun open(path: String): DeskStore.Source {
     val file = at(path)
     if (!file.isFile) throw DeskRefusal(GONE)

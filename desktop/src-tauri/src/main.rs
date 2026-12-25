@@ -6,11 +6,13 @@
 mod features;
 mod keys;
 mod running;
+mod scheme;
+mod service_keys;
 mod window;
 
 use std::error::Error;
 
-use features::{copies, files, notify, phones, servers};
+use features::{copies, files, notify, phones, servers, web};
 
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
@@ -18,7 +20,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::open(app)))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .register_asynchronous_uri_scheme_protocol(scheme::NAME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            tauri::async_runtime::spawn(async move { responder.respond(scheme::answer(app, request).await) });
+        })
         .setup(|app| {
+            web::set_up(app.handle())?;
             running::start(app.handle());
             servers::set_up(app.handle())?;
             window::set_up(app.handle());
@@ -39,6 +46,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             copies::copy,
             servers::ask_server,
             servers::open_link,
+            web::web,
             files::get_file,
             files::send_files,
             files::send_dropped,

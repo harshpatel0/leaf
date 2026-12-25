@@ -1,6 +1,7 @@
 import type { AccentTone, SurfaceStyle, ThemeId } from '@/consts/colors';
 import type { FontFamilyId } from '@/consts/fonts';
-import type { RootCard } from '@/data/rootStore';
+import type { ServiceId } from '@/data/connectionsStore';
+import type { ArchiveSet, RootCard } from '@/data/rootStore';
 import type { Relayed } from '@/external/ask';
 import type { CardContext } from '@/external/format';
 import type { CardServer } from '@/external/store';
@@ -56,6 +57,11 @@ export interface DeskLook {
   fontFamily: FontFamilyId;
   /** The Material You colour. */
   seed: string | null;
+  /** Frosted surfaces, over the picture behind everything. */
+  blurEnabled: boolean;
+  compactCards: boolean;
+  /** The picture Leaf has behind everything, to ask for with `image`. Another picture has another address. Null: none, or none it can share. */
+  wallpaper: string | null;
 }
 
 export interface DeskNotification {
@@ -79,6 +85,14 @@ export interface DeskPhoto {
   size: number;
 }
 
+export interface DeskAlbum {
+  id: string;
+  name: string;
+  count: number;
+  /** Its newest photo, for a picture of it. */
+  cover: string;
+}
+
 export interface DeskFile {
   name: string;
   folder: boolean;
@@ -86,17 +100,59 @@ export interface DeskFile {
   time: number;
 }
 
+/** A picture or part of a file, in base64. `type`: as the web names them ("image/png"). */
+export interface DeskBytes {
+  type: string;
+  data: string;
+}
+
+/** Something Leaf Assistant offers to do. `id` is for asking it to. */
+export interface DeskOffer {
+  id: string;
+  label: string;
+}
+
+/** What Leaf Assistant says back (`Reply` in src/assistant/answer.ts). */
+export interface DeskReply {
+  say: string;
+  lines: string[];
+  source: string | null;
+  /** The card it came from, to go to. */
+  card: string | null;
+  cardLabel: string | null;
+  /** Asked to go there, so do. */
+  go: boolean;
+  offers: DeskOffer[];
+  also: DeskReply[];
+}
+
 /**
- * What a computer can ask: what goes with each question, and what comes back. The first three are answered by
+ * What a computer can ask: what goes with each question, and what comes back. Those up to `recent` are answered by
  * modules/desk-module (DeskShare.kt), not in JS.
  */
 export interface DeskQuestions {
-  /** Newest first, a page at a time. `before`: from the last page; null when that was all. */
-  photos: { with: { before?: string }; gives: { items: DeskPhoto[]; before: string | null } };
+  /** Newest first, a page at a time. `before`: from the last page; null when that was all. `album`: only what's in it. */
+  photos: { with: { before?: string; album?: string }; gives: { items: DeskPhoto[]; before: string | null } };
+  /** The folders photos are in, fullest use of late first. */
+  albums: { with: object; gives: DeskAlbum[] };
   /** A photo, or a still from a video, no larger than `size` each way: a JPEG in base64. */
   picture: { with: { photo: string; size: number }; gives: string };
   /** What's in a folder, by its path in the phone's shared storage (`''` for the top). `more`: there's too much to list. */
   folder: { with: { path: string }; gives: { items: DeskFile[]; more: boolean } };
+  /** Files added or changed lately, newest first, each with its path. Not photos or videos. */
+  recent: { with: object; gives: (DeskFile & { path: string })[] };
+  /** Up to `length` bytes of a video or sound from `from`, for playing it while it's still on the phone. `size`: of all of it. */
+  part: { with: DeskFileRef & { from: number; length: number }; gives: DeskBytes & { size: number } };
+  /** A picture Leaf made or saved itself, by the `file://` address in something it sent: an app's icon, a song's cover. */
+  image: { with: { uri: string }; gives: DeskBytes };
+  /** Something only the phone knows, for a card on Root that shows it: `name` is one of CALLS in src/desk/calls.ts. */
+  call: { with: { name: string; args: unknown[] }; gives: unknown };
+  /** Whether Leaf Assistant is on, and a few things to ask it. */
+  assistant: { with: object; gives: { on: boolean; try: string[] } };
+  /** Null: it has nothing to say to that. `now`: you've finished typing, so what can simply be done is done. */
+  say: { with: { question: string; now: boolean }; gives: DeskReply | null };
+  /** Does what it offered. Needs the `edit` permission. */
+  accept: { with: { offer: string }; gives: DeskReply };
   /** What a `kit` card's source says: XML, for src/external/format.ts to read. A tap needs the `edit` permission. */
   card: { with: { card: string; question: DeskCardQuestion }; gives: string };
   /** A picture from a `kit` card's source, in base64. */
@@ -114,6 +170,13 @@ export type ToDesk =
   | { t: 'notifications'; order: string[]; changed: DeskNotification[] }
   /** Copied on the phone. Only with the `clipboard` permission, as is the same from the computer. */
   | { t: 'clip'; text: string }
+  /**
+   * Keys for outside services, for cards that need one. Only with the `keys` permission. LeafDesk's Rust side takes them out and keeps
+   * them in the system's keychain; its window only ever gets stand-ins (service_keys.rs).
+   */
+  | { t: 'keys'; keys: Partial<Record<ServiceId, string>> }
+  /** Something a card may have asked for with `call` is different now. */
+  | { t: 'changed'; what: DeskChange[] }
   /** Something to tell the person at the computer. */
   | { t: 'notice'; message: string }
   /** `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. */
@@ -125,7 +188,8 @@ export type ToDesk =
   | { t: 'sources'; list: DeskSource[]; allowHttp: boolean }
   /** You've said on the phone whether this computer may use photos and files for now. */
   | { t: 'files'; allowed: boolean }
-  | { t: 'result'; id: string; ok: true }
+  /** `sets`: a card was added that several archived ones left data for; which to bring back is asked there. */
+  | { t: 'result'; id: string; ok: true; sets?: ArchiveSet[] }
   /** `clash`: changed on the phone meanwhile. The card as it is now has been sent just before. */
   | { t: 'result'; id: string; ok: false; clash: boolean; message: string };
 
@@ -150,12 +214,29 @@ export interface DeskAct {
   value?: unknown;
 }
 
+/** Where cards' calls get their news from. */
+export type DeskChange = 'notifications' | 'media' | 'transtrack' | 'apps';
+
+/** A change to which cards are on Root, or where. */
+export type DeskArrange = { t: 'arrange'; id: string } & (
+  /** `card`: a new id, which it keeps. */
+  | { do: 'add'; card: string; type: string; data: Record<string, unknown> }
+  /** Deletes it, keeping what it held as Leaf does. */
+  | { do: 'archive'; card: string }
+  /** Cards that are shown, top to bottom. Any that aren't named stay where they are. */
+  | { do: 'order'; order: string[] }
+  | { do: 'group'; card: string; group: string | null }
+  | { do: 'power'; card: string; on: boolean }
+  /** Brings back one of the `sets` an added card was offered. */
+  | { do: 'restore'; card: string; set: string }
+);
+
 /** What to do with a notification. */
 export type DeskAnswer = { t: 'answer'; key: string } & ({ do: 'dismiss' } | { do: 'reply'; text: string } | { do: 'action'; index: number });
 
 export type DeskAsk = { [Q in keyof DeskQuestions]: { t: 'ask'; id: string; what: Q } & DeskQuestions[Q]['with'] }[keyof DeskQuestions];
 
-export type FromDesk = DeskAsk | DeskEdit | DeskAct | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' };
+export type FromDesk = DeskAsk | DeskEdit | DeskArrange | DeskAct | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' };
 
 /** Whether two saved values are the same to a person. Alarm ids aren't: they're this phone's own, and come and go by themselves. */
 export function sameData(a: unknown, b: unknown): boolean {

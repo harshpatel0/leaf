@@ -1,6 +1,7 @@
 //! LeafDesk's side of the connection to Leaf: finding the phone, pairing, and the encrypted channel. Knows nothing about
 //! windows or cards, so it can be tested without either. The contract is `docs/LEAFDESK_PROTOCOL.md`.
 
+mod asks;
 mod cache;
 mod channel;
 mod desk;

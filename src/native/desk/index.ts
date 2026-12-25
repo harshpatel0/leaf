@@ -15,8 +15,8 @@ export const setDeskMay = (id: string, may: DeskPermission[]): void => DeskModul
 export const unpairDesk = (id: string): void => DeskModule.unpair(id);
 /** False when that computer isn't connected. */
 export const sendToDesk = (id: string, json: string): boolean => DeskModule.send(id, json);
-/** Your answer to whether a computer may use photos and files, until LeafDesk is turned off. */
-export const allowDeskFiles = (id: string, yes: boolean): void => DeskModule.allowFiles(id, yes);
+/** Your answer to whether a computer may use photos and files: `yes` until LeafDesk is turned off, `always` until you change it. */
+export const allowDeskFiles = (id: string, answer: 'yes' | 'always' | 'no'): void => DeskModule.allowFiles(id, answer);
 export const watchPhone = (on: boolean): void => DeskModule.watchPhone(on);
 export const shareCopies = (on: boolean): void => DeskModule.shareCopies(on);
 export const copyFromDesk = (text: string): void => DeskModule.copy(text);

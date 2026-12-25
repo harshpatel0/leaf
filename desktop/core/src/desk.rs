@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use tokio::{sync::{mpsc, Notify}, time::timeout};
 
 use crate::{
+    asks::Asks,
     channel::{bad, Channel, Heard},
     phones::{id_of, Identity, Phone, Phones},
     transfers::{Out, Transfer, Transfers},
@@ -28,6 +29,8 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 const TRY_AGAIN: Duration = Duration::from_secs(20);
 const PING_EVERY: Duration = Duration::from_secs(20);
 const SILENCE: Duration = Duration::from_secs(60);
+/// For a phone to answer a question.
+const ANSWER_WITHIN: Duration = Duration::from_secs(30);
 
 /// What to show so a phone can pair.
 #[derive(Clone, Serialize)]
@@ -71,6 +74,7 @@ struct Shared {
     code: Mutex<Option<Code>>,
     links: Mutex<HashMap<String, mpsc::UnboundedSender<Out>>>,
     transfers: Transfers,
+    asks: Asks,
     /// Attempts under way, so nothing is tried twice at once.
     trying: Mutex<HashSet<(SocketAddr, String)>>,
     /// Found on the network, by service name.
@@ -105,6 +109,7 @@ impl Desk {
         });
         let shared = Arc::new(Shared {
             transfers,
+            asks: Asks::default(),
             identity,
             name,
             phones: Mutex::new(Phones::open(folder)?),
@@ -162,6 +167,26 @@ impl Desk {
     /// False when that phone isn't connected.
     pub fn send(&self, phone: &str, message: Value) -> bool {
         lock(&self.shared.links).get(phone).is_some_and(|link| link.send(Out::Message(message)).is_ok())
+    }
+
+    /// Asks a phone something, as the window can (`DeskQuestions` in src/desk/format.ts): `question` has `what`, and what goes
+    /// with it. Fails with words for a person.
+    pub async fn ask(&self, phone: &str, mut question: Value) -> Result<Value, String> {
+        let (id, answered) = self.shared.asks.begin(phone);
+        question["t"] = "ask".into();
+        question["id"] = id.as_str().into();
+        if !self.send(phone, question) {
+            self.shared.asks.forget(&id);
+            return Err("Your phone isn’t connected".into());
+        }
+        match timeout(ANSWER_WITHIN, answered).await {
+            Ok(Ok(said)) => said,
+            Ok(Err(_)) => Err("Your phone went away".into()),
+            Err(_) => {
+                self.shared.asks.forget(&id);
+                Err("Your phone didn’t answer".into())
+            }
+        }
     }
 
     /// Brings a file from a phone into a folder here. `what` says which, in the phone's own terms. How it goes comes as
@@ -337,13 +362,16 @@ async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
             message = channel.receive() => {
                 let Ok(message) = message else { break };
                 heard = Instant::now();
-                let message = match message {
+                let mut message = match message {
                     Heard::Message(message) => message,
                     Heard::Piece(id, bytes) => {
                         shared.transfers.piece(&phone.id, id, bytes);
                         continue;
                     }
                 };
+                if shared.asks.heard(&phone.id, &mut message) {
+                    continue;
+                }
                 match message["t"].as_str() {
                     None | Some("pong") => {}
                     _ if shared.transfers.heard(&phone.id, &message) => {}
@@ -358,6 +386,7 @@ async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
         }
     }
     shared.transfers.gone(&phone.id);
+    shared.asks.gone(&phone.id);
     channel.close().await;
     if lock(&shared.links).remove(&phone.id).is_some() {
         let _ = shared.events.send(DeskEvent::Disconnected { phone: phone.id });
