@@ -55,7 +55,9 @@ for (const { name, here, start } of KITS) {
     const render = () => ask('all', { ask: 'render' }, parseCard);
 
     test('describes its cards', async () => {
-      const { cards } = await ask('', { ask: 'describe' }, parseDescription);
+      const { cards, ...source } = await ask('', { ask: 'describe' }, parseDescription);
+      // An app's name and icon are Android's to give.
+      expect(source).toEqual(address ? { name: 'Test & co', image: '/icon.png' } : { name: null, image: null });
       expect(cards[0]).toMatchObject({ kind: 'all', kit: 3, half: true, glance: true, assistant: true, stores: true });
       expect(cards[0].settings.map((field) => field.type)).toEqual(['section', 'many', 'list', 'time', 'date', 'number', 'choice', 'text', 'switch', 'button', 'note']);
       expect(settingValues(cards[0].settings, {})).toEqual({ many: ['b'], list: [], time: '07:30', date: '', number: 8, choice: 'y', text: 'hi', switch: true });

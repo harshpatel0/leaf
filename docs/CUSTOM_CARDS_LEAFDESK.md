@@ -78,7 +78,7 @@ This way LeafDesk has two ways to draw a card, whatever its source: Leaf's own c
 
 LeafDesk needs these for each source, which today it isn't sent:
 
-- `url`, `name`, and the card's `CardInfo` (its settings fields, `kit`, and which addresses it has)
+- `url`, `name`, `image`, and the card's `CardInfo` (its settings fields, `kit`, and which addresses it has)
 - whether it needs a key (`keyId`), and separately [the key](#access-keys-on-a-computer)
 - whether the card may be used (`gap` from `sourceOf`), whether remote cards are on, and `allowHttp`
 

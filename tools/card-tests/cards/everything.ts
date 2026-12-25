@@ -6,7 +6,7 @@ const NASTY = '<&"> \u0001\n\ud83dé😀';
 export function everything(options: ConstructorParameters<typeof Cards>[1] = {}) {
   let count = 0;
   let crashed = false;
-  return new Cards('Test & co', options).card(
+  return new Cards('Test & co', { image: '/icon.png', ...options }).card(
     'all',
     {
       title: 'All',

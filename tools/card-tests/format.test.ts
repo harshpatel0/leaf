@@ -125,6 +125,12 @@ describe('cards', () => {
     expect(parseDescription('<cards version="9"><card kind="a" title="A"/><card kind="b" title="B" version="2"/></cards>').cards.map(({ kit }) => kit)).toEqual([9, 2]);
   });
 
+  test('a source’s name can’t be written backwards', () => {
+    const named = (name: string) => parseDescription(`<cards version="1" name="${name}"><card kind="a" title="A"/></cards>`).name;
+    expect(named('\u202emoc.knab\u202c')).toBe('moc.knab');
+    expect(named('\u202e')).toBeNull();
+  });
+
   test('a card’s kind can’t reach another address', () => {
     expect(parseDescription('<cards version="1"><card kind="../x" title="a"/><card kind="ok" title="b" assistant="true"/></cards>').cards).toMatchObject([{ kind: 'ok', glance: false, assistant: true }]);
   });

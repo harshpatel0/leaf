@@ -6,7 +6,6 @@ import { PageId } from '@/consts/pages';
 import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { AppIcon } from '@/external/AppIcon';
 import { answerFor, askFor, forgetAnswers, giveKey, newEvent, nextAskAt, pageKey, useAnswer } from '@/external/answers';
 import { CARDKIT, newerKit, settingValues, viewOf, type CardInfo } from '@/external/format';
 import { KeyField } from '@/external/KeyField';
@@ -14,6 +13,7 @@ import { NamedIcon } from '@/external/NamedIcon';
 import { CardParts } from '@/external/Parts';
 import { closedFull, goBack, openPage, pageOf, tookFull, usePlace } from '@/external/places';
 import { SettingFields, SwitchRow } from '@/external/SettingFields';
+import { SourceIcon, SourceName } from '@/external/SourceName';
 import { remoteData, sourceIn, sourceName, sourceOf, useRemoteStore, type CardServer, type RemoteCardData, type RemoteGap } from '@/external/store';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
@@ -126,7 +126,7 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings, 
             </SmallButton>
           </View>
         )}
-        {server ? <From server={server} /> : null}
+        {server ? <From server={server} live={false} /> : null}
       </View>
     );
   }
@@ -185,7 +185,7 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings, 
         </View>
       ) : null}
       {state.failure?.needsKey && !server.app ? <KeyField url={server.url} onKey={(key) => giveKey(server.id, server.url, key)} /> : null}
-      <From server={server} onRefresh={(expanded || fullscreen) && !state.failure && !state.sending ? again : undefined} />
+      <From server={server} live={live} onRefresh={(expanded || fullscreen) && !state.failure && !state.sending ? again : undefined} />
     </View>
   );
 }
@@ -252,16 +252,15 @@ function offerAnyway(serverId: string, info: CardInfo): void {
 }
 
 /** Where the card comes from: always there, whatever the card itself says. */
-function From({ server, onRefresh }: { server: CardServer; onRefresh?: () => void }) {
+function From({ server, live, onRefresh }: { server: CardServer; live: boolean; onRefresh?: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   return (
     <View style={styles.from}>
-      {server.app ? <AppIcon packageName={server.app.packageName} size={13} color={colors.textFaint} /> : <Globe size={11} color={colors.textFaint} />}
-      {/* The end of a long address is what says whose it is ("bank.com.example.net"). */}
-      <Text style={[styles.fromText, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1} ellipsizeMode={server.app ? 'tail' : 'head'}>
-        {sourceName(server)}
-      </Text>
+      <SourceIcon server={server} live={live} size={13} color={colors.textFaint} />
+      <View style={styles.fromName}>
+        <SourceName server={server} style={[styles.fromText, { color: colors.textFaint, fontFamily: fonts.regular }]} />
+      </View>
       {onRefresh ? (
         <Pressable onPress={onRefresh} hitSlop={12} accessibilityRole="button" accessibilityLabel="Refresh">
           <RefreshCw size={13} color={colors.textFaint} />
@@ -356,9 +355,7 @@ function RemoteSettings({ card, update, onDone }: WidgetSettingsProps) {
       ) : null}
       {server ? (
         <SettingRow label="From">
-          <Text style={[styles.buttonText, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1} ellipsizeMode="head">
-            {sourceName(server)}
-          </Text>
+          <SourceName server={server} style={[styles.buttonText, { color: colors.textMuted, fontFamily: fonts.medium }]} />
         </SettingRow>
       ) : null}
     </>
@@ -422,5 +419,6 @@ const styles = StyleSheet.create({
   buttonText: { fontSize: 13 },
   failure: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   from: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  fromText: { flex: 1, fontSize: 11 },
+  fromName: { flex: 1, flexDirection: 'row' },
+  fromText: { fontSize: 11 },
 });

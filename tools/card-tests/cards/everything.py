@@ -5,7 +5,7 @@ from leafcards import *
 
 NASTY = '<&"> \x01\n\ud83dé😀'
 KEYS = sys.argv[2:]
-cards = Cards("Test & co", keys=KEYS or None)
+cards = Cards("Test & co", image="/icon.png", keys=KEYS or None)
 count = 0
 crashed = False
 

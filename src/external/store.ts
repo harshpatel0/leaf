@@ -28,6 +28,8 @@ export interface CardServer {
   keyId?: string | null;
   /** What it calls itself. */
   name: string | null;
+  /** Its own small picture. Unset: from before Leaf asked for one. */
+  image?: string | null;
   /** Every card it offered when last asked. */
   cards: CardInfo[];
   /** The kinds you've switched on. */
@@ -115,10 +117,10 @@ export const useRemoteStore = create<RemoteState>()(
     {
       name: 'canopy.remoteCards.v1',
       storage: persistStorage(),
-      // Servers saved before cards had At a Glance and Leaf Assistant are asked again soon what they offer.
+      // Servers saved before cards had At a Glance and Leaf Assistant, or a picture of their own, are asked again soon what they offer.
       merge: (saved, current) => {
         const old = (saved ?? {}) as Partial<RemoteState>;
-        const servers = (old.servers ?? []).map((server) => (server.actions ? server : { ...server, actions: {}, describedAt: 0 }));
+        const servers = (old.servers ?? []).map((server) => (server.actions && server.image !== undefined ? server : { ...server, actions: server.actions ?? {}, describedAt: 0 }));
         return { ...current, ...old, servers };
       },
       partialize: (state) => ({ enabled: state.enabled, allowHttp: state.allowHttp, servers: state.servers }),
@@ -153,7 +155,7 @@ export const isTrusted = (app: SourceApp): boolean => app.trustedOn !== null && 
 /** Whether a source may be asked at all: apps you trust, and servers while Remote cards is on. */
 export const isAllowed = (server: CardServer, remoteOn: boolean): boolean => (server.app ? isTrusted(server.app) : remoteOn);
 
-/** Where a card comes from, as it's always shown: the app's name, or the server's. */
+/** Where a card comes from, in a word: the app's name, or the server's address. SourceName.tsx has the server's own name with it. */
 export const sourceName = (server: CardServer): string => server.app?.label ?? hostOf(server.url);
 
 /** A card from outside Leaf: from a server (`remote`) or an app (`app`). */

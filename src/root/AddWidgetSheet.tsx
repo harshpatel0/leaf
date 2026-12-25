@@ -5,7 +5,8 @@ import { useRootSheetStore, useRootStore } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { NamedIcon } from '@/external/NamedIcon';
-import { isAllowed, sourceName, useRemoteStore } from '@/external/store';
+import { SourceName } from '@/external/SourceName';
+import { isAllowed, useRemoteStore } from '@/external/store';
 import { useEnabledWidgets, WIDGETS } from '@/root/registry';
 import { newExternalCard } from '@/root/widgets/RemoteWidget';
 import { Sheet } from '@/ui/Sheet';
@@ -74,9 +75,7 @@ export function AddWidgetSheet() {
                       <Text style={[styles.name, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
                         {server.titles[info.kind] ?? info.title}
                       </Text>
-                      <Text style={[styles.sub, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
-                        {`From ${sourceName(server)}`}
-                      </Text>
+                      <SourceName server={server} prefix="From " style={[styles.sub, { color: colors.textFaint, fontFamily: fonts.regular }]} />
                     </View>
                     <Plus size={18} color={colors.textMuted} />
                   </PressableSurface>

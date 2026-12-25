@@ -53,6 +53,7 @@ All in `src/external/` unless it says otherwise.
 | `images.ts` | Fetches pictures and shows them from a file |
 | `Parts.tsx`, `Shapes.tsx` | Draw the parts; `Shapes` has the charts and rings |
 | `SettingFields.tsx` | Draws a card's own settings |
+| `SourceName.tsx` | A source's name, address and picture |
 | `KeyField.tsx`, `NamedIcon.tsx`, `AppIcon.tsx` | Small pieces of UI |
 | `iconList.ts`, `icons.ts` | The names a card can use for icons, and the icons |
 
@@ -194,7 +195,7 @@ Check a change against these. [The plan for LeafDesk](CUSTOM_CARDS_LEAFDESK.md),
 
 1. Every answer goes through `format.ts`, and every request through `ask.ts`.
 2. Redirects are never followed, and plain `http` only goes to the home network or Tailscale.
-3. Where a card comes from always shows on it, and the source can't change that.
+3. Where a card comes from always shows on it, and the source can't change that. A server's own name and picture are only ever shown with its address (`SourceName.tsx`).
 4. Nothing is asked for in the background, or for a card that's off.
 5. A source can only change its own card, and only in answer to a tap.
 6. Nothing about the phone is sent beyond the CardKit version, the language, the time zone and what's on the card itself.
