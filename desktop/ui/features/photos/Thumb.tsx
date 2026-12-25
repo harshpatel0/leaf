@@ -2,8 +2,8 @@ import { Play } from 'lucide-react-native';
 import { Pressable, StyleSheet, View, type DimensionValue } from 'react-native';
 
 import type { DeskPhoto } from '@/desk/format';
-import { useColors } from '@/hooks/useColors';
 
+import { useInset } from '../../parts/Plate';
 import { mouse, type Mouse } from '../../parts/mouse';
 import { Still } from '../../parts/Still';
 import { Faint } from '../../parts/Words';
@@ -11,14 +11,14 @@ import { Faint } from '../../parts/Words';
 import { when } from './show';
 
 export function Thumb({ photo, size, onOpen, onMenu }: { photo: DeskPhoto; size: DimensionValue; onOpen: () => void; onMenu?: (event: Mouse) => void }) {
-  const colors = useColors();
+  const inset = useInset();
   return (
     <View {...(onMenu ? mouse({ onContextMenu: onMenu }) : null)} style={{ width: size }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${photo.video ? 'Video' : 'Photo'}, ${when(photo.time)}`}
         onPress={onOpen}
-        style={[styles.thumb, { backgroundColor: colors.surfaceElevated }]}
+        style={[styles.thumb, { backgroundColor: inset }]}
       >
         <Still what={{ photo: photo.id }} style={styles.fill} missing={<Faint>{photo.name}</Faint>} />
         {photo.video ? (

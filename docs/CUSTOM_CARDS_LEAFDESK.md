@@ -75,9 +75,7 @@ Most of it is there already under other names:
 
 ### What a built-in card is sent as
 
-**Decided:** its own data, through what LeafDesk already has. Nothing new is needed for the 21 types it draws today.
-
-The others show only a title and summary: `calendar`, `transtrack`, `media`, `dictionary`, `screentime`, `pocket`, `messagereminders`, `gps` and `android`. To show more of one, give it a kind in `src/desk/cards/`, with `extra` for what it reads from the phone. They were left out because they need the phone itself or show other apps' content, so each is a choice about privacy too.
+**Decided:** its own data, through what LeafDesk already has. All types but `android` are drawn in full. Those that need the phone itself [ask it](LEAFDESK_PROTOCOL.md#what-only-the-phone-knows).
 
 ## Remote cards
 
@@ -149,7 +147,7 @@ Two devices can now talk to one server about the same card, so this is where thi
 
 ## Access keys on a computer
 
-**On hold:** decided, then "not yet" when it came to building it. Ask before starting. `CLAUDE.md` and [What must stay true](EXTERNAL_CARDS_CODE.md#what-must-stay-true) say a key is never sent, and change with it.
+**On hold:** decided, then "not yet" when it came to building it. This is about card servers' keys. Keys for services such as TomTom, in Settings → Connections, are sent: see [Where keys and cards are kept](LEAFDESK_PROTOCOL.md#where-keys-and-cards-are-kept). Ask before starting. `CLAUDE.md` and [What must stay true](EXTERNAL_CARDS_CODE.md#what-must-stay-true) say a key is never sent, and change with it.
 
 **Decided:** LeafDesk gets the key from the phone when a server needs one. Their connection is already encrypted, so the key is safe on the way.
 
@@ -176,9 +174,8 @@ Only access keys: the permission and its switch, and the question that sends one
 
 ## Still to decide
 
-1. **Which phone-only cards may be shown on a computer at all?** Some show other apps' content.
-2. **Should direct requests appear in Leaf's Connection log?** It can't see them unless LeafDesk reports them.
-3. **At a Glance and Leaf Assistant** for these cards: nothing here covers them. LeafDesk's plan has the phone answer assistant questions, which would include these cards' phrases.
+1. **Should direct requests appear in Leaf's Connection log?** It can't see them unless LeafDesk reports them.
+2. **At a Glance** for these cards: nothing here covers it.
 
 Settled as suggested when it was built: with the phone away, cards refresh but taps are refused, and card data is only erased on the phone.
 

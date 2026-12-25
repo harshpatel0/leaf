@@ -5,12 +5,12 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import type { DeskAlbum, DeskPhoto } from '@/desk/format';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { Surface } from '@/ui/Surface';
 
 import { Portal } from '../../../shims/Portal';
 import { Endless } from '../../parts/Endless';
 import { IconButton } from '../../parts/IconButton';
 import { openMenu } from '../../parts/Menu';
+import { Plate, useInset } from '../../parts/Plate';
 import { Still } from '../../parts/Still';
 import { Trouble } from '../../parts/Trouble';
 import { Viewer } from '../../parts/Viewer';
@@ -39,14 +39,14 @@ export function Photos() {
   return (
     <View style={[styles.page, wide && styles.beside]}>
       {albums.length > 0 ? (
-        <Surface material="card" radius={26} style={wide ? styles.albums : undefined}>
+        <Plate style={wide ? styles.albums : undefined}>
           <ScrollView horizontal={!wide} contentContainerStyle={wide ? styles.tall : styles.flat}>
             <Album name="All photos" cover={albums[0].cover} chosen={album === null} wide={wide} onPress={() => openAlbum(null)} />
             {albums.map((a) => <Album key={a.id} {...a} chosen={a.id === album} wide={wide} onPress={() => openAlbum(a.id)} />)}
           </ScrollView>
-        </Surface>
+        </Plate>
       ) : null}
-      <Surface material="card" radius={26} style={styles.fill}>
+      <Plate style={styles.fill}>
         <View style={styles.top}>
           <View style={styles.fill}>
             <Title>{name}</Title>
@@ -80,7 +80,7 @@ export function Photos() {
           {loading ? <Faint>Loading…</Faint> : null}
           {before && !loading && !problem ? <Endless key={before} onNear={() => void more()} /> : null}
         </ScrollView>
-      </Surface>
+      </Plate>
       {list && at >= 0 ? (
         <Portal>
           <Viewer
@@ -117,17 +117,18 @@ function byMonth(list: DeskPhoto[]): { month: string; photos: DeskPhoto[] }[] {
 
 function Album({ name, cover, count, chosen, wide, onPress }: Omit<DeskAlbum, 'id' | 'count'> & { count?: number; chosen: boolean; wide: boolean; onPress: () => void }) {
   const colors = useColors();
+  const inset = useInset();
   const fonts = useFontFamily();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: chosen }}
       onPress={onPress}
-      style={(state) => [styles.album, !wide && styles.short, (chosen || (state as { hovered?: boolean }).hovered) && { backgroundColor: colors.surfaceElevated }]}
+      style={(state) => [styles.album, !wide && styles.short, (chosen || (state as { hovered?: boolean }).hovered) && { backgroundColor: inset }]}
     >
       <Still what={{ photo: cover }} style={styles.cover} />
       <View style={wide ? styles.fill : undefined}>
-        <Text numberOfLines={1} style={[styles.name, { color: chosen ? colors.accentText : colors.text, fontFamily: fonts.medium }]}>{name}</Text>
+        <Text numberOfLines={1} style={[styles.name, { color: colors.text, fontFamily: fonts.medium }]}>{name}</Text>
         {count === undefined ? null : <Text style={[styles.count, { color: colors.textMuted, fontFamily: fonts.regular }]}>{count.toLocaleString('en-AU')}</Text>}
       </View>
     </Pressable>

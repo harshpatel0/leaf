@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Surface } from '@/ui/Surface';
 
+import { Plate } from './parts/Plate';
 import { FEATURES } from './features';
 import type { Place } from './link/feature';
 import { connected, useLink } from './link/link';
@@ -43,7 +43,7 @@ export function Main() {
 function Middle({ children }: { children: React.ReactNode }) {
   return (
     <ScrollView contentContainerStyle={styles.middle}>
-      <Surface material="card" radius={30} style={styles.box}>{children}</Surface>
+      <Plate radius={30} style={styles.box}>{children}</Plate>
     </ScrollView>
   );
 }
@@ -80,11 +80,11 @@ function Column({ style, children }: { style: object; children: React.ReactNode 
 function Away({ keptAt }: { keptAt: number | null }) {
   const from = keptAt ? new Date(keptAt).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : null;
   return (
-    <Surface material="card" radius={26} style={styles.away}>
+    <Plate style={styles.away}>
       <Title>Not connected</Title>
       <Faint>{`Turn on LeafDesk in Leaf’s settings, and type the address it shows if this doesn’t connect by itself.${from ? ` These cards are from ${from}.` : ''}`}</Faint>
       <AddressRow />
-    </Surface>
+    </Plate>
   );
 }
 

@@ -4,7 +4,6 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, typ
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { Surface } from '@/ui/Surface';
 
 import { Portal } from '../../../shims/Portal';
 import { tell } from '../../link/link';
@@ -12,6 +11,7 @@ import { Button } from '../../parts/Button';
 import { Endless } from '../../parts/Endless';
 import { KINDS, kindOf } from '../../parts/kinds';
 import { openMenu } from '../../parts/Menu';
+import { Plate, useInset } from '../../parts/Plate';
 import { mouse, useKeys, type Mouse } from '../../parts/mouse';
 import { sizeText } from '../../parts/size';
 import { Still } from '../../parts/Still';
@@ -115,7 +115,7 @@ export function Files() {
   return (
     <View style={[styles.page, wide && styles.beside]}>
       <Places wide={wide} />
-      <Surface material="card" radius={26} style={styles.fill}>
+      <Plate style={styles.fill}>
         <Toolbar wide={wide} />
         {wide && !look.grid && list.length > 0 ? <Heads /> : null}
         <ScrollView key={path} style={styles.fill} contentContainerStyle={styles.list}>
@@ -130,7 +130,7 @@ export function Files() {
           </View>
           {picked.some((item) => !item.folder) ? <Button label="Copy to this computer" main onPress={() => copy(picked)} /> : null}
         </View>
-      </Surface>
+      </Plate>
       {at >= 0 ? (
         <Portal>
           <Viewer
@@ -201,6 +201,7 @@ interface ItemProps {
 /** Not a Pressable: that keeps which button and which keys to itself. The arrow keys and Enter work on the list as a whole. */
 function Clickable({ item, chosen, onClick, onMenu, style, children }: Omit<ItemProps, 'wide'> & { style: ViewStyle; children: ReactNode }) {
   const colors = useColors();
+  const inset = useInset();
   const [over, setOver] = useState(false);
   return (
     <View
@@ -209,7 +210,7 @@ function Clickable({ item, chosen, onClick, onMenu, style, children }: Omit<Item
       accessibilityLabel={item.name}
       accessibilityState={{ selected: chosen }}
       {...mouse({ onClick, onContextMenu: onMenu, onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false) })}
-      style={[style, chosen ? { backgroundColor: `${colors.accent}33` } : over && { backgroundColor: colors.surfaceElevated }]}
+      style={[style, chosen ? { backgroundColor: `${colors.accent}33` } : over && { backgroundColor: inset }]}
     >
       {children}
     </View>

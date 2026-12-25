@@ -7,6 +7,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 
 import { IconButton } from '../../parts/IconButton';
 import { openMenu } from '../../parts/Menu';
+import { useInset } from '../../parts/Plate';
 
 import { goBack, goForward, openFolder, parentOf, RECENT, refresh, sendHere, useFiles, useFilesLook, type SortBy } from './store';
 
@@ -22,12 +23,13 @@ export const sortBy = (by: SortBy): void => useFilesLook.setState(({ sort, backw
 
 export function Toolbar({ wide }: { wide: boolean }) {
   const colors = useColors();
+  const inset = useInset();
   const fonts = useFontFamily();
   const { path, back, forward, search } = useFiles();
   const { sort, grid } = useFilesLook();
   const parent = parentOf(path);
   const searching = (
-    <View style={[styles.search, { backgroundColor: colors.surfaceElevated }]}>
+    <View style={[styles.search, { backgroundColor: inset }]}>
       <Search size={15} color={colors.textMuted} />
       <TextInput
         value={search}

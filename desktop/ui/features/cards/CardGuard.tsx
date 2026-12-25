@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { StyleSheet, Text } from 'react-native';
+import { Plate } from '../../parts/Plate';
 
-import { Surface } from '@/ui/Surface';
 
 /** A card that can't be drawn here says so, and leaves the others alone. `retry` changes when its data does. */
 export class CardGuard extends Component<{ title: string; retry: unknown; children: ReactNode }, { failed: boolean }> {
@@ -18,9 +18,9 @@ export class CardGuard extends Component<{ title: string; retry: unknown; childr
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <Surface material="card" radius={26} style={styles.card}>
+      <Plate style={styles.card}>
         <Text style={styles.text}>{`${this.props.title} can’t be shown here yet. It’s fine on your phone.`}</Text>
-      </Surface>
+      </Plate>
     );
   }
 }

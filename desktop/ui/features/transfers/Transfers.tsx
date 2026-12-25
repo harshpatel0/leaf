@@ -5,6 +5,7 @@ import { Surface } from '@/ui/Surface';
 
 import { host, type Transfer } from '../../link/host';
 import { Button } from '../../parts/Button';
+import { useInset } from '../../parts/Plate';
 import { sizeText } from '../../parts/size';
 import { Body, Faint, Title } from '../../parts/Words';
 
@@ -48,13 +49,14 @@ function describe({ state, toPhone, bytes, size, message }: Transfer): string {
 
 function Item({ transfer: t }: { transfer: Transfer }) {
   const colors = useColors();
+  const inset = useInset();
   return (
     <View style={styles.row}>
       <View style={styles.fill}>
         <Body>{t.name || 'A file from your phone'}</Body>
         <Faint>{describe(t)}</Faint>
         {t.state === 'moving' ? (
-          <View style={[styles.track, { backgroundColor: colors.surfaceElevated }]}>
+          <View style={[styles.track, { backgroundColor: inset }]}>
             <View style={[styles.bar, { backgroundColor: colors.accent, width: `${t.size > 0 ? (t.bytes / t.size) * 100 : 100}%` }]} />
           </View>
         ) : null}

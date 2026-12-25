@@ -1,4 +1,4 @@
-import { sameData, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
+import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
 import type { Commands, Host, HostEvent, Transfer } from '../link/host';
 
@@ -13,6 +13,7 @@ const PHONE = { id: 'sample', name: 'Pixel (sample)' };
 const cards = new Map([...KIT_CARDS, ...CARDS].map((card) => [card.id, card]));
 let order = [...cards.keys()];
 let notifications = NOTIFICATIONS;
+let look = LOOK;
 let may: DeskPermission[] = ['edit', 'notifications', 'clipboard', 'photos', 'files', 'keys'];
 /** Whether you've said on the phone that files may be used. */
 let filesAllowed = true;
@@ -29,7 +30,7 @@ const sayCards = (changed: DeskCard[]) => say({ t: 'cards', order, changed, off:
 
 async function sayAll() {
   const list = await sources();
-  say({ t: 'hello', may, look: LOOK });
+  say({ t: 'hello', may, look });
   say({ t: 'phone', status: STATUS });
   if (may.includes('notifications')) sayNotifications(notifications);
   if (may.includes('keys')) say({ t: 'keys', keys: { tmdb: 'leafdesk-key-tmdb-sample' } });
@@ -238,6 +239,11 @@ const samplePhone = {
   },
   allow: (permissions: DeskPermission[]) => {
     may = permissions;
+    void sayAll();
+  },
+  /** Changes how Leaf looks, as in its settings. */
+  wear: (more: Partial<DeskLook>) => {
+    look = { ...look, ...more };
     void sayAll();
   },
   /** You answer, on the phone, whether files may be used. */

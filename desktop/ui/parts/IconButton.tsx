@@ -3,6 +3,7 @@ import { Pressable, StyleSheet } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 
+import { useInset } from './Plate';
 import { pressed, type Mouse } from './mouse';
 
 interface Props {
@@ -19,13 +20,14 @@ interface Props {
 
 export function IconButton({ Icon, label, onPress, disabled = false, on = false, bare = false, size = 18 }: Props) {
   const colors = useColors();
+  const inset = useInset();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
       onPress={pressed(onPress)}
-      style={(state) => [styles.button, { opacity: disabled ? 0.35 : 1 }, (on || (state as { hovered?: boolean }).hovered) && { backgroundColor: bare ? '#8883' : colors.surfaceElevated }]}
+      style={(state) => [styles.button, { opacity: disabled ? 0.35 : 1 }, (on || (state as { hovered?: boolean }).hovered) && { backgroundColor: bare ? '#8883' : inset }]}
     >
       <Icon size={size} color={on ? colors.accentText : bare ? colors.onPage : colors.text} />
     </Pressable>

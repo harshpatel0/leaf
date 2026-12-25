@@ -14,11 +14,11 @@ import { supportsHalf } from '@/root/halfSupport';
 import { RideCards } from '@/root/live/RideCards';
 import { RestoreArchiveSheet } from '@/root/RestoreArchiveSheet';
 import { WIDGETS } from '@/root/registry';
-import { Surface } from '@/ui/Surface';
 
 import { connected, useLink } from '../../link/link';
 import { Button } from '../../parts/Button';
 import { Chip } from '../../parts/Chip';
+import { Plate } from '../../parts/Plate';
 import { TitleText } from '../../parts/TitleText';
 import { Faint, Title } from '../../parts/Words';
 
@@ -101,7 +101,7 @@ export function Cards() {
         })}
       </View>
       <RideCards />
-      {list.length === 0 && here ? <Surface material="card" radius={26} style={styles.panel}><Faint>No cards on your phone’s Root yet.</Faint></Surface> : null}
+      {list.length === 0 && here ? <Plate style={styles.panel}><Faint>No cards on your phone’s Root yet.</Faint></Plate> : null}
       <AddWidgetSheet />
       <RestoreArchiveSheet />
     </>
@@ -151,7 +151,7 @@ function PhoneOnly({ card }: { card: DeskCard }) {
       ? 'Update Leaf on your phone to use this card here.'
       : 'Update LeafDesk to use this card here.';
   return (
-    <Surface material="card" radius={26} style={[styles.panel, styles.under]}>
+    <Plate style={[styles.panel, styles.under]}>
       <Title>{card.title}</Title>
       {card.summary ? <Faint>{card.summary}</Faint> : null}
       <Faint>{why}</Faint>
@@ -168,7 +168,7 @@ function PhoneOnly({ card }: { card: DeskCard }) {
           />
         </View>
       ) : null}
-    </Surface>
+    </Plate>
   );
 }
 
@@ -189,14 +189,14 @@ function GroupHeader({ name, count, folded }: { name: string; count: number; fol
 
 function Clash({ card, title }: { card: string; title: string }) {
   return (
-    <Surface material="card" radius={26} style={styles.panel}>
+    <Plate style={styles.panel}>
       <Title>What do you want to keep?</Title>
       <Faint>{`${title} was changed here and on your phone. You’re seeing this computer’s version.`}</Faint>
       <View style={styles.row}>
         <Button label="Your phone’s" onPress={() => settle(card, 'phone')} />
         <Button label="This computer’s" onPress={() => settle(card, 'computer')} />
       </View>
-    </Surface>
+    </Plate>
   );
 }
 

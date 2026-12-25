@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Surface } from '@/ui/Surface';
 
+import { Plate } from './Plate';
 import { Title } from './Words';
 
 /** A card of LeafDesk's own on the first page. `action` goes beside its title. */
 export function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <Surface material="card" radius={26} style={styles.card}>
+    <Plate style={styles.card}>
       <View style={styles.top}>
         <View style={styles.fill}>
           <Title>{title}</Title>
@@ -16,7 +16,7 @@ export function Panel({ title, action, children }: { title: string; action?: Rea
         {action}
       </View>
       {children}
-    </Surface>
+    </Plate>
   );
 }
 

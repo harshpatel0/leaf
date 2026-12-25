@@ -10,6 +10,7 @@ import { Field } from '../../parts/Field';
 import { IconButton } from '../../parts/IconButton';
 import { Link } from '../../parts/Link';
 import { Panel } from '../../parts/Panel';
+import { useInset } from '../../parts/Plate';
 import { NARROW } from '../../parts/widths';
 import { Body, Faint, Title } from '../../parts/Words';
 
@@ -35,6 +36,7 @@ export function Notifications() {
 
 function Item({ notification: n }: { notification: DeskNotification }) {
   const colors = useColors();
+  const inset = useInset();
   const [reply, setReply] = useState('');
 
   const send = () => {
@@ -45,7 +47,7 @@ function Item({ notification: n }: { notification: DeskNotification }) {
   };
 
   return (
-    <View style={[styles.item, { borderColor: colors.surfaceElevated }]}>
+    <View style={[styles.item, { borderColor: inset }]}>
       <View style={styles.top}>
         <View style={styles.fill}>
           <Faint>{`${n.app} · ${new Date(n.time).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}`}</Faint>

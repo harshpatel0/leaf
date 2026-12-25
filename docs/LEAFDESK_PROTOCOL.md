@@ -7,7 +7,7 @@ What the code does today. The plan, and why things are this way, is in [LEAFDESK
 | Phone: server, pairing, keys | `modules/desk-module/` (Kotlin) |
 | Phone: which cards to send, and making changes | `src/desk/`, screen in `src/app/desk.tsx` |
 | Computer: finding the phone, pairing, connection, encrypted cache | `desktop/core/` (Rust) |
-| Computer: window, tray, popups, clipboard, keychain | `desktop/src-tauri/` |
+| Computer: window, tray, popups, clipboard, keychain, web requests | `desktop/src-tauri/` |
 | Computer: what's in the window (Leaf's own card code, through react-native-web) | `desktop/ui/`, stand-ins for phone-only libraries in `desktop/shims/` |
 
 The message types are in `src/desk/format.ts`, which both sides import.
@@ -24,11 +24,19 @@ Each side is a small core that knows about connections, and features that don't:
 
 To add something: put its messages in `format.ts`, write a feature on each side, and list it in that side's `features/index.ts`. The core checks permissions, starts and stops it, and joins several changes into one message. A new permission also needs adding to `DeskPermission` in `src/native/desk` and a switch in `src/app/desk.tsx`.
 
+A window feature can also have a place on the first page (`home`: left, middle or right), a page of its own, a button in the title bar, and something drawn over everything. The window lays out whatever is listed, so none of them know about each other.
+
+### The window
+
+- It has its own title bar and borders, so it looks the same on every system.
+- **Its look is Leaf's**: theme, accent, font, surface style (Classic, Glass, Aurora or Pastel) and wallpaper all come in `hello`, and `src/ui/Surface.tsx` paints both apps. Cards of LeafDesk's own are a `Plate` (`desktop/ui/parts/Plate.tsx`), which paints what's on them as Leaf's cards do. Use it and `useInset()` rather than a colour, or it'll be wrong in Glass.
+- `desktop/metro.config.js` lists what stands in for each phone-only library.
+
 ## Cards
 
 Neither side has to know every type of card.
 
-- **On the phone**, `src/desk/cards/kinds.ts` lists the types a computer may draw in full. A type that isn't listed is sent as `by: 'words'`, with no data, and only its title and summary. New types are private until someone adds them.
+- **On the phone**, `src/desk/cards/kinds.ts` lists the types a computer may draw in full: all of them but `android`, as Android draws widgets itself. A type that isn't listed is sent as `by: 'words'`, with no data, and only its title and summary. New types are private until someone adds them.
 - **On the computer**, `desktop/ui/features/cards/kinds.ts` picks how to draw a card: its own renderer in `DRAWN_BY`, Leaf's own card code, or else the title and summary. A card of a type this LeafDesk has never heard of ends up as the last.
 
 An entry in the phone's list (`DeskCardKind`, `src/desk/cards/kind.ts`) can be empty, or have:
@@ -38,6 +46,22 @@ An entry in the phone's list (`DeskCardKind`, `src/desk/cards/kind.ts`) can be e
 - `act`: something done on a card that isn't a change to its data. The window calls `act(card, action, value)`.
 
 - `kit`: it's drawn from CardKit XML, as below.
+
+### What only the phone knows
+
+Some cards draw from the phone itself: your calendar, what's playing, where it is, screen time, TransTrack. Their code runs in the window as it is, on stand-ins (`desktop/shims/`) that ask the phone with `call`.
+
+- `src/desk/calls.ts` lists every call. Each names the cards it's for and is refused unless one is on Root. Anything that does something needs `edit`.
+- `changed` says which of them would answer differently now, so nothing is asked over and over.
+- To let a card use something new from the phone: a line in `calls.ts`, and the stand-in that asks it.
+
+### What cards ask the internet
+
+News, scores, forecasts and posters are fetched by the computer, from Rust (`features/web.rs`), with nothing about you or your phone in the request. It can only reach the public internet, wherever an address or a redirect points: never this computer or the network it's on. Pictures are kept in memory for up to 12 hours.
+
+### Adding, moving and archiving
+
+`arrange` adds, archives, orders and groups cards, and switches them off or on. The window shows it at once and puts it back if the phone says no. An archived card's data is kept on the phone, as when you archive it there.
 
 ### Cards from outside Leaf
 
@@ -90,16 +114,19 @@ From the phone:
 - `clip`: text copied on the phone.
 - `notice`: something to tell the person at the computer.
 - `sources`: where remote and app cards come from, with each server's name and picture, what those cards are called and their settings. Sent before `cards`.
-- `cards`: `order` lists every card, top to bottom, and one that isn't in it is gone. `changed` holds the cards this computer doesn't have as they are now, each with its title, summary and any `extra`.
+- `cards`: `order` lists every card, top to bottom, and one that isn't in it is gone. `changed` holds the cards this computer doesn't have as they are now, each with its title, summary and any `extra`. `off` is the types you've switched off in Leaf.
 - `reply`: the answer to an `ask`, or why there isn't one.
+- `keys`: your keys for outside services, only with the `keys` permission.
+- `changed`: what a card's `call` would answer differently now.
 - `files`: whether you've allowed this computer to use photos and files for now.
-- `result`: how an `edit` or `act` went. The card as it is now is always sent first.
+- `result`: how an `edit`, `arrange` or `act` went. The card as it is now is always sent first.
 
 From the computer:
 
 - `refresh`: send everything again.
-- `ask`: a question with one answer (`DeskQuestions` in `format.ts`): a page of photos, a small picture of one, what's in a folder, or something of a remote or app card's source.
+- `ask`: a question with one answer (`DeskQuestions` in `format.ts`): photos, albums, what's in a folder, part of a video, a picture, something for a card, or something for Leaf Assistant. `ready` asks whether photos and files are already allowed, without the phone asking you.
 - `edit`: `set` and `unset` for one card's data, with the stamp it was made on top of (`base`) and what those fields held then (`was`).
+- `arrange`: a change to which cards there are, or where.
 - `act`: something done on a card that isn't a change to its data.
 - `answer`: dismiss a notification, reply to it, or press one of its buttons.
 - `clip`: text copied on the computer.
@@ -119,8 +146,16 @@ Moving a file is between the Rust core and the phone's native code. It never pas
 - Either side can `stop`, and the phone says why. So does 60 seconds of silence, or losing the connection. Nothing picks up where it left off.
 - Half a file is kept under a hidden name and deleted if it's stopped. It gets its real name once it's all there, and never replaces another file: the new one becomes `name (1)`.
 - Names from the other side are cleaned first. On the phone, a path that leads out of its shared storage is refused, links included.
-- The window can't name a file on the computer. You choose them in the system's own dialog or drop them on the window, and what comes from the phone goes to Downloads.
+- The window can't name a file on the computer. You choose them in the system's own dialog or drop them on the window, and what comes from the phone goes to `Downloads/LeafDesk`.
 - `modules/desk-module`: `DeskTransfers.kt` moves files, `DeskFolder.kt` and `DeskPhotos.kt` are where they come from, and `DeskShare.kt` joins those up and checks permissions. On the computer it's `core/src/transfers.rs`.
+
+### Playing and showing
+
+Pictures and videos have addresses of LeafDesk's own (`leaf://localhost/…`, `scheme.rs`). The player asks for a video a part at a time, and so does LeafDesk (`part`), so it plays while it's still on the phone and nothing is saved. Whether it can play depends on the system: HEVC, which many phones record in, often needs a codec on Windows. Copying the video always works.
+
+## Leaf Assistant
+
+Ctrl+K (or ⌘K), or the sparkle in the title bar. The question goes to the phone (`say`) and is answered there, where your cards and its model are. An answer may offer to do something; `accept` does it, once, and needs `edit`.
 
 ## Permissions
 
@@ -128,13 +163,14 @@ Every paired computer sees cards and phone status. The rest is switched on for e
 
 | `may` | Allows | When pairing |
 | --- | --- | --- |
-| `edit` | Changing cards, and doing things on them. A tap on a remote or app card too | On |
+| `edit` | Changing, adding, moving and archiving cards, and doing things on them. A tap on a remote or app card too, and what Leaf Assistant offers to do | On |
 | `notifications` | Seeing, dismissing and replying to notifications | Off |
 | `clipboard` | Sharing copied text, both ways | Off |
+| `keys` | Having your keys for services, for cards that need one | Off |
 | `photos` | Seeing and copying photos and videos | Off |
 | `files` | Looking through files, copying them and adding more. Not changing or deleting | Off |
 
-Photos and files also need a yes on the phone each time LeafDesk is turned on. The first time a computer asks for either, it's refused and the phone shows a notification that leads to the question. Once you've said no, the computer can't ask again; you can change your mind on the LeafDesk screen. Leaf also needs Android's access to all files.
+Photos and files also need a yes on the phone each time LeafDesk is turned on, unless you choose **Always allow** for that computer, on the phone. The first time a computer asks for either, it's refused and the phone shows a notification that leads to the question. Once you've said no, the computer can't ask again; you can change your mind on the LeafDesk screen. Leaf also needs Android's access to all files.
 
 Rules:
 
@@ -142,17 +178,19 @@ Rules:
 - The phone decides. If the card's stamp has moved on **and** the changed fields no longer hold what they did, it changes nothing and answers `clash`. LeafDesk then asks "What do you want to keep?". Nothing is merged.
 - Alarms belong to the phone. It ignores alarm ids from a computer, and sets or cancels its own to fit the change.
 - While disconnected, LeafDesk only accepts ticking tasks, and sends those when the phone is back. They are lost if LeafDesk is closed first.
-- Adding, moving and deleting cards happens on the phone. Folding a card on the computer stays on the computer.
+- Folding a card on the computer stays on the computer.
 - Android only lets Leaf see what's copied while Leaf is in front, so that's when copies on the phone are sent. Copies on the computer go straight away.
 - Copies marked as secret (by a password manager, say) aren't sent, from either side. Neither is anything over 100,000 characters.
 - Notifications, photos and lists of files are kept in memory only, and dropped when the connection ends.
-- LeafDesk makes no requests to the internet except to the servers of remote cards. Leaf's own cards show what the phone last fetched.
+- LeafDesk only asks the internet for what cards show. It has no servers of its own.
 - Links open in the computer's browser. The window asks Rust to do it, and only web pages can be opened.
 
 ## Where keys and cards are kept
 
 - Phone: its key is encrypted by a key in the Android Keystore.
 - Computer: its key and the cache's key are in the system keychain. If that can't be opened, LeafDesk doesn't run. `phones.json` holds phones' names and public keys. The last cards from each phone are encrypted with XChaCha20-Poly1305 and deleted when it's unpaired.
+- **Keys for services** (Settings → Connections) are kept by the computer in the system keychain and nowhere else, with no other place to fall back to. Rust takes them out of the phone's message, so the window only gets a stand-in for each, which becomes the key in a request to that service and no other (`service_keys.rs`). They're deleted when you unpair or turn the permission off, or when the computer next connects after that. A computer that's been tampered with could still have kept one, so change the key with the service if you're worried.
+- **Card servers' access keys** never leave the phone.
 
 This hasn't had an independent security review.
 

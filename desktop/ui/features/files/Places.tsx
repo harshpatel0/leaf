@@ -3,12 +3,18 @@ import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { Surface } from '@/ui/Surface';
 
+import { Plate, useInset } from '../../parts/Plate';
 import { openFolder, RECENT, useFiles } from './store';
 
+interface Place {
+  label: string;
+  path: string;
+  Icon: LucideIcon;
+}
+
 /** Android makes these for every phone. */
-const PLACES: { label: string; path: string; Icon: LucideIcon }[] = [
+const PLACES: Place[] = [
   { label: 'Recent', path: RECENT, Icon: Clock },
   { label: 'Your phone', path: '', Icon: Smartphone },
   { label: 'Downloads', path: 'Download', Icon: Download },
@@ -21,28 +27,32 @@ const PLACES: { label: string; path: string; Icon: LucideIcon }[] = [
 
 /** Down the side, or along the top of a narrow window. */
 export function Places({ wide }: { wide: boolean }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
   const path = useFiles((state) => state.path);
   // The closest one around the folder that's open.
   const chosen = PLACES.filter((p) => p.path === path || (p.path && path.startsWith(`${p.path}/`))).at(-1)?.path ?? '';
   return (
-    <Surface material="card" radius={26} style={wide ? styles.side : undefined}>
+    <Plate style={wide ? styles.side : undefined}>
       <ScrollView horizontal={!wide} contentContainerStyle={styles.list}>
-        {PLACES.map(({ label, path: to, Icon }) => (
-          <Pressable
-            key={to}
-            accessibilityRole="button"
-            accessibilityState={{ selected: to === chosen }}
-            onPress={() => openFolder(to)}
-            style={(state) => [styles.place, (to === chosen || (state as { hovered?: boolean }).hovered) && { backgroundColor: colors.surfaceElevated }]}
-          >
-            <Icon size={18} color={to === chosen ? colors.accentText : colors.textMuted} />
-            <Text style={[styles.label, { color: colors.text, fontFamily: fonts.medium }]}>{label}</Text>
-          </Pressable>
-        ))}
+        {PLACES.map((place) => <PlaceRow key={place.path} place={place} chosen={place.path === chosen} />)}
       </ScrollView>
-    </Surface>
+    </Plate>
+  );
+}
+
+function PlaceRow({ place: { label, path, Icon }, chosen }: { place: Place; chosen: boolean }) {
+  const colors = useColors();
+  const inset = useInset();
+  const fonts = useFontFamily();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: chosen }}
+      onPress={() => openFolder(path)}
+      style={(state) => [styles.place, (chosen || (state as { hovered?: boolean }).hovered) && { backgroundColor: inset }]}
+    >
+      <Icon size={18} color={chosen ? colors.text : colors.textMuted} />
+      <Text style={[styles.label, { color: colors.text, fontFamily: fonts.medium }]}>{label}</Text>
+    </Pressable>
   );
 }
 
