@@ -1,4 +1,4 @@
-import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
+import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskPhoneStatus, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
 import type { Commands, Guard, Host, HostEvent, Transfer } from '../link/host';
 
@@ -330,6 +330,7 @@ const samplePhone = {
     notifications = [n, ...notifications.filter((o) => o.key !== n.key)];
     sayNotifications([n]);
   },
+  status: (more: Partial<DeskPhoneStatus>) => say({ t: 'phone', status: { ...STATUS, ...more } }),
   clip: (text: string) => say({ t: 'clip', text }),
   copy: (text: string) => done.sharing && heard({ event: 'copied', text }),
 };

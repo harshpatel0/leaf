@@ -34,7 +34,7 @@ export const CARDS: DeskCard[] = [
 
 export const LOOK: DeskLook = { theme: 'dark', accent: '#7CC4A4', accentTone: 'dark', surfaceStyle: 'classic', fontFamily: 'jost', seed: null, blurEnabled: true, compactCards: false, wallpaper: 'file:///wallpaper.jpg' };
 
-export const STATUS: DeskPhoneStatus = { battery: 82, charging: true, network: 'wifi', ringer: 'vibrate', doNotDisturb: false, freeGb: 41.3 };
+export const STATUS: DeskPhoneStatus = { battery: 82, charging: true, charger: 'cable', minutesToFull: 35, batterySaver: false, network: 'wifi', ringer: 'vibrate', doNotDisturb: false, freeGb: 41.3 };
 
 export const NOTIFICATIONS: DeskNotification[] = [
   { key: 'chat', app: 'Messages', title: 'Sam', text: 'Bring the esky?', time: now - 240_000, canReply: true, actions: [{ index: 1, title: 'Mark as read' }], messages: [{ sender: 'Sam', text: 'Still on for tomorrow?', time: now - 300_000 }, { sender: null, text: 'Yep, 11ish', time: now - 280_000 }, { sender: 'Sam', text: 'Bring the esky?', time: now - 240_000 }] },

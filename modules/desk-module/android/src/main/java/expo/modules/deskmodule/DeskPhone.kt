@@ -17,6 +17,7 @@ import android.os.BatteryManager
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.StatFs
 import android.view.ViewTreeObserver
 import java.lang.ref.WeakReference
@@ -81,6 +82,7 @@ class DeskPhone(private val context: Context, private val onStatus: (Map<String,
       val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
         addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
         addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+        addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
       }
       // All of these come from the system itself, which reaches a receiver no app can.
       if (android.os.Build.VERSION.SDK_INT >= 33) context.registerReceiver(changes, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -135,17 +137,32 @@ class DeskPhone(private val context: Context, private val onStatus: (Map<String,
     if (text.length <= LONGEST_COPY) clipboard.setPrimaryClip(ClipData.newPlainText(FROM_DESK, text))
   }
 
+  /** To five minutes: it's a guess, and one that keeps changing. */
+  private fun minutesToFull(): Int? {
+    if (android.os.Build.VERSION.SDK_INT < 28) return null
+    val left = (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).computeChargeTimeRemaining()
+    return if (left <= 0) null else maxOf(5, Math.round(left / 300_000.0).toInt() * 5)
+  }
+
   private fun tell() {
     if (!watching) return
     val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
     val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+    val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
     val ringer = (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).ringerMode
     val quiet = (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).currentInterruptionFilter
     val space = StatFs(Environment.getDataDirectory().path)
     val now = mapOf(
       "battery" to if (level < 0 || scale <= 0) null else level * 100 / scale,
-      "charging" to ((battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0),
+      "charging" to (plugged != 0),
+      "charger" to when (plugged) {
+        0 -> null
+        BatteryManager.BATTERY_PLUGGED_WIRELESS -> "wireless"
+        else -> "cable"
+      },
+      "minutesToFull" to if (plugged == 0 || level >= scale) null else minutesToFull(),
+      "batterySaver" to (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode,
       "network" to network,
       "ringer" to when (ringer) {
         AudioManager.RINGER_MODE_SILENT -> "silent"

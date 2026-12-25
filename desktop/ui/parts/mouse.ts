@@ -36,3 +36,8 @@ export function useKeys(press: (event: KeyboardEvent) => boolean, on = true): vo
     return () => window.removeEventListener('keydown', heard);
   });
 }
+
+/** Words shown while the mouse rests on a View. react-native-web has no `title`, so it's put on the element itself. */
+export const hint = (words: string): object => ({
+  ref: (view: View | null) => (view as unknown as HTMLElement | null)?.setAttribute('title', words),
+});

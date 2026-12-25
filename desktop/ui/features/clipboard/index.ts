@@ -1,0 +1,45 @@
+import { create } from 'zustand';
+
+import type { WindowFeature } from '../../link/feature';
+import { host } from '../../link/host';
+import { may, send } from '../../link/link';
+
+import { FromPhone } from './FromPhone';
+
+interface Copied {
+  text: string;
+  at: number;
+  /** It's on this computer's clipboard. */
+  taken: boolean;
+}
+
+/** The last text that came from the phone. Only here, and never kept: it's on this computer's clipboard anyway. */
+export const useCopied = create<{ last: Copied | null }>()(() => ({ last: null }));
+
+export async function take(text: string, at = Date.now()) {
+  const taken = await host.call('copy', { text }).then(() => true, () => false);
+  useCopied.setState({ last: { text, at, taken } });
+}
+
+export const forget = () => useCopied.setState({ last: null });
+
+/** Text copied on either side. Both the phone and the Rust side leave out what's marked as secret. */
+export const clipboard: WindowFeature = {
+  name: 'clipboard',
+  allowed: (permissions) => {
+    const on = permissions.includes('clipboard');
+    void host.call('share_copies', { on });
+    if (!on) forget();
+  },
+  gone: () => {
+    void host.call('share_copies', { on: false });
+    forget();
+  },
+  hear: { clip: ({ text }) => void take(text) },
+  event: {
+    copied: ({ text }) => {
+      if (may('clipboard')) void send({ t: 'clip', text });
+    },
+  },
+  home: { place: 'left', permission: 'clipboard', Panel: FromPhone },
+};

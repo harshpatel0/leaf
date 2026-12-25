@@ -121,7 +121,7 @@ From then on the computer connects to `/session` and starts the handshake. The p
 From the phone:
 
 - `hello`: what this computer may do (`may`), and Leaf's look (theme, accent, font…).
-- `phone`: battery, network type, ringer, Do Not Disturb and free space, on each change. Never the WiFi's name.
+- `phone`: battery (and how it's charging, about how long until it's full, and Battery Saver), network type, ringer, Do Not Disturb and free space, on each change. Never the WiFi's name.
 - `notifications`: `order` and `changed`, as for cards, newest first.
 - `clip`: text copied on the phone.
 - `notice`: something to tell the person at the computer.

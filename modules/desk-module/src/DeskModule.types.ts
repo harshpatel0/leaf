@@ -11,7 +11,13 @@ export type DeskFilesAnswer = 'none' | 'asking' | 'yes' | 'always' | 'no';
 export interface DeskPhoneStatus {
   /** Percent. */
   battery: number | null;
+  /** Plugged in, or on a wireless charger. */
   charging: boolean;
+  /** Left out by a Leaf from before it said so, as are the next two. */
+  charger?: 'cable' | 'wireless' | null;
+  /** About how long until it's full, when the phone can tell. */
+  minutesToFull?: number | null;
+  batterySaver?: boolean;
   network: 'wifi' | 'mobile' | 'other' | 'none';
   ringer: 'on' | 'vibrate' | 'silent';
   doNotDisturb: boolean;

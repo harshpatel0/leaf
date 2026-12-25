@@ -55,7 +55,6 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
   const [picking, setPicking] = useState<'from' | 'to' | null>(null);
   /** The currency whose rates couldn't be fetched. */
   const [failedFor, setFailedFor] = useState<string | null>(null);
-  const error = failedFor === from ? 'Couldn’t reach the rates service' : null;
   /** The currency being fetched: picking another starts its own fetch, and the late answer is dropped. */
   const inflight = useRef<string | null>(null);
 
@@ -88,6 +87,9 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
     }
     return convertUnits(category, amount, from, to);
   }, [amount, category, from, to, data.rates]);
+
+  // With rates from before, their date says enough.
+  const error = failedFor === from && result === null ? 'Couldn’t reach the rates service' : null;
 
   const setUnits = (next: [string, string]) => update({ units: { ...data.units, [category]: next } });
 
