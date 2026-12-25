@@ -10,7 +10,8 @@ import { useDeskStore } from '@/desk/store';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useOnReturn } from '@/hooks/useOnReturn';
-import { cancelDeskPairing, pairDesk, setDeskMay, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
+import { hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
+import { allowDeskFiles, cancelDeskPairing, pairDesk, setDeskMay, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
 import { hasNotificationAccess } from '@/native/notifications';
 import { Row } from '@/ui/Row';
 import { PressableSurface, Surface } from '@/ui/Surface';
@@ -31,6 +32,7 @@ export default function DeskScreen() {
   const { on, address, pairing, problem, computers } = useDeskStore();
   const [may, setMay] = useState<DeskPermission[]>(['edit']);
   const [access, setAccess] = useState(true);
+  const [fileAccess, setFileAccess] = useState(hasAllFilesAccess);
   const [badCode, setBadCode] = useState(false);
   /** The scanned code that has been dealt with, so it isn't offered again. */
   const [usedCode, setUsedCode] = useState<string | null>(null);
@@ -39,7 +41,10 @@ export default function DeskScreen() {
 
   // Leaving this screen ends pairing, so a computer can't slip in later.
   useEffect(() => cancelDeskPairing, []);
-  const checkAccess = () => void hasNotificationAccess().then(setAccess);
+  const checkAccess = () => {
+    void hasNotificationAccess().then(setAccess);
+    setFileAccess(hasAllFilesAccess());
+  };
   useEffect(checkAccess, []);
   useOnReturn(checkAccess);
 
@@ -124,6 +129,26 @@ export default function DeskScreen() {
             {computer.may.includes('notifications') && !access ? (
               <Row variant="nav" label="Leaf needs notification access" onPress={() => void startActivityAsync(ActivityAction.NOTIFICATION_LISTENER_SETTINGS)} />
             ) : null}
+            {usesFiles(computer) && !fileAccess ? <Row variant="nav" label="Leaf needs access to files" onPress={requestAllFilesAccess} /> : null}
+            {computer.files === 'asking' ? (
+              <>
+                <Text style={[styles.body, { fontFamily: fonts.medium, color: colors.text }]}>
+                  It wants to use your {fileWords(computer)}. Allow this until LeafDesk turns off? Say no if this isn’t you.
+                </Text>
+                <View style={styles.buttons}>
+                  {button('Allow', () => allowDeskFiles(computer.id, true), true)}
+                  {button('Don’t allow', () => allowDeskFiles(computer.id, false), false)}
+                </View>
+              </>
+            ) : computer.files === 'none' || !usesFiles(computer) ? null : (
+              <Row
+                variant="toggle"
+                label={`Using your ${fileWords(computer)}`}
+                description="Until LeafDesk turns off"
+                value={computer.files === 'yes'}
+                onValueChange={(yes) => allowDeskFiles(computer.id, yes)}
+              />
+            )}
             <View style={styles.buttons}>{button('Unpair', () => confirmUnpair(computer), false)}</View>
           </Surface>
         ))}
@@ -136,10 +161,16 @@ export default function DeskScreen() {
   );
 }
 
+const usesFiles = ({ may }: DeskComputer) => may.includes('photos') || may.includes('files');
+
+const fileWords = ({ may }: DeskComputer) => (may.includes('files') ? (may.includes('photos') ? 'photos and files' : 'files') : 'photos');
+
 const PERMISSIONS: { id: DeskPermission; label: string; description: string }[] = [
   { id: 'edit', label: 'Change cards', description: 'Edit notes, tick tasks, start timers' },
   { id: 'notifications', label: 'Notifications', description: 'See, dismiss and reply to them' },
   { id: 'clipboard', label: 'Share clipboard', description: 'What you copy goes both ways. From your phone, only while you’re in Leaf' },
+  { id: 'photos', label: 'Photos', description: 'See and copy them. Your phone asks you each time LeafDesk is on' },
+  { id: 'files', label: 'Files', description: 'Look through them, copy them and add more. Your phone asks for this too' },
 ];
 
 function Permissions({ may, onChange }: { may: DeskPermission[]; onChange: (may: DeskPermission[]) => void }) {

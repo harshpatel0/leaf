@@ -39,6 +39,7 @@ export function Main() {
           {pages.map((p) => <Button key={p.name} label={p.label} main={p === current} onPress={() => setOpen(p.name)} />)}
         </View>
       ) : null}
+      {here ? FEATURES.map(({ name, Above }) => (Above ? <Above key={name} /> : null)) : null}
       {current ? <current.Page /> : FEATURES.map(({ name, Home }) => (Home ? <Home key={name} /> : null))}
     </>
   );

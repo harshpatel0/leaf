@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     net::{IpAddr, SocketAddr},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
@@ -14,8 +14,9 @@ use serde_json::{json, Value};
 use tokio::{sync::{mpsc, Notify}, time::timeout};
 
 use crate::{
-    channel::{bad, Channel},
+    channel::{bad, Channel, Heard},
     phones::{id_of, Identity, Phone, Phones},
+    transfers::{Out, Transfer, Transfers},
     PROTOCOL_VERSION,
 };
 
@@ -54,6 +55,8 @@ pub enum DeskEvent {
     /// Ended by either side.
     Unpaired { phone: String },
     Message { phone: String, message: Value },
+    /// How a file is going.
+    File { file: Transfer },
 }
 
 struct Code {
@@ -66,7 +69,8 @@ struct Shared {
     name: String,
     phones: Mutex<Phones>,
     code: Mutex<Option<Code>>,
-    links: Mutex<HashMap<String, mpsc::UnboundedSender<Value>>>,
+    links: Mutex<HashMap<String, mpsc::UnboundedSender<Out>>>,
+    transfers: Transfers,
     /// Attempts under way, so nothing is tried twice at once.
     trying: Mutex<HashSet<(SocketAddr, String)>>,
     /// Found on the network, by service name.
@@ -84,7 +88,7 @@ pub struct Desk {
 }
 
 /// A panic elsewhere while holding a lock leaves nothing half-written here, so carry on.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -95,7 +99,12 @@ impl Desk {
     /// Must be called on a tokio runtime, and lasts as long as that does.
     pub fn start(identity: Identity, folder: &Path, name: String) -> io::Result<(Self, mpsc::UnboundedReceiver<DeskEvent>)> {
         let (events, received) = mpsc::unbounded_channel();
+        let tell = events.clone();
+        let transfers = Transfers::new(move |file| {
+            let _ = tell.send(DeskEvent::File { file });
+        });
         let shared = Arc::new(Shared {
+            transfers,
             identity,
             name,
             phones: Mutex::new(Phones::open(folder)?),
@@ -152,7 +161,29 @@ impl Desk {
 
     /// False when that phone isn't connected.
     pub fn send(&self, phone: &str, message: Value) -> bool {
-        lock(&self.shared.links).get(phone).is_some_and(|link| link.send(message).is_ok())
+        lock(&self.shared.links).get(phone).is_some_and(|link| link.send(Out::Message(message)).is_ok())
+    }
+
+    /// Brings a file from a phone into a folder here. `what` says which, in the phone's own terms. How it goes comes as
+    /// events. False when that phone isn't connected.
+    pub fn get_file(&self, phone: &str, what: Value, folder: PathBuf) -> bool {
+        let line = lock(&self.shared.links).get(phone).map(|link| link.downgrade());
+        line.map(|line| self.shared.transfers.get(phone, line, what, folder)).is_some()
+    }
+
+    /// Sends a file to a folder on a phone, or without one to where it keeps downloads.
+    pub fn send_file(&self, phone: &str, path: PathBuf, to: Option<String>) -> bool {
+        let line = lock(&self.shared.links).get(phone).map(|link| link.downgrade());
+        line.map(|line| self.shared.transfers.send(phone, line, path, to)).is_some()
+    }
+
+    pub fn stop_file(&self, id: u32) {
+        self.shared.transfers.stop(id);
+    }
+
+    /// Where a file that came from a phone was put.
+    pub fn saved_file(&self, id: u32) -> Option<PathBuf> {
+        self.shared.transfers.saved(id)
     }
 
     /// Forgets a phone, telling it if it's there.
@@ -160,7 +191,7 @@ impl Desk {
         lock(&self.shared.phones).remove(phone)?;
         // With its sender gone, the link ends once this has been sent.
         if let Some(link) = lock(&self.shared.links).remove(phone) {
-            let _ = link.send(json!({ "t": "unpair" }));
+            let _ = link.send(Out::Message(json!({ "t": "unpair" })));
         }
         let _ = self.shared.events.send(DeskEvent::Unpaired { phone: phone.to_string() });
         Ok(())
@@ -261,8 +292,9 @@ async fn pair(shared: &Shared, place: SocketAddr) -> io::Result<(Channel, Phone)
     let check = |said: &Value| said["version"] == PROTOCOL_VERSION && use_secret(shared, said["secret"].as_str().unwrap_or_default());
     let (mut channel, key, said) = Channel::pair(place, &shared.identity.private, check, &answer).await?;
     // Saved only once the phone has shown it finished too, so neither is left paired with a stranger to it.
-    if timeout(Duration::from_secs(8), channel.receive()).await??["t"] != "paired" {
-        return Err(bad("not paired"));
+    match timeout(Duration::from_secs(8), channel.receive()).await?? {
+        Heard::Message(message) if message["t"] == "paired" => {}
+        _ => return Err(bad("not paired")),
     }
     let phone = Phone { id: id_of(&key), name: tidy_name(&said), key };
     lock(&shared.phones).put(phone.clone())?;
@@ -278,7 +310,7 @@ async fn reconnect(shared: &Shared, place: SocketAddr, id: &str) -> io::Result<(
 
 /// Until either side hangs up.
 async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
-    let (send, mut outgoing) = mpsc::unbounded_channel::<Value>();
+    let (send, mut outgoing) = mpsc::unbounded_channel::<Out>();
     {
         let phones = lock(&shared.phones);
         let mut links = lock(&shared.links);
@@ -295,7 +327,8 @@ async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
     loop {
         tokio::select! {
             message = outgoing.recv() => match message {
-                Some(message) => if !matches!(timeout(SILENCE, channel.send(&message)).await, Ok(Ok(()))) { break },
+                Some(Out::Message(message)) => if !matches!(timeout(SILENCE, channel.send(&message)).await, Ok(Ok(()))) { break },
+                Some(Out::Piece(id, bytes)) => if !matches!(timeout(SILENCE, channel.send_piece(id, &bytes)).await, Ok(Ok(()))) { break },
                 None => break,
             },
             _ = ping.tick() => {
@@ -304,8 +337,16 @@ async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
             message = channel.receive() => {
                 let Ok(message) = message else { break };
                 heard = Instant::now();
+                let message = match message {
+                    Heard::Message(message) => message,
+                    Heard::Piece(id, bytes) => {
+                        shared.transfers.piece(&phone.id, id, bytes);
+                        continue;
+                    }
+                };
                 match message["t"].as_str() {
                     None | Some("pong") => {}
+                    _ if shared.transfers.heard(&phone.id, &message) => {}
                     Some("unpair") => {
                         let _ = lock(&shared.phones).remove(&phone.id);
                         let _ = shared.events.send(DeskEvent::Unpaired { phone: phone.id.clone() });
@@ -316,6 +357,7 @@ async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
             }
         }
     }
+    shared.transfers.gone(&phone.id);
     channel.close().await;
     if lock(&shared.links).remove(&phone.id).is_some() {
         let _ = shared.events.send(DeskEvent::Disconnected { phone: phone.id });

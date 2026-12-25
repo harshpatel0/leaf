@@ -44,6 +44,37 @@ export interface DeskNotification {
   actions: { index: number; title: string }[];
 }
 
+export interface DeskPhoto {
+  id: string;
+  time: number;
+  video: boolean;
+  name: string;
+  size: number;
+}
+
+export interface DeskFile {
+  name: string;
+  folder: boolean;
+  size: number;
+  time: number;
+}
+
+/**
+ * What a computer can ask: what goes with each question, and what comes back. These are answered by
+ * modules/desk-module (DeskShare.kt), not in JS.
+ */
+export interface DeskQuestions {
+  /** Newest first, a page at a time. `before`: from the last page; null when that was all. */
+  photos: { with: { before?: string }; gives: { items: DeskPhoto[]; before: string | null } };
+  /** A photo, or a still from a video, no larger than `size` each way: a JPEG in base64. */
+  picture: { with: { photo: string; size: number }; gives: string };
+  /** What's in a folder, by its path in the phone's shared storage (`''` for the top). `more`: there's too much to list. */
+  folder: { with: { path: string }; gives: { items: DeskFile[]; more: boolean } };
+}
+
+/** A file on the phone. */
+export type DeskFileRef = { photo: string } | { path: string };
+
 export type ToDesk =
   /** `may`: what this computer is allowed to do. The phone checks again each time. */
   | { t: 'hello'; may: DeskPermission[]; look: DeskLook }
@@ -56,6 +87,10 @@ export type ToDesk =
   | { t: 'notice'; message: string }
   /** `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. */
   | { t: 'cards'; order: string[]; changed: DeskCard[] }
+  | { t: 'reply'; id: string; ok: true; value: unknown }
+  | { t: 'reply'; id: string; ok: false; message: string }
+  /** You've said on the phone whether this computer may use photos and files for now. */
+  | { t: 'files'; allowed: boolean }
   | { t: 'result'; id: string; ok: true }
   /** `clash`: changed on the phone meanwhile. The card as it is now has been sent just before. */
   | { t: 'result'; id: string; ok: false; clash: boolean; message: string };
@@ -84,7 +119,9 @@ export interface DeskAct {
 /** What to do with a notification. */
 export type DeskAnswer = { t: 'answer'; key: string } & ({ do: 'dismiss' } | { do: 'reply'; text: string } | { do: 'action'; index: number });
 
-export type FromDesk = DeskEdit | DeskAct | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' };
+export type DeskAsk = { [Q in keyof DeskQuestions]: { t: 'ask'; id: string; what: Q } & DeskQuestions[Q]['with'] }[keyof DeskQuestions];
+
+export type FromDesk = DeskAsk | DeskEdit | DeskAct | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' };
 
 /** Whether two saved values are the same to a person. Alarm ids aren't: they're this phone's own, and come and go by themselves. */
 export function sameData(a: unknown, b: unknown): boolean {

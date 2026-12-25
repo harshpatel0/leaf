@@ -16,6 +16,9 @@ private const val VERSION = 1
 private const val STRANGERS_AT_ONCE = 8
 private const val PROVE_WITHIN_S = 8L
 
+/** For the library, which counts a frame of exactly DESK_FRAME as too big. */
+private const val LARGEST = DESK_FRAME + 1024
+
 /** What a scanned QR code held: the computer's key, and the secret that shows it was this phone that scanned it. */
 class DeskCode(val computer: ByteArray, val secret: String)
 
@@ -25,7 +28,7 @@ class DeskCode(val computer: ByteArray, val secret: String)
  * computer against the real LeafDesk.
  */
 class DeskServer(address: InetSocketAddress, private val phone: DeskKeys, private val phoneName: String, private val owner: Owner) :
-  WebSocketServer(address, 1, listOf(Draft_6455(emptyList(), DESK_FRAME))) {
+  WebSocketServer(address, 1, listOf(Draft_6455(emptyList(), LARGEST))) {
 
   /** Called from the server's own threads. */
   interface Owner {
@@ -36,6 +39,7 @@ class DeskServer(address: InetSocketAddress, private val phone: DeskKeys, privat
     fun connected(computer: ByteArray)
     fun disconnected(computer: ByteArray)
     fun heard(computer: ByteArray, message: JSONObject)
+    fun piece(computer: ByteArray, transfer: Int, bytes: ByteArray)
     fun listening(port: Int)
     fun failed()
   }
@@ -90,9 +94,13 @@ class DeskServer(address: InetSocketAddress, private val phone: DeskKeys, privat
     val bytes = ByteArray(frame.remaining()).also { frame.get(it) }
     try {
       if (!caller.channel.ready) return prove(socket, caller, bytes)
-      val message = caller.channel.open(bytes) ?: return
-      if (message.optString("t") == "ping") sendTo(socket, caller, """{"t":"pong"}""")
-      else caller.computer?.let { owner.heard(it, message) }
+      val computer = caller.computer ?: return
+      when (val heard = caller.channel.open(bytes)) {
+        null -> {}
+        is DeskHeard.Piece -> owner.piece(computer, heard.transfer, heard.bytes)
+        is DeskHeard.Message ->
+          if (heard.json.optString("t") == "ping") sendTo(socket, caller, """{"t":"pong"}""") else owner.heard(computer, heard.json)
+      }
     } catch (_: IOException) {
       drop(socket)
     }
@@ -133,11 +141,18 @@ class DeskServer(address: InetSocketAddress, private val phone: DeskKeys, privat
   fun isConnected(computer: ByteArray): Boolean = find(computer) != null
 
   /** False when it isn't connected. */
-  fun send(computer: ByteArray, json: String): Boolean {
+  fun send(computer: ByteArray, json: String): Boolean = with(computer) { socket, caller -> sendTo(socket, caller, json) }
+
+  /** Part of a file. False when it isn't connected. */
+  fun sendPiece(computer: ByteArray, transfer: Int, bytes: ByteArray, length: Int): Boolean = with(computer) { socket, caller ->
+    synchronized(caller) { socket.send(caller.channel.seal(transfer, bytes, length)) }
+  }
+
+  private fun with(computer: ByteArray, send: (WebSocket, Caller) -> Unit): Boolean {
     val socket = find(computer) ?: return false
     val caller = callerOf(socket) ?: return false
     return try {
-      sendTo(socket, caller, json)
+      send(socket, caller)
       true
     } catch (_: Exception) {
       drop(socket)

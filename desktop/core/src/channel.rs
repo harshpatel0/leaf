@@ -12,7 +12,11 @@ const FRAME: usize = 65_535;
 const PIECE: usize = FRAME - 16 - 1;
 const LAST: u8 = 0;
 const MORE: u8 = 1;
-/// Put back together. Files will go in pieces of their own, not as one of these.
+/// Part of a file: four bytes saying which, then what's in it. These come between other messages, or in the middle of one.
+const FILE: u8 = 2;
+/// How much of a file fits in a frame.
+pub(crate) const FILE_PIECE: usize = PIECE - 4;
+/// Put back together. Files aren't one of these.
 const LONGEST: usize = 16 * 1024 * 1024;
 const CONNECT: Duration = Duration::from_secs(4);
 const HANDSHAKE: Duration = Duration::from_secs(8);
@@ -51,6 +55,12 @@ fn builder(mode: Mode, key: &[u8]) -> Result<Builder<'_>, snow::Error> {
 pub(crate) fn new_keypair() -> io::Result<snow::Keypair> {
     let params = NOISE.parse().map_err(bad)?;
     Builder::new(params).generate_keypair().map_err(bad)
+}
+
+/// What a phone sent.
+pub enum Heard {
+    Message(Value),
+    Piece(u32, Vec<u8>),
 }
 
 /// A proved, encrypted conversation with one phone.
@@ -114,28 +124,42 @@ impl Channel {
             let mut plain = Vec::with_capacity(piece.len() + 1);
             plain.push(if pieces.peek().is_some() { MORE } else { LAST });
             plain.extend_from_slice(piece);
-            let mut sealed = vec![0; plain.len() + 16];
-            let length = self.noise.write_message(&plain, &mut sealed).map_err(bad)?;
-            sealed.truncate(length);
-            self.socket.feed(Message::Binary(sealed.into())).await.map_err(bad)?;
+            self.feed(&plain).await?;
         }
         self.socket.flush().await.map_err(bad)
     }
 
-    /// The next message. Safe to stop waiting for at any point.
-    pub async fn receive(&mut self) -> io::Result<Value> {
+    /// Part of a file, at most `FILE_PIECE` long.
+    pub async fn send_piece(&mut self, transfer: u32, piece: &[u8]) -> io::Result<()> {
+        self.feed(&[&[FILE], &transfer.to_be_bytes()[..], piece].concat()).await?;
+        self.socket.flush().await.map_err(bad)
+    }
+
+    async fn feed(&mut self, plain: &[u8]) -> io::Result<()> {
+        let mut sealed = vec![0; plain.len() + 16];
+        let length = self.noise.write_message(plain, &mut sealed).map_err(bad)?;
+        sealed.truncate(length);
+        self.socket.feed(Message::Binary(sealed.into())).await.map_err(bad)
+    }
+
+    /// The next message or part of a file. Safe to stop waiting for at any point.
+    pub async fn receive(&mut self) -> io::Result<Heard> {
         loop {
             let sealed = next_binary(&mut self.socket).await?;
             let mut plain = vec![0; sealed.len()];
             // A frame changed, dropped, repeated or out of order fails here, and ends the connection.
             let length = self.noise.read_message(&sealed, &mut plain).map_err(bad)?;
             let Some((more, piece)) = plain[..length].split_first() else { return Err(bad("empty")) };
+            if *more == FILE {
+                let (transfer, piece) = piece.split_first_chunk().ok_or_else(|| bad("too short"))?;
+                return Ok(Heard::Piece(u32::from_be_bytes(*transfer), piece.to_vec()));
+            }
             if self.arriving.len() + piece.len() > LONGEST {
                 return Err(bad("message too big"));
             }
             self.arriving.extend_from_slice(piece);
             if *more == LAST {
-                return Ok(serde_json::from_slice(&std::mem::take(&mut self.arriving))?);
+                return Ok(Heard::Message(serde_json::from_slice(&std::mem::take(&mut self.arriving))?));
             }
         }
     }

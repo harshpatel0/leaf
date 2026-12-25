@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
-import type { FromDesk, ToDesk } from '@/desk/format';
+import type { DeskFileRef, FromDesk, ToDesk } from '@/desk/format';
 
 import { sampleHost } from '../sample';
 
@@ -9,6 +9,20 @@ export interface Phone {
   id: string;
   name: string;
   connected: boolean;
+}
+
+/** How a file is going (`Transfer` in core/src/transfers.rs). */
+export interface Transfer {
+  id: number;
+  phone: string;
+  /** Empty until the phone has said. */
+  name: string;
+  size: number;
+  bytes: number;
+  toPhone: boolean;
+  state: 'waiting' | 'moving' | 'done' | 'failed' | 'stopped';
+  /** Why it failed. */
+  message: string | null;
 }
 
 /** What the Rust side can be asked: a command of src-tauri/src, what it takes and what it gives. A feature adds its own here. */
@@ -32,6 +46,15 @@ export interface Commands {
   share_copies: (args: { on: boolean }) => void;
   /** Puts text on this computer's clipboard. */
   copy: (args: { text: string }) => void;
+  /** Copies a file from the phone to Downloads. How it goes comes as `file` events. */
+  get_file: (args: { phone: string; what: DeskFileRef }) => void;
+  /** Asks which files, and sends them to a folder on the phone. Without one, to its downloads. */
+  send_files: (args: { phone: string; folder?: string }) => void;
+  /** Sends what was last dropped on the window. */
+  send_dropped: (args: { phone: string; folder?: string }) => void;
+  stop_file: (args: { id: number }) => void;
+  /** Shows a file that came from the phone, in the file manager. */
+  show_file: (args: { id: number }) => void;
 }
 
 /** What the Rust side says by itself. A feature adds its own here. */
@@ -39,7 +62,10 @@ export type HostEvent =
   | { event: 'paired' | 'connected'; phone: string; name: string }
   | { event: 'disconnected' | 'unpaired'; phone: string }
   | { event: 'message'; phone: string; message: ToDesk }
-  | { event: 'copied'; text: string };
+  | { event: 'copied'; text: string }
+  | { event: 'file'; file: Transfer }
+  /** Files were dropped on the window. */
+  | { event: 'dropped' };
 
 export interface Host {
   call<C extends keyof Commands>(command: C, ...args: Parameters<Commands[C]>): Promise<ReturnType<Commands[C]>>;

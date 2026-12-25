@@ -1,5 +1,11 @@
-/** `edit`: change cards. `notifications`: see and answer them. `clipboard`: share what's copied, both ways. */
-export type DeskPermission = 'edit' | 'notifications' | 'clipboard';
+/**
+ * `edit`: change cards. `notifications`: see and answer them. `clipboard`: share what's copied, both ways. `photos`: see and
+ * copy photos and videos. `files`: look through, copy and add files.
+ */
+export type DeskPermission = 'edit' | 'notifications' | 'clipboard' | 'photos' | 'files';
+
+/** Your answer to using files, on top of the permission: `none` until a computer first tries. Forgotten when LeafDesk turns off. */
+export type DeskFilesAnswer = 'none' | 'asking' | 'yes' | 'no';
 
 /** How the phone is doing. */
 export interface DeskPhoneStatus {
@@ -19,6 +25,7 @@ export interface DeskComputer {
   /** What you let it do besides see cards. */
   may: DeskPermission[];
   connected: boolean;
+  files: DeskFilesAnswer;
 }
 
 export interface DeskStatus {

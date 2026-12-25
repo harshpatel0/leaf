@@ -27,6 +27,8 @@ export interface WindowFeature {
   restore?: (kept: unknown) => void;
   /** Under the phone's name. */
   Status?: ComponentType;
+  /** Above every page. */
+  Above?: ComponentType;
   /** On the first page, in the order features are listed. */
   Home?: ComponentType;
   /** A page of its own, for phones that allow it. */

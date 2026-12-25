@@ -5,10 +5,12 @@ mod cache;
 mod channel;
 mod desk;
 mod phones;
+mod transfers;
 
 pub use cache::Cache;
-pub use channel::{Channel, Mode};
+pub use channel::{Channel, Heard, Mode};
 pub use desk::{Desk, DeskEvent, Pairing, PhoneState};
 pub use phones::{id_of, Identity, Phone};
+pub use transfers::{Transfer, TransferState};
 
 pub const PROTOCOL_VERSION: u64 = 1;

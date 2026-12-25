@@ -1,5 +1,5 @@
 //! LeafDesk without a window or a keychain, to try a phone against. Prints a pairing link and what the phone says; lines
-//! typed in go to every connected phone. The key is kept in the folder given, so never use this with a real phone's data.
+//! typed in go to every connected phone, except `{"get": …}` and `{"send": "<path>", "to": "<folder>"}`, which move files. The key is kept in the folder given, so never use this with a real phone's data.
 //! `cargo run --example desk -- <folder> [phone's address:port]`
 
 use leafdesk_core::{Desk, Identity};
@@ -30,7 +30,17 @@ async fn main() -> std::io::Result<()> {
             Some(event) = events.recv() => println!("{}", serde_json::to_string(&event)?),
             line = lines.next_line(), if typing => match line? {
                 Some(line) => match serde_json::from_str::<serde_json::Value>(&line) {
-                    Ok(message) => for phone in desk.phones() { desk.send(&phone.id, message.clone()); },
+                    Ok(message) => for phone in desk.phones() {
+                        if !message["get"].is_null() {
+                            desk.get_file(&phone.id, message["get"].clone(), folder.join("files"));
+                        } else if let Some(path) = message["send"].as_str() {
+                            desk.send_file(&phone.id, path.into(), message["to"].as_str().map(Into::into));
+                        } else if let Some(id) = message["stop"].as_u64() {
+                            desk.stop_file(id as u32);
+                        } else {
+                            desk.send(&phone.id, message.clone());
+                        }
+                    },
                     Err(e) => println!("not JSON: {e}"),
                 },
                 None => typing = false,

@@ -1,6 +1,7 @@
 import type { Asker, DeskFeature, Send } from '@/desk/feature';
 import { FEATURES } from '@/desk/features';
 import type { DeskPermission, FromDesk } from '@/desk/format';
+import { watchFilesAsking } from '@/desk/filesAsking';
 import { useDeskStore } from '@/desk/store';
 import { deskStatus, onDeskMessage, onDeskStatus, sendToDesk, type DeskMessage, type DeskStatus } from '@/native/desk';
 
@@ -86,5 +87,6 @@ export function startDeskSync(): void {
   started = true;
   onDeskStatus(setStatus);
   onDeskMessage(hear);
+  watchFilesAsking();
   setStatus(deskStatus());
 }

@@ -1,0 +1,74 @@
+import { StyleSheet, View } from 'react-native';
+
+import { useColors } from '@/hooks/useColors';
+import { Surface } from '@/ui/Surface';
+
+import { host, type Transfer } from '../../link/host';
+import { Button } from '../../parts/Button';
+import { sizeText } from '../../parts/size';
+import { Body, Faint, Title } from '../../parts/Words';
+
+import { clearFinished, isGoing, useTransfers } from '.';
+
+/** Shown one by one. The rest are only counted. */
+const FEW = 4;
+
+export function Transfers() {
+  const { list } = useTransfers();
+  if (list.length === 0) return null;
+  // What's under way is of more interest than what's done.
+  const shown = [...list.filter(isGoing), ...list.filter((t) => !isGoing(t))];
+  const going = list.filter(isGoing).length;
+  return (
+    <Surface material="card" radius={26} style={styles.card}>
+      <View style={styles.row}>
+        <View style={styles.fill}>
+          <Title>{going > 0 ? `Copying ${going} ${going === 1 ? 'file' : 'files'}` : 'Files'}</Title>
+        </View>
+        {going < list.length ? <Button label="Clear" onPress={clearFinished} /> : null}
+      </View>
+      {shown.slice(0, FEW).map((t) => <Item key={t.id} transfer={t} />)}
+      {shown.length > FEW ? <Faint>{`And ${shown.length - FEW} more`}</Faint> : null}
+    </Surface>
+  );
+}
+
+function describe({ state, toPhone, bytes, size, message }: Transfer): string {
+  switch (state) {
+    case 'waiting':
+      return 'Waiting';
+    case 'moving':
+      return `${toPhone ? 'To your phone' : 'To this computer'} · ${sizeText(bytes)} of ${sizeText(size)}`;
+    case 'done':
+      return `${toPhone ? 'On your phone' : 'In Downloads'} · ${sizeText(size)}`;
+    default:
+      return `${message ?? 'That didn’t work'}.`;
+  }
+}
+
+function Item({ transfer: t }: { transfer: Transfer }) {
+  const colors = useColors();
+  return (
+    <View style={styles.row}>
+      <View style={styles.fill}>
+        <Body>{t.name || 'A file from your phone'}</Body>
+        <Faint>{describe(t)}</Faint>
+        {t.state === 'moving' ? (
+          <View style={[styles.track, { backgroundColor: colors.surfaceElevated }]}>
+            <View style={[styles.bar, { backgroundColor: colors.accent, width: `${t.size > 0 ? (t.bytes / t.size) * 100 : 100}%` }]} />
+          </View>
+        ) : null}
+      </View>
+      {isGoing(t) ? <Button label="Stop" onPress={() => void host.call('stop_file', { id: t.id })} /> : null}
+      {t.state === 'done' && !t.toPhone ? <Button label="Show" onPress={() => void host.call('show_file', { id: t.id })} /> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { padding: 20, gap: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fill: { flex: 1, gap: 2 },
+  track: { height: 4, borderRadius: 2, marginTop: 6, overflow: 'hidden' },
+  bar: { height: 4, borderRadius: 2 },
+});

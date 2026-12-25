@@ -1,4 +1,4 @@
-import type { DeskCard, DeskLook, DeskNotification, DeskPhoneStatus } from '@/desk/format';
+import type { DeskCard, DeskFile, DeskLook, DeskNotification, DeskPhoneStatus, DeskPhoto } from '@/desk/format';
 
 const now = Date.now();
 const day = 86_400_000;
@@ -40,3 +40,36 @@ export const NOTIFICATIONS: DeskNotification[] = [
   { key: 'chat', app: 'Messages', title: 'Sam', text: 'Bring the esky?', time: now - 240_000, canReply: true, actions: [{ index: 1, title: 'Mark as read' }], messages: [{ sender: 'Sam', text: 'Still on for tomorrow?', time: now - 300_000 }, { sender: null, text: 'Yep, 11ish', time: now - 280_000 }, { sender: 'Sam', text: 'Bring the esky?', time: now - 240_000 }] },
   { key: 'mail', app: 'Email', title: 'Your ferry booking', text: 'Rottnest Island, 27 December', time: now - 3_600_000, canReply: false, actions: [] },
 ];
+
+export const PHOTOS: DeskPhoto[] = Array.from({ length: 30 }, (_, i) => ({
+  id: `p${i}`, time: now - i * 7_400_000, video: i % 7 === 3, name: i % 7 === 3 ? `VID_${1200 - i}.mp4` : `IMG_${1200 - i}.jpg`, size: 3_100_000 + i * 40_000,
+}));
+
+/** A made-up photo: hills under a sky. A JPEG in base64, as the phone sends. */
+export function picture(id: string, size: number): string {
+  const canvas = document.createElement('canvas');
+  const n = Number(id.slice(1));
+  canvas.width = size;
+  canvas.height = size * (n % 2 ? 0.75 : 1);
+  const draw = canvas.getContext('2d');
+  if (!draw) return '';
+  for (let band = 0; band < 5; band++) {
+    draw.fillStyle = `hsl(${(n * 37 + band * 14) % 360} 45% ${78 - band * 13}%)`;
+    draw.beginPath();
+    draw.moveTo(0, canvas.height);
+    for (let x = 0; x <= size; x += size / 40) draw.lineTo(x, canvas.height * (band * 0.2 + 0.05 * Math.sin((x / size) * 6 + n + band * 2)));
+    draw.lineTo(size, canvas.height);
+    draw.fill();
+  }
+  return canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+}
+
+const folder = (name: string): DeskFile => ({ name, folder: true, size: 0, time: now });
+const file = (name: string, size: number): DeskFile => ({ name, folder: false, size, time: now - size * 40 });
+
+/** By path. */
+export const FOLDERS: Record<string, DeskFile[]> = {
+  '': ['Pictures', 'Download', 'DCIM', 'Documents', 'Music'].map(folder),
+  Download: [file('Ferry tickets.pdf', 184_000), file('track 10.mp3', 8_100_000), file('track 9.mp3', 7_400_000), folder('Receipts')],
+  'Download/Receipts': [],
+};

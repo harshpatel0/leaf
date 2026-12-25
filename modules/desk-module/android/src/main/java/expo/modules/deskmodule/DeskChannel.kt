@@ -7,6 +7,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 
 private const val PROTOCOL = "Noise_IK_25519_ChaChaPoly_SHA256"
@@ -16,6 +17,12 @@ const val DESK_FRAME = 65_535
 private const val PIECE = DESK_FRAME - 16 - 1
 private const val LAST: Byte = 0
 private const val MORE: Byte = 1
+
+/** Part of a file: four bytes saying which, then what is in it. These come between other messages, or in the middle of one. */
+private const val FILE: Byte = 2
+
+/** How much of a file fits in a frame. */
+const val DESK_PIECE = PIECE - 4
 private const val LONGEST = 16 * 1024 * 1024
 
 /** What a connection is for. Part of the handshake itself, so one can't be passed off as the other. */
@@ -24,6 +31,12 @@ enum class DeskMode(val path: String, prologue: String) {
   SESSION("/session", "leafdesk 1 session");
 
   val prologue = prologue.toByteArray()
+}
+
+/** What a computer sent. */
+sealed interface DeskHeard {
+  class Message(val json: JSONObject) : DeskHeard
+  class Piece(val transfer: Int, val bytes: ByteArray) : DeskHeard
 }
 
 /** The phone's own key pair. */
@@ -81,7 +94,6 @@ class DeskChannel private constructor(private val handshake: HandshakeState) {
 
   /** The frames for a message, to be sent in this order and before those of any later one. */
   fun seal(json: String): List<ByteArray> {
-    val cipher = sender ?: throw IOException("not ready")
     val content = json.toByteArray(Charsets.UTF_8)
     if (content.size > LONGEST) throw IOException("message too big")
     val frames = ArrayList<ByteArray>()
@@ -91,16 +103,27 @@ class DeskChannel private constructor(private val handshake: HandshakeState) {
       val plain = ByteArray(length + 1)
       plain[0] = if (at + length < content.size) MORE else LAST
       content.copyInto(plain, 1, at, at + length)
-      val sealed = ByteArray(plain.size + 16)
-      cipher.encryptWithAd(null, plain, 0, sealed, 0, plain.size)
-      frames += sealed
+      frames += seal(plain)
       at += length
     } while (at < content.size)
     return frames
   }
 
-  /** The message this frame finishes, if it does. A frame changed, dropped, repeated or out of order throws. */
-  fun open(sealed: ByteArray): JSONObject? {
+  /** The frame for part of a file, at most DESK_PIECE long. */
+  fun seal(transfer: Int, bytes: ByteArray, length: Int): ByteArray {
+    val plain = ByteBuffer.allocate(length + 5).put(FILE).putInt(transfer).put(bytes, 0, length)
+    return seal(plain.array())
+  }
+
+  private fun seal(plain: ByteArray): ByteArray {
+    val cipher = sender ?: throw IOException("not ready")
+    val sealed = ByteArray(plain.size + 16)
+    cipher.encryptWithAd(null, plain, 0, sealed, 0, plain.size)
+    return sealed
+  }
+
+  /** The message this frame finishes, if it does, or the part of a file in it. A frame changed, dropped, repeated or out of order throws. */
+  fun open(sealed: ByteArray): DeskHeard? {
     val cipher = receiver ?: throw IOException("not ready")
     if (sealed.size < 17) throw IOException("too short")
     val plain = ByteArray(sealed.size)
@@ -109,13 +132,17 @@ class DeskChannel private constructor(private val handshake: HandshakeState) {
     } catch (e: GeneralSecurityException) {
       throw IOException(e)
     }
+    if (plain[0] == FILE) {
+      if (length < 5) throw IOException("too short")
+      return DeskHeard.Piece(ByteBuffer.wrap(plain, 1, 4).int, plain.copyOfRange(5, length))
+    }
     if (arriving.size() + length > LONGEST) throw IOException("message too big")
     arriving.write(plain, 1, length - 1)
     if (plain[0] != LAST) return null
     val text = arriving.toString("UTF-8")
     arriving.reset()
     return try {
-      JSONObject(text)
+      DeskHeard.Message(JSONObject(text))
     } catch (e: JSONException) {
       throw IOException(e)
     }

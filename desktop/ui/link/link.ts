@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import type { DeskPermission, FromDesk, ToDesk } from '@/desk/format';
+import type { DeskAsk, DeskPermission, DeskQuestions, FromDesk, ToDesk } from '@/desk/format';
 
 import type { WindowFeature } from './feature';
 import { host, type HostEvent, type Phone } from './host';
@@ -34,6 +34,26 @@ export async function send(message: FromDesk): Promise<boolean> {
   return phone !== null && host.call('send', { phone, message });
 }
 
+const ANSWER_WITHIN = 30_000;
+const asked = new Map<string, (reply: Extract<ToDesk, { t: 'reply' }>) => void>();
+
+/** Asks the phone something. Fails with words for a person when it won't answer. */
+export async function ask<Q extends keyof DeskQuestions>(what: Q, details: DeskQuestions[Q]['with']): Promise<DeskQuestions[Q]['gives']> {
+  const id = crypto.randomUUID();
+  const reply = new Promise<Extract<ToDesk, { t: 'reply' }>>((resolve) => {
+    asked.set(id, resolve);
+    setTimeout(() => resolve({ t: 'reply', id, ok: false, message: 'Your phone didn’t answer' }), ANSWER_WITHIN);
+  });
+  try {
+    if (!(await send({ t: 'ask', id, what, ...details } as DeskAsk))) throw new Error('Your phone isn’t connected');
+    const said = await reply;
+    if (!said.ok) throw new Error(said.message);
+    return said.value as DeskQuestions[Q]['gives'];
+  } finally {
+    asked.delete(id);
+  }
+}
+
 const KEEP_AFTER = 2000;
 let features: WindowFeature[] = [];
 /** The phone has said hello since it was last away. */
@@ -60,6 +80,7 @@ export function keepSoon(): void {
 
 function goneQuiet() {
   greeted = false;
+  asked.forEach((answered, id) => answered({ t: 'reply', id, ok: false, message: 'Your phone went away' }));
   features.forEach((f) => f.gone?.());
 }
 
@@ -82,6 +103,7 @@ export async function show(phone: string | null): Promise<void> {
 
 function hear(message: ToDesk) {
   if (message.t === 'notice') return tell(message.message);
+  if (message.t === 'reply') return asked.get(message.id)?.(message);
   if (message.t === 'hello') {
     greeted = true;
     useLink.setState({ may: message.may, keptAt: null });

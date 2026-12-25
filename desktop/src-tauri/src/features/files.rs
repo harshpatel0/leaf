@@ -1,0 +1,83 @@
+//! Files to and from the phone. The window never names a file on this computer: it's chosen in the system's own dialog, or
+//! dropped on the window, and what comes from the phone goes to Downloads.
+
+use std::{path::PathBuf, sync::Mutex};
+
+use rfd::AsyncFileDialog;
+use serde_json::{json, Value};
+use tauri::{AppHandle, DragDropEvent, Manager, State, WindowEvent};
+use tauri_plugin_opener::OpenerExt;
+
+use crate::running::{running, say, Started};
+
+/// What was last dropped on the window, until the window says where it goes.
+#[derive(Default)]
+pub struct Dropped(Mutex<Vec<PathBuf>>);
+
+pub fn set_up(app: &AppHandle) {
+    app.manage(Dropped::default());
+    let Some(window) = app.get_webview_window("main") else { return };
+    let app = app.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+            if paths.is_empty() {
+                return;
+            }
+            *app.state::<Dropped>().0.lock().unwrap_or_else(|e| e.into_inner()) = paths.clone();
+            say(&app, json!({ "event": "dropped" }));
+        }
+    });
+}
+
+fn send(started: &State<Started>, phone: &str, paths: Vec<PathBuf>, folder: Option<String>) -> Result<(), String> {
+    let desk = &running(started)?.desk;
+    for path in paths {
+        if !desk.send_file(phone, path, folder.clone()) {
+            return Err("Your phone isn’t connected".into());
+        }
+    }
+    Ok(())
+}
+
+/// Copies a file from the phone to Downloads. `what` is a `DeskFileRef`: the phone decides whether it may be had.
+#[tauri::command]
+pub fn get_file(app: AppHandle, state: State<Started>, phone: &str, what: Value) -> Result<(), String> {
+    if !what.is_object() {
+        return Err("Which file?".into());
+    }
+    let folder = app.path().download_dir().map_err(|e| e.to_string())?;
+    if running(&state)?.desk.get_file(phone, what, folder) { Ok(()) } else { Err("Your phone isn’t connected".into()) }
+}
+
+/// Asks which files, and sends them to a folder on the phone (without one, its downloads).
+#[tauri::command]
+pub async fn send_files(app: AppHandle, state: State<'_, Started>, phone: String, folder: Option<String>) -> Result<(), String> {
+    // Some systems only let the main thread open one. Waiting for the answer is done here.
+    let (opened, dialog) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = opened.send(AsyncFileDialog::new().set_title("Send to your phone").pick_files());
+    })
+    .map_err(|e| e.to_string())?;
+    let files = dialog.await.map_err(|e| e.to_string())?.await.unwrap_or_default();
+    send(&state, &phone, files.iter().map(|f| f.path().to_path_buf()).collect(), folder)
+}
+
+/// Sends what was last dropped on the window.
+#[tauri::command]
+pub fn send_dropped(state: State<Started>, dropped: State<Dropped>, phone: &str, folder: Option<String>) -> Result<(), String> {
+    let paths = std::mem::take(&mut *dropped.0.lock().unwrap_or_else(|e| e.into_inner()));
+    send(&state, phone, paths, folder)
+}
+
+#[tauri::command]
+pub fn stop_file(state: State<Started>, id: u32) -> Result<(), String> {
+    running(&state)?.desk.stop_file(id);
+    Ok(())
+}
+
+/// Shows a file that came from the phone, in the system's file manager.
+#[tauri::command]
+pub fn show_file(app: AppHandle, state: State<Started>, id: u32) -> Result<(), String> {
+    let path = running(&state)?.desk.saved_file(id).ok_or("That file isn’t here")?;
+    app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
+}

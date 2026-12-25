@@ -2,5 +2,6 @@
 //! ui/link/host.ts.
 
 pub mod copies;
+pub mod files;
 pub mod notify;
 pub mod phones;

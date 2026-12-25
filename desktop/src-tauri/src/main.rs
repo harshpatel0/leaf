@@ -10,16 +10,18 @@ mod window;
 
 use std::error::Error;
 
-use features::{copies, notify, phones};
+use features::{copies, files, notify, phones};
 
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
         // Two at once would fight over the phone.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::open(app)))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             running::start(app.handle());
             window::set_up(app.handle());
+            files::set_up(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -34,6 +36,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             notify::notify,
             copies::share_copies,
             copies::copy,
+            files::get_file,
+            files::send_files,
+            files::send_dropped,
+            files::stop_file,
+            files::show_file,
         ])
         .build(tauri::generate_context!())?
         .run(|_app, _event| {

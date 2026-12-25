@@ -9,6 +9,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONObject
 import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -23,7 +24,8 @@ private const val IDLE_MINUTES = 10L
 
 /**
  * LeafDesk on the phone: the server while it's on, and which computers may use it. Off unless you turn it on, and off again
- * by itself when idle or when the WiFi goes. What the messages mean is up to JS (src/desk).
+ * by itself when idle or when the WiFi goes. Files and photos are dealt with here (DeskShare); what any other message means
+ * is up to JS (src/desk).
  */
 class DeskModule : Module() {
   private val context: Context
@@ -49,6 +51,12 @@ class DeskModule : Module() {
   /** What the computer being paired will be allowed to do. */
   @Volatile
   private var pairMay = emptyList<String>()
+
+  /** Whether each computer may use files this time around. */
+  private val gate = DeskGate { tell() }
+
+  /** Each connected computer's use of files, by its id. */
+  private val shares = ConcurrentHashMap<String, DeskShare>()
 
   private val phoneMade = lazy {
     DeskPhone(context, { sendEvent(EVENT_PHONE, it) }, { sendEvent(EVENT_COPIED, mapOf("text" to it)) })
@@ -104,7 +112,11 @@ class DeskModule : Module() {
 
     Function("setMay") { id: String, may: List<String> ->
       worker.execute {
-        vault.computers.find { it.id == id }?.let { vault.put(it.copy(may = may)) }
+        vault.computers.find { it.id == id }?.let {
+          vault.put(it.copy(may = may))
+          // Files on their way that it was allowed until now stop.
+          if (it.may.any { had -> had in DeskShare.PERMISSIONS && had !in may }) shares[id]?.let { _ -> share(it) }
+        }
         tell()
       }
     }
@@ -113,6 +125,8 @@ class DeskModule : Module() {
       worker.execute {
         val computer = vault.computers.find { it.id == id }
         vault.remove(id)
+        shares.remove(id)?.close()
+        gate.forget(id)
         computer?.let {
           server?.send(it.key, """{"t":"unpair"}""")
           server?.hangUp(it.key)
@@ -125,6 +139,18 @@ class DeskModule : Module() {
     Function("send") { id: String, json: String ->
       val computer = vault.computers.find { it.id == id }
       computer != null && server?.send(computer.key, json) == true
+    }
+
+    /** Your answer to whether a computer may use files, until LeafDesk is turned off. */
+    Function("allowFiles") { id: String, yes: Boolean ->
+      worker.execute {
+        gate.answer(id, yes)
+        vault.computers.find { it.id == id }?.let {
+          if (!yes && shares.containsKey(id)) share(it)
+          server?.send(it.key, """{"t":"files","allowed":$yes}""")
+        }
+        tell()
+      }
     }
 
     /** Whether to say how the phone is doing (battery and so on), as events. */
@@ -144,7 +170,7 @@ class DeskModule : Module() {
       "pairing" to (on?.code != null),
       "problem" to problem,
       "computers" to vault.computers.map {
-        mapOf("id" to it.id, "name" to it.name, "may" to it.may, "connected" to (on?.isConnected(it.key) == true))
+        mapOf("id" to it.id, "name" to it.name, "may" to it.may, "connected" to (on?.isConnected(it.key) == true), "files" to gate.of(it.id).text)
       },
     )
   }
@@ -181,6 +207,7 @@ class DeskModule : Module() {
     server = null
     address = null
     problem = why
+    gate.clear()
     network.leave()
     ending?.shutDown()
     tell()
@@ -194,14 +221,29 @@ class DeskModule : Module() {
     }, IDLE_MINUTES, TimeUnit.MINUTES)
   }
 
+  private fun find(key: ByteArray): PairedComputer? = vault.computers.find { it.key.contentEquals(key) }
+
+  /** Starts a computer's use of files afresh. What was on its way stops. */
+  private fun share(computer: PairedComputer) {
+    val line = object : DeskLine {
+      override fun say(message: JSONObject) = server?.send(computer.key, message.toString()) == true
+      override fun piece(transfer: Int, bytes: ByteArray, length: Int) = server?.sendPiece(computer.key, transfer, bytes, length) == true
+    }
+    shares.put(computer.id, DeskShare(context, line, { find(computer.key)?.may.orEmpty() }, { gate.check(computer.id) }))?.close()
+  }
+
   private inner class Owner : DeskServer.Owner {
     override fun knows(computer: ByteArray) = vault.computers.any { it.key.contentEquals(computer) }
 
     override fun paired(computer: ByteArray, name: String) = vault.put(PairedComputer(computer, name, pairMay))
 
-    override fun connected(computer: ByteArray) = tell()
+    override fun connected(computer: ByteArray) {
+      find(computer)?.let { share(it) }
+      tell()
+    }
 
     override fun disconnected(computer: ByteArray) {
+      shares.remove(PairedComputer.idOf(computer))?.close()
       worker.execute {
         if (server != null) waitIdle()
         tell()
@@ -209,13 +251,20 @@ class DeskModule : Module() {
     }
 
     override fun heard(computer: ByteArray, message: JSONObject) {
-      val from = vault.computers.find { it.key.contentEquals(computer) } ?: return
+      val from = find(computer) ?: return
       if (message.optString("t") == "unpair") {
         vault.remove(from.id)
+        shares.remove(from.id)?.close()
+        gate.forget(from.id)
         server?.hangUp(computer)
         return tell()
       }
+      if (shares[from.id]?.heard(message) == true) return
       sendEvent(EVENT_MESSAGE, mapOf("computer" to from.id, "may" to from.may, "json" to message.toString()))
+    }
+
+    override fun piece(computer: ByteArray, transfer: Int, bytes: ByteArray) {
+      shares[PairedComputer.idOf(computer)]?.piece(transfer, bytes)
     }
 
     override fun listening(port: Int) {

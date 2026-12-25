@@ -14,6 +14,8 @@ declare class DeskModule extends NativeModule<DeskModuleEvents> {
   unpair(id: string): void;
   /** False when that computer isn't connected. */
   send(id: string, json: string): boolean;
+  /** Your answer to whether a computer may use photos and files, until LeafDesk is turned off. */
+  allowFiles(id: string, yes: boolean): void;
   /** Whether to say how the phone is doing, as `onPhone`: at once, then on each change. */
   watchPhone(on: boolean): void;
   /** Whether to say what's copied on the phone, as `onCopied`. Android only lets Leaf see it while Leaf is in front. */

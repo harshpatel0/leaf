@@ -1,8 +1,8 @@
-import { sameData, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type FromDesk, type ToDesk } from '@/desk/format';
+import { sameData, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
-import type { Commands, Host, HostEvent } from '../link/host';
+import type { Commands, Host, HostEvent, Transfer } from '../link/host';
 
-import { CARDS, LOOK, NOTIFICATIONS, STATUS } from './data';
+import { CARDS, FOLDERS, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
 
 /**
  * A made-up phone and computer, for working on LeafDesk in a browser. It answers as Leaf does, without the parts that need
@@ -11,13 +11,15 @@ import { CARDS, LOOK, NOTIFICATIONS, STATUS } from './data';
 const PHONE = { id: 'sample', name: 'Pixel (sample)' };
 const cards = new Map(CARDS.map((card) => [card.id, card]));
 let notifications = NOTIFICATIONS;
-let may: DeskPermission[] = ['edit', 'notifications', 'clipboard'];
+let may: DeskPermission[] = ['edit', 'notifications', 'clipboard', 'photos', 'files'];
+/** Whether you've said on the phone that files may be used. */
+let filesAllowed = true;
 let paired = !globalThis.location?.search.includes('unpaired');
 let connected = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], shown: [] as string[], clipboard: '', sharing: false, kept: null as string | null };
+const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], shown: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
@@ -38,9 +40,43 @@ function put(id: string, data: Record<string, unknown>) {
   if (connected) sayCards([card]);
 }
 
+type Ask = Extract<FromDesk, { t: 'ask' }>;
+
+function answerTo(asked: Ask): unknown {
+  switch (asked.what) {
+    case 'photos': {
+      const from = asked.before ? PHOTOS.findIndex((p) => p.id === asked.before) : 0;
+      return { items: PHOTOS.slice(from, from + 12), before: PHOTOS[from + 12]?.id ?? null };
+    }
+    case 'picture':
+      return picture(asked.photo, asked.size);
+    case 'folder':
+      return { items: FOLDERS[asked.path] ?? [], more: false };
+  }
+}
+
+let transfers = 0;
+
+/** A file that takes a second or so. */
+function move(file: Pick<Transfer, 'name' | 'size' | 'toPhone'>) {
+  const id = ++transfers;
+  const tell = (more: Pick<Transfer, 'state' | 'bytes'>) => heard({ event: 'file', file: { ...file, id, phone: PHONE.id, message: null, ...more } });
+  tell({ state: 'waiting', bytes: 0 });
+  for (const part of [1, 2, 3, 4]) setTimeout(() => tell({ state: 'moving', bytes: (file.size * part) / 5 }), part * 250);
+  setTimeout(() => tell({ state: 'done', bytes: file.size }), 1300);
+}
+
+const nameOf = (what: DeskFileRef) => ('photo' in what ? (PHOTOS.find((p) => p.id === what.photo)?.name ?? '') : (what.path.split('/').at(-1) ?? ''));
+
 /** How the phone answers each kind of message. */
 const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) => void } = {
   refresh: sayAll,
+  ask: (asked) =>
+    say(
+      filesAllowed
+        ? { t: 'reply', id: asked.id, ok: true, value: answerTo(asked) }
+        : { t: 'reply', id: asked.id, ok: false, message: 'Allow this on your phone. It’s in Leaf’s settings, under LeafDesk' },
+    ),
   clip: ({ text }) => void done.copied.push(text),
   answer: (asked) => {
     done.answers.push(asked);
@@ -84,6 +120,20 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   notify: ({ title, body }) => void done.shown.push(`${title}: ${body}`),
   share_copies: ({ on }) => void (done.sharing = on),
   copy: ({ text }) => void (done.clipboard = text),
+  get_file: ({ what }) => {
+    done.files.push({ get: what });
+    move({ name: nameOf(what), size: 4_200_000, toPhone: false });
+  },
+  send_files: ({ folder }) => {
+    done.files.push({ from: 'chosen', to: folder });
+    move({ name: 'Itinerary.pdf', size: 310_000, toPhone: true });
+  },
+  send_dropped: ({ folder }) => {
+    done.files.push({ from: 'dropped', to: folder });
+    move({ name: 'Playlist.m3u', size: 9_000, toPhone: true });
+  },
+  stop_file: () => {},
+  show_file: () => {},
 };
 
 const samplePhone = {
@@ -99,6 +149,14 @@ const samplePhone = {
     may = permissions;
     sayAll();
   },
+  /** You answer, on the phone, whether files may be used. */
+  allowFiles: (allowed: boolean) => {
+    filesAllowed = allowed;
+    say({ t: 'files', allowed });
+  },
+  askForFiles: () => void (filesAllowed = false),
+  drop: () => heard({ event: 'dropped' }),
+  file: (file: Transfer) => heard({ event: 'file', file }),
   post: (n: DeskNotification) => {
     notifications = [n, ...notifications.filter((o) => o.key !== n.key)];
     sayNotifications([n]);

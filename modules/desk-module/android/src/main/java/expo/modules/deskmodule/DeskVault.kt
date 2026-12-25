@@ -12,7 +12,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** A computer this phone is paired with. `may`: what you let it do besides see cards (`edit`, `notifications`, `clipboard`; JS says what they mean). */
+/** A computer this phone is paired with. `may`: what you let it do besides see cards (`DeskPermission` in DeskModule.types.ts). */
 data class PairedComputer(val key: ByteArray, val name: String, val may: List<String>) {
   val id: String get() = idOf(key)
 

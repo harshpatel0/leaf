@@ -59,7 +59,9 @@ Three things to decide then:
 - The phone is found with mDNS (`_leafdesk._tcp`, under a random name), or by typing the address Leaf shows.
 - It's a WebSocket at `/pair` or `/session`. Requests with an `Origin` header (web pages) are dropped.
 - Everything in it is encrypted with `Noise_IK_25519_ChaChaPoly_SHA256`, using `snow` in Rust and `noise-java` in Kotlin. There is no unencrypted or older mode to fall back to. The prologue is `leafdesk 1 pair` or `leafdesk 1 session`, so one can't be passed off as the other.
-- After the handshake, each frame is one Noise message: a byte (`1` more follows, `0` last), then up to 65,518 bytes of UTF-8 JSON. A whole message is at most 16 MB.
+- After the handshake, each frame is one Noise message. Its first byte says what's in it:
+  - `0` or `1`: up to 65,518 bytes of UTF-8 JSON; `1` means more of it follows. A whole message is at most 16 MB.
+  - `2`: part of a file, as four bytes for which one (big-endian), then up to 65,514 bytes of it. These can come between the frames of a message.
 - The computer sends `{"t":"ping"}` every 20 seconds and the phone answers `{"t":"pong"}`. Either side can send `{"t":"unpair"}`.
 
 ## Pairing
@@ -81,15 +83,36 @@ From the phone:
 - `clip`: text copied on the phone.
 - `notice`: something to tell the person at the computer.
 - `cards`: `order` lists every card, top to bottom, and one that isn't in it is gone. `changed` holds the cards this computer doesn't have as they are now, each with its title, summary and any `extra`.
+- `reply`: the answer to an `ask`, or why there isn't one.
+- `files`: whether you've allowed this computer to use photos and files for now.
 - `result`: how an `edit` or `act` went. The card as it is now is always sent first.
 
 From the computer:
 
 - `refresh`: send everything again.
+- `ask`: a question with one answer (`DeskQuestions` in `format.ts`): a page of photos, a small picture of one, or what's in a folder.
 - `edit`: `set` and `unset` for one card's data, with the stamp it was made on top of (`base`) and what those fields held then (`was`).
 - `act`: something done on a card that isn't a change to its data.
 - `answer`: dismiss a notification, reply to it, or press one of its buttons.
 - `clip`: text copied on the computer.
+
+## Files
+
+Moving a file is between the Rust core and the phone's native code. It never passes through the window, or JS on the phone. The computer picks each transfer's `id`, and everything about it carries that id.
+
+| From the phone to the computer | From the computer to the phone |
+| --- | --- |
+| Computer: `get` with `photo` or `path` | Computer: `put` with `name`, `size` and maybe `folder` |
+| Phone: `put` with `name` and `size` | Phone: `go` |
+| Phone: the pieces, then `done` | Computer: the pieces, then `done` |
+| Computer: `saved` | Phone: `saved` |
+
+- Whoever is receiving sends `got` with the bytes written so far, every 256 KB. No more than 2 MB is ever sent beyond that.
+- Either side can `stop`, and the phone says why. So does 60 seconds of silence, or losing the connection. Nothing picks up where it left off.
+- Half a file is kept under a hidden name and deleted if it's stopped. It gets its real name once it's all there, and never replaces another file: the new one becomes `name (1)`.
+- Names from the other side are cleaned first. On the phone, a path that leads out of its shared storage is refused, links included.
+- The window can't name a file on the computer. You choose them in the system's own dialog or drop them on the window, and what comes from the phone goes to Downloads.
+- `modules/desk-module`: `DeskTransfers.kt` moves files, `DeskFolder.kt` and `DeskPhotos.kt` are where they come from, and `DeskShare.kt` joins those up and checks permissions. On the computer it's `core/src/transfers.rs`.
 
 ## Permissions
 
@@ -100,6 +123,10 @@ Every paired computer sees cards and phone status. The rest is switched on for e
 | `edit` | Changing cards, and doing things on them | On |
 | `notifications` | Seeing, dismissing and replying to notifications | Off |
 | `clipboard` | Sharing copied text, both ways | Off |
+| `photos` | Seeing and copying photos and videos | Off |
+| `files` | Looking through files, copying them and adding more. Not changing or deleting | Off |
+
+Photos and files also need a yes on the phone each time LeafDesk is turned on. The first time a computer asks for either, it's refused and the phone shows a notification that leads to the question. Once you've said no, the computer can't ask again; you can change your mind on the LeafDesk screen. Leaf also needs Android's access to all files.
 
 Rules:
 
@@ -110,7 +137,7 @@ Rules:
 - Adding, moving and deleting cards happens on the phone. Folding a card on the computer stays on the computer.
 - Android only lets Leaf see what's copied while Leaf is in front, so that's when copies on the phone are sent. Copies on the computer go straight away.
 - Copies marked as secret (by a password manager, say) aren't sent, from either side. Neither is anything over 100,000 characters.
-- Notifications are kept in memory only, and dropped when the connection ends.
+- Notifications, photos and lists of files are kept in memory only, and dropped when the connection ends.
 - LeafDesk makes no requests to the internet. A card that needs one shows what the phone last fetched.
 
 ## Where keys and cards are kept
