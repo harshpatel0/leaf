@@ -7,10 +7,17 @@ export type { DeskPermission, DeskPhoneStatus };
 
 /** What Leaf and LeafDesk say to each other (docs/LEAFDESK_PROTOCOL.md). Both apps import this file. */
 
-/** A card on LeafDesk, which draws it with the same code as the phone. */
-export interface DeskCard extends RootCard {
-  /** Only works on the phone, so none of its data is sent: its title and one line about it. */
-  phoneOnly?: { title: string; summary: string };
+/** A card on LeafDesk. */
+export interface DeskCard extends Omit<RootCard, 'type'> {
+  /** Not always one the computer knows: either side can be newer than the other. */
+  type: string;
+  /** Has all it needs to be drawn with the card's own code. Otherwise `data` is empty, and there's only its title and summary. */
+  full: boolean;
+  title: string;
+  /** One line about it. */
+  summary: string;
+  /** What it draws from besides `data` (src/desk/cards/kind.ts). */
+  extra?: unknown;
 }
 
 /** Leaf's look, so LeafDesk's is the same. */
@@ -65,10 +72,19 @@ export interface DeskEdit {
   was: Record<string, unknown>;
 }
 
+/** Something done on a card that isn't a change to its data. What `action` and `value` mean is up to its type. */
+export interface DeskAct {
+  t: 'act';
+  id: string;
+  card: string;
+  action: string;
+  value?: unknown;
+}
+
 /** What to do with a notification. */
 export type DeskAnswer = { t: 'answer'; key: string } & ({ do: 'dismiss' } | { do: 'reply'; text: string } | { do: 'action'; index: number });
 
-export type FromDesk = DeskEdit | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' };
+export type FromDesk = DeskEdit | DeskAct | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' };
 
 /** Whether two saved values are the same to a person. Alarm ids aren't: they're this phone's own, and come and go by themselves. */
 export function sameData(a: unknown, b: unknown): boolean {

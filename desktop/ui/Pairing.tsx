@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 
-import { Button } from './Button';
-import { host } from './host';
+import { host } from './link/host';
+import { Button } from './parts/Button';
+import { Field } from './parts/Field';
+import { Faint, Problem } from './parts/Words';
 
 /** Shows a code for the phone's camera, for as long as this is open. */
 export function Pairing({ onCancel }: { onCancel: (() => void) | null }) {
@@ -15,12 +17,11 @@ export function Pairing({ onCancel }: { onCancel: (() => void) | null }) {
   /** Counts the codes asked for: each lasts a few minutes. */
   const [round, setRound] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
-  const body = [styles.body, { fontFamily: fonts.regular, color: colors.textMuted }];
 
   useEffect(() => {
     let next: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
-    host.beginPairing().then(
+    host.call('begin_pairing').then(
       (made) => {
         if (closed) return;
         setCode(made);
@@ -33,18 +34,18 @@ export function Pairing({ onCancel }: { onCancel: (() => void) | null }) {
       clearTimeout(next);
     };
   }, [round]);
-  useEffect(() => () => void host.cancelPairing(), []);
+  useEffect(() => () => void host.call('cancel_pairing'), []);
 
   return (
     <View style={styles.page}>
       <Text style={[styles.title, { fontFamily: fonts.bold, color: colors.text }]}>Pair your phone</Text>
-      <Text style={body}>With your phone on the same WiFi, scan this with its camera app and open the link in Leaf.</Text>
+      <Faint centre>With your phone on the same WiFi, scan this with its camera app and open the link in Leaf.</Faint>
       <View style={styles.qr}>
         {code ? <Image source={{ uri: `data:image/svg+xml,${encodeURIComponent(code.qr)}` }} style={styles.code} accessibilityLabel="Pairing code" /> : null}
       </View>
-      <Text style={body}>Phone not found? Type the address Leaf shows under LeafDesk.</Text>
+      <Faint centre>Phone not found? Type the address Leaf shows under LeafDesk.</Faint>
       <AddressRow />
-      {problem ? <Text style={[body, { color: colors.danger }]}>{problem}</Text> : null}
+      {problem ? <Problem>{problem}</Problem> : null}
       {onCancel ? <Button label="Cancel" onPress={onCancel} /> : null}
     </View>
   );
@@ -52,21 +53,16 @@ export function Pairing({ onCancel }: { onCancel: (() => void) | null }) {
 
 /** For networks where the phone can't be found by itself. */
 export function AddressRow() {
-  const colors = useColors();
-  const fonts = useFontFamily();
   const [address, setAddress] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const connect = () => host.tryAddress(address.trim()).then(() => setProblem(null), (e: unknown) => setProblem(String(e)));
+  const connect = () => void host.call('try_address', { address: address.trim() }).then(() => setProblem(null), (e: unknown) => setProblem(String(e)));
   return (
     <>
       <View style={styles.row}>
-        <TextInput
-          value={address} onChangeText={setAddress} onSubmitEditing={connect} placeholder="192.168.1.20:41234" placeholderTextColor={colors.textMuted}
-          accessibilityLabel="Your phone’s address" style={[styles.input, { fontFamily: fonts.regular, color: colors.text, borderColor: colors.textMuted }]}
-        />
+        <Field value={address} onChange={setAddress} onEnter={connect} placeholder="192.168.1.20:41234" label="Your phone’s address" width={210} />
         <Button label="Connect" onPress={connect} />
       </View>
-      {problem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{problem}</Text> : null}
+      {problem ? <Problem>{problem}</Problem> : null}
     </>
   );
 }
@@ -74,10 +70,8 @@ export function AddressRow() {
 const styles = StyleSheet.create({
   page: { alignItems: 'center', gap: 16, paddingVertical: 32 },
   title: { fontSize: 24 },
-  body: { fontSize: 15, lineHeight: 21, textAlign: 'center', maxWidth: 400 },
   // White whatever the theme: some cameras can't read a light code on dark.
   qr: { width: 272, height: 272, padding: 16, borderRadius: 24, backgroundColor: '#fff' },
   code: { width: 240, height: 240 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  input: { height: 44, width: 210, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, fontSize: 15 },
 });

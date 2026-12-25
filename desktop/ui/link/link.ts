@@ -1,0 +1,134 @@
+import { create } from 'zustand';
+
+import type { DeskPermission, FromDesk, ToDesk } from '@/desk/format';
+
+import type { WindowFeature } from './feature';
+import { host, type HostEvent, type Phone } from './host';
+
+interface Link {
+  started: boolean;
+  phones: Phone[];
+  /** The one that's shown. */
+  phone: string | null;
+  /** What it lets this computer do. */
+  may: DeskPermission[];
+  /** When what's shown is from, if it isn't from now. */
+  keptAt: number | null;
+  /** LeafDesk can't work at all, and why. */
+  broken: string | null;
+  /** Something to tell you, once. */
+  notice: string | null;
+}
+
+export const useLink = create<Link>()(() => ({ started: false, phones: [], phone: null, may: [], keptAt: null, broken: null, notice: null }));
+
+export const connected = ({ phones, phone }: Link = useLink.getState()): boolean => phones.some((p) => p.id === phone && p.connected);
+
+export const may = (what: DeskPermission): boolean => useLink.getState().may.includes(what);
+
+export const tell = (notice: string): void => useLink.setState({ notice });
+
+/** To the phone that's shown. False when it isn't connected. */
+export async function send(message: FromDesk): Promise<boolean> {
+  const { phone } = useLink.getState();
+  return phone !== null && host.call('send', { phone, message });
+}
+
+const KEEP_AFTER = 2000;
+let features: WindowFeature[] = [];
+/** The phone has said hello since it was last away. */
+let greeted = false;
+let keeping: ReturnType<typeof setTimeout> | undefined;
+
+interface Kept {
+  at: number;
+  may: DeskPermission[];
+  features: Record<string, unknown>;
+}
+
+/** A feature has something new to keep. */
+export function keepSoon(): void {
+  clearTimeout(keeping);
+  const { phone } = useLink.getState();
+  keeping = setTimeout(() => {
+    const now = useLink.getState();
+    if (!phone || phone !== now.phone || !greeted) return;
+    const kept: Kept = { at: Date.now(), may: now.may, features: Object.fromEntries(features.flatMap((f) => (f.keep ? [[f.name, f.keep()]] : []))) };
+    void host.call('keep', { phone, json: JSON.stringify(kept) });
+  }, KEEP_AFTER);
+}
+
+function goneQuiet() {
+  greeted = false;
+  features.forEach((f) => f.gone?.());
+}
+
+export async function show(phone: string | null): Promise<void> {
+  clearTimeout(keeping);
+  goneQuiet();
+  features.forEach((f) => f.clear?.());
+  useLink.setState({ phone, may: [], keptAt: null, notice: null });
+  if (!phone) return;
+  // Asked for first: if it's connected, its answer may well beat what was kept here.
+  void send({ t: 'refresh' });
+  const json = await host.call('cached', { phone }).catch(() => null);
+  if (!json || greeted || useLink.getState().phone !== phone) return;
+  const kept = JSON.parse(json) as Partial<Kept>;
+  // Kept by a LeafDesk from before this shape: the phone has it all anyway.
+  if (!kept.features || !kept.at) return;
+  useLink.setState({ keptAt: kept.at, may: kept.may ?? [] });
+  for (const f of features) if (kept.features[f.name] !== undefined) f.restore?.(kept.features[f.name]);
+}
+
+function hear(message: ToDesk) {
+  if (message.t === 'notice') return tell(message.message);
+  if (message.t === 'hello') {
+    greeted = true;
+    useLink.setState({ may: message.may, keptAt: null });
+    features.forEach((f) => f.allowed?.(message.may));
+    keepSoon();
+  }
+  // Each handler takes its own kind of message, which is the one looked up here.
+  for (const f of features) (f.hear?.[message.t] as ((said: ToDesk) => void) | undefined)?.(message);
+}
+
+async function onEvent(event: HostEvent) {
+  if (event.event === 'message') {
+    if (event.phone === useLink.getState().phone) hear(event.message);
+    return;
+  }
+  for (const f of features) (f.event?.[event.event] as ((said: HostEvent) => void) | undefined)?.(event);
+  if (!('phone' in event)) return;
+
+  const phones = await host.call('phones');
+  useLink.setState({ phones });
+  const { phone } = useLink.getState();
+  if (event.event === 'unpaired') {
+    if (event.phone === phone) await show(phones[0]?.id ?? null);
+  } else if (event.phone !== phone) {
+    if (event.event === 'paired' || !phone) await show(event.phone);
+  } else if (event.event === 'connected') {
+    // Its first messages may have come before this was up to date.
+    void send({ t: 'refresh' });
+  } else if (event.event === 'disconnected') {
+    goneQuiet();
+    useLink.setState({ keptAt: Date.now() });
+  }
+}
+
+export async function start(all: WindowFeature[]): Promise<void> {
+  features = all;
+  features.forEach((f) => f.start?.());
+  try {
+    // One after another, in the order they happened.
+    let last: Promise<void> = Promise.resolve();
+    await host.listen((event) => {
+      last = last.then(() => onEvent(event)).catch((e: unknown) => console.error(e));
+    });
+    const phones = await host.call('phones');
+    useLink.setState({ phones, started: true });
+    await show((phones.find((p) => p.connected) ?? phones[0])?.id ?? null);
+  } catch (e) {
+    useLink.setState({ broken: String(e) });
+  }
+}

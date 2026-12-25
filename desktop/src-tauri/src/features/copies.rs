@@ -7,6 +7,10 @@ use std::{
 };
 
 use clipboard_rs::{Clipboard, ClipboardContext, ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext, ContentFormat};
+use serde_json::json;
+use tauri::{AppHandle, State};
+
+use crate::running::{running, say, Started};
 
 type Outcome<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -48,8 +52,14 @@ impl<F: FnMut(String) + Send> ClipboardHandler for Watcher<F> {
 }
 
 impl Copies {
+    /// None where there's no clipboard to be had.
+    pub fn for_window(app: &AppHandle) -> Option<Self> {
+        let app = app.clone();
+        Self::start(move |text| say(&app, json!({ "event": "copied", "text": text }))).ok()
+    }
+
     /// Watches from now on, but looks at nothing until it's switched on.
-    pub fn start(copied: impl FnMut(String) + Send + 'static) -> Outcome<Self> {
+    fn start(copied: impl FnMut(String) + Send + 'static) -> Outcome<Self> {
         let copies = Self(Arc::new(Mutex::new(Shared { clipboard: ClipboardContext::new()?, on: false, last: None })));
         let handler = Watcher { copies: copies.clone(), copied };
         thread::spawn(move || {
@@ -65,7 +75,7 @@ impl Copies {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn share(&self, on: bool) {
+    fn share(&self, on: bool) {
         self.lock().on = on;
     }
 
@@ -88,12 +98,29 @@ impl Copies {
     }
 
     /// Puts text from the phone on this computer's clipboard.
-    pub fn put(&self, text: String) -> Outcome<()> {
+    fn put(&self, text: String) -> Outcome<()> {
         let mut shared = self.lock();
         if !shared.on || text.len() > LONGEST * 4 {
             return Ok(());
         }
         shared.last = Some(text.clone());
         shared.clipboard.set_text(text)
+    }
+}
+
+/// Whether to pass on what's copied on this computer.
+#[tauri::command]
+pub fn share_copies(state: State<Started>, on: bool) -> Result<(), String> {
+    if let Some(copies) = &running(&state)?.copies {
+        copies.share(on);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn copy(state: State<Started>, text: String) -> Result<(), String> {
+    match &running(&state)?.copies {
+        Some(copies) => copies.put(text).map_err(|e| e.to_string()),
+        None => Ok(()),
     }
 }

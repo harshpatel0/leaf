@@ -12,6 +12,47 @@ What the code does today. The plan, and why things are this way, is in [LEAFDESK
 
 The message types are in `src/desk/format.ts`, which both sides import.
 
+## How it's put together
+
+Each side is a small core that knows about connections, and features that don't:
+
+| | Core | Features | What a feature is |
+| --- | --- | --- | --- |
+| Phone | `src/desk/sync.ts` | `src/desk/features/` | `src/desk/feature.ts` |
+| Window | `desktop/ui/link/link.ts` | `desktop/ui/features/` | `desktop/ui/link/feature.ts` |
+| Rust | `desktop/src-tauri/src/running.rs` | `desktop/src-tauri/src/features/` | commands listed in `main.rs` |
+
+To add something: put its messages in `format.ts`, write a feature on each side, and list it in that side's `features/index.ts`. The core checks permissions, starts and stops it, and joins several changes into one message. A new permission also needs adding to `DeskPermission` in `src/native/desk` and a switch in `src/app/desk.tsx`.
+
+## Cards
+
+Neither side has to know every type of card.
+
+- **On the phone**, `src/desk/cards/kinds.ts` lists the types a computer may draw in full. A type that isn't listed is sent with `full: false`, no data, and only its title and summary. New types are private until someone adds them.
+- **On the computer**, `desktop/ui/features/cards/kinds.ts` picks how to draw a card: its own renderer in `DRAWN_BY`, Leaf's own card code, or else the title and summary. A card of a type this LeafDesk has never heard of ends up as the last.
+
+An entry in the phone's list (`DeskCardKind`, `src/desk/cards/kind.ts`) can be empty, or have:
+
+- `extra`: what the card draws from that isn't in its `data`. It's sent with the card, and `useCardExtra(id)` reads it in the window.
+- `editing`: the last say over a change from a computer, before it's saved.
+- `act`: something done on a card that isn't a change to its data. The window calls `act(card, action, value)`.
+
+### Joining up custom cards
+
+The `external-cards` branch adds two types, `remote` and `app`. Until they're given a kind they show as a title and summary, which is safe. To show them in full:
+
+1. Add both to `KINDS`, with a kind of their own in `src/desk/cards/`.
+2. `extra`: `read` gives the card's answer from `src/external/answers.ts` (`answerFor`), and `watch` follows that store, which will have to export a way to subscribe. Send only what's drawn: the answer, when it came, and what went wrong. **Never** anything from `keys.ts`.
+3. `act`: turn `action` and `value` into an event with `newEvent` and pass it to `askFor`. The phone asks the source; the computer never does.
+4. Pictures come from the source too, so the phone has to fetch and send them. Nothing does that yet.
+5. In the window, draw them with a renderer in `DRAWN_BY` that gives `useCardExtra(id)` to Leaf's `CardParts` (`src/external/Parts.tsx`).
+
+Three things to decide then:
+
+- A full card's whole `data` is sent, and for these that includes the source's id, `ref` and settings. If a setting can be private, `forDesk` in `src/desk/features/cards.ts` needs a way for a kind to choose what goes.
+- Leaf doesn't save answers from sources with an access key. LeafDesk keeps the last cards, encrypted, so those should be left out of what it keeps.
+- `edit` changes `data` directly. These cards should refuse it unless a setting is meant to be changed from a computer.
+
 ## Connection
 
 - The **phone listens and the computer connects**. The server is off until you turn it on in Leaf. It needs WiFi, uses a random port, and turns off when the WiFi goes or after 10 minutes with no computer connected.
@@ -39,13 +80,14 @@ From the phone:
 - `notifications`: `order` and `changed`, as for cards, newest first.
 - `clip`: text copied on the phone.
 - `notice`: something to tell the person at the computer.
-- `cards`: `order` lists every card, top to bottom, and one that isn't in it is gone. `changed` holds the cards this computer doesn't have as they are now.
-- `result`: how a change went. The card as it is now is always sent first.
+- `cards`: `order` lists every card, top to bottom, and one that isn't in it is gone. `changed` holds the cards this computer doesn't have as they are now, each with its title, summary and any `extra`.
+- `result`: how an `edit` or `act` went. The card as it is now is always sent first.
 
 From the computer:
 
 - `refresh`: send everything again.
 - `edit`: `set` and `unset` for one card's data, with the stamp it was made on top of (`base`) and what those fields held then (`was`).
+- `act`: something done on a card that isn't a change to its data.
 - `answer`: dismiss a notification, reply to it, or press one of its buttons.
 - `clip`: text copied on the computer.
 
@@ -55,13 +97,13 @@ Every paired computer sees cards and phone status. The rest is switched on for e
 
 | `may` | Allows | When pairing |
 | --- | --- | --- |
-| `edit` | Changing cards | On |
+| `edit` | Changing cards, and doing things on them | On |
 | `notifications` | Seeing, dismissing and replying to notifications | Off |
 | `clipboard` | Sharing copied text, both ways | Off |
 
 Rules:
 
-- Cards that only work on the phone are sent as a title and a one-line summary, never their data. The list is `PHONE_ONLY` in `src/desk/applyEdit.ts`.
+- Cards that only work on the phone are sent as a title and a one-line summary, never their data. So are types not listed in `src/desk/cards/kinds.ts`.
 - The phone decides. If the card's stamp has moved on **and** the changed fields no longer hold what they did, it changes nothing and answers `clash`. LeafDesk then asks "What do you want to keep?". Nothing is merged.
 - Alarms belong to the phone. It ignores alarm ids from a computer, and sets or cancels its own to fit the change.
 - While disconnected, LeafDesk only accepts ticking tasks, and sends those when the phone is back. They are lost if LeafDesk is closed first.

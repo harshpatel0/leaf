@@ -1,0 +1,42 @@
+import type { DeskCard, DeskLook, DeskNotification, DeskPhoneStatus } from '@/desk/format';
+
+const now = Date.now();
+const day = 86_400_000;
+const seconds = (t: number) => Math.floor(t / 1000);
+const midnight = new Date().setHours(0, 0, 0, 0);
+const days = [0, 1, 2, 3, 4, 5, 6];
+const hours = Array.from({ length: 168 }, (_, i) => i);
+
+const card = (type: string, data: Record<string, unknown>, more: Partial<DeskCard> = {}): DeskCard => ({
+  id: `sample_${type}`, type, title: type, summary: '', full: true, collapsed: false, updatedAt: now - 1_500_000, data, ...more,
+});
+
+export const CARDS: DeskCard[] = [
+  card('weather', {
+    place: { name: 'Perth', admin: 'Western Australia', country: 'Australia', latitude: -31.95, longitude: 115.86, timezone: 'Australia/Perth' },
+    forecast: {
+      fetchedAt: now, utcOffsetSeconds: 28_800, current: { temp: 31, code: 1, isDay: true },
+      hourly: { time: hours.map((h) => seconds(midnight + h * 3_600_000)), temp: hours.map((h) => 24 + 8 * Math.sin(((h - 8) / 12) * Math.PI)), rain: hours.map(() => 5), wind: hours.map(() => 18) },
+      daily: { time: days.map((d) => seconds(midnight + d * day)), max: [34, 36, 33, 29, 28, 30, 32], min: [19, 21, 20, 17, 16, 17, 18], code: [1, 0, 2, 61, 3, 1, 0], sunrise: days.map((d) => seconds(midnight + d * day + 18_600_000)), sunset: days.map((d) => seconds(midnight + d * day + 69_600_000)), uvMax: days.map(() => 11), rainMax: [5, 0, 10, 70, 30, 5, 0] },
+    },
+  }),
+  card('notes', { pages: [{ id: 'p1', text: '# Boxing Day\n- Prawns\n- **Ice**\n- [ ] Charge the speaker' }, { id: 'p2', text: 'Gate code is on the fridge' }], page: 0 }, { collapsed: true }),
+  card('todo', { lists: [{ id: 'l1', name: '', items: [{ id: 'a', text: 'Book the ferry', done: false, at: now + 7_200_000, alarmId: 'x' }, { id: 'b', text: 'Water the plants', done: false }, { id: 'c', text: 'Wrap presents', done: true }] }], list: 0 }),
+  card('timer', { durationMs: 600_000, endsAt: now + 372_000 }),
+  card('countdown', { events: [{ id: 'e1', name: 'New Year', date: '2027-01-01' }, { id: 'e2', name: 'Albany trip', date: '2027-01-16' }] }),
+  card('calculator', {}),
+  card('converter', {}, { collapsed: true }),
+  card('worldtime', {}),
+  card('gps', {}, { full: false, title: 'GPS', summary: 'Hay St, Perth' }),
+  // One that this LeafDesk has never heard of.
+  card('remote', { server: 'home' }, { title: 'Parcels', summary: '1 arriving today' }),
+];
+
+export const LOOK: DeskLook = { theme: 'dark', accent: '#7CC4A4', accentTone: 'dark', surfaceStyle: 'classic', fontFamily: 'jost', seed: null };
+
+export const STATUS: DeskPhoneStatus = { battery: 82, charging: true, network: 'wifi', ringer: 'vibrate', doNotDisturb: false, freeGb: 41.3 };
+
+export const NOTIFICATIONS: DeskNotification[] = [
+  { key: 'chat', app: 'Messages', title: 'Sam', text: 'Bring the esky?', time: now - 240_000, canReply: true, actions: [{ index: 1, title: 'Mark as read' }], messages: [{ sender: 'Sam', text: 'Still on for tomorrow?', time: now - 300_000 }, { sender: null, text: 'Yep, 11ish', time: now - 280_000 }, { sender: 'Sam', text: 'Bring the esky?', time: now - 240_000 }] },
+  { key: 'mail', app: 'Email', title: 'Your ferry booking', text: 'Rottnest Island, 27 December', time: now - 3_600_000, canReply: false, actions: [] },
+];

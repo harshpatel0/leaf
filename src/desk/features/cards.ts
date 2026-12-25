@@ -1,0 +1,84 @@
+import { useRootStore, type RootCard } from '@/data/rootStore';
+import { applyAct, applyEdit, type Refusal } from '@/desk/cards/edit';
+import { kindOf, watchExtras } from '@/desk/cards/kinds';
+import type { DeskFeature } from '@/desk/feature';
+import type { DeskCard, ToDesk } from '@/desk/format';
+import { cardTitle, WIDGETS } from '@/root/registry';
+
+/** Words about a card. It may be of a type this Leaf doesn't know, or hold odd data from long ago. */
+function words(make: () => string, otherwise: string): string {
+  try {
+    return make() || otherwise;
+  } catch {
+    return otherwise;
+  }
+}
+
+function forDesk(card: RootCard, extra: unknown): DeskCard {
+  const full = kindOf(card.type) !== undefined;
+  return {
+    ...card,
+    data: full ? card.data : {},
+    extra,
+    full,
+    title: words(() => cardTitle(card), 'Card'),
+    summary: words(() => WIDGETS[card.type].summary(card), ''),
+  };
+}
+
+/** The cards on Root. */
+export const cards: DeskFeature = {
+  watch: (changed) => {
+    const stops = [
+      useRootStore.subscribe((state, before) => {
+        if (state.cards !== before.cards || state.disabledWidgets !== before.disabledWidgets) changed();
+      }),
+      watchExtras(changed),
+    ];
+    return () => stops.forEach((stop) => stop());
+  },
+  join: (send) => {
+    /** Each card as it was when it was sent. */
+    let told = new Map<string, { card: RootCard; extra: unknown }>();
+    /** Null until the first list, so an empty one is sent too. */
+    let toldOrder: string | null = null;
+    return () => {
+      const { cards: all, disabledWidgets } = useRootStore.getState();
+      const now = new Map(
+        all.filter((card) => !disabledWidgets.includes(card.type)).map((card) => [card.id, { card, extra: kindOf(card.type)?.extra?.read(card) }]),
+      );
+      const changed = [...now].filter(([id, { card, extra }]) => told.get(id)?.card !== card || told.get(id)?.extra !== extra);
+      const order = [...now.keys()];
+      if (changed.length === 0 && toldOrder === order.join()) return;
+      if (!send({ t: 'cards', order, changed: changed.map(([, { card, extra }]) => forDesk(card, extra)) })) return;
+      told = now;
+      toldOrder = order.join();
+    };
+  },
+};
+
+const result = (id: string, refusal: Refusal | null): ToDesk => (refusal ? { t: 'result', id, ok: false, ...refusal } : { t: 'result', id, ok: true });
+
+const LOOK_ONLY: Refusal = { clash: false, message: 'This computer can only look. You can change that in Leaf’s settings' };
+
+/** Changing them. Apart from `cards`, since not every computer may. */
+export const cardEdits: DeskFeature = {
+  permission: 'edit',
+  hear: {
+    edit: (edit, { send, flush }) => {
+      const refusal = applyEdit(edit);
+      // The card first, so by the time it hears how it went, the computer has the phone's version.
+      flush();
+      send(result(edit.id, refusal));
+    },
+    act: async (asked, { send, flush }) => {
+      const refusal = await applyAct(asked);
+      flush();
+      send(result(asked.id, refusal));
+    },
+  },
+  refuse: {
+    edit: ({ id }, { send }) => send(result(id, LOOK_ONLY)),
+    act: ({ id }, { send }) => send(result(id, LOOK_ONLY)),
+  },
+};

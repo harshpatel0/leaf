@@ -18,8 +18,8 @@ const FILES: Record<FontFamilyId, () => Record<string, number>> = {
     SpaceGrotesk_700Bold: require('@expo-google-fonts/space-grotesk/700Bold/SpaceGrotesk_700Bold.ttf'),
   }),
   'glacial-indifference': () => ({
-    'GlacialIndifference-Regular': require('../../assets/fonts/GlacialIndifference-Regular.ttf'),
-    'GlacialIndifference-Bold': require('../../assets/fonts/GlacialIndifference-Bold.ttf'),
+    'GlacialIndifference-Regular': require('../../../assets/fonts/GlacialIndifference-Regular.ttf'),
+    'GlacialIndifference-Bold': require('../../../assets/fonts/GlacialIndifference-Bold.ttf'),
   }),
   'fira-code': () => ({
     FiraCode_400Regular: require('@expo-google-fonts/fira-code/400Regular/FiraCode_400Regular.ttf'),
