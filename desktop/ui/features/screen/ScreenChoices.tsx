@@ -20,7 +20,7 @@ export function ScreenChoices() {
     <View style={styles.all}>
       <Choices
         title="Your phone’s screen"
-        about="For the next time you open it."
+        about="For the next time you open it, or the desktop view."
         choices={[
           { id: 'sharp', label: 'Sharp', about: 'As your phone shows it. Best by cable, or on fast WiFi' },
           { id: 'balanced', label: 'Balanced', about: 'Clear enough to read, and quick to respond' },

@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   ChevronLeft,
   Circle,
   LockOpen,
@@ -14,15 +15,17 @@ import {
   Volume2,
   X,
 } from 'lucide-react-native';
-import { createElement, useEffect, useRef, useState } from 'react';
+import { createElement, useEffect, useRef, useState, type RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useColors } from '@/hooks/useColors';
 import { PortalHost } from '@/ui/Portal';
+import { Sheet } from '@/ui/Sheet';
 
 import { wearPlain } from '../features/look';
-import { host, type ScreenAbout } from '../link/host';
+import { host, type ScreenAbout, type ScreenDesktop } from '../link/host';
+import { usePrefs } from '../link/prefs';
 import { Button } from '../parts/Button';
 import { loadFont } from '../parts/fonts';
 import { IconButton } from '../parts/IconButton';
@@ -30,7 +33,9 @@ import { useKeys } from '../parts/mouse';
 import { TitleText } from '../parts/TitleText';
 import { Faint } from '../parts/Words';
 
-import { back, followKeys, followMouse, KEYS, press, send, type Size } from './input';
+import { desktopIn, useFilling } from './desktop';
+import { back, followKeys, followMouse, followPointer, KEYS, press, send, type Size } from './input';
+import { OpenApp } from './OpenApp';
 import { Picture } from './picture';
 import { read } from './pieces';
 import { Sound } from './sound';
@@ -38,6 +43,8 @@ import { Unlock, type Asking } from './Unlock';
 
 const TOP = 42;
 const BOTTOM = 50;
+/** With nothing to see on a desktop by then, there may be none. */
+const EMPTY = 6000;
 
 /** Dragging it moves the window (Tauri looks for this by name), apart from the buttons on it. */
 const drag = { dataSet: { tauriDragRegion: 'deep' } } as object;
@@ -68,7 +75,10 @@ export function ScreenApp() {
 type How = { is: 'connecting' } | { is: 'on' } | { is: 'ended'; why: string };
 
 function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: ScreenAbout) => void }) {
+  const { desktop } = about;
   const canvas = useRef<HTMLCanvasElement>(null);
+  const space = useRef<HTMLElement>(null);
+  const began = useRef<ScreenDesktop | null>(null);
   const size = useRef<Size | null>(null);
   const [shape, setShape] = useState<Size | null>(null);
   const [how, setHow] = useState<How>({ is: 'connecting' });
@@ -78,6 +88,9 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
   const [asking, setAsking] = useState<Asking | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const [empty, setEmpty] = useState(false);
+  const [choosing, setChoosing] = useState(false);
 
   useEffect(() => {
     const on = canvas.current;
@@ -86,7 +99,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
     const end = (why: string) => {
       if (here) setHow({ is: 'ended', why });
     };
-    const picture = new Picture(on, end);
+    const picture = new Picture(on, end, () => setSeen(true));
     const sound = about.sound ? new Sound() : null;
     const wake = () => sound?.wake();
     window.addEventListener('pointerdown', wake);
@@ -100,7 +113,8 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
         setHow({ is: 'on' });
       } else if (piece) picture.take(piece);
     };
-    host.watchScreen(hear, end).catch((e: unknown) => end(String(e)));
+    began.current = desktop && space.current ? desktopIn(space.current, usePrefs.getState().screen.quality === 'sharp') : null;
+    host.watchScreen(hear, end, began.current).catch((e: unknown) => end(String(e)));
     return () => {
       here = false;
       window.removeEventListener('pointerdown', wake);
@@ -108,18 +122,26 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
       picture.end();
       sound?.end();
     };
-  }, [about.sound, tries]);
+  }, [about.sound, desktop, tries]);
 
   const on = how.is === 'on';
   useEffect(() => {
     if (!on || !canvas.current) return;
-    const stops = [followMouse(canvas.current, () => size.current), followKeys()];
+    const stops = [(desktop ? followPointer : followMouse)(canvas.current, () => size.current), followKeys()];
     return () => stops.forEach((stop) => stop());
-  }, [on]);
+  }, [on, desktop]);
+
+  // A desktop follows the window, and the window follows a phone's own screen.
+  useFilling(space, began, on && desktop);
+  useEffect(() => {
+    if (!desktop || !on || seen) return;
+    const waited = setTimeout(() => setEmpty(true), EMPTY);
+    return () => clearTimeout(waited);
+  }, [desktop, on, seen]);
 
   // The window follows the picture's shape, as big as you've made it.
   useEffect(() => {
-    if (shape && !full) fit(shape);
+    if (shape && !full && !desktop) fit(shape);
     // Leaving full screen puts the window back by itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shape]);
@@ -164,7 +186,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
       {full ? null : (
         <View {...drag} style={[styles.top, !host.frame && styles.mac]}>
           <View style={styles.name}>
-            <TitleText strong>{about.name}</TitleText>
+            <TitleText strong>{desktop ? `${about.name}: desktop` : about.name}</TitleText>
           </View>
           {host.frame ? (
             <>
@@ -175,8 +197,8 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
           ) : null}
         </View>
       )}
-      <View style={styles.screen}>
-        {createElement('canvas', { ref: canvas, 'aria-label': `${about.name}’s screen`, style: { maxWidth: '100%', maxHeight: '100%', touchAction: 'none', visibility: on ? 'visible' : 'hidden', borderRadius: full ? 0 : 14 } })}
+      <View ref={space as unknown as RefObject<View>} style={styles.screen}>
+        {createElement('canvas', { ref: canvas, 'aria-label': `${about.name}’s screen`, style: { ...(desktop ? { width: '100%', height: '100%' } : { maxWidth: '100%', maxHeight: '100%' }), touchAction: 'none', visibility: on ? 'visible' : 'hidden', borderRadius: full || desktop ? 0 : 14 } })}
         {on ? null : (
           <View style={styles.over}>
             <Faint centre>{how.is === 'ended' ? how.why : 'Connecting to your phone…'}</Faint>
@@ -186,24 +208,38 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
                 label="Try again"
                 onPress={() => {
                   setHow({ is: 'connecting' });
+                  setSeen(false);
+                  setEmpty(false);
                   setTries(tries + 1);
                 }}
               />
             ) : null}
           </View>
         )}
+        {on && desktop && empty && !seen ? (
+          <View style={styles.over}>
+            <Faint centre>Your phone hasn’t shown a desktop. Not every phone has one of its own, but you can still open an app here.</Faint>
+            <OpenApp />
+          </View>
+        ) : null}
         {said ? <View style={[styles.said, { backgroundColor: colorsOver }]}><TitleText strong>{said}</TitleText></View> : null}
       </View>
       <View style={styles.bottom}>
-        <Do Icon={ChevronLeft} label="Back (Esc, or right click)" on={on} go={back} />
-        <Do Icon={Circle} label="Home (middle click)" on={on} go={() => press(KEYS.home)} size={15} />
+        <Do Icon={ChevronLeft} label={desktop ? 'Back (Esc)' : 'Back (Esc, or right click)'} on={on} go={back} />
+        <Do Icon={Circle} label={desktop ? 'Home' : 'Home (middle click)'} on={on} go={() => press(KEYS.home)} size={15} />
         <Do Icon={Square} label="Recent apps" on={on} go={() => press(KEYS.recents)} size={14} />
         <View style={styles.gap} />
-        <Do Icon={LockOpen} label={unlocking ? 'Unlocking…' : 'Unlock your phone'} on={on && !unlocking} go={() => void unlock()} />
-        <Do Icon={Power} label="Lock or wake your phone" on={on} go={() => press(KEYS.power)} />
+        {desktop ? (
+          <Do Icon={AppWindow} label="Open an app" on={on} go={() => setChoosing(true)} />
+        ) : (
+          <>
+            <Do Icon={LockOpen} label={unlocking ? 'Unlocking…' : 'Unlock your phone'} on={on && !unlocking} go={() => void unlock()} />
+            <Do Icon={Power} label="Lock or wake your phone" on={on} go={() => press(KEYS.power)} />
+          </>
+        )}
         <Do Icon={Volume1} label="Quieter" on={on} go={() => press(KEYS.quieter)} />
         <Do Icon={Volume2} label="Louder" on={on} go={() => press(KEYS.louder)} />
-        <Do Icon={RotateCw} label="Turn it" on={on} go={() => send({ do: 'rotate' })} />
+        {desktop ? null : <Do Icon={RotateCw} label="Turn it" on={on} go={() => send({ do: 'rotate' })} />}
         <Do
           Icon={dark ? Sun : Moon}
           label={dark ? 'Turn your phone’s own screen on' : 'Turn your phone’s own screen off'}
@@ -215,6 +251,9 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
         />
         <Do Icon={full ? Minimize : Maximize} label={full ? 'Leave full screen (F11)' : 'Full screen (F11)'} on={on} go={toggleFull} />
       </View>
+      <Sheet visible={choosing} onClose={() => setChoosing(false)} title="Open an app">
+        {choosing ? <OpenApp onOpened={() => setChoosing(false)} /> : null}
+      </Sheet>
       <Unlock asking={asking} about={about} onClose={() => setAsking(null)} onPin={(pin, remember) => void unlock(pin, remember)} onForget={forget} />
     </>
   );

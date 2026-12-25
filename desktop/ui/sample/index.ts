@@ -302,8 +302,11 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     screen.phones = [SCREEN];
   },
   open_screen: ({ target }) => void screen.opened.push(target),
-  screen_about: () => ({ name: SCREEN.name, look: LOOK, sound: false, dark: false, remembered: screen.remembered, unable: guard.unprotected ? 'LeafDesk’s keys are in a plain file here, so it won’t remember your PIN' : null }),
+  screen_about: () => ({ name: SCREEN.name, desktop: globalThis.location.search.includes('desktop'), look: LOOK, sound: false, dark: false, remembered: screen.remembered, unable: guard.unprotected ? 'LeafDesk’s keys are in a plain file here, so it won’t remember your PIN' : null }),
   screen_input: ({ inputs }) => void screen.inputs.push(...inputs),
+  screen_app: ({ name }) => {
+    if (name !== 'Clock') throw `Your phone has no app called “${name}”`;
+  },
   unlock_screen: ({ pin, remember }) => {
     if (!pin && !screen.remembered) return 'needsPin';
     if (pin && pin !== '2580') return 'wrong';
@@ -380,9 +383,9 @@ export const sampleHost: Host = {
   // `?screen` or `?tray` in the address: the other windows.
   window: (['screen', 'tray'] as const).find((name) => globalThis.location?.search.includes(name)) ?? 'main',
   windows: true,
-  watchScreen: async (piece, end) => {
+  watchScreen: async (piece, end, desktop) => {
     Object.assign(globalThis, { samplePhone });
-    Object.assign(screen, { piece, end });
+    Object.assign(screen, { piece, end, desktop });
   },
   fit: () => {},
   fullScreen: () => {},

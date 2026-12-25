@@ -64,6 +64,8 @@ export interface ScreenTarget {
   phone: string;
   hardware: string;
   name: string;
+  /** A desktop beside the phone's own screen, instead of that. */
+  desktop: boolean;
   /** The picture's longer side. 0: as it is on the phone. */
   size: number;
   /** Millions of bits a second. */
@@ -76,6 +78,7 @@ export interface ScreenTarget {
 /** `About` in the same file. */
 export interface ScreenAbout {
   name: string;
+  desktop: boolean;
   look: DeskLook | null;
   sound: boolean;
   dark: boolean;
@@ -83,6 +86,13 @@ export interface ScreenAbout {
   remembered: boolean;
   /** Why its PIN can't be. Null: it can. */
   unable: string | null;
+}
+
+/** `Desktop` in mirror/src/screen.rs: how big, in its own pixels, and how many of those are an inch to Android. */
+export interface ScreenDesktop {
+  width: number;
+  height: number;
+  dpi: number;
 }
 
 /** On the picture, and how big the picture is. */
@@ -96,11 +106,13 @@ export interface ScreenAt {
 /** `Input` in mirror/src/control.rs. */
 export type ScreenInput =
   | { do: 'touch'; press: 'down' | 'up' | 'move'; at: ScreenAt; finger: 0 | 1 }
+  | { do: 'mouse'; press: 'down' | 'up' | 'move'; at: ScreenAt; button: number; buttons: number }
   | { do: 'scroll'; at: ScreenAt; across: number; down: number }
   | { do: 'key'; press: 'down' | 'up'; code: number; repeat: number; meta: number }
   | { do: 'text' | 'paste'; text: string }
   | { do: 'back'; press: 'down' | 'up' }
   | { do: 'light'; on: boolean }
+  | { do: 'size'; width: number; height: number }
   | { do: 'notifications' | 'quickSettings' | 'rotate' };
 
 /** `Unlocked` in mirror/src/unlock.rs. */
@@ -208,6 +220,8 @@ export interface Commands {
   /** These are for the window with the screen in it, along with `watchScreen`. */
   screen_about: () => ScreenAbout;
   screen_input: (args: { inputs: ScreenInput[] }) => void;
+  /** Opens an app on the desktop, by its name. */
+  screen_app: (args: { name: string }) => void;
   /** Without a `pin`, the one that's remembered is used. `remember`: once it has worked. */
   unlock_screen: (args: { pin?: string; remember: boolean }) => Unlocked;
   forget_pin: () => void;
@@ -243,8 +257,8 @@ export interface Host {
   window: 'main' | 'screen' | 'tray';
   /** Windows, where there's Windows Hello. */
   windows: boolean;
-  /** Shows the phone's screen: each piece as it comes (ui/screen/pieces.ts), and in the end why it stopped. */
-  watchScreen(piece: (bytes: ArrayBuffer) => void, ended: (why: string) => void): Promise<void>;
+  /** Shows the phone's screen: each piece as it comes (ui/screen/pieces.ts), and in the end why it stopped. `desktop`: how big to make it, if it's one. */
+  watchScreen(piece: (bytes: ArrayBuffer) => void, ended: (why: string) => void, desktop: ScreenDesktop | null): Promise<void>;
   /** Makes this window that big. */
   fit(width: number, height: number): void;
   fullScreen(on: boolean): void;
@@ -270,9 +284,9 @@ const tauriHost: Host = {
       },
   window: isTauri() ? nameOf(getCurrentWindow().label) : 'main',
   windows: navigator.userAgent.includes('Windows'),
-  watchScreen: (piece, ended) => {
+  watchScreen: (piece, ended, desktop) => {
     const to = new Channel<ArrayBuffer | number[] | { ended: string }>((said) => ('ended' in said ? ended(said.ended) : piece(bytesOf(said))));
-    return invoke('start_screen', { to });
+    return invoke('start_screen', { to, desktop });
   },
   fit: (width, height) => void getCurrentWindow().setSize(new LogicalSize(width, height)),
   fullScreen: (on) => void getCurrentWindow().setFullscreen(on),

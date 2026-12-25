@@ -23,9 +23,9 @@ const HOW: Record<ScreenPhone['state'], (phone: ScreenPhone) => string> = {
 
 /** Which phone, and how to let LeafDesk have a new one's screen. */
 export function Setup() {
-  const { open } = useFinding();
+  const { open, kind } = useFinding();
   return (
-    <Sheet visible={open} onClose={close} title="Your phone’s screen">
+    <Sheet visible={open} onClose={close} title={kind === 'desktop' ? 'Desktop view' : 'Your phone’s screen'}>
       {open ? <Steps /> : null}
     </Sheet>
   );

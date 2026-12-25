@@ -36,6 +36,8 @@ pub struct Phone {
     /// scrcpy's pieces, each with its head.
     pub pieces: Vec<Vec<u8>>,
     pub sound: bool,
+    /// What the server has still to say in its log.
+    pub log: String,
 }
 
 pub type Shared = Arc<Mutex<Phone>>;
@@ -96,8 +98,15 @@ async fn serve(mut stream: TcpStream, phone: Shared) -> Option<()> {
             return stream.write_all(format!("[server] ERROR: {trouble}\n").as_bytes()).await.ok();
         }
         // For as long as it's wanted.
-        let _ = stream.read(&mut [0]).await;
-        return None;
+        let mut end = [0];
+        loop {
+            tokio::select! {
+                _ = stream.read(&mut end) => return None,
+                () = sleep(Duration::from_millis(20)) => {}
+            }
+            let log = std::mem::take(&mut phone.lock().unwrap().log);
+            stream.write_all(log.as_bytes()).await.ok()?;
+        }
     }
     let said = shell(&command, &mut phone.lock().unwrap());
     stream.write_all(said.as_bytes()).await.ok()
@@ -215,10 +224,26 @@ async fn listen(mut stream: TcpStream, phone: Shared) {
                 2 => 32,
                 3 => 21,
                 4 | 10 => 2,
+                16 => {
+                    let size = 2 + usize::from(said[1]);
+                    phone.log.push_str(&open_app(std::str::from_utf8(&said[2..size]).unwrap()));
+                    size
+                }
+                21 => 5,
                 _ => 1,
             };
             said = &said[size..];
         }
+    }
+}
+
+/// As scrcpy's server says it.
+fn open_app(name: &str) -> String {
+    const CLOCKS: &str = "\n * Clock                          com.android.clock\n - Clockwork puzzles with a very long name\n                                  com.example.puzzles";
+    match name {
+        "?Clo" | "?clock" => format!("[server] WARN: No unique app found for name \"{}\":{CLOCKS}\n", &name[1..]),
+        "?Camera" | "com.android.clock" => format!("[server] INFO: Starting app \"{name}\" [some.app] on display 7...\n"),
+        _ => format!("[server] WARN: No app found for name \"{}\"\n", name.trim_start_matches('?')),
     }
 }
 

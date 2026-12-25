@@ -4,6 +4,8 @@ use serde::Deserialize;
 
 /// Its ids for touches that aren't a mouse: one finger, and a second for pinching.
 const FINGERS: [i64; 2] = [-2, -3];
+const MOUSE: i64 = -1;
+const LONGEST_NAME: usize = 255;
 const LONGEST_TEXT: usize = 300;
 const LONGEST_COPY: usize = 200_000;
 
@@ -29,6 +31,8 @@ pub struct At {
 #[serde(tag = "do", rename_all = "camelCase")]
 pub enum Input {
     Touch { press: Press, at: At, finger: u8 },
+    /// A mouse as itself: the button this is about, and all that are down now, by Android's numbers. Moving with none down hovers.
+    Mouse { press: Press, at: At, button: u32, buttons: u32 },
     /// In notches of a mouse's wheel.
     Scroll { at: At, across: f32, down: f32 },
     /// Android's own number for a key (`KeyEvent`).
@@ -43,6 +47,10 @@ pub enum Input {
     Rotate,
     /// The phone's own screen, while its picture stays here.
     Light { on: bool },
+    /// Only a desktop's: how big it is from here on.
+    Size { width: u16, height: u16 },
+    /// Opens an app: its package, or a question mark and how its name starts.
+    App { name: String },
 }
 
 /// A string no longer than that, cut between letters.
@@ -95,6 +103,15 @@ impl Input {
                 // Which buttons: a finger has none.
                 to.extend([0; 8]);
             }
+            Input::Mouse { press, at, button, buttons } => {
+                const HOVER: u8 = 7;
+                to.extend([2, if *press == Press::Move && *buttons == 0 { HOVER } else { press.number() }]);
+                to.extend(MOUSE.to_be_bytes());
+                at.write(to);
+                to.extend(if *buttons == 0 { [0, 0] } else { [0xff, 0xff] });
+                to.extend(button.to_be_bytes());
+                to.extend(buttons.to_be_bytes());
+            }
             Input::Scroll { at, across, down } => {
                 to.push(3);
                 at.write(to);
@@ -117,6 +134,16 @@ impl Input {
             }
             Input::Light { on } => to.extend([10, u8::from(*on)]),
             Input::Rotate => to.push(11),
+            Input::App { name } => {
+                let name = cut(name, LONGEST_NAME);
+                to.extend([16, name.len() as u8]);
+                to.extend(name.as_bytes());
+            }
+            Input::Size { width, height } => {
+                to.push(21);
+                to.extend(width.to_be_bytes());
+                to.extend(height.to_be_bytes());
+            }
         }
     }
 }
@@ -145,6 +172,13 @@ mod tests {
         assert_eq!(touch[10..24], [0, 0, 1, 4, 0, 0, 4, 2, 4, 0x38, 7, 0x80, 0xff, 0xff]);
         assert_eq!(written(Input::Paste { text: "hi".into() }), [9, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, b'h', b'i']);
         assert_eq!(written(Input::Light { on: false }), [10, 0]);
+        assert_eq!(written(Input::App { name: "?Clock".into() }), b"\x10\x06?Clock");
+        assert_eq!(written(Input::Size { width: 1280, height: 720 }), [21, 5, 0, 2, 0xd0]);
+        let right = written(Input::Mouse { press: Press::Down, at, button: 2, buttons: 2 });
+        assert_eq!(right[..10], [2, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+        assert_eq!(right[22..], [0xff, 0xff, 0, 0, 0, 2, 0, 0, 0, 2]);
+        let hover = written(Input::Mouse { press: Press::Move, at, button: 0, buttons: 0 });
+        assert_eq!((hover[1], &hover[22..]), (7, &[0; 10][..]));
     }
 
     #[test]

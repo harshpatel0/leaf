@@ -3,6 +3,7 @@
 
 use std::{sync::Arc, time::Duration};
 
+use serde::Deserialize;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{
@@ -29,6 +30,24 @@ pub struct Options {
     pub rate: u32,
     /// The phone's sound plays here instead of there. Android 11 or later.
     pub sound: bool,
+    /// Not the phone's own screen, but another beside it, where the phone has room for a desktop.
+    pub desktop: Option<Desktop>,
+}
+
+/// How big it is to start with, in pixels, and how many of them there are to an inch, as Android counts (160: one for each of its own).
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Desktop {
+    pub width: u16,
+    pub height: u16,
+    pub dpi: u16,
+}
+
+impl Desktop {
+    /// It follows the window's size, its keyboard stays on it, and Android 17 needs to be told it's a desktop. The phone doesn't fall asleep meanwhile.
+    fn options(self) -> String {
+        let Self { width, height, dpi } = self;
+        format!(" new_display={width}x{height}/{dpi} flex_display=true vd_desktop_mode=true display_ime_policy=local vd_name=LeafDesk keep_active=true")
+    }
 }
 
 /// What the window gets: which it is, then scrcpy's own 12-byte head and what's after it (ui/screen/pieces.ts reads them).
@@ -37,18 +56,76 @@ const SOUND: u8 = 1;
 
 /// Sends what you do.
 #[derive(Clone)]
-pub struct Control(Arc<Mutex<OwnedWriteHalf>>);
+pub struct Control {
+    to: Arc<Mutex<OwnedWriteHalf>>,
+    said: Arc<std::sync::Mutex<String>>,
+}
 
 impl Control {
     pub async fn send(&self, inputs: &[Input]) -> Outcome<()> {
         let mut bytes = Vec::new();
         inputs.iter().for_each(|input| input.write(&mut bytes));
-        let sent = self.0.lock().await.write_all(&bytes).await;
+        let sent = self.to.lock().await.write_all(&bytes).await;
         // A PIN may have been in it.
         bytes.fill(0);
         std::hint::black_box(&bytes);
         sent.map_err(|_| "Your phone’s screen isn’t connected".into())
     }
+
+    /// Opens the app with that name, or the only one that starts with it, on the screen that's shown.
+    pub async fn open_app(&self, name: &str) -> Outcome<()> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Type an app’s name".into());
+        }
+        let before = self.said().len();
+        self.send(&[Input::App { name: format!("?{name}") }]).await?;
+        // It goes through every app on the phone first. The server only says how it went in its log.
+        for _ in 0..80 {
+            sleep(Duration::from_millis(100)).await;
+            let said = self.said()[before..].to_string();
+            if said.contains("Starting app \"") {
+                return Ok(());
+            }
+            if said.contains("No app found for name") {
+                return Err(format!("Your phone has no app called “{name}”"));
+            }
+            if said.contains("No unique app found for name") {
+                // The rest of the list may still be on its way.
+                sleep(Duration::from_millis(200)).await;
+                let apps = listed(&self.said()[before..]);
+                let exact = |(called, _): &&(String, String)| called.to_lowercase() == name.to_lowercase();
+                if let Some((_, package)) = apps.iter().find(exact) {
+                    return self.send(&[Input::App { name: package.clone() }]).await;
+                }
+                let names: Vec<&str> = apps.iter().map(|(called, _)| called.as_str()).take(6).collect();
+                return Err(format!("Which one? {}", names.join(", ")));
+            }
+        }
+        Err("Your phone didn’t say whether it opened".into())
+    }
+
+    fn said(&self) -> String {
+        self.said.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+/// Names and packages, from the server's list: ` - Clock      com.android.clock`, with `*` for the phone's own. A long name has its package on the next line.
+fn listed(said: &str) -> Vec<(String, String)> {
+    let mut apps = Vec::new();
+    let mut long: Option<&str> = None;
+    for line in said.lines() {
+        let line = line.trim();
+        if let Some(name) = long.take() {
+            apps.push((name.to_string(), line.to_string()));
+        } else if let Some(app) = line.strip_prefix("* ").or_else(|| line.strip_prefix("- ")) {
+            match app.rsplit_once(char::is_whitespace) {
+                Some((name, package)) if package.contains('.') => apps.push((name.trim().to_string(), package.to_string())),
+                _ => long = Some(app),
+            }
+        }
+    }
+    apps
 }
 
 /// The phone's screen, for as long as this is kept.
@@ -121,11 +198,16 @@ impl Screen {
         let id = format!("{:08x}", u32::from_be_bytes(id) >> 1);
         let place = format!("/data/local/tmp/leafdesk-{id}.jar");
         adb.push(serial, server, &place).await?;
-        let Options { size, rate, sound } = options;
+        if options.desktop.is_some() {
+            // Asleep, it would show nothing.
+            adb.run(serial, "input keyevent 224").await?;
+        }
+        let Options { size, rate, sound, desktop } = options;
+        let desktop = desktop.map(Desktop::options).unwrap_or_default();
         // It deletes itself from the phone once it's no longer needed.
         let command = format!(
             "shell:CLASSPATH={place} app_process / com.genymobile.scrcpy.Server {VERSION} scid={id} log_level=info tunnel_forward=true \
-             video_codec=h264 max_size={size} video_bit_rate={rate} max_fps=60 audio={sound} audio_codec=raw clipboard_autosync=false"
+             video_codec=h264 max_size={size} video_bit_rate={rate} max_fps=60 audio={sound} audio_codec=raw clipboard_autosync=false{desktop}"
         );
         let said = Said::follow(adb.open(serial, &command).await?);
         let socket = format!("localabstract:scrcpy_{id}");
@@ -144,7 +226,7 @@ impl Screen {
         let (picture, sound, control, name) = timeout(Duration::from_secs(20), start).await.map_err(|_| said.why())??;
         let (answers, control) = control.into_split();
         let name = String::from_utf8_lossy(&name).trim_end_matches('\0').to_string();
-        Ok(Self { name, control: Control(Arc::new(Mutex::new(control))), picture, sound, answers, said })
+        Ok(Self { name, control: Control { to: Arc::new(Mutex::new(control)), said: said.text.clone() }, picture, sound, answers, said })
     }
 
     /// It takes a moment before it listens.

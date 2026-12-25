@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use leafdesk_mirror::{pair_by_code, pair_by_qr, unlock, Adb, Control, Found, Input, Options, PairingCode, Screen, State as PhoneState, Unlocked};
+use leafdesk_mirror::{pair_by_code, pair_by_qr, unlock, Adb, Control, Desktop, Found, Input, Options, PairingCode, Screen, State as PhoneState, Unlocked};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{
@@ -33,6 +33,8 @@ pub struct Target {
     /// The serial number of the one whose screen it is.
     hardware: String,
     name: String,
+    /// A desktop beside the phone's own screen, instead of that.
+    desktop: bool,
     size: u16,
     /// Millions of bits a second.
     rate: u32,
@@ -47,6 +49,7 @@ pub struct Target {
 #[derive(Serialize)]
 pub struct About {
     name: String,
+    desktop: bool,
     look: Value,
     sound: bool,
     dark: bool,
@@ -139,7 +142,7 @@ pub async fn screen_pair(screens: State<'_, Screens>, locks: State<'_, Locks>, c
 pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: State<'_, Locks>, target: Target) -> Result<(), String> {
     locks.check(Area::Screen)?;
     if let Some(window) = app.get_webview_window(WINDOW) {
-        let same = lock(&screens.inner).target.as_ref().is_some_and(|before| before.hardware == target.hardware);
+        let same = lock(&screens.inner).target.as_ref().is_some_and(|before| before.hardware == target.hardware && before.desktop == target.desktop);
         if same {
             let _ = window.unminimize();
             return window.set_focus().map_err(|e| e.to_string());
@@ -147,8 +150,9 @@ pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: Sta
         window.destroy().map_err(|e| e.to_string())?;
     }
     let title = target.name.clone();
+    let (width, height) = if target.desktop { desktop_size(&app) } else { (420.0, 860.0) };
     *lock(&screens.inner) = Inner { target: Some(target), live: None };
-    let window = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::default()).title(title).inner_size(420.0, 860.0).min_inner_size(340.0, 340.0).center();
+    let window = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::default()).title(title).inner_size(width, height).min_inner_size(340.0, 340.0).center();
     #[cfg(not(target_os = "macos"))]
     let window = window.decorations(false).shadow(true);
     #[cfg(target_os = "macos")]
@@ -166,28 +170,39 @@ pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: Sta
     Ok(())
 }
 
+/// Most of this computer's screen.
+fn desktop_size(app: &AppHandle) -> (f64, f64) {
+    let screen = app.primary_monitor().ok().flatten().map(|monitor| monitor.size().to_logical::<f64>(monitor.scale_factor()));
+    screen.map_or((1280.0, 800.0), |screen| ((screen.width * 0.8).min(1600.0), (screen.height * 0.8).min(1000.0)))
+}
+
 fn target(screens: &Screens) -> Result<Target, String> {
     lock(&screens.inner).target.clone().ok_or_else(|| "No phone was chosen".into())
 }
 
 #[tauri::command]
 pub async fn screen_about(screens: State<'_, Screens>) -> Result<About, String> {
-    let Target { name, look, sound, dark, hardware, .. } = target(&screens)?;
+    let Target { name, desktop, look, sound, dark, hardware, .. } = target(&screens)?;
     // The keychain can take its time.
     let remembered = tauri::async_runtime::spawn_blocking(move || pins::get(&hardware).is_some()).await.unwrap_or(false);
-    Ok(About { name, look, sound, dark, remembered, unable: pins::unable() })
+    Ok(About { name, desktop, look, sound, dark, remembered, unable: pins::unable() })
 }
 
-/// Shows it: each piece of the picture and the sound goes to `to` as it comes, and in the end why it stopped.
+/// Shows it: each piece of the picture and the sound goes to `to` as it comes, and in the end why it stopped. `desktop`: how big
+/// that is, if it's one, which only the window knows.
 #[tauri::command]
-pub async fn start_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, to: Channel<InvokeResponseBody>) -> Result<(), String> {
+pub async fn start_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, to: Channel<InvokeResponseBody>, desktop: Option<Desktop>) -> Result<(), String> {
     locks.check(Area::Screen)?;
-    let Target { hardware, size, rate, sound, dark, name, .. } = target(&screens)?;
+    let Target { hardware, size, rate, sound, dark, name, desktop: wanted, .. } = target(&screens)?;
+    let desktop = desktop.filter(|_| wanted);
+    if wanted && desktop.is_none() {
+        return Err("This window has no size yet".into());
+    }
     lock(&screens.inner).live = None;
     let found = screens.adb.phones().await?.into_iter().find(|phone| phone.hardware == hardware && phone.state == PhoneState::Ready);
     let serial = found.ok_or_else(|| format!("{name} isn’t connected. Is it on, and near?"))?.serial;
     let server = std::fs::read(&screens.server).map_err(|_| "This LeafDesk has no scrcpy in it. Install it again".to_string())?;
-    let options = Options { size, rate: rate.clamp(1, 50) * 1_000_000, sound };
+    let options = Options { size, rate: rate.clamp(1, 50) * 1_000_000, sound, desktop };
     let screen = Screen::open(&screens.adb, &serial, &server, &options).await?;
     let control = screen.control.clone();
     if dark {
@@ -209,6 +224,13 @@ fn live(screens: &Screens) -> Result<(String, Control), String> {
 #[tauri::command]
 pub async fn screen_input(screens: State<'_, Screens>, inputs: Vec<Input>) -> Result<(), String> {
     live(&screens)?.1.send(&inputs).await
+}
+
+/// By its name, on the desktop.
+#[tauri::command]
+pub async fn screen_app(screens: State<'_, Screens>, name: String) -> Result<(), String> {
+    let control = live(&screens)?.1;
+    control.open_app(&name).await
 }
 
 /// Without a PIN, the one that's remembered is used, if there is one.

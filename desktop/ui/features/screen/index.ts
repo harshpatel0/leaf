@@ -11,15 +11,19 @@ import { ScreenButton } from './ScreenButton';
 import { QUALITY, ScreenChoices } from './ScreenChoices';
 import { Setup } from './Setup';
 
+export type Kind = 'screen' | 'desktop';
+
 interface Finding {
   /** Setting it up, or choosing which phone. */
   open: boolean;
+  /** What it's for. */
+  kind: Kind;
   /** Starting adb takes a moment the first time. */
   busy: boolean;
   phones: ScreenPhone[];
 }
 
-export const useFinding = create<Finding>()(() => ({ open: false, busy: false, phones: [] }));
+export const useFinding = create<Finding>()(() => ({ open: false, kind: 'screen', busy: false, phones: [] }));
 
 export const close = () => useFinding.setState({ open: false });
 
@@ -42,18 +46,19 @@ export async function look(): Promise<ScreenPhone[]> {
 export async function show(chosen: ScreenPhone): Promise<void> {
   const { phone } = useLink.getState();
   const { screen } = usePrefs.getState();
+  const { kind } = useFinding.getState();
   if (!phone) return;
   close();
   const { size, rate } = QUALITY[screen.quality];
-  const target = { phone, hardware: chosen.hardware, name: chosen.name, size, rate, sound: screen.sound, dark: screen.dark, look: lookNow() };
+  const target = { phone, hardware: chosen.hardware, name: chosen.name, desktop: kind === 'desktop', size, rate, sound: screen.sound, dark: screen.dark, look: lookNow() };
   await host.call('open_screen', { target }).catch((e: unknown) => tell(String(e)));
 }
 
-/** Opens the phone's screen, or what's needed to set that up. */
-export async function openScreen(): Promise<void> {
+/** Opens the phone's screen or a desktop of its own, or what's needed to set that up. */
+export async function openScreen(kind: Kind): Promise<void> {
   if (useFinding.getState().busy) return;
   if (isShut('screen') && !(await unlock('screen'))) return;
-  useFinding.setState({ busy: true });
+  useFinding.setState({ busy: true, kind });
   try {
     const found = sure(await look());
     if (found) await show(found);
@@ -64,7 +69,7 @@ export async function openScreen(): Promise<void> {
   useFinding.setState({ busy: false });
 }
 
-/** The phone's screen, in a window of its own (ui/screen). It goes through Android's debugging, not Leaf. */
+/** The phone's screen or a desktop on it, in a window of its own (ui/screen). It goes through Android's debugging, not Leaf. */
 export const screen: WindowFeature = {
   name: 'screen',
   event: {

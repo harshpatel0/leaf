@@ -2,7 +2,7 @@ mod pretend;
 
 use std::{sync::mpsc, time::Duration};
 
-use leafdesk_mirror::{pair_by_code, pair_by_qr, unlock, Adb, Input, Options, PairingCode, Screen, Unlocked};
+use leafdesk_mirror::{pair_by_code, pair_by_qr, unlock, Adb, Desktop, Input, Options, PairingCode, Screen, Unlocked};
 use pretend::{Phone, Shared};
 
 const SERIAL: &str = "adb-SERIAL1-abc._adb-tls-connect._tcp";
@@ -16,7 +16,7 @@ fn paired() -> Phone {
     Phone { paired: true, awake: true, ..Phone::default() }
 }
 
-const PLAIN: Options = Options { size: 1600, rate: 8_000_000, sound: false };
+const PLAIN: Options = Options { size: 1600, rate: 8_000_000, sound: false, desktop: None };
 
 #[tokio::test]
 async fn finds_a_phone_by_its_own_name() {
@@ -49,6 +49,23 @@ async fn shows_the_picture_and_sends_what_you_do() {
         assert_eq!(phone.heard, [5, 11]);
     }
     playing.abort();
+}
+
+#[tokio::test]
+async fn shows_a_desktop_and_opens_apps_on_it() {
+    let (adb, phone) = with(paired()).await;
+    let desktop = Some(Desktop { width: 1280, height: 720, dpi: 160 });
+    let screen = Screen::open(&adb, SERIAL, &[0], &Options { desktop, ..PLAIN }).await.unwrap();
+    assert!(phone.lock().unwrap().commands.last().unwrap().contains(" new_display=1280x720/160 flex_display=true "));
+
+    let control = &screen.control;
+    control.open_app("Camera").await.unwrap();
+    assert_eq!(control.open_app("Nothing").await.unwrap_err(), "Your phone has no app called “Nothing”");
+    assert_eq!(control.open_app("Clo").await.unwrap_err(), "Which one? Clock, Clockwork puzzles with a very long name");
+    phone.lock().unwrap().heard.clear();
+    control.open_app("clock").await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(phone.lock().unwrap().heard.ends_with(b"\x10\x11com.android.clock"));
 }
 
 #[tokio::test]

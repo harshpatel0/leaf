@@ -75,6 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             screen::screen_about,
             screen::start_screen,
             screen::screen_input,
+            screen::screen_app,
             screen::unlock_screen,
             screen::forget_pin,
             tray::hide_tray,

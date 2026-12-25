@@ -12,6 +12,8 @@ export class Picture {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly trouble: (why: string) => void,
+    /** There's something to see. */
+    private readonly drawn: () => void,
   ) {}
 
   take(piece: Piece): void {
@@ -54,6 +56,7 @@ export class Picture {
       }
       canvas.getContext('2d')?.drawImage(newest, 0, 0);
       newest.close();
+      this.drawn();
     });
   }
 
