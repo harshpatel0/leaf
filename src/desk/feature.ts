@@ -8,6 +8,8 @@ export interface Asker {
   send: Send;
   /** Sends every computer what it lacks right now, so an answer can't arrive before what it's about. */
   flush: () => void;
+  /** What that computer is allowed. */
+  may: DeskPermission[];
 }
 
 type Handlers = { [T in FromDesk['t']]?: (message: Extract<FromDesk, { t: T }>, asker: Asker) => void };

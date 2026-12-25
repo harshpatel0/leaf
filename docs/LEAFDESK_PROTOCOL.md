@@ -28,7 +28,7 @@ To add something: put its messages in `format.ts`, write a feature on each side,
 
 Neither side has to know every type of card.
 
-- **On the phone**, `src/desk/cards/kinds.ts` lists the types a computer may draw in full. A type that isn't listed is sent with `full: false`, no data, and only its title and summary. New types are private until someone adds them.
+- **On the phone**, `src/desk/cards/kinds.ts` lists the types a computer may draw in full. A type that isn't listed is sent as `by: 'words'`, with no data, and only its title and summary. New types are private until someone adds them.
 - **On the computer**, `desktop/ui/features/cards/kinds.ts` picks how to draw a card: its own renderer in `DRAWN_BY`, Leaf's own card code, or else the title and summary. A card of a type this LeafDesk has never heard of ends up as the last.
 
 An entry in the phone's list (`DeskCardKind`, `src/desk/cards/kind.ts`) can be empty, or have:
@@ -37,21 +37,28 @@ An entry in the phone's list (`DeskCardKind`, `src/desk/cards/kind.ts`) can be e
 - `editing`: the last say over a change from a computer, before it's saved.
 - `act`: something done on a card that isn't a change to its data. The window calls `act(card, action, value)`.
 
-### Joining up custom cards
+- `kit`: it's drawn from CardKit XML, as below.
 
-The `external-cards` branch adds two types, `remote` and `app`. Until they're given a kind they show as a title and summary, which is safe. To show them in full:
+### Cards from outside Leaf
 
-1. Add both to `KINDS`, with a kind of their own in `src/desk/cards/`.
-2. `extra`: `read` gives the card's answer from `src/external/answers.ts` (`answerFor`), and `watch` follows that store, which will have to export a way to subscribe. Send only what's drawn: the answer, when it came, and what went wrong. **Never** anything from `keys.ts`.
-3. `act`: turn `action` and `value` into an event with `newEvent` and pass it to `askFor`. The phone asks the source; the computer never does.
-4. Pictures come from the source too, so the phone has to fetch and send them. Nothing does that yet.
-5. In the window, draw them with a renderer in `DRAWN_BY` that gives `useCardExtra(id)` to Leaf's `CardParts` (`src/external/Parts.tsx`).
+Leaf's own cards are sent as their data, and Leaf's card code draws them. **Remote and app cards** are drawn from the XML their source answers with ([EXTERNAL_CARDS.md](EXTERNAL_CARDS.md)), by the same code as on the phone: `src/external/` runs in the window as it is, except for how a question gets there (`desktop/shims/carry.ts` in place of `src/external/carry.ts`) and where pictures are put (`pictureFile.ts`).
 
-Three things to decide then:
+| Source | Asked |
+| --- | --- |
+| A server | By the computer, from Rust (`servers.rs`). If it can't be reached, through the phone |
+| A server with an access key | Through the phone. The key never leaves it |
+| An app | Through the phone |
 
-- A full card's whole `data` is sent, and for these that includes the source's id, `ref` and settings. If a setting can be private, `forDesk` in `src/desk/features/cards.ts` needs a way for a kind to choose what goes.
-- Leaf doesn't save answers from sources with an access key. LeafDesk keeps the last cards, encrypted, so those should be left out of what it keeps.
-- `edit` changes `data` directly. These cards should refuse it unless a setting is meant to be changed from a computer.
+- **Through the phone** is an `ask` with a card's id and the question. The phone looks up the source, address, kind, `ref` and key itself, and only passes on `render`, `page`, `more`, `options` and `event`. So a computer can't use it to reach anything else.
+- **Only a server that can't be reached, or takes over 10 seconds,** is asked through the phone instead, and then for the next 10 minutes or until the computer's network changes. Any other answer (403, busy, a redirect) would be the same from there.
+- **A tap keeps its id** when it's sent the second way, so a server that did hear the first one doesn't do it twice.
+- The phone's copy of a card's settings and `state` is the real one. After a tap on the computer, the new `state` goes to the phone as the act `tapped`, which also marks its answer as out of date, and changed settings go as an `edit`. After a tap on the phone, the new state comes in the card's `extra`. Which page you're on is each device's own.
+- An `edit` can only change `settings`, `labels`, `name`, `glance` and `assistant`, and settings only to what they can be.
+- **With the phone away,** a server's card still refreshes, but taps are refused.
+- Last answers are kept in the encrypted cache, but not from a server with a key.
+- What a source offers, its phrases and its stored data are only asked for by the phone.
+
+The rules for a direct request are Leaf's own (`addressProblem`, `checkStatus`, `LIMITS`): no redirects, no cookies, nothing about the computer, `http` only on your own network and only if it's allowed in Leaf.
 
 ## Connection
 
@@ -82,6 +89,7 @@ From the phone:
 - `notifications`: `order` and `changed`, as for cards, newest first.
 - `clip`: text copied on the phone.
 - `notice`: something to tell the person at the computer.
+- `sources`: where remote and app cards come from, with what those cards are called and their settings. Sent before `cards`.
 - `cards`: `order` lists every card, top to bottom, and one that isn't in it is gone. `changed` holds the cards this computer doesn't have as they are now, each with its title, summary and any `extra`.
 - `reply`: the answer to an `ask`, or why there isn't one.
 - `files`: whether you've allowed this computer to use photos and files for now.
@@ -90,7 +98,7 @@ From the phone:
 From the computer:
 
 - `refresh`: send everything again.
-- `ask`: a question with one answer (`DeskQuestions` in `format.ts`): a page of photos, a small picture of one, or what's in a folder.
+- `ask`: a question with one answer (`DeskQuestions` in `format.ts`): a page of photos, a small picture of one, what's in a folder, or something of a remote or app card's source.
 - `edit`: `set` and `unset` for one card's data, with the stamp it was made on top of (`base`) and what those fields held then (`was`).
 - `act`: something done on a card that isn't a change to its data.
 - `answer`: dismiss a notification, reply to it, or press one of its buttons.
@@ -120,7 +128,7 @@ Every paired computer sees cards and phone status. The rest is switched on for e
 
 | `may` | Allows | When pairing |
 | --- | --- | --- |
-| `edit` | Changing cards, and doing things on them | On |
+| `edit` | Changing cards, and doing things on them. A tap on a remote or app card too | On |
 | `notifications` | Seeing, dismissing and replying to notifications | Off |
 | `clipboard` | Sharing copied text, both ways | Off |
 | `photos` | Seeing and copying photos and videos | Off |
@@ -138,7 +146,8 @@ Rules:
 - Android only lets Leaf see what's copied while Leaf is in front, so that's when copies on the phone are sent. Copies on the computer go straight away.
 - Copies marked as secret (by a password manager, say) aren't sent, from either side. Neither is anything over 100,000 characters.
 - Notifications, photos and lists of files are kept in memory only, and dropped when the connection ends.
-- LeafDesk makes no requests to the internet. A card that needs one shows what the phone last fetched.
+- LeafDesk makes no requests to the internet except to the servers of remote cards. Leaf's own cards show what the phone last fetched.
+- Links open in the computer's browser. The window asks Rust to do it, and only web pages can be opened.
 
 ## Where keys and cards are kept
 

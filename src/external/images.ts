@@ -1,9 +1,6 @@
-import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
 
-import { isAppUrl } from '@/external/address';
-import { askImage, copyPicture } from '@/external/ask';
-import { newId } from '@/utils/newId';
+import { download } from '@/external/pictureFile';
 
 /**
  * Pictures in external cards. A server's are fetched by Leaf itself and then shown from a file: the image loader would follow a redirect to
@@ -12,33 +9,6 @@ import { newId } from '@/utils/newId';
 const KEEP_MS = 60 * 60_000;
 const MAX_KEPT = 100;
 const kept = new Map<string, { at: number; file: Promise<string | null> }>();
-let folder: Directory | null = null;
-
-/** Emptied the first time it's used after a start: nothing from last time is looked up again. */
-function openFolder(): Directory {
-  if (folder) return folder;
-  const dir = new Directory(Paths.cache, 'remote-cards');
-  if (dir.exists) dir.delete();
-  dir.create({ intermediates: true });
-  folder = dir;
-  return dir;
-}
-
-async function download(server: string, src: string): Promise<string | null> {
-  try {
-    if (isAppUrl(server)) {
-      const copy = new File(openFolder(), newId());
-      return (await copyPicture(server, src, copy.uri)) ? copy.uri : null;
-    }
-    const { bytes, extension } = await askImage(server, src);
-    const file = new File(openFolder(), `${newId()}.${extension}`);
-    file.write(bytes);
-    return file.uri;
-  } catch {
-    return null;
-  }
-}
-
 function load(server: string, src: string): Promise<string | null> {
   const key = `${server}\n${src}`;
   const known = kept.get(key);

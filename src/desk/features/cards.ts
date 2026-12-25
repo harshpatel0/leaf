@@ -15,12 +15,12 @@ function words(make: () => string, otherwise: string): string {
 }
 
 function forDesk(card: RootCard, extra: unknown): DeskCard {
-  const full = kindOf(card.type) !== undefined;
+  const kind = kindOf(card.type);
   return {
     ...card,
-    data: full ? card.data : {},
+    data: kind?.kit ? { ...kind.kit.data(card) } : kind ? card.data : {},
     extra,
-    full,
+    by: kind?.kit ? 'kit' : kind ? 'data' : 'words',
     title: words(() => cardTitle(card), 'Card'),
     summary: words(() => WIDGETS[card.type].summary(card), ''),
   };

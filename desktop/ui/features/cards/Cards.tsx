@@ -37,7 +37,7 @@ function Card({ card }: { card: DeskCard }) {
     <Surface material="card" radius={26} style={styles.panel}>
       <Title>{card.title}</Title>
       {card.summary ? <Faint>{card.summary}</Faint> : null}
-      <Faint>{card.full ? 'Update LeafDesk to use this card here.' : 'This card works on your phone only.'}</Faint>
+      <Faint>{card.by === 'data' ? 'Update LeafDesk to use this card here.' : 'This card works on your phone only.'}</Faint>
     </Surface>
   );
 }

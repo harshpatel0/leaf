@@ -3,13 +3,14 @@ import { sameData, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotifi
 import type { Commands, Host, HostEvent, Transfer } from '../link/host';
 
 import { CARDS, FOLDERS, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
+import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, throughPhone } from './sources';
 
 /**
  * A made-up phone and computer, for working on LeafDesk in a browser. It answers as Leaf does, without the parts that need
  * a phone. `samplePhone` in the browser's console plays the phone's part.
  */
 const PHONE = { id: 'sample', name: 'Pixel (sample)' };
-const cards = new Map(CARDS.map((card) => [card.id, card]));
+const cards = new Map([...KIT_CARDS, ...CARDS].map((card) => [card.id, card]));
 let notifications = NOTIFICATIONS;
 let may: DeskPermission[] = ['edit', 'notifications', 'clipboard', 'photos', 'files'];
 /** Whether you've said on the phone that files may be used. */
@@ -19,16 +20,18 @@ let connected = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], shown: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', sharing: false, kept: null as string | null };
+const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], shown: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', links: [] as string[], sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
 const sayCards = (changed: DeskCard[]) => say({ t: 'cards', order: [...cards.keys()], changed });
 
-function sayAll() {
+async function sayAll() {
+  const list = await sources();
   say({ t: 'hello', may, look: LOOK });
   say({ t: 'phone', status: STATUS });
   if (may.includes('notifications')) sayNotifications(notifications);
+  say({ t: 'sources', list, allowHttp: true });
   sayCards([...cards.values()]);
 }
 
@@ -42,6 +45,12 @@ function put(id: string, data: Record<string, unknown>) {
 
 type Ask = Extract<FromDesk, { t: 'ask' }>;
 
+function cardOf(id: string): DeskCard {
+  const card = cards.get(id);
+  if (!card) throw new Error('That card is no longer on your phone.');
+  return card;
+}
+
 function answerTo(asked: Ask): unknown {
   switch (asked.what) {
     case 'photos': {
@@ -52,6 +61,10 @@ function answerTo(asked: Ask): unknown {
       return picture(asked.photo, asked.size);
     case 'folder':
       return { items: FOLDERS[asked.path] ?? [], more: false };
+    case 'card':
+      return throughPhone(cardOf(asked.card), asked.question);
+    case 'cardPicture':
+      return cardPicture;
   }
 }
 
@@ -69,14 +82,18 @@ function move(file: Pick<Transfer, 'name' | 'size' | 'toPhone'>) {
 const nameOf = (what: DeskFileRef) => ('photo' in what ? (PHOTOS.find((p) => p.id === what.photo)?.name ?? '') : (what.path.split('/').at(-1) ?? ''));
 
 /** How the phone answers each kind of message. */
-const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) => void } = {
+const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) => unknown } = {
   refresh: sayAll,
-  ask: (asked) =>
-    say(
-      filesAllowed
-        ? { t: 'reply', id: asked.id, ok: true, value: answerTo(asked) }
-        : { t: 'reply', id: asked.id, ok: false, message: 'Allow this on your phone. It’s in Leaf’s settings, under LeafDesk' },
-    ),
+  ask: async (asked) => {
+    if (!filesAllowed && ['photos', 'picture', 'folder'].includes(asked.what)) {
+      return say({ t: 'reply', id: asked.id, ok: false, message: 'Allow this on your phone. It’s in Leaf’s settings, under LeafDesk' });
+    }
+    try {
+      say({ t: 'reply', id: asked.id, ok: true, value: await answerTo(asked) });
+    } catch (e) {
+      say({ t: 'reply', id: asked.id, ok: false, message: (e as Error).message });
+    }
+  },
   clip: ({ text }) => void done.copied.push(text),
   answer: (asked) => {
     done.answers.push(asked);
@@ -99,7 +116,7 @@ const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) =>
 };
 
 /** What the Rust side would do. */
-const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => ReturnType<Commands[C]> } = {
+const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => ReturnType<Commands[C]> | Promise<ReturnType<Commands[C]>> } = {
   phones: () => (paired ? [{ ...PHONE, connected }] : []),
   begin_pairing: () => ({ qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM3 3h1v1H3z"/></svg>', seconds: 300 }),
   cancel_pairing: () => {},
@@ -120,6 +137,11 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   notify: ({ title, body }) => void done.shown.push(`${title}: ${body}`),
   share_copies: ({ on }) => void (done.sharing = on),
   copy: ({ text }) => void (done.clipboard = text),
+  ask_server: async ({ url, body }) => {
+    const answer = await straight(url, body);
+    return { status: answer === null ? 404 : 200, location: null, retryAfter: null, type: null, body: answer };
+  },
+  open_link: ({ url }) => void done.links.push(url),
   get_file: ({ what }) => {
     done.files.push({ get: what });
     move({ name: nameOf(what), size: 4_200_000, toPhone: false });
@@ -137,17 +159,19 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
 };
 
 const samplePhone = {
+  reach,
+  askedOf,
   cards,
   done,
   put,
   connect: (on: boolean) => {
     connected = on;
     heard(on ? { event: 'connected', phone: PHONE.id, name: PHONE.name } : { event: 'disconnected', phone: PHONE.id });
-    if (on) sayAll();
+    if (on) void sayAll();
   },
   allow: (permissions: DeskPermission[]) => {
     may = permissions;
-    sayAll();
+    void sayAll();
   },
   /** You answer, on the phone, whether files may be used. */
   allowFiles: (allowed: boolean) => {

@@ -17,6 +17,8 @@ import { newId } from '@/utils/newId';
  * read. Cards from a server with an access key aren't saved at all: that storage isn't encrypted. The names don't start with `canopy.`, which also keeps them out of backups.
  */
 const SAVED = 'remote.answer.';
+/** What a card's last answer is saved as. */
+export const savedName = (cardId: string): string => SAVED + cardId;
 /** Goes up when a saved answer from before would no longer draw: it's asked for again instead. */
 const SAVED_SHAPE = 3;
 const DESCRIBE_EVERY_MS = 24 * 60 * 60_000;
@@ -50,6 +52,8 @@ export interface AnswerState {
   sending?: CardEvent;
   /** Its app has said there's something new since the answer. */
   outdated?: boolean;
+  /** A card's `state` from a tap somewhere else, newer than the one in its answer. Gone with its next answer. */
+  adopted?: string | null;
   /** Goes up with each event that worked: typed text is cleared then. */
   done: number;
 }
@@ -91,9 +95,25 @@ export const answerFor = (cardId: string): AnswerState => useAnswers.getState().
 
 export const useAnswer = (cardId: string): AnswerState => useAnswers((state) => state.cards[cardId]) ?? readSaved(cardId);
 
+/** Hears whenever any of them changes, with all of them (by card id, or `pageKey`). Returns how to stop. */
+export const watchAnswers = (heard: (now: Record<string, AnswerState>, before: Record<string, AnswerState>) => void): (() => void) =>
+  useAnswers.subscribe((now, before) => heard(now.cards, before.cards));
+
+/** What a card's `<state>` is now: it goes with every question. */
+export function stateOf(cardId: string): string | null {
+  const { adopted, answer } = answerFor(cardId);
+  return adopted !== undefined ? adopted : (answer?.state ?? null);
+}
+
+/** Its app has said there's something new. (After a tap somewhere else it's asked for again too, but that's not news.) */
+export function hasNews(cardId: string): boolean {
+  const { outdated, adopted } = answerFor(cardId);
+  return !!outdated && adopted === undefined;
+}
+
 /** `keep` false: for this session only. */
 function change(cardId: string, changes: Partial<AnswerState>, keep = true): void {
-  const next = { ...answerFor(cardId), ...changes };
+  const next = { ...answerFor(cardId), ...(changes.answer ? { adopted: undefined } : null), ...changes };
   useAnswers.setState((state) => ({ cards: { ...state.cards, [cardId]: next } }));
   if (changes.answer && keep) void mmkvStorage.setItem(SAVED + cardId, JSON.stringify({ answer: next.answer, at: next.at, asked: next.asked, shape: SAVED_SHAPE }));
 }
@@ -135,7 +155,7 @@ export function nextAskAt(state: AnswerState, asked: string, now: number, justSh
 export const contextOf = (card: RootCard, info: CardInfo): CardContext => ({
   card: remoteData(card).ref ?? card.id,
   settings: settingValues(info.settings, remoteData(card).settings ?? {}),
-  state: answerFor(card.id).answer?.state ?? null,
+  state: stateOf(card.id),
 });
 
 const turns = new Map<string, number>();
@@ -248,6 +268,12 @@ function keepPages(cardId: string, page: string | null, answer: CardAnswer, at: 
   }
   const card = answerFor(cardId).answer;
   if (page !== null && answer.state !== null && card) change(cardId, { answer: { ...card, state: answer.state } }, false);
+}
+
+/** The card was tapped on the phone or on LeafDesk, whichever this isn't: go on from the state it has there, and ask again. */
+export function adoptState(cardId: string, state: string | null): void {
+  change(cardId, { adopted: state, outdated: true });
+  outdateOthers(cardId, cardId);
 }
 
 /** A tap may have changed what the card's other pages show, so each is asked for again when it's next on screen. */

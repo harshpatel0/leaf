@@ -79,6 +79,17 @@ export function routeOf(server: string, kind: string, part?: CardPart): string {
   return url.href;
 }
 
+/** Where a picture is, or null when it isn't on the card's own server. `src` may be just a path. */
+export function imageUrl(server: string, src: string): string | null {
+  try {
+    const home = new URL(server);
+    const url = new URL(src, home);
+    return url.protocol === home.protocol && url.host === home.host && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** An app as a source of cards. */
 export const appUrl = (packageName: string) => `app://${packageName}`;
 export const isAppUrl = (url: string) => url.startsWith('app://');

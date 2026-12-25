@@ -80,7 +80,8 @@ Explored 2026-09-30, with decisions added 2026-10-03 and 2026-10-05. Exported 20
 ### Widget data (Option A)
 
 - The phone fetches and forwards results to the desktop. No duplicate fetch code, and only one device hits Transperth and other services.
-- Per-card fetching directly from the desktop may be added later if wanted. It would need the Tauri HTTP plugin because of CORS.
+- **Decided 2026-12-25, for cards from outside Leaf:** LeafDesk asks their servers itself, and goes through the phone when it can't. App cards always go through the phone. Leaf's own cards still work as above, and are sent as data. See [LEAFDESK_PROTOCOL.md](LEAFDESK_PROTOCOL.md#cards-from-outside-leaf).
+- For Leaf's own cards, per-card fetching directly from the desktop may be added later if wanted. It would need the Tauri HTTP plugin because of CORS.
 
 ### Caching
 

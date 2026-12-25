@@ -7,6 +7,7 @@ import { connected, keepSoon, may, send, tell } from '../../link/link';
 import { justUsed } from '../../web';
 
 import { drawingFor } from './kinds';
+import { forgetCard, keepSources, refreshKit, restoreSources, type KeptSources } from './sources';
 
 type Data = Record<string, unknown>;
 
@@ -48,11 +49,11 @@ let drawing = false;
 
 /** Leaf's store gets only cards its own code can draw: that code expects to know every type in it. */
 function forLeaf(card: DeskCard, before: RootCard | undefined): RootCard {
-  const { full: _full, title: _title, summary: _summary, extra: _extra, ...own } = card;
+  const { by, title: _title, summary: _summary, extra: _extra, ...own } = card;
   const draft = drafts.get(card.id);
   return {
     ...own,
-    type: card.type as RootCard['type'],
+    type: (by === 'kit' ? (card.type === 'app' ? 'app' : 'remote') : card.type) as RootCard['type'],
     // Folding a card is this computer's own business.
     collapsed: before?.collapsed ?? card.collapsed,
     data: draft ? { ...card.data, ...draft.sent?.values, ...draft.values } : card.data,
@@ -142,8 +143,13 @@ export function settle(card: string, keep: 'phone' | 'computer') {
 export function hearCards({ order: now, changed }: Extract<ToDesk, { t: 'cards' }>) {
   order = now;
   const here = new Set(order);
+  const before = new Map(cards);
   for (const card of changed) cards.set(card.id, card);
-  for (const id of cards.keys()) if (!here.has(id)) cards.delete(id);
+  for (const id of cards.keys()) {
+    if (here.has(id)) continue;
+    cards.delete(id);
+    forgetCard(id);
+  }
   for (const [id, draft] of drafts) {
     const card = cards.get(id);
     if (!card) {
@@ -155,6 +161,7 @@ export function hearCards({ order: now, changed }: Extract<ToDesk, { t: 'cards' 
   }
   synced = true;
   draw();
+  for (const card of changed) if (card.by === 'kit') refreshKit(card, before.get(card.id));
   for (const id of drafts.keys()) flush(id);
   keepSoon();
 }
@@ -214,16 +221,29 @@ export function lost() {
 }
 
 export function clear() {
+  for (const id of cards.keys()) forgetCard(id);
   cards.clear();
   drafts.clear();
   order = [];
   draw();
 }
 
-export const keep = (): unknown => order.flatMap((id) => cards.get(id) ?? []);
+interface Kept {
+  list: DeskCard[];
+  sources: KeptSources;
+}
+
+export function keep(): Kept {
+  const list = order.flatMap((id) => cards.get(id) ?? []);
+  // A kit card's extra is only news.
+  return { list: list.map((card) => (card.by === 'kit' ? { ...card, extra: undefined } : card)), sources: keepSources(list) };
+}
 
 export function restore(kept: unknown) {
-  const list = kept as DeskCard[];
+  const { list, sources } = kept as Partial<Kept>;
+  // Kept by a LeafDesk from before this shape.
+  if (!list || !sources) return;
+  restoreSources(sources);
   order = list.map((card) => card.id);
   for (const card of list) cards.set(card.id, card);
   draw();
@@ -237,7 +257,12 @@ function onChange(now: RootCard[], before: RootCard[]) {
     const was = old.get(card.id);
     if (!was || was === card) continue;
     if (card.group !== was.group || card.deactivated !== was.deactivated) undo = true;
-    if (card.data === was.data || !justUsed()) continue;
+    if (card.data === was.data) continue;
+    const kit = cards.get(card.id)?.by === 'kit';
+    // Its answer may be new, and that's kept too.
+    if (kit) keepSoon();
+    // Nothing in a kit card's data changes by itself, and a tap's answer can take a while.
+    else if (!justUsed()) continue;
     // Alarms belong to the phone, which sets its own to fit.
     const fields = [...new Set([...Object.keys(card.data), ...Object.keys(was.data)])].filter(
       (field) => field !== 'alarmId' && !sameData(card.data[field], was.data[field]),

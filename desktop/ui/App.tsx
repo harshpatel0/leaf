@@ -14,6 +14,7 @@ import { Surface } from '@/ui/Surface';
 import { FEATURES } from './features';
 import { start, useLink } from './link/link';
 import { Main } from './Main';
+import { Asking } from './parts/Asking';
 import { loadFont } from './parts/fonts';
 
 export function App() {
@@ -35,6 +36,7 @@ export function App() {
             </ScrollView>
             <Notice />
             <PortalHost />
+            <Asking />
           </View>
         </SafeAreaProvider>
       </KeyboardProvider>

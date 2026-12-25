@@ -71,7 +71,7 @@ function hear({ computer, json }: DeskMessage) {
     computers.set(computer, new Map());
     return arrange();
   }
-  const asker: Asker = { send: sendTo(computer), flush };
+  const asker: Asker = { send: sendTo(computer), flush, may: mayOf(computer) };
   for (const feature of FEATURES) {
     const handlers = allowed(computer, feature) ? feature.hear : feature.refuse;
     // Each handler takes its own kind of message, which is the one looked up here.

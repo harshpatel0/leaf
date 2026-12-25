@@ -10,6 +10,10 @@ const file = (name) => ({ type: 'sourceFile', filePath: path.join(shims, name) }
 const STAND_INS = {
   '@/root/widgets/notes/NoteEditor': 'NoteEditor.tsx',
   '@/ui/Portal': 'Portal.tsx',
+  '@/ui/toast': 'toast.ts',
+  '@/external/carry': 'carry.ts',
+  '@/external/pictureFile': 'pictureFile.ts',
+  'expo-linking': 'linking.ts',
   'react-native-mmkv': 'mmkv.ts',
   'frost-module': 'frost-module.tsx',
   'react-native-launcher-kit': 'launcher-kit.ts',

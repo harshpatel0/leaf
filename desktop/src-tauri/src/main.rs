@@ -10,7 +10,7 @@ mod window;
 
 use std::error::Error;
 
-use features::{copies, files, notify, phones};
+use features::{copies, files, notify, phones, servers};
 
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
@@ -20,6 +20,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             running::start(app.handle());
+            servers::set_up(app.handle())?;
             window::set_up(app.handle());
             files::set_up(app.handle());
             Ok(())
@@ -36,6 +37,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             notify::notify,
             copies::share_copies,
             copies::copy,
+            servers::ask_server,
+            servers::open_link,
             files::get_file,
             files::send_files,
             files::send_dropped,

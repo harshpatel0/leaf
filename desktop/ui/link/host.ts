@@ -25,6 +25,17 @@ export interface Transfer {
   message: string | null;
 }
 
+/** `Answer` in src-tauri/src/features/servers.rs. */
+export interface ServerAnswer {
+  status: number;
+  /** The headers that matter. */
+  location: string | null;
+  retryAfter: string | null;
+  type: string | null;
+  /** Null: there was more than `most`. */
+  body: string | null;
+}
+
 /** What the Rust side can be asked: a command of src-tauri/src, what it takes and what it gives. A feature adds its own here. */
 export interface Commands {
   /** Fails when LeafDesk couldn't start, with why. */
@@ -46,6 +57,13 @@ export interface Commands {
   share_copies: (args: { on: boolean }) => void;
   /** Puts text on this computer's clipboard. */
   copy: (args: { text: string }) => void;
+  /**
+   * Asks a card's own server something (POST), or for a picture (GET, without a `body`; it comes in base64). At most `most` bytes, never
+   * a redirect. Fails with why when the server couldn't be reached at all.
+   */
+  ask_server: (args: { url: string; accept: string; body?: string; most: number }) => ServerAnswer;
+  /** Opens a web page in the browser. */
+  open_link: (args: { url: string }) => void;
   /** Copies a file from the phone to Downloads. How it goes comes as `file` events. */
   get_file: (args: { phone: string; what: DeskFileRef }) => void;
   /** Asks which files, and sends them to a folder on the phone. Without one, to its downloads. */

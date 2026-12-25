@@ -34,6 +34,17 @@ export async function send(message: FromDesk): Promise<boolean> {
   return phone !== null && host.call('send', { phone, message });
 }
 
+/** The phone's no, in words for a person. */
+export class Refusal extends Error {
+  constructor(
+    message: string,
+    /** Not to be asked again sooner than this. */
+    readonly waitMs = 0,
+  ) {
+    super(message);
+  }
+}
+
 const ANSWER_WITHIN = 30_000;
 const asked = new Map<string, (reply: Extract<ToDesk, { t: 'reply' }>) => void>();
 
@@ -45,9 +56,9 @@ export async function ask<Q extends keyof DeskQuestions>(what: Q, details: DeskQ
     setTimeout(() => resolve({ t: 'reply', id, ok: false, message: 'Your phone didn’t answer' }), ANSWER_WITHIN);
   });
   try {
-    if (!(await send({ t: 'ask', id, what, ...details } as DeskAsk))) throw new Error('Your phone isn’t connected');
+    if (!(await send({ t: 'ask', id, what, ...details } as DeskAsk))) throw new Refusal('Your phone isn’t connected');
     const said = await reply;
-    if (!said.ok) throw new Error(said.message);
+    if (!said.ok) throw new Refusal(said.message, said.waitMs);
     return said.value as DeskQuestions[Q]['gives'];
   } finally {
     asked.delete(id);

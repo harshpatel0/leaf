@@ -41,7 +41,9 @@ All in `src/external/` unless it says otherwise.
 | `xml.ts` | A small, strict XML reader. No entities of your own, no DTDs, limited depth |
 | `format.ts` | The format: types for questions and answers, `LIMITS`, `CARDKIT`, and a parser for each kind of answer. Imports nothing from React Native, so tools can run it |
 | `address.ts` | Which addresses are allowed, each card's addresses under its source, and what an access key looks like |
-| `ask.ts` | Every request, to servers and apps, with time and size limits. Turns failures into words for people |
+| `ask.ts` | Every request, to servers and apps, and reading each answer |
+| `carry.ts` | Takes a question there and back, with time and size limits. LeafDesk has its own (`desktop/shims/carry.ts`) |
+| `question.ts` | What every question has in it, and failures in words for people, for both of those |
 | `seal.ts` | Encrypts a question and opens its answer |
 | `keys.ts` | Keeps access keys, in Android's Keystore by way of `expo-secure-store` |
 | `store.ts` | The sources you've added, which of their cards are on, and why a card can't be used (`sourceOf`, `gap`) |
@@ -50,7 +52,7 @@ All in `src/external/` unless it says otherwise.
 | `glance.ts` | At a Glance items |
 | `assistant.ts`, `phrases.ts` | Leaf Assistant: which card a sentence is for, and how phrases are matched |
 | `apps.ts` | Trusting apps, and hearing from them when something's new |
-| `images.ts` | Fetches pictures and shows them from a file |
+| `images.ts`, `pictureFile.ts` | Fetches pictures and shows them from a file. LeafDesk has its own `pictureFile` |
 | `Parts.tsx`, `Shapes.tsx` | Draw the parts; `Shapes` has the charts and rings |
 | `SettingFields.tsx` | Draws a card's own settings |
 | `KeyField.tsx`, `NamedIcon.tsx`, `AppIcon.tsx` | Small pieces of UI |
@@ -75,7 +77,7 @@ Take a card on Root that's due again:
 
 1. **`RemoteWidget`** (`useAsking`) sees that the card is visible and `nextAskAt` has passed, and calls `askFor(cardId, page)`.
 2. **`answers.ts`** checks the card can be asked for (`reach`), gathers its settings and `state` (`contextOf`), and calls `askCard` or `askPage`.
-3. **`ask.ts`** works out the address. For a server with a key, `seal.ts` encrypts the question. `guardedFetch` checks the address again, sends it, refuses redirects, stops an answer that gets too big and gives up after 10 seconds. An app is called through `askTrustedApp` instead.
+3. **`ask.ts`** makes the question, and **`carry.ts`** works out the address. For a server with a key, `seal.ts` encrypts the question. `guardedFetch` checks the address again, sends it, refuses redirects, stops an answer that gets too big and gives up after 10 seconds. An app is called through `askTrustedApp` instead.
 4. **`format.ts`** parses the answer, or throws a `FormatError` with a reason a person can read.
 5. **`answers.ts`** keeps it. An answer that has been overtaken by a newer question is dropped (`turns`).
 6. **`RemoteWidget`** picks the view that fits (`viewOf`), and **`Parts.tsx`** draws it.
@@ -195,7 +197,7 @@ Check a change against these:
 1. Every answer goes through `format.ts`, and every request through `ask.ts`.
 2. Redirects are never followed, and plain `http` only goes to the home network or Tailscale.
 3. Where a card comes from always shows on it, and the source can't change that.
-4. Nothing is asked for in the background, or for a card that's off.
+4. Nothing is asked for in the background, or for a card that's off. A card you're looking at on [LeafDesk](LEAFDESK_PROTOCOL.md#cards-from-outside-leaf) isn't in the background.
 5. A source can only change its own card, and only in answer to a tap.
 6. Nothing about the phone is sent beyond the CardKit version, the language, the time zone and what's on the card itself.
 7. Keys are never logged, sent, or shown again.

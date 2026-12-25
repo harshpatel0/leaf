@@ -1,6 +1,9 @@
 import type { AccentTone, SurfaceStyle, ThemeId } from '@/consts/colors';
 import type { FontFamilyId } from '@/consts/fonts';
 import type { RootCard } from '@/data/rootStore';
+import type { Relayed } from '@/external/ask';
+import type { CardContext } from '@/external/format';
+import type { CardServer } from '@/external/store';
 import type { DeskPermission, DeskPhoneStatus } from '@/native/desk';
 
 export type { DeskPermission, DeskPhoneStatus };
@@ -11,14 +14,38 @@ export type { DeskPermission, DeskPhoneStatus };
 export interface DeskCard extends Omit<RootCard, 'type'> {
   /** Not always one the computer knows: either side can be newer than the other. */
   type: string;
-  /** Has all it needs to be drawn with the card's own code. Otherwise `data` is empty, and there's only its title and summary. */
-  full: boolean;
+  /**
+   * How it's drawn. `data`: by the card's own code, from its data. `kit`: from what its source answers in CardKit (docs/EXTERNAL_CARDS.md),
+   * and `data` is its `RemoteCardData`. For cards from outside Leaf. `words`: only a title and summary, and `data` is empty.
+   */
+  by: 'data' | 'kit' | 'words';
   title: string;
   /** One line about it. */
   summary: string;
   /** What it draws from besides `data` (src/desk/cards/kind.ts). */
   extra?: unknown;
 }
+
+/** Where `kit` cards come from: a server, or an app on the phone. */
+export interface DeskSource extends Pick<CardServer, 'id' | 'url' | 'name' | 'cards' | 'on' | 'titles' | 'newer'> {
+  /** An app's name and package, and whether it's trusted. */
+  app?: { packageName: string; label: string; trusted: boolean };
+  /** A server the computer may ask by itself. Anything else, and any server it can't reach, is asked through the phone. */
+  direct: boolean;
+  /** What its cards say isn't to be kept on disk. */
+  private: boolean;
+}
+
+/** A `kit` card's `extra`: what's changed on the phone that its source would tell differently. */
+export interface DeskKitExtra {
+  /** The `<state>` the phone has for it. */
+  state: string | null;
+  /** Its app has said there's something new. */
+  news: boolean;
+}
+
+/** Asked of a card, as its source would be. The phone knows where that is: a computer can only name the card. */
+export type DeskCardQuestion = Relayed & Pick<CardContext, 'settings' | 'state'>;
 
 /** Leaf's look, so LeafDesk's is the same. */
 export interface DeskLook {
@@ -60,7 +87,7 @@ export interface DeskFile {
 }
 
 /**
- * What a computer can ask: what goes with each question, and what comes back. These are answered by
+ * What a computer can ask: what goes with each question, and what comes back. The first three are answered by
  * modules/desk-module (DeskShare.kt), not in JS.
  */
 export interface DeskQuestions {
@@ -70,6 +97,10 @@ export interface DeskQuestions {
   picture: { with: { photo: string; size: number }; gives: string };
   /** What's in a folder, by its path in the phone's shared storage (`''` for the top). `more`: there's too much to list. */
   folder: { with: { path: string }; gives: { items: DeskFile[]; more: boolean } };
+  /** What a `kit` card's source says: XML, for src/external/format.ts to read. A tap needs the `edit` permission. */
+  card: { with: { card: string; question: DeskCardQuestion }; gives: string };
+  /** A picture from a `kit` card's source, in base64. */
+  cardPicture: { with: { card: string; src: string }; gives: string };
 }
 
 /** A file on the phone. */
@@ -88,7 +119,10 @@ export type ToDesk =
   /** `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. */
   | { t: 'cards'; order: string[]; changed: DeskCard[] }
   | { t: 'reply'; id: string; ok: true; value: unknown }
-  | { t: 'reply'; id: string; ok: false; message: string }
+  /** `waitMs`: not to be asked again sooner than this. */
+  | { t: 'reply'; id: string; ok: false; message: string; waitMs?: number }
+  /** Everywhere `kit` cards come from, before the cards themselves. `allowHttp`: for servers on your own network. */
+  | { t: 'sources'; list: DeskSource[]; allowHttp: boolean }
   /** You've said on the phone whether this computer may use photos and files for now. */
   | { t: 'files'; allowed: boolean }
   | { t: 'result'; id: string; ok: true }

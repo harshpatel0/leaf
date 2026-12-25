@@ -1,5 +1,6 @@
 import type { DeskCardKind } from '@/desk/cards/kind';
 
+import { external } from './external';
 import { timer } from './timer';
 import { todo } from './todo';
 
@@ -11,6 +12,7 @@ const simple: DeskCardKind = {};
  * content (android, gps, screentime, messagereminders, media, pocket, transtrack, dictionary, calendar).
  */
 const KINDS: Record<string, DeskCardKind | undefined> = {
+  app: external,
   calculator: simple,
   converter: simple,
   countdown: simple,
@@ -21,6 +23,7 @@ const KINDS: Record<string, DeskCardKind | undefined> = {
   no: simple,
   notes: simple,
   popcorn: simple,
+  remote: external,
   sports: simple,
   stocks: simple,
   stopwatch: simple,
@@ -38,6 +41,6 @@ export const kindOf = (type: string): DeskCardKind | undefined => (Object.hasOwn
 
 /** Hears about every kind's extra content. */
 export function watchExtras(changed: () => void): () => void {
-  const stops = Object.values(KINDS).flatMap((kind) => kind?.extra?.watch(changed) ?? []);
+  const stops = [...new Set(Object.values(KINDS))].flatMap((kind) => kind?.extra?.watch(changed) ?? []);
   return () => stops.forEach((stop) => stop());
 }

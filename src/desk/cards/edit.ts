@@ -24,6 +24,8 @@ export function applyEdit(edit: DeskEdit): Refusal | null {
   if (!isRecord(edit.set) || !isRecord(edit.was) || !Array.isArray(edit.unset)) return no('Update Leaf or LeafDesk');
 
   const fields = [...Object.keys(edit.set), ...edit.unset.map(String)];
+  const editable = kindOf(card.type)?.kit?.editable;
+  if (editable && fields.some((field) => !editable.includes(field))) return no('Change that on your phone');
   // Something else in the card may well have changed (a new forecast, say). Only these fields matter.
   if (card.updatedAt !== edit.base && fields.some((field) => !sameData(card.data[field], edit.was[field]))) {
     return { clash: true, message: 'This card changed on your phone too' };

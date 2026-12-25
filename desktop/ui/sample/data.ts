@@ -8,7 +8,7 @@ const days = [0, 1, 2, 3, 4, 5, 6];
 const hours = Array.from({ length: 168 }, (_, i) => i);
 
 const card = (type: string, data: Record<string, unknown>, more: Partial<DeskCard> = {}): DeskCard => ({
-  id: `sample_${type}`, type, title: type, summary: '', full: true, collapsed: false, updatedAt: now - 1_500_000, data, ...more,
+  id: `sample_${type}`, type, title: type, summary: '', by: 'data', collapsed: false, updatedAt: now - 1_500_000, data, ...more,
 });
 
 export const CARDS: DeskCard[] = [
@@ -27,9 +27,9 @@ export const CARDS: DeskCard[] = [
   card('calculator', {}),
   card('converter', {}, { collapsed: true }),
   card('worldtime', {}),
-  card('gps', {}, { full: false, title: 'GPS', summary: 'Hay St, Perth' }),
+  card('gps', {}, { by: 'words', title: 'GPS', summary: 'Hay St, Perth' }),
   // One that this LeafDesk has never heard of.
-  card('remote', { server: 'home' }, { title: 'Parcels', summary: '1 arriving today' }),
+  card('tides', { station: 'Fremantle' }, { title: 'Tides', summary: 'High at 14:10' }),
 ];
 
 export const LOOK: DeskLook = { theme: 'dark', accent: '#7CC4A4', accentTone: 'dark', surfaceStyle: 'classic', fontFamily: 'jost', seed: null };

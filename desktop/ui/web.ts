@@ -1,7 +1,14 @@
+import { Alert } from 'react-native';
+
+import { askYou } from './parts/Asking';
+
 /** Set up before any of Leaf's own code runs. */
 
-// The phone asks the outside world, once, and passes on what it hears (docs/LEAFDESK.md, section 5). A card that tries it
-// from here is told there's no connection, as it would be on the phone.
+// react-native-web has no alerts, and nothing would happen.
+Alert.alert = askYou;
+
+// For Leaf's own cards, the phone asks the outside world, once, and passes on what it hears (docs/LEAFDESK.md, section 5).
+// Servers' cards have their own way out (shims/carry.ts). A card that tries it from here is told there's no connection, as it would be on the phone.
 const original = globalThis.fetch.bind(globalThis);
 globalThis.fetch = (input) => {
   // Fonts and pictures that ship with LeafDesk are fine.
