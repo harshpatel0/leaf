@@ -1,6 +1,6 @@
 import { X } from 'lucide-react-native';
-import { useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { StyleSheet, Text, type TextInput, useWindowDimensions, View } from 'react-native';
 
 import type { DeskNotification } from '@/desk/format';
 import { useColors } from '@/hooks/useColors';
@@ -45,12 +45,15 @@ function Item({ notification: n }: { notification: DeskNotification }) {
   const colors = useColors();
   const inset = useInset();
   const [reply, setReply] = useState('');
+  const field = useRef<TextInput>(null);
 
   const send = () => {
     const text = reply.trim();
     if (!text) return;
     answer({ t: 'answer', key: n.key, do: 'reply', text });
     setReply('');
+    // The Send button took the focus, and is about to go.
+    field.current?.focus();
   };
 
   return (
@@ -70,7 +73,7 @@ function Item({ notification: n }: { notification: DeskNotification }) {
             </Body>
           ))
         : n.text ? <Body>{n.text}</Body> : null}
-      {n.canReply ? <Field value={reply} onChange={setReply} onEnter={send} placeholder="Reply" label={`Reply to ${n.title || n.app}`} /> : null}
+      {n.canReply ? <Field ref={field} value={reply} onChange={setReply} onEnter={send} placeholder="Reply" label={`Reply to ${n.title || n.app}`} /> : null}
       <View style={styles.row}>
         {reply.trim() ? <Button label="Send" main onPress={send} /> : null}
         {oneOfEach(n.actions).map((a) => <Button key={a.index} label={a.title} onPress={() => answer({ t: 'answer', key: n.key, do: 'action', index: a.index })} />)}

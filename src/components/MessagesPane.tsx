@@ -505,6 +505,7 @@ const ChatCard = memo(function ChatCard({ chat }: { chat: NativeMessageNotificat
                   placeholder={sent ? 'Sent' : 'Reply'}
                   placeholderTextColor={colors.textFaint}
                   onSubmitEditing={() => void send()}
+                  submitBehavior="submit"
                   returnKeyType="send"
                   style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
                 />

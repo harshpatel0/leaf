@@ -404,6 +404,8 @@ function TodoBody({ card, expanded, narrow, header, update }: WidgetBodyProps) {
               onChangeText={setDraft}
               onSubmitEditing={() => void add()}
               submitBehavior="submit"
+              // The same for LeafDesk, whose text fields only know this one.
+              blurOnSubmit={false}
               returnKeyType="done"
               placeholder="Add a task"
               placeholderTextColor={colors.textFaint}

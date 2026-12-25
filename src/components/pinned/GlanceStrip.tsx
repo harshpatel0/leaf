@@ -1,7 +1,7 @@
 import { ChevronRight, ChevronUp, Settings, Image as ImageIcon, Mic, Paperclip, Send, Video } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Image as ExpoImage } from 'expo-image';
-import { Image, Keyboard, LayoutAnimation, Pressable, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
+import { Image, LayoutAnimation, Pressable, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { PageId } from '@/consts/pages';
 import { usePagerGesture } from '@/context/PagerGestureContext';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -492,6 +492,7 @@ function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMe
   const appIcon = useInstalledAppsStore((s) => s.apps.find((app) => app.packageName === chat.packageName)?.iconUri ?? null);
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState('');
+  const [sent, setSent] = useState(false);
   // Replying: the reply box lifts out of the card and floats over a darkened screen (ReplyBox) until the keyboard goes away.
   const replyRef = useRef<View>(null);
   const [origin, setOrigin] = useState<ReplyOrigin | null>(null);
@@ -499,6 +500,7 @@ function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMe
     haptics.step();
     replyRef.current?.measureInWindow((x, y, width, height) => {
       setOrigin({ x, y, width, height });
+      setSent(false);
       setReplying(true);
     });
   };
@@ -509,15 +511,17 @@ function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMe
   const name = chat.title ?? chat.appLabel;
   const last = chat.messages[chat.messages.length - 1];
 
+  const type = (now: string) => {
+    setText(now);
+    setSent(false);
+  };
   const send = async () => {
     const body = text.trim();
     if (!body) return;
     setText('');
     haptics.step();
-    if (await replyToNotification(chat.key, body)) {
-      Keyboard.dismiss();
-      setReplying(false);
-    } else {
+    if (await replyToNotification(chat.key, body)) setSent(true);
+    else {
       // Not sent: put the words back, unless something new has been typed.
       setText((now) => now || body);
       haptics.error();
@@ -593,7 +597,7 @@ function StripCard({ chat, count, fade, fill, open, onToggle }: { chat: NativeMe
         </Pressable>
       ) : null}
       </View>
-      <ReplyBox visible={replying} origin={origin} text={text} onChangeText={setText} onSend={() => void send()} onClose={() => setReplying(false)} />
+      <ReplyBox visible={replying} origin={origin} text={text} sent={sent} onChangeText={type} onSend={() => void send()} onClose={() => setReplying(false)} />
     </Surface>
   );
 }

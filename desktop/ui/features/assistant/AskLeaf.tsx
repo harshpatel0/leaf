@@ -105,6 +105,8 @@ function Panel() {
             onChangeText={change}
             onSubmitEditing={() => say(question, true)}
             submitBehavior="submit"
+            // The same for LeafDesk, whose text fields only know this one.
+            blurOnSubmit={false}
             placeholder="Ask Leaf"
             placeholderTextColor={colors.textMuted}
             accessibilityLabel="Ask Leaf Assistant"

@@ -173,6 +173,8 @@ function PocketBody({ card, expanded, narrow, header }: WidgetBodyProps) {
             onChangeText={setDraft}
             onSubmitEditing={add}
             submitBehavior="submit"
+            // The same for LeafDesk, whose text fields only know this one.
+            blurOnSubmit={false}
             returnKeyType="done"
             placeholder="Put something in the pocket"
             placeholderTextColor={colors.textFaint}

@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { StyleSheet, TextInput } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
@@ -12,15 +13,17 @@ interface Props {
   width?: number;
   /** Starts with the keys, and with this much of it selected. */
   select?: [number, number];
+  ref?: Ref<TextInput>;
   /** Not shown as it's typed. */
   secret?: boolean;
 }
 
-export function Field({ value, onChange, onEnter, placeholder, label, width, select, secret = false }: Props) {
+export function Field({ value, onChange, onEnter, placeholder, label, width, select, ref, secret = false }: Props) {
   const colors = useColors();
   const fonts = useFontFamily();
   return (
     <TextInput
+      ref={ref}
       autoFocus={select !== undefined}
       onFocus={select && ((event) => (event.target as unknown as HTMLInputElement).setSelectionRange(...select))}
       value={value}
@@ -28,6 +31,9 @@ export function Field({ value, onChange, onEnter, placeholder, label, width, sel
       autoComplete={secret ? 'off' : undefined}
       onChangeText={onChange}
       onSubmitEditing={onEnter}
+      submitBehavior="submit"
+      // The same for LeafDesk, whose text fields only know this one.
+      blurOnSubmit={false}
       placeholder={placeholder}
       placeholderTextColor={colors.textMuted}
       accessibilityLabel={label}

@@ -28,8 +28,8 @@ const BOX_HEIGHT = 46;
 /**
  * The reply box of an At a Glance chat, lifted out of its card while you type: the background darkens, and the box floats centred
  * about a quarter of the way up the screen (higher if the keyboard needs the room), absolutely positioned over everything.
- * It flies out of the card's own reply row, and when the keyboard goes away (or you tap outside, send, or go back) it settles
- * back into that row as the background clears. The field is focused the moment it mounts, so you can type while it is still moving.
+ * It flies out of the card's own reply row, and when the keyboard goes away (or you tap outside, or go back) it settles
+ * back into that row as the background clears. Sending leaves it up, ready for another message. The field is focused the moment it mounts, so you can type while it is still moving.
  */
 export function ReplyBox({
   visible,
@@ -38,6 +38,7 @@ export function ReplyBox({
   onChangeText,
   onSend,
   onClose,
+  sent = false,
 }: {
   visible: boolean;
   origin: ReplyOrigin | null;
@@ -45,6 +46,8 @@ export function ReplyBox({
   onChangeText: (text: string) => void;
   onSend: () => void;
   onClose: () => void;
+  /** The last one went: says so until you type again. */
+  sent?: boolean;
 }) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -134,8 +137,10 @@ export function ReplyBox({
               value={text}
               onChangeText={onChangeText}
               onSubmitEditing={onSend}
+              // Stays ready for another message.
+              submitBehavior="submit"
               returnKeyType="send"
-              placeholder="Reply"
+              placeholder={sent ? 'Sent' : 'Reply'}
               placeholderTextColor={colors.textFaint}
               style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}
             />

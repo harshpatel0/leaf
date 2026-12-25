@@ -1,6 +1,6 @@
 import { loadAsync } from 'expo-font';
 
-import type { FontFamilyId } from '@/consts/fonts';
+import { FONT_WEIGHTS, type FontFamilyId } from '@/consts/fonts';
 
 /** The phone builds every font in (app.json); here only the one in use is loaded, under the same names. */
 const FILES: Record<FontFamilyId, () => Record<string, number>> = {
@@ -59,5 +59,16 @@ const FILES: Record<FontFamilyId, () => Record<string, number>> = {
     ComicNeue_700Bold: require('@expo-google-fonts/comic-neue/700Bold/ComicNeue_700Bold.ttf'),
   }),
 };
+
+/**
+ * What draws a letter Leaf's fonts don't have (another alphabet, an emoji), and everything until they've loaded. Android falls back by
+ * itself; a browser falls back to its default font, which is a serif, and on Linux is whatever happens to be installed.
+ */
+const SANS = 'system-ui, sans-serif, emoji';
+const FALLBACK: Partial<Record<FontFamilyId, string>> = { 'fira-code': 'ui-monospace, monospace, emoji', 'cascadia-code': 'ui-monospace, monospace, emoji', 'source-serif': 'ui-serif, serif, emoji' };
+for (const [family, weights] of Object.entries(FONT_WEIGHTS)) {
+  const rest = FALLBACK[family as FontFamilyId] ?? SANS;
+  for (const weight of Object.keys(weights) as (keyof typeof weights)[]) weights[weight] = `${weights[weight]}, ${rest}`;
+}
 
 export const loadFont = (family: FontFamilyId): Promise<void> => loadAsync(FILES[family]());

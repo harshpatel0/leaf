@@ -2,7 +2,7 @@ import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct
 
 import type { Commands, Guard, Host, HostEvent, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
 
-import { ALBUMS, CARDS, FOLDERS, APPS, GLANCE, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
+import { ALBUMS, CARDS, FOLDERS, APPS, GLANCE, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, realPhotos, STATUS } from './data';
 import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, throughPhone } from './sources';
 
 /**
@@ -72,7 +72,7 @@ function answerTo(asked: Ask): unknown {
     case 'picture':
       return picture('photo' in asked ? asked.photo : 'p5', asked.size);
     case 'image':
-      return { type: 'image/jpeg', data: picture('p3', 1200) };
+      return { type: 'image/jpeg', data: realPhotos.wallpaper ?? picture('p3', 1200) };
     case 'recent':
       return Object.entries(FOLDERS).flatMap(([path, items]) => items.filter((f) => !f.folder).map((f) => ({ ...f, path: `${path}/${f.name}` })));
     case 'call':
@@ -189,8 +189,10 @@ const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) =>
   wifi: () => void setTimeout(() => samplePhone.wifi(true), 1500),
   answer: (asked) => {
     done.answers.push(asked);
-    if (asked.do !== 'action') notifications = notifications.filter((n) => n.key !== asked.key);
-    sayNotifications([]);
+    if (asked.do === 'dismiss') notifications = notifications.filter((n) => n.key !== asked.key);
+    // As messaging apps do: the conversation stays, with what you said in it.
+    if (asked.do === 'reply') notifications = notifications.map((n) => (n.key === asked.key ? { ...n, messages: [...(n.messages ?? []), { sender: null, text: asked.text, time: Date.now() }] } : n));
+    sayNotifications(notifications.filter((n) => n.key === asked.key));
   },
   arrange: (asked) => {
     done.arranged.push(asked);
@@ -360,12 +362,28 @@ const samplePhone = {
     may = permissions;
     void sayAll();
   },
-  /** Changes how Leaf looks, as in its settings. */
+  /** Tidies the phone up for a picture of LeafDesk: only these cards, in this order, and real photos (`p0`... and `wallpaper`). */
+  pose: (as: { name: string; cards: DeskCard[]; pinned: string[]; glance: typeof GLANCE; notifications: DeskNotification[]; photos: Record<string, string>; files?: Record<string, DeskFile[]>; apps?: typeof APPS }) => {
+    PHONE.name = as.name;
+    Object.assign(realPhotos, as.photos);
+    Object.assign(FOLDERS, as.files);
+    Object.assign(APPS, as.apps);
+    cards.clear();
+    for (const card of as.cards) cards.set(card.id, card);
+    order = as.cards.map((card) => card.id);
+    pins = { cards: as.pinned, onlyThere: false };
+    glance = as.glance;
+    notifications = as.notifications;
+    look = { ...look, wallpaper: 'file:///posed.jpg' };
+    heard({ event: 'connected', phone: PHONE.id, name: PHONE.name });
+    void sayAll();
+  },
   /** Moves over to WiFi, or from it to Bluetooth. */
   wifi: (on: boolean) => {
     fast = on;
     heard({ event: 'connected', phone: PHONE.id, name: PHONE.name });
   },
+  /** Changes how Leaf looks, as in its settings. */
   wear: (more: Partial<DeskLook>) => {
     look = { ...look, ...more };
     void sayAll();

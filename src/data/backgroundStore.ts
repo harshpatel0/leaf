@@ -107,9 +107,7 @@ export const useBackgroundStore = create<BackgroundState>()(
           if (!target.exists) {
             if (preset.source === 'bundled') {
               // Shipped with the app: resolve the bundled picture to a file, then copy it in.
-              const asset = await Asset.fromModule(preset.image).downloadAsync();
-              if (!asset.localUri) throw new Error('the bundled picture has no file');
-              await new File(asset.localUri).copy(target);
+              await new File(await bundledFile(preset.image)).copy(target);
               if (!target.exists || target.size === 0) throw new Error('the copy came out empty');
             } else {
               await File.downloadFileAsync(presetFullUrl(preset), target);
@@ -201,6 +199,17 @@ export const useBackgroundStore = create<BackgroundState>()(
     },
   ),
 );
+
+/**
+ * A bundled picture as a file. In a release build Asset.fromModule() says a picture is already downloaded and gives its resource
+ * name (`assets_backgrounds_diani`), which only an Image can open. A fresh Asset for the same place is really written out.
+ */
+async function bundledFile(picture: number): Promise<string> {
+  const { name, type, hash, uri } = Asset.fromModule(picture);
+  const { localUri } = await new Asset({ name, type, hash, uri }).downloadAsync();
+  if (!localUri) throw new Error('the bundled picture has no file');
+  return localUri;
+}
 
 /** Switch to a new photo file and delete the one it replaces. */
 function replacePhoto(uri: string, presetId: string | null, unsplash: UnsplashCredit | null = null): void {
