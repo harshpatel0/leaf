@@ -60,7 +60,7 @@ function battery(level: number, { charging, charger, minutesToFull }: DeskPhoneS
   const left = minutesToFull ? timeOf(minutesToFull) : null;
   return {
     Icon: BatteryCharging,
-    text: level >= 100 ? 'Full' : left ? `${level}% · full in ${left}` : `${level}%`,
+    text: level >= 100 ? 'Full' : left ? `${level}%, full in ${left}` : `${level}%`,
     short: level >= 100 ? 'Full' : `${level}%`,
     label: level >= 100 ? 'Battery full, still plugged in' : `Battery ${level}%, ${how}${left ? `, full in about ${left}` : ''}`,
     look: 'good',

@@ -158,6 +158,23 @@ export interface Addresses {
   video: { phone: string } & DeskFileRef;
 }
 
+/** One of the phone's notifications, as this computer's own (src-tauri/src/features/notify.rs). */
+export interface Pop {
+  phone: string;
+  key: string;
+  app: string;
+  title: string;
+  body: string;
+  /** A picture on the phone. `person`: it's of who wrote. */
+  picture: string | null;
+  person: boolean;
+  /** What to say in the empty reply box. Null: it can't be replied to. */
+  reply: string | null;
+  actions: { index: number; title: string }[];
+}
+
+export type Popped = { do: 'open' } | { do: 'write' } | { do: 'reply'; text: string } | { do: 'action'; index: number };
+
 /** What the Rust side can be asked: a command of src-tauri/src, what it takes and what it gives. A feature adds its own here. */
 export interface Commands {
   /** Starts everything, or says what's in the way. Can wait on the system's keychain. */
@@ -182,13 +199,15 @@ export interface Commands {
   /** What was kept of a phone, encrypted on disk. */
   cached: (args: { phone: string }) => string | null;
   keep: (args: { phone: string; json: string }) => void;
-  /** Shows a notification of this computer's own. */
-  notify: (args: { title: string; body: string }) => void;
-  /** Whether to say what's copied here, as `copied` events. */
+  /** Shows a notification of this computer's own. What's done with it comes as `popped` events. */
+  notify: (args: { pop: Pop }) => void;
+  /** Takes those away again. */
+  unnotify: (args: { phone: string; keys: string[] }) => void;
   /** Whether to look for phones on a cable. Fails when it can't. */
   use_cable: (args: { on: boolean }) => void;
   /** How the phone on a cable is. Null: this computer sees none. */
   cable_state: () => ScreenPhone['state'] | null;
+  /** Whether to say what's copied here, as `copied` events. */
   share_copies: (args: { on: boolean }) => void;
   /** Puts text on this computer's clipboard. */
   copy: (args: { text: string }) => void;
@@ -251,6 +270,8 @@ export type HostEvent =
   | { event: 'copied'; text: string }
   | { event: 'locks'; locks: Locks }
   | { event: 'file'; file: Transfer }
+  /** A notification of the phone's was clicked or answered, where this computer shows its own. `write`: you want to type a reply here. */
+  | { event: 'popped'; phone: string; key: string; did: Popped }
   /** Files were dropped on the window. */
   | { event: 'dropped' }
   /** This window came up, or was put away. */

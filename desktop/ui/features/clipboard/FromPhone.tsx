@@ -26,7 +26,7 @@ export function FromPhone() {
       <Text numberOfLines={4} style={[styles.text, { color: colors.text, fontFamily: fonts.regular }]}>{last.text.trim().slice(0, PREVIEW)}</Text>
       <View style={styles.foot}>
         <View style={styles.fill}>
-          <Faint>{last.taken ? `${time} · ready to paste` : 'This computer’s clipboard didn’t take it.'}</Faint>
+          <Faint>{last.taken ? `${time}, ready to paste` : 'This computer’s clipboard didn’t take it.'}</Faint>
         </View>
         <Button label="Copy again" onPress={() => void take(last.text, last.at)} />
       </View>

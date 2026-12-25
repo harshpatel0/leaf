@@ -23,7 +23,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
         // Two at once would fight over the phone.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::open(app)))
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol(scheme::NAME, |context, request, responder| {
             let app = context.app_handle().clone();
@@ -32,6 +31,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .setup(|app| {
             web::set_up(app.handle())?;
             running::set_up(app.handle())?;
+            notify::set_up(app.handle());
             guard::set_up(app.handle());
             servers::set_up(app.handle())?;
             window::set_up(app.handle());
@@ -56,6 +56,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             phones::cached,
             phones::keep,
             notify::notify,
+            notify::unnotify,
             cable::use_cable,
             cable::cable_state,
             copies::share_copies,

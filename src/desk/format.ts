@@ -74,6 +74,9 @@ export interface DeskNotification {
   title: string;
   text: string;
   time: number;
+  /** The app's icon, and a chat's picture: to ask for with `image`. Neither is from an older Leaf. */
+  icon?: string;
+  picture?: string;
   /** A chat's latest messages. No sender: it was you. */
   messages?: { sender: string | null; text: string; time: number }[];
   canReply: boolean;

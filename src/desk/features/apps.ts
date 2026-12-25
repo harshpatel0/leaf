@@ -20,7 +20,7 @@ function visible(): InstalledApp[] {
 }
 
 /** As useResolvedAppIcon has it, but for line art, which is only ever drawn on the phone. */
-function iconOf({ packageName, iconUri }: InstalledApp): string | undefined {
+export function iconOf({ packageName, iconUri }: InstalledApp): string | undefined {
   const pack = useUiStore.getState().iconSource === 'iconpack' ? useIconPackStore.getState().iconsByPackage[packageName] : undefined;
   return useAppOverridesStore.getState().overrides[packageName]?.iconUri ?? pack ?? iconUri ?? undefined;
 }

@@ -80,7 +80,7 @@ function cardOf({ id, source }: GlanceItem): string | null {
 }
 
 /** For a code, the text says to tap it: what to do is up to the computer. */
-const HOW = / · tap to copy$/;
+const HOW = /\. Tap to copy$/;
 
 export const forDesk = (item: GlanceItem): DeskGlance => ({
   id: item.id,

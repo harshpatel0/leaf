@@ -29,6 +29,7 @@ import { sortBy, Toolbar } from './Toolbar';
 
 import { carry, duplicate, hold, letGo, newFolder, paste, placeOf, remove, rename, useHeld } from './change';
 import { goBack, goForward, listed, openFolder, parentOf, RECENT, refresh, sendHere, useFiles, useFilesLook, type Placed, type SortBy } from './store';
+import { GAP } from '@/utils/gap';
 
 const WIDE = 820;
 /** Drawn at a time: a folder can hold thousands. */
@@ -179,7 +180,7 @@ export function Files() {
         </Slide>
         <View style={styles.foot}>
           <View style={styles.fill}>
-            <Faint>{picked.length > 0 ? `${picked.length} selected${size > 0 ? ` · ${sizeText(size)}` : ''}` : items ? `${list.length} ${list.length === 1 ? 'item' : 'items'}${wide ? ' · Drop files here to send them to your phone' : ''}` : ''}</Faint>
+            <Faint>{picked.length > 0 ? `${picked.length} selected${size > 0 ? `${GAP}${sizeText(size)}` : ''}` : items ? `${list.length} ${list.length === 1 ? 'item' : 'items'}${wide ? `${GAP}Drop files here to send them to your phone` : ''}` : ''}</Faint>
           </View>
           <FreeSpace />
           {picked.some((item) => !item.folder) ? <Button label={WAYS[taking].label} main onPress={() => bring(picked)} /> : null}
@@ -188,7 +189,7 @@ export function Files() {
       {at >= 0 ? (
         <Portal>
           <Viewer
-            item={{ what: { path: viewable[at].path }, name: viewable[at].name, kind: kindOf(viewable[at]), detail: `${day(viewable[at].time)} · ${sizeText(viewable[at].size)}` }}
+            item={{ what: { path: viewable[at].path }, name: viewable[at].name, kind: kindOf(viewable[at]), detail: `${day(viewable[at].time)}${GAP}${sizeText(viewable[at].size)}` }}
             onPrevious={at > 0 ? () => setOpen(viewable[at - 1].path) : undefined}
             onNext={at < viewable.length - 1 ? () => setOpen(viewable[at + 1].path) : undefined}
             actions={waysToTake(refs([viewable[at]]))}
@@ -290,7 +291,7 @@ function Row({ item, wide, chosen, cut, onClick, onMenu, onDrag }: ItemProps) {
       <Icon size={20} color={colour} fill={kind === 'folder' ? colour : 'none'} />
       <View style={styles.fill}>
         <Text numberOfLines={1} style={[styles.name, { color: colors.text, fontFamily: fonts.medium }]}>{item.name}</Text>
-        {wide || item.folder ? null : <Text style={small}>{`${sizeText(item.size)} · ${day(item.time)}`}</Text>}
+        {wide || item.folder ? null : <Text style={small}>{`${sizeText(item.size)}${GAP}${day(item.time)}`}</Text>}
       </View>
       {wide ? (
         <>

@@ -1,6 +1,6 @@
 import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, DeskPins, type DeskPhoneStatus, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
-import type { Commands, Guard, Host, HostEvent, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
+import type { Commands, Guard, Host, HostEvent, Popped, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
 
 import { ALBUMS, CARDS, FOLDERS, APPS, GLANCE, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, realPhotos, STATUS } from './data';
 import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, throughPhone } from './sources';
@@ -25,7 +25,7 @@ let fast = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
+const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], unshown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
@@ -275,7 +275,8 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   },
   cached: () => done.kept,
   keep: ({ json }) => void (done.kept = json),
-  notify: ({ title, body }) => void done.shown.push(`${title}: ${body}`),
+  notify: ({ pop }) => void done.shown.push(`${pop.title}: ${pop.body}`),
+  unnotify: ({ keys }) => void (done.unshown = [...done.unshown, ...keys]),
   cable_state: () => done.cableState,
   use_cable: ({ on }) => void (done.cable = on),
   share_copies: ({ on }) => void (done.sharing = on),
@@ -362,12 +363,9 @@ const samplePhone = {
     may = permissions;
     void sayAll();
   },
-  /** Tidies the phone up for a picture of LeafDesk: only these cards, in this order, and real photos (`p0`... and `wallpaper`). */
-  pose: (as: { name: string; cards: DeskCard[]; pinned: string[]; glance: typeof GLANCE; notifications: DeskNotification[]; photos: Record<string, string>; files?: Record<string, DeskFile[]>; apps?: typeof APPS }) => {
+  /** Tidies the phone up for a picture of LeafDesk: only these cards, in this order. Real photos are `samplePhotos` (data.ts). */
+  pose: (as: { name: string; cards: DeskCard[]; pinned: string[]; glance: typeof GLANCE; notifications: DeskNotification[]; }) => {
     PHONE.name = as.name;
-    Object.assign(realPhotos, as.photos);
-    Object.assign(FOLDERS, as.files);
-    Object.assign(APPS, as.apps);
     cards.clear();
     for (const card of as.cards) cards.set(card.id, card);
     order = as.cards.map((card) => card.id);
@@ -399,6 +397,8 @@ const samplePhone = {
     pins = { ...pins, onlyThere };
     sayCards([]);
   },
+  /** As if you'd answered one of the computer's own notifications. */
+  popped: (key: string, did: Popped) => heard({ event: 'popped', phone: PHONE.id, key, did }),
   /** As if this window was put away, or came back. */
   show: (on: boolean) => heard({ event: 'shown', on }),
   file: (file: Transfer) => heard({ event: 'file', file }),

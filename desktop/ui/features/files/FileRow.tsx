@@ -14,6 +14,7 @@ import { mouse } from '../../parts/mouse';
 
 import { carry } from './change';
 import type { Placed } from './store';
+import { GAP } from '@/utils/gap';
 
 const day = (time: number) => new Date(time).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
 
@@ -28,7 +29,7 @@ export function FileRow({ file }: { file: Placed }) {
       <Icon size={20} color={colour} />
       <View style={styles.fill}>
         <Text numberOfLines={1} style={[styles.name, { color: colors.text, fontFamily: fonts.medium }]}>{file.name}</Text>
-        <Text numberOfLines={1} style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.regular }]}>{`${sizeText(file.size)} · ${day(file.time)}`}</Text>
+        <Text numberOfLines={1} style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.regular }]}>{`${sizeText(file.size)}${GAP}${day(file.time)}`}</Text>
       </View>
       <IconButton Icon={way.Icon} label={`${way.label} ${file.name}`} onPress={() => void take([{ path: file.path }])} />
     </View>

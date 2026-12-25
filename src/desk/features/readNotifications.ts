@@ -1,5 +1,6 @@
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import type { DeskAnswer, DeskNotification } from '@/desk/format';
+import { iconOf } from '@/desk/features/apps';
 import { pickedPlain, textOf } from '@/glance/sources';
 import {
   dismissNotification,
@@ -12,10 +13,13 @@ import {
 /** A chat's last few messages are enough to answer it. */
 const MESSAGES = 5;
 
+/** Those are all it can give. */
+const onDisk = (uri: string | null | undefined) => (uri?.startsWith('file:') ? uri : undefined);
+
 /** The phone's notifications worth seeing on a computer, newest first: not music, downloads, timers or Android's own. */
 export async function deskNotifications(): Promise<DeskNotification[]> {
   const [active, chats] = await Promise.all([getActiveNotifications(), getMessageNotifications()]);
-  const labels = new Map(useInstalledAppsStore.getState().apps.map((app) => [app.packageName, app.label]));
+  const apps = new Map(useInstalledAppsStore.getState().apps.map((app) => [app.packageName, app]));
   const chatFor = new Map(chats.map((chat) => [chat.key, chat]));
   // A bundle's summary ("3 new emails") only repeats its children.
   const hasChild = new Set(active.filter((n) => !n.isGroupSummary).map((n) => n.packageName));
@@ -23,12 +27,15 @@ export async function deskNotifications(): Promise<DeskNotification[]> {
     .filter((n) => pickedPlain(n) && !(n.isGroupSummary && hasChild.has(n.packageName)))
     .map((n): DeskNotification => {
       const chat = chatFor.get(n.key);
+      const app = apps.get(n.packageName);
       return {
         key: n.key,
-        app: chat?.appLabel ?? labels.get(n.packageName) ?? n.packageName,
+        app: chat?.appLabel ?? app?.label ?? n.packageName,
         title: chat?.title ?? n.title ?? '',
         text: textOf(n) ?? '',
         time: n.postTime,
+        icon: app && onDisk(iconOf(app)),
+        picture: onDisk(chat?.iconUri),
         messages: chat?.messages.slice(-MESSAGES).map(({ sender, text, time }) => ({ sender, text: text ?? 'Photo or file', time })),
         canReply: chat?.canReply ?? false,
         actions: chat?.actions ?? [],

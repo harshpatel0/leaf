@@ -67,16 +67,21 @@ async fn ask(app: &AppHandle, phone: &str, question: Value) -> Option<Value> {
 /// A picture Leaf made on the phone, such as an app's icon or a song's cover. The phone decides which it gives.
 async fn from_phone(app: &AppHandle, request: &Request<Vec<u8>>) -> Option<Reply> {
     let (phone, uri) = (asked(request, "phone")?, asked(request, "uri")?);
-    let name = format!("{phone} {uri} {}", asked(request, "v").unwrap_or_default());
+    phone_picture(app, &phone, &uri, &asked(request, "v").unwrap_or_default()).await.map(show)
+}
+
+/// `version`: another one has the picture asked for again.
+pub async fn phone_picture(app: &AppHandle, phone: &str, uri: &str, version: &str) -> Option<Picture> {
+    let name = format!("{phone} {uri} {version}");
     let web = app.state::<Web>();
     if let Some(kept) = web.kept(&name) {
-        return Some(show(kept));
+        return Some(kept);
     }
-    let given = ask(app, &phone, json!({ "what": "image", "uri": uri })).await?;
+    let given = ask(app, phone, json!({ "what": "image", "uri": uri })).await?;
     let kind = given["type"].as_str().filter(|kind| kind.starts_with("image/"))?.to_string();
     let picture = Picture { kind, bytes: Arc::new(BASE64_STANDARD.decode(given["data"].as_str()?).ok()?) };
     web.keep(&name, picture.clone());
-    Some(show(picture))
+    Some(picture)
 }
 
 /// `bytes=100-` or `bytes=100-200`, as players ask. Anything else is from the start.

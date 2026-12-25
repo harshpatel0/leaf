@@ -58,8 +58,8 @@ export const ALBUMS: DeskAlbum[] = [
 /** Which photos an album has. */
 export const inAlbum = (album: string, i: number): boolean => (i % 5 === 4) === (album === 'shots');
 
-/** Real photos to show in place of the made-up ones, by id: JPEGs in base64 (`samplePhone.pose`). */
-export const realPhotos: Record<string, string> = {};
+/** Real photos to show in place of the made-up ones (`p0`... and `wallpaper`): JPEGs in base64, put there before the page loads. */
+export const realPhotos = (globalThis as { samplePhotos?: Record<string, string> }).samplePhotos ?? {};
 
 /** A made-up photo: hills under a sky. A JPEG in base64, as the phone sends. */
 export function picture(id: string, size: number): string {
