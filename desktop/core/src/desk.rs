@@ -11,7 +11,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use mdns_sd::{ServiceDaemon, ServiceEvent};
 use serde::Serialize;
 use serde_json::{json, Value};
-use tokio::{sync::{mpsc, Notify}, time::timeout};
+use tokio::{net::TcpStream, sync::{mpsc, Notify}, time::timeout};
 
 use crate::{
     asks::Asks,
@@ -51,7 +51,7 @@ pub struct PhoneState {
     pub id: String,
     pub name: String,
     pub connected: bool,
-    /// Connected over the network. Otherwise it's Bluetooth, which only takes small things.
+    /// Connected over the network, or by cable. Otherwise it's Bluetooth, which only takes small things.
     pub fast: bool,
 }
 
@@ -185,6 +185,20 @@ impl Desk {
     pub fn try_address(&self, address: SocketAddr) {
         lock(&self.shared.found).insert("typed".into(), vec![address]);
         self.look_now();
+    }
+
+    /// Phones that would be better off on a cable: not connected, or only over Bluetooth.
+    pub fn wanting(&self) -> Vec<String> {
+        self.phones().into_iter().filter(|phone| !phone.fast).map(|phone| phone.id).collect()
+    }
+
+    /// Something has answered by cable. If it's that phone, they're connected from here on.
+    pub async fn by_cable(&self, stream: TcpStream, id: &str) -> io::Result<()> {
+        let phone = known(&self.shared, id)?;
+        let channel = Channel::session(Wire::cable(stream), &self.shared.identity.private, &phone.key).await?;
+        let shared = self.shared.clone();
+        tokio::spawn(async move { talk(channel, phone, &shared).await });
+        Ok(())
     }
 
     /// False when that phone isn't connected.
@@ -350,8 +364,12 @@ async fn pair(shared: &Shared, place: SocketAddr) -> io::Result<(Channel, Phone)
     Ok((channel, phone))
 }
 
+fn known(shared: &Shared, id: &str) -> io::Result<Phone> {
+    lock(&shared.phones).list.iter().find(|p| p.id == id).cloned().ok_or_else(|| io::ErrorKind::NotFound.into())
+}
+
 async fn reconnect(shared: &Shared, place: SocketAddr, id: &str) -> io::Result<(Channel, Phone)> {
-    let phone = lock(&shared.phones).list.iter().find(|p| p.id == id).cloned().ok_or(io::ErrorKind::NotFound)?;
+    let phone = known(shared, id)?;
     let channel = Channel::session(Wire::dial(place, Mode::Session).await?, &shared.identity.private, &phone.key).await?;
     Ok((channel, phone))
 }

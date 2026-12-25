@@ -31,7 +31,7 @@ export interface DeskComputer {
   /** What you let it do besides see cards. */
   may: DeskPermission[];
   connected: boolean;
-  /** Connected over WiFi. Otherwise it's Bluetooth, which only takes small things. */
+  /** Connected over WiFi or by cable. Otherwise it's Bluetooth, which only takes small things. */
   fast: boolean;
   /** It's on Bluetooth and has asked for WiFi. */
   wantsWifi: boolean;
@@ -51,6 +51,10 @@ export interface DeskStatus {
   nearby: boolean;
   /** Why they can't although they may: Bluetooth is off, Leaf isn't allowed to use it, or something went wrong. */
   nearbyProblem: 'off' | 'permission' | 'failed' | null;
+  /** Paired computers may call by cable, through Android's USB debugging. */
+  cable: boolean;
+  /** They can't although they may. */
+  cableFailed: boolean;
   computers: DeskComputer[];
 }
 

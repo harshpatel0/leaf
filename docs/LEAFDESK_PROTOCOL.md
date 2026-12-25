@@ -114,7 +114,17 @@ A second way to carry the same encrypted frames, for when there's no WiFi betwee
 - It's a `/session`. Pairing needs WiFi.
 - **Only small things.** Photos, files, videos and pictures over 40 KB are refused, and their pages say they need WiFi.
 - **Moving to WiFi:** the phone sends `{"t":"wifi","address":…}` once its server is on, and the computer connects there; the new connection ends the old one. `{"t":"wifi"}` from the computer asks for that, which shows a notification on the phone. Only you can turn it on.
-- Everything about who's calling is in `DeskCallers.kt`, which both ways in share. Another one (USB) is another `DeskWire` there, and another `Wire` in `channel.rs`.
+- Everything about who's calling is in `DeskCallers.kt`, which every way in shares. Another one is another `DeskWire` there, and another `Wire` in `channel.rs`.
+
+### Cable
+
+A third way, for everything WiFi can do. Off until it's switched on at both ends: Cable in Leaf, and Connect by cable in LeafDesk's settings. It needs USB debugging on the phone, and the phone to have allowed this computer.
+
+- Leaf listens on a socket named `leafdesk` that only programs on the phone can reach (`DeskCable.kt`), not a network port. It only lets adb in, going by the caller's Android user. The computer opens it with `localabstract:leafdesk` (`features/cable.rs`), so there's no `adb forward` for other programs on the computer to find.
+- Being let in proves nothing: it's a `/session` with the same handshake. Pairing needs WiFi.
+- A frame has its length in front (four bytes, big-endian), as over Bluetooth, but isn't cut into pieces.
+- **Used when a phone isn't connected, or only over Bluetooth**, which it takes over from. It leaves WiFi alone. LeafDesk looks every 3 seconds while that's so, and tries a phone that didn't answer again after 10.
+- There's no service, as with Bluetooth: Leaf has to be running.
 
 ## Pairing
 

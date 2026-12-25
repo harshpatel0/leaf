@@ -6,7 +6,7 @@ use snow::{Builder, HandshakeState, TransportState};
 use tokio::{net::TcpStream, time::timeout};
 use tokio_tungstenite::{client_async_with_config, tungstenite::{protocol::WebSocketConfig, Message}, WebSocketStream};
 
-use crate::stream::Pieces;
+use crate::stream::{Cable, Pieces};
 
 const NOISE: &str = "Noise_IK_25519_ChaChaPoly_SHA256";
 /// Noise's own limit on one message, and what fits in it: 16 bytes of proof, and one of ours saying whether more follows.
@@ -30,6 +30,8 @@ pub enum Wire {
     Socket(Box<Socket>),
     #[allow(private_interfaces)]
     Pieces(Pieces),
+    #[allow(private_interfaces)]
+    Cable(Cable),
 }
 
 impl Wire {
@@ -43,22 +45,28 @@ impl Wire {
         Ok(Self::Socket(Box::new(made.map_err(bad)?.0)))
     }
 
+    /// By cable, once adb has got through to Leaf.
+    pub fn cable(stream: TcpStream) -> Self {
+        Self::Cable(Cable::new(stream))
+    }
+
     /// Up to files, pictures and videos.
     pub fn is_fast(&self) -> bool {
-        matches!(self, Self::Socket(_))
+        !matches!(self, Self::Pieces(_))
     }
 
     async fn feed(&mut self, frame: Vec<u8>) -> io::Result<()> {
         match self {
             Self::Socket(socket) => socket.feed(Message::Binary(frame.into())).await.map_err(bad),
             Self::Pieces(pieces) => pieces.send(&frame).await,
+            Self::Cable(cable) => cable.send(&frame).await,
         }
     }
 
     async fn flush(&mut self) -> io::Result<()> {
         match self {
             Self::Socket(socket) => socket.flush().await.map_err(bad),
-            Self::Pieces(_) => Ok(()),
+            Self::Pieces(_) | Self::Cable(_) => Ok(()),
         }
     }
 
@@ -67,6 +75,7 @@ impl Wire {
         match self {
             Self::Socket(socket) => next_binary(socket).await,
             Self::Pieces(pieces) => pieces.next().await,
+            Self::Cable(cable) => cable.next().await,
         }
     }
 }
@@ -208,7 +217,7 @@ impl Channel {
     }
 
     pub async fn close(self) {
-        // The other kind hangs up by itself once it's let go of and everything has gone out.
+        // The other kinds hang up by themselves once they're let go of and everything has gone out.
         if let Wire::Socket(mut socket) = self.wire {
             let _ = timeout(Duration::from_secs(1), WebSocketStream::close(&mut *socket, None)).await;
         }

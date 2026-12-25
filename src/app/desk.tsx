@@ -12,7 +12,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useOnReturn } from '@/hooks/useOnReturn';
 import { hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
-import { allowDeskFiles, askDeskNearby, cancelDeskPairing, checkDeskNearby, pairDesk, setDeskMay, setDeskNearby, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
+import { allowDeskFiles, askDeskNearby, cancelDeskPairing, checkDeskNearby, pairDesk, setDeskCable, setDeskMay, setDeskNearby, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
 import { hasNotificationAccess } from '@/native/notifications';
 import { Row } from '@/ui/Row';
 import { PressableSurface, Surface } from '@/ui/Surface';
@@ -31,7 +31,7 @@ export default function DeskScreen() {
   const colors = useColors();
   const fonts = useFontFamily();
   const params = useLocalSearchParams<{ v?: string; k?: string; s?: string }>();
-  const { on, address, pairing, problem, nearby, nearbyProblem, computers } = useDeskStore();
+  const { on, address, pairing, problem, nearby, nearbyProblem, cable, cableFailed, computers } = useDeskStore();
   const [may, setMay] = useState<DeskPermission[]>(['edit', 'keys']);
   const [access, setAccess] = useState(true);
   const [fileAccess, setFileAccess] = useState(hasAllFilesAccess);
@@ -140,6 +140,14 @@ export default function DeskScreen() {
               onValueChange={(yes) => void switchNearby(yes)}
             />
             {nearby && nearbyProblem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{NEARBY_PROBLEM[nearbyProblem]}</Text> : null}
+            <Row
+              variant="toggle"
+              label="Cable"
+              description="Paired computers can connect by USB cable, without WiFi, for photos and files too. Turn on USB debugging in Android’s developer options, and Connect by cable in LeafDesk’s settings"
+              value={cable}
+              onValueChange={setDeskCable}
+            />
+            {cable && cableFailed ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>That didn’t start. Turn it off and on again.</Text> : null}
           </Surface>
         ) : null}
 

@@ -3,7 +3,7 @@ import { FEATURES } from '@/desk/features';
 import type { DeskPermission, FromDesk } from '@/desk/format';
 import { watchAsking } from '@/desk/asking';
 import { useDeskStore } from '@/desk/store';
-import { checkDeskNearby, deskStatus, onDeskMessage, onDeskStatus, sendToDesk, type DeskMessage, type DeskStatus } from '@/native/desk';
+import { checkDeskCable, checkDeskNearby, deskStatus, onDeskMessage, onDeskStatus, sendToDesk, type DeskMessage, type DeskStatus } from '@/native/desk';
 
 /** Each connected computer, and for each feature it may use, what sends it anything it lacks. */
 const computers = new Map<string, Map<DeskFeature, () => void>>();
@@ -89,5 +89,7 @@ export function startDeskSync(): void {
   onDeskMessage(hear);
   watchAsking();
   setStatus(deskStatus());
-  if (useDeskStore.getState().nearby) checkDeskNearby();
+  const { nearby, cable } = useDeskStore.getState();
+  if (nearby) checkDeskNearby();
+  if (cable) checkDeskCable();
 }

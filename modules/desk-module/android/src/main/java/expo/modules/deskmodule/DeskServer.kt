@@ -15,7 +15,7 @@ class DeskServer(address: InetSocketAddress, private val callers: DeskCallers, p
   WebSocketServer(address, 1, listOf(Draft_6455(emptyList(), LARGEST))) {
 
   private class Wire(private val socket: WebSocket) : DeskWire {
-    override val fast = true
+    override val way = DeskWay.WIFI
     override fun send(frame: ByteArray) = socket.send(frame)
     override fun drop() = socket.closeConnection(1000, "")
     override fun hangUp() = socket.close(1000)

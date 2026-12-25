@@ -14,10 +14,14 @@ private const val PROVE_WITHIN_S = 8L
 /** What a scanned QR code held: the computer's key, and the secret that shows it was this phone that scanned it. */
 class DeskCode(val computer: ByteArray, val secret: String)
 
-/** One caller's way in, over WiFi or Bluetooth. It carries frames whole and in order, and knows nothing about what's in them. */
+enum class DeskWay { WIFI, BLUETOOTH, CABLE }
+
+/** One caller's way in. It carries frames whole and in order, and knows nothing about what's in them. */
 interface DeskWire {
+  val way: DeskWay
+
   /** Fast enough for files and pictures. */
-  val fast: Boolean
+  val fast: Boolean get() = way != DeskWay.BLUETOOTH
 
   fun send(frame: ByteArray)
 
@@ -144,6 +148,8 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
 
   /** Connected in a way that's fast enough for files. */
   fun isFast(computer: ByteArray): Boolean = find(computer)?.key?.fast == true
+
+  fun isOn(computer: ByteArray, way: DeskWay): Boolean = find(computer)?.key?.way == way
 
   /** False when it isn't connected. */
   fun send(computer: ByteArray, json: String): Boolean = with(computer) { wire, caller -> sendTo(wire, caller, json) }

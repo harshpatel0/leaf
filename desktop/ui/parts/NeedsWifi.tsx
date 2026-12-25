@@ -17,7 +17,7 @@ export function NeedsWifi({ what }: { what: string }) {
         <Faint>
           {asked
             ? 'Answer on your phone. LeafDesk moves over to WiFi by itself once it’s on.'
-            : 'You’re connected over Bluetooth, which is fine for cards and notifications but too slow for these. Your phone has to be on the same WiFi as this computer.'}
+            : 'You’re connected over Bluetooth, which is fine for cards and notifications but too slow for these. Your phone has to be on the same WiFi as this computer, or on a cable with Connect by cable on in LeafDesk’s settings.'}
         </Faint>
         {asked ? null : <Button label="Ask my phone for WiFi" main onPress={() => void send({ t: 'wifi' }).then(setAsked)} />}
       </Plate>

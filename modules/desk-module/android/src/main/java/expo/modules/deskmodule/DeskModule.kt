@@ -24,7 +24,7 @@ private const val IDLE_MINUTES = 10L
 
 /**
  * LeafDesk on the phone: the ways in, and which computers may use them. WiFi is off unless you turn it on, and off again by
- * itself when idle or when the WiFi goes. Bluetooth is a switch of its own, and stays as you left it. Files and photos are dealt with here (DeskShare); what any other message means
+ * itself when idle or when the WiFi goes. Bluetooth and cable have switches of their own, and stay as you left them. Files and photos are dealt with here (DeskShare); what any other message means
  * is up to JS (src/desk).
  */
 class DeskModule : Module() {
@@ -51,6 +51,8 @@ class DeskModule : Module() {
     DeskNearby(context, callers, { vault.keys().public }, { vault.nearby && vault.computers.isNotEmpty() }) { tell() }
   }
   private val nearby by nearbyMade
+
+  private val cable = DeskCable(callers) { vault.cable && vault.computers.isNotEmpty() }
 
   /** Computers on Bluetooth that asked for WiFi. */
   private val wantWifi = ConcurrentHashMap.newKeySet<String>()
@@ -87,6 +89,7 @@ class DeskModule : Module() {
         phone.shareCopies(false, null)
       }
       if (nearbyMade.isInitialized()) nearby.shutDown()
+      cable.stop()
       worker.execute {
         stop(null)
         callers.shutDown()
@@ -109,6 +112,18 @@ class DeskModule : Module() {
         nearby.refresh()
       }
     }
+
+    /** Whether paired computers may call by cable. Remembered. */
+    Function("setCable") { on: Boolean ->
+      worker.execute {
+        vault.cable = on
+        cable.refresh()
+        tell()
+      }
+    }
+
+    /** Leaf has started: picks the cable up again if it's on. */
+    Function("checkCable") { worker.execute { cable.refresh() } }
 
     /** Leaf has started, or something may have changed: picks Bluetooth up again if it's on. */
     Function("checkNearby") { nearby.refresh() }
@@ -198,6 +213,8 @@ class DeskModule : Module() {
       "problem" to problem,
       "nearby" to vault.nearby,
       "nearbyProblem" to if (nearbyMade.isInitialized()) nearby.problem else null,
+      "cable" to vault.cable,
+      "cableFailed" to cable.failed,
       "computers" to vault.computers.map {
         mapOf(
           "id" to it.id,
@@ -255,7 +272,7 @@ class DeskModule : Module() {
     idle?.cancel(false)
     idle = worker.schedule({
       val on = server
-      if (on != null) if (vault.computers.any { callers.isFast(it.key) }) waitIdle() else stop(null)
+      if (on != null) if (vault.computers.any { callers.isOn(it.key, DeskWay.WIFI) }) waitIdle() else stop(null)
     }, IDLE_MINUTES, TimeUnit.MINUTES)
   }
 
@@ -276,6 +293,7 @@ class DeskModule : Module() {
     override fun paired(computer: ByteArray, name: String) {
       vault.put(PairedComputer(computer, name, pairMay))
       nearby.refresh()
+      cable.refresh()
     }
 
     override fun connected(computer: ByteArray) {
@@ -292,6 +310,8 @@ class DeskModule : Module() {
       shares.remove(PairedComputer.idOf(computer))?.close()
       worker.execute {
         if (server != null) waitIdle()
+        // With nobody on a cable either, what you allowed for now is over.
+        else if (vault.computers.none { callers.isFast(it.key) }) gate.clear()
         tell()
       }
     }
@@ -332,6 +352,7 @@ class DeskModule : Module() {
     gate.forget(id)
     wantWifi.remove(id)
     nearby.refresh()
+    cable.refresh()
     tell()
   }
 

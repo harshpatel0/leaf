@@ -16,6 +16,11 @@ export const setDeskNearby = (on: boolean): void => DeskModule.setNearby(on);
 /** Picks Bluetooth up again if it's switched on: as Leaf starts, or after you've allowed it. */
 export const checkDeskNearby = (): void => DeskModule.checkNearby();
 
+/** Whether paired computers may call by cable. Remembered. */
+export const setDeskCable = (on: boolean): void => DeskModule.setCable(on);
+/** Picks the cable up again if it's switched on, as Leaf starts. */
+export const checkDeskCable = (): void => DeskModule.checkCable();
+
 /** Asks for what Android calls "Nearby devices". Before Android 12 there's nothing to ask. */
 export async function askDeskNearby(): Promise<boolean> {
   if (Number(Platform.Version) < 31) return true;

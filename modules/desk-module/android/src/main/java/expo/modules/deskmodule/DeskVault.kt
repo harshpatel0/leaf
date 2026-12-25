@@ -59,6 +59,11 @@ class DeskVault(context: Context) {
     get() = prefs.getBoolean("nearby", false)
     set(on) = prefs.edit().putBoolean("nearby", on).apply()
 
+  /** Whether they may call by cable. Off until you say so. */
+  var cable: Boolean
+    get() = prefs.getBoolean("cable", false)
+    set(on) = prefs.edit().putBoolean("cable", on).apply()
+
   @get:Synchronized
   val computers: List<PairedComputer>
     get() {

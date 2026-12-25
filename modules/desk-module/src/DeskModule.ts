@@ -9,6 +9,8 @@ declare class DeskModule extends NativeModule<DeskModuleEvents> {
   stop(): void;
   setNearby(on: boolean): void;
   checkNearby(): void;
+  setCable(on: boolean): void;
+  checkCable(): void;
   /** Turns the server on and lets in the computer whose QR code held these. False when they aren't a code. */
   pair(key: string, secret: string, may: DeskPermission[]): boolean;
   cancelPairing(): void;

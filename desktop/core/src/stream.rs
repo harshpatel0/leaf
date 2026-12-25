@@ -3,7 +3,11 @@
 
 use std::{collections::VecDeque, io};
 
-use tokio::sync::mpsc;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+    sync::mpsc,
+};
 
 use crate::channel::{bad, FRAME};
 
@@ -44,18 +48,54 @@ impl Pieces {
 
     fn add(&mut self, piece: &[u8]) -> io::Result<()> {
         self.arriving.extend_from_slice(piece);
-        while let Some((length, rest)) = self.arriving.split_first_chunk::<4>() {
-            let length = u32::from_be_bytes(*length) as usize;
-            if length == 0 || length > FRAME {
-                return Err(bad("not a frame"));
-            }
-            if rest.len() < length {
-                break;
-            }
-            self.frames.push_back(rest[..length].to_vec());
-            self.arriving.drain(..4 + length);
+        while let Some(frame) = take(&mut self.arriving)? {
+            self.frames.push_back(frame);
         }
         Ok(())
+    }
+}
+
+/// The first frame in there, once all of it is.
+fn take(arriving: &mut Vec<u8>) -> io::Result<Option<Vec<u8>>> {
+    let Some((length, rest)) = arriving.split_first_chunk::<4>() else { return Ok(None) };
+    let length = u32::from_be_bytes(*length) as usize;
+    if length == 0 || length > FRAME {
+        return Err(bad("not a frame"));
+    }
+    if rest.len() < length {
+        return Ok(None);
+    }
+    let frame = rest[..length].to_vec();
+    arriving.drain(..4 + length);
+    Ok(Some(frame))
+}
+
+/// By cable: the same frames, on a connection that adb carries.
+pub(crate) struct Cable {
+    stream: TcpStream,
+    arriving: Vec<u8>,
+}
+
+impl Cable {
+    pub fn new(stream: TcpStream) -> Self {
+        Self { stream, arriving: Vec::new() }
+    }
+
+    pub async fn send(&mut self, frame: &[u8]) -> io::Result<()> {
+        let length = u32::try_from(frame.len()).map_err(bad)?;
+        self.stream.write_all(&[&length.to_be_bytes()[..], frame].concat()).await
+    }
+
+    /// Safe to stop waiting for at any point.
+    pub async fn next(&mut self) -> io::Result<Vec<u8>> {
+        loop {
+            if let Some(frame) = take(&mut self.arriving)? {
+                return Ok(frame);
+            }
+            if self.stream.read_buf(&mut self.arriving).await? == 0 {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
+        }
     }
 }
 
@@ -71,6 +111,22 @@ mod tests {
         let mut from = Pieces::new(out, silent, 20);
         let mut to = Pieces::new(unused, carried, 20);
         let frames = [vec![1], vec![2; 15], vec![3; 16], vec![4; 17], vec![5; FRAME]];
+        for frame in &frames {
+            from.send(frame).await.unwrap();
+        }
+        for frame in &frames {
+            assert_eq!(&to.next().await.unwrap(), frame);
+        }
+        drop(from);
+        assert!(to.next().await.is_err());
+    }
+
+    #[tokio::test]
+    async fn frames_go_by_cable() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (near, far) = tokio::join!(TcpStream::connect(listener.local_addr().unwrap()), listener.accept());
+        let (mut from, mut to) = (Cable::new(near.unwrap()), Cable::new(far.unwrap().0));
+        let frames = [vec![1], vec![2; 5000], vec![3; FRAME]];
         for frame in &frames {
             from.send(frame).await.unwrap();
         }

@@ -1,6 +1,7 @@
 //! What the window can ask for, a file for each feature. Each command is also listed in main.rs, and in `Commands` in
 //! ui/link/host.ts.
 
+pub mod cable;
 pub mod copies;
 pub mod files;
 pub mod guard;

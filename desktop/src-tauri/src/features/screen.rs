@@ -92,6 +92,13 @@ pub struct Screens {
     unlocking: tokio::sync::Mutex<()>,
 }
 
+impl Screens {
+    /// One for all of LeafDesk, so what it started is stopped once.
+    pub fn adb(&self) -> Adb {
+        self.adb.clone()
+    }
+}
+
 fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
     what.lock().unwrap_or_else(|e| e.into_inner())
 }

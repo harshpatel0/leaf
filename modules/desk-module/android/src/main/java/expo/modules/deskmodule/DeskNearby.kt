@@ -70,7 +70,7 @@ class DeskNearby(private val context: Context, private val callers: DeskCallers,
   }
 
   private inner class Wire(val device: BluetoothDevice) : DeskWire {
-    override val fast = false
+    override val way = DeskWay.BLUETOOTH
     val stream = DeskStream()
 
     @Volatile

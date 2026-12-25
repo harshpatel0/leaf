@@ -162,7 +162,7 @@ impl Adb {
     }
 
     /// Opens something on a phone: what comes after is between it and the caller.
-    pub(crate) async fn open(&self, serial: &str, service: &str) -> Outcome<TcpStream> {
+    pub async fn open(&self, serial: &str, service: &str) -> Outcome<TcpStream> {
         timeout(QUICK, async {
             let mut stream = self.call().await?;
             say(&mut stream, &format!("host:transport:{serial}")).await?;
@@ -229,6 +229,12 @@ impl Adb {
         let mut phones: Vec<Found> = found.into_values().collect();
         phones.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.hardware.cmp(&b.hardware)));
         Ok(phones)
+    }
+
+    /// What adb calls each phone that's on a cable and allows this computer.
+    pub async fn on_cable(&self) -> Outcome<Vec<String>> {
+        let said = self.ask("host:devices-l", QUICK).await?;
+        Ok(read_devices(&said).into_iter().filter(|(serial, state, _)| *state == State::Ready && !is_wireless(serial)).map(|(serial, ..)| serial).collect())
     }
 
     /// Phones with wireless debugging on, and those waiting to be paired.
