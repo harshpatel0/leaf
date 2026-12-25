@@ -6,6 +6,7 @@ Checked against `leafdesk` at `cda38d2` and custom cards at 1.17.0 (`e13cf11`), 
 
 Each part below is marked as **decided** (what was asked for) or **suggested** (a way to do it, open to change).
 
+- [Where LeafDesk is](#where-leafdesk-is)
 - [What was decided](#what-was-decided)
 - [What this changes](#what-this-changes)
 - [Leaf as a card server](#leaf-as-a-card-server)
@@ -16,6 +17,30 @@ Each part below is marked as **decided** (what was asked for) or **suggested** (
 - [What has to be built](#what-has-to-be-built)
 - [Still to decide](#still-to-decide)
 - [How to check it](#how-to-check-it)
+
+## Where LeafDesk is
+
+What its session says it has, on 25 December 2026. It's on the `leafdesk` branch but not committed, and I haven't seen the code.
+
+| Part | State |
+|---|---|
+| Drawing custom cards with `RemoteWidget.tsx`, `Parts.tsx`, `answers.ts` and `places.ts` as they are | Working in a browser with a made-up phone |
+| Asking the phone: `ask` with `card` or `cardPicture`, answered in JS, by card id | Built. Only `render`, `page`, `more`, `options` and `event`, and `event` needs `edit` |
+| Asking servers directly, in Rust | Built, tried on small local servers |
+| Falling back to the phone | Built, but its test hasn't passed yet |
+| Access keys on a computer | Not built. Cards with a key go through the phone |
+| Any of it on a real phone | Not tried. Android may pause JS timers in the background, so Leaf's own time limits may not run |
+
+**It differs from this plan in two ways.** After a direct tap, the computer sends the phone only the new `state`, and any changed settings as an `edit`, instead of the whole answer. And a server that can't be reached is left for 10 minutes before it's asked directly again.
+
+**Built-in cards:** LeafDesk's session was told they'd be XML too, and has written `calendar`, `screentime` and `dictionary` that way, in a commit of their own. This plan has them as data. That needs a yes or no from the user before merging.
+
+**When merging:**
+
+- `ask.ts` is split there into `carry.ts`, `question.ts` and itself, and `imageUrl` is in `address.ts`.
+- `images.ts` changed on both sides. Keep the retrying `load` from here, and `pictureFile.ts` from there.
+- A source's `image` has to be added to `DeskSource` in `src/desk/format.ts`.
+- `bun run test` hasn't been run against any of it.
 
 ## What was decided
 
