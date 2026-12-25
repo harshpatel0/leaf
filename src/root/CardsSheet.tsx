@@ -1,6 +1,6 @@
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { useRootSheetStore, useRootStore } from '@/data/rootStore';
+import { useRootSheetStore, useRootStore, type WidgetType } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
@@ -17,7 +17,8 @@ export function CardsSheet() {
   const open = useRootSheetStore((state) => state.cardsOpen);
   const setOpen = useRootSheetStore((state) => state.setCardsOpen);
   const cards = useRootStore((state) => state.cards);
-  const disabled = useRootStore((state) => state.disabledWidgets);
+  // Remote cards have their own switch (Settings → Backup & advanced).
+  const disabled: WidgetType[] = useRootStore((state) => state.disabledWidgets).filter((type) => type !== 'remote');
   const archived = useRootStore((state) => state.archived);
   const colors = useColors();
   const fonts = useFontFamily();

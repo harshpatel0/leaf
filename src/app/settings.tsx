@@ -30,6 +30,7 @@ import {
   Shapes,
   Shrink,
   Compass,
+  Globe,
   History,
   Database,
   Power,
@@ -71,6 +72,7 @@ import {
 } from "@/components/settings/DrawerPositionSheet";
 import { HapticsSheet } from "@/components/settings/HapticsSheet";
 import { ConnectionLogSheet } from "@/components/settings/ConnectionLogSheet";
+import { confirmRemoteCards, RemoteCardsSheet } from "@/components/settings/RemoteCardsSheet";
 import { SleepCardsSheet } from "@/components/settings/SleepCardsSheet";
 import { HiddenAppsSheet } from "@/components/settings/HiddenAppsSheet";
 import { LiveHiddenSheet } from "@/components/settings/LiveHiddenSheet";
@@ -116,6 +118,7 @@ import { useAssistantSheet, useAssistantStore, type PullDownMode } from "@/assis
 import { embeddingState, setEmbeddingModel } from "@/native/assistant";
 import { isWidgetEnabled } from "@/root/registry";
 import { toast } from "@/ui/toast";
+import { useRemoteStore } from "@/external/store";
 import { CardSettingsPane } from "@/root/CardFrame";
 import { BlurOverlay, PressableSurface, Surface } from "@/ui/Surface";
 
@@ -140,6 +143,7 @@ type SheetId =
   | "cardData"
   | "pauseIdle"
   | "sleepCards"
+  | "remoteCards"
   | "connectionLog";
 
 /** "manage" is a sub-page of Cards & data, so it isn't in PAGES (the list on the front). */
@@ -417,7 +421,9 @@ export default function SettingsScreen() {
   const liveHiddenCount = useUiStore(
     (state) => state.liveHiddenPackages.length,
   );
-  const disabledCards = useRootStore((state) => state.disabledWidgets.length);
+  const disabledCards = useRootStore((state) => state.disabledWidgets.filter((type) => type !== "remote").length);
+  const remoteOn = useRemoteStore((state) => state.enabled);
+  const remoteServers = useRemoteStore((state) => state.servers.length);
   const assistantOn = useAssistantStore((state) => state.enabled);
   const naasChosen = useAssistantStore((state) => state.naas);
   const assistantSearch = useAssistantStore((state) => state.replaceSearch);
@@ -968,6 +974,17 @@ export default function SettingsScreen() {
             value={disabledCards === 0 ? "All on" : `${disabledCards} off`}
             onPress={() => useRootSheetStore.getState().setCardsOpen(true)}
           />
+          {remoteOn ? (
+            <Row
+              variant="nav"
+              icon={<Globe size={18} color={colors.textMuted} />}
+              label="Remote cards"
+              description="Add cards from a server by its address, and choose which ones Leaf offers"
+              keywords="remote cards server url address add external json"
+              value={remoteServers === 0 ? "None" : `${remoteServers} server${remoteServers === 1 ? "" : "s"}`}
+              onPress={() => setSheet("remoteCards")}
+            />
+          ) : null}
 
           <Row
             variant="nav"
@@ -1274,6 +1291,15 @@ export default function SettingsScreen() {
             value={connectionLog ? "On" : "Off"}
             onPress={() => setSheet("connectionLog")}
           />
+          <Row
+            variant="toggle"
+            icon={<Globe size={18} color={colors.textMuted} />}
+            label="Remote cards"
+            description="Let Leaf show cards that come from a server · add them in Cards & data"
+            keywords="remote cards server url external json advanced developer"
+            value={remoteOn}
+            onValueChange={(on) => (on ? confirmRemoteCards() : useRemoteStore.getState().setEnabled(false))}
+          />
 
             </>
           ) : null}
@@ -1531,6 +1557,7 @@ export default function SettingsScreen() {
         onClose={closeSheet}
       />
       <CardDataSheet visible={sheet === "cardData"} onClose={closeSheet} />
+      <RemoteCardsSheet visible={sheet === "remoteCards"} onClose={closeSheet} />
     </SafeAreaView>
   );
 }

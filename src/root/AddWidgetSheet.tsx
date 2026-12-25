@@ -4,7 +4,11 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRootSheetStore, useRootStore } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { hostOf } from '@/external/address';
+import { NamedIcon } from '@/external/NamedIcon';
+import { useRemoteStore } from '@/external/store';
 import { useEnabledWidgets, WIDGETS } from '@/root/registry';
+import { newRemoteCard } from '@/root/widgets/RemoteWidget';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface } from '@/ui/Surface';
 
@@ -14,6 +18,8 @@ export function AddWidgetSheet() {
   const setOpen = useRootSheetStore((state) => state.setAddWidgetOpen);
   const cards = useRootStore((state) => state.cards);
   const enabledWidgets = useEnabledWidgets();
+  const remoteOn = useRemoteStore((state) => state.enabled);
+  const servers = useRemoteStore((state) => state.servers);
   const colors = useColors();
   const fonts = useFontFamily();
 
@@ -47,6 +53,36 @@ export function AddWidgetSheet() {
             </PressableSurface>
           );
         })}
+        {/* Cards from servers you've added: which server is always said. */}
+        {remoteOn
+          ? servers.flatMap((server) =>
+              server.cards
+                .filter((info) => server.on.includes(info.kind))
+                .map((info) => (
+                  <PressableSurface
+                    key={`${server.id}:${info.kind}`}
+                    material="inset"
+                    radius={18}
+                    style={styles.row}
+                    onPress={() => {
+                      useRootStore.getState().addCard('remote', newRemoteCard(server, info));
+                      setOpen(false);
+                    }}
+                  >
+                    <NamedIcon name={info.icon} size={22} color={colors.text} />
+                    <View style={styles.text}>
+                      <Text style={[styles.name, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
+                        {server.titles[info.kind] ?? info.title}
+                      </Text>
+                      <Text style={[styles.sub, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
+                        {`From ${hostOf(server.url)}`}
+                      </Text>
+                    </View>
+                    <Plus size={18} color={colors.textMuted} />
+                  </PressableSurface>
+                )),
+            )
+          : null}
         {/* Real Android widgets from other apps - their own picker. */}
         <PressableSurface
           material="inset"

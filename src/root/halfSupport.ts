@@ -6,5 +6,6 @@ import { WIDGETS } from '@/root/registry';
  * out at whatever width it's given; the width a provider declares is only where it's first placed.)
  */
 export function supportsHalf(card: RootCard): boolean {
-  return !!WIDGETS[card.type].half;
+  const { half } = WIDGETS[card.type];
+  return typeof half === 'function' ? half(card) : !!half;
 }

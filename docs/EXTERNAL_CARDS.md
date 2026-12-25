@@ -1,6 +1,6 @@
 # External cards
 
-**Status: agreed 2026-12-25. Step 1 (section 9) is being built.**
+**Status: agreed 2026-12-25. Step 1 (section 9: remote cards over `https`) is written but not yet tried on a phone. Access keys, plain `http` and app cards are not built.** To try it: `tools/remote-cards/server.ts`.
 
 Cards on Root whose content comes from outside Leaf. The outside describes the card in JSON; Leaf draws it with its own parts and styles.
 
@@ -38,7 +38,6 @@ Every request is a JSON object with `ask`:
   "kind": "parcels",
   "view": "expanded",
   "width": "full",
-  "theme": "dark",
   "locale": "en-AU",
   "timeZone": "Australia/Perth",
   "settings": { "postcode": "6000", "showDelivered": false },
@@ -53,8 +52,7 @@ Every request is a JSON object with `ask`:
 | `card` | A random id for this one card. Never a device or user id, and different for every card |
 | `kind` | Which of the source's cards this is |
 | `view` | `collapsed`, `expanded` or `fullscreen` |
-| `width` | `full` or `half`. `half` is always `collapsed` |
-| `theme` | `dark` or `light`: only for choosing between two images |
+| `width` | `full` or `half` (about 150 to 190 dp: one idea, big numbers) |
 | `settings` | Current values of the fields the source defined |
 | `state` | The `state` from the last answer, unchanged; null the first time |
 | `event` | Only with `ask: "event"` |
@@ -76,7 +74,6 @@ There is no `settings` view: Leaf draws settings itself from the fields in secti
       "icon": "package",
       "about": "What's on its way, from your home server.",
       "half": true,
-      "fullscreen": false,
       "settings": [
         { "key": "postcode", "type": "text", "label": "Postcode", "default": "" },
         { "key": "showDelivered", "type": "switch", "label": "Show delivered", "default": false }
@@ -87,7 +84,7 @@ There is no `settings` view: Leaf draws settings itself from the fields in secti
 }
 ```
 
-Servers and apps answer the same way, with one card or several (at most 20). `name` is the source's own name. Each card needs only `kind` and `title`; `kind` never changes once published, because saved cards point at it. `icon` is a name from Leaf's icon list; an unknown name gets the default. `half` and `fullscreen` say whether those are offered.
+Servers and apps answer the same way, with one card or several (at most 20). `name` is the source's own name. Each card needs only `kind` and `title`; `kind` never changes once published, because saved cards point at it. `icon` is a name from Leaf's icon list; an unknown name gets the default. `half` says whether the card can be half width. Every card can be full screen.
 
 If a later description no longer lists a `kind`, its cards say so and offer to remove themselves.
 
@@ -112,7 +109,7 @@ If a later description no longer lists a `kind`, its cards say so and offer to r
 | `title` | Optional. A title the user typed always wins |
 | `summary` | One line for the pinned strip on Tiles |
 | `state` | Optional text Leaf hands back next time: which tab, which page. Not for secrets |
-| `refreshAfter` | Seconds until Leaf may ask again. Without it, Leaf asks only when Root is next shown, and by the refresh button |
+| `refreshAfter` | Seconds until Leaf may ask again. Without it, Leaf asks only when Root is next shown (at most once a minute), and by the refresh button |
 | `message` | Optional short toast, such as "Marked as collected" |
 | `body` | One part (section 2) |
 
@@ -130,7 +127,7 @@ Any part can have `id` (keeps its place and typed text between answers) and `hid
 | `list` | `items` | Each: `title`, `detail`, `trailing`, `icon`, `action`, `value` |
 | `button` | `text`, `icon`, `kind`, `action`, `value`, `confirm` | `kind`: `main`, `plain`, `danger`. `confirm`: a question Leaf asks first |
 | `link` | `text`, `url` | Rules in section 6 |
-| `input` | `id`, `label`, `placeholder`, `keyboard`, `action` | Typed text stays in Leaf until an `action` is sent. No password type |
+| `input` | `id`, `label`, `placeholder`, `value`, `keyboard`, `action` | `id` required. Typed text stays in Leaf until an `action` is sent, and goes back to `value` once one works. `keyboard`: `text`, `number`, `email`, `url`. No password type |
 | `switch` | `label`, `on`, `action` | Sends `value: true` or `false` |
 | `progress` | `value` 0 to 1, `tone` | Leaf animates between values |
 | `time` | `at` (epoch ms), `show`, `style` | `show`: `countdown`, `ago`, `clock`. Leaf does the ticking |
@@ -144,6 +141,7 @@ Named values:
 - `align`: `start` (default), `centre`, `end`, `spread` (rows only)
 - icon `size`: `small`, `medium` (default), `large`
 - image `shape`: `card` (default), `round`, `plain`
+- icons: the names in `src/external/icons.ts`
 
 An unknown value falls back to its default. Charts and maps are left out of version 1.
 
@@ -196,11 +194,11 @@ Adding makes a card available in Add widget. Putting it on Root is a separate st
    > Anyone can run one, and Leaf can't check what it shows. The server sees your internet address, when you use the card, and what you tap, type and set on it. Never type a password into a remote card. Only add addresses you trust.
    > **Cancel** / **Turn on**
 
-2. **Settings → Cards → Add a remote card** appears. Paste the URL.
+2. **Settings → Cards & data → Remote cards** appears. Paste the URL under Add a remote card.
 3. Leaf asks for `describe` and lists the cards the server offers, all ticked, each with its title filled in. Titles can be changed, and each card can be previewed (a `render`).
-4. **Add.** The ticked cards are in Add widget. The others can be switched on later in **Settings → Cards**, without the URL.
+4. **Add.** The ticked cards are in Add widget. The others can be switched on later in the same place, without the URL.
 
-- If the server answers 401, Leaf shows an **Access key** field and tries again. The key is sent as `Authorization: Bearer …`.
+- If the server answers 401, Leaf shows an **Access key** field and tries again. The key is sent as `Authorization: Bearer …`. (Step 2. Until then Leaf says it can't send one.)
 - If there is no answer, or it isn't a Leaf card, Leaf says which, and nothing is added.
 - The server's host name always shows in small text on the card, its settings, its preview and in full screen. A source can't change or hide it.
 - Turning Remote cards off stops every request and hides the cards. They come back, with their settings, when it is turned on again.
@@ -243,11 +241,11 @@ An answer over a limit or that doesn't parse is a failed answer. It never crashe
 
 **When it fails.** Leaf keeps the last good card and adds "Updated 20 min ago", with a reason and Try again. The last good card is saved, so it shows at once on the next start.
 
-**Addresses.** `https` only. Plain `http` is allowed only for a home network address (`10.*`, `172.16.*` to `172.31.*`, `192.168.*`, `*.local`), only after a switch on that card saying others on the network could read or change it. An access key is never sent over plain `http`.
+**Addresses.** `https` only. Plain `http` is allowed only for a home network address (`10.*`, `172.16.*` to `172.31.*`, `192.168.*`, `*.local`), only after a switch for that server saying others on the network could read or change it. An access key is never sent over plain `http`.
 
-**Redirects.** A redirect to another host counts as a failure, and Leaf shows the new address so it can be added on purpose.
+**Redirects.** Never followed, so nothing reaches a server that wasn't added. One counts as a failure, and Leaf shows the new address so it can be added on purpose.
 
-**Images.** From a server: the same origin as the card's URL. From an app: the app's own `content://` authority. Never `file://` or another app's. No access key is sent with image requests, so a private image needs its own unguessable URL.
+**Images.** From a server: the same host as the card's URL (a path on its own will do), as PNG, JPEG, WebP or GIF. Leaf fetches them itself, because the image loader follows redirects and has no size limit. From an app: the app's own `content://` authority. Never `file://` or another app's. No access key is sent with image requests, so a private image needs its own unguessable URL.
 
 **Links.** `https` only. Leaf shows the full host and asks before opening the browser. No `intent:`, `tel:` or app links.
 
@@ -255,7 +253,7 @@ An answer over a limit or that doesn't parse is a failed answer. It never crashe
 
 **Leaf Assistant.** It can open an external card by name. It doesn't read the contents or send events: text from a source must not be able to steer it.
 
-**Backups.** The URL, title, settings and card go in a backup. Access keys and app trust don't: a restored phone asks for both again.
+**Backups.** The URL, title and settings go in a backup; the last answer doesn't. Access keys and app trust don't: a restored phone asks for both again.
 
 ## 7. How requests are carried
 
@@ -303,9 +301,10 @@ Within a version, fields, parts and values are only ever added. Unknown ones are
 
 ## 9. Fitting it into Leaf
 
-- One new `WidgetType`, `external`, whose card data holds the source, kind, settings, `state` and last good card. `registry.ts` stays a fixed list; the picker adds one entry for each card that is set up.
+- A `WidgetType` for each source: `remote` now, another for apps, so each can be switched off on its own. The card's data holds the server, kind and settings. `registry.ts` stays a fixed list; Add widget adds one entry for each card that is set up.
+- The last answer and its `state` are saved apart from the card (`answers.ts`), because Leaf Assistant searches card data.
 - A new persisted store holds the servers, the cards switched on from each, and trusted apps.
-- `src/external/`: `format.ts` (types and the parser every answer goes through; no imports, like `transtrack/feed.ts`), `ask.ts` (limits, timeouts, failures), `sources/remote.ts`, `sources/app.ts`, `parts/` (one component per part).
+- `src/external/`: `format.ts` (types and the parser every answer goes through; no imports, like `transtrack/feed.ts`), `ask.ts` (requests within the limits), `answers.ts` (what was last said, and when to ask again), `store.ts` (servers), `Parts.tsx` (draws the parts). The card itself is `src/root/widgets/RemoteWidget.tsx`.
 - Every request goes in the Connection log, without bodies or keys.
 - `pruneRemovedCards.ts` must leave `external` cards alone when their source is only missing.
 
@@ -315,11 +314,9 @@ Within a version, fields, parts and values are only ever added. Unknown ones are
 2. **Access keys and home network `http`.** Both need a new build: keys need encrypted storage (Leaf's normal storage is neither encrypted nor left out of backups), and release builds block plain `http` altogether, so it has to be allowed in the manifest and then limited by Leaf's own check.
 3. **App cards:** a new native module, the trust flow, and a simple TransTrack card as the test. TransTrack's own card stays.
 
-### To check before step 1
+### Checked for step 1
 
-- That the fetch used can stop an answer at the size limit while it is still arriving, not after.
-- How redirects behave: if they can only be seen afterwards, the request has already reached the new host. Then either do them natively or say so in the warning.
-- That the image loader can be held to the same origin and size limits, redirects included.
+Read in Expo 57's source, not yet seen on a phone: `expo/fetch` can refuse to follow a redirect, and gives an answer piece by piece, so one that is too big is stopped while it arrives. That is why `ask.ts` imports it by name.
 
 ## 10. Decisions
 

@@ -39,6 +39,7 @@ One name per thing, in UI copy, code comments, commits and chat. Agreed 2026-11-
 | **Pinned card** | A Root card shown as a strip in the pinned strip | `pinnedStore` |
 | **Expanded / collapsed** | A Root card open or folded to its title | `card.collapsed` |
 | **Full screen card** | A Root card given the whole screen | `CardFrame` fullscreen |
+| **Remote card** | A Root card described by a server you've added | `RemoteWidget`, `src/external/` |
 | **Live card** | The Root card for live notifications (downloads, timers, rides) | |
 
 ## At a Glance

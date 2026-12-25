@@ -569,6 +569,9 @@ function readCard(card: RootCard, intent: string): Reply {
       const rough = fix.accuracy != null && fix.accuracy > 150;
       return reply(intent, def.summary(card), { lines: fix.accuracy != null ? [`Accurate to about ${Math.round(fix.accuracy)} m${rough ? ' - that’s only approximate' : ''}`] : [], ...base, act: rough ? preciseAct() : null });
     }
+    // What a server writes isn't the assistant's to repeat: it only finds the card.
+    case 'remote':
+      return reply(intent, `${title} is a remote card. Open it to see what it says.`, base);
     default:
       break;
   }

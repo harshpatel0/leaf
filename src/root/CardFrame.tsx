@@ -20,6 +20,7 @@ import { CARD_HOLD_CLAIM_MS, CardGestureContext, CardHoldGuardContext } from '@/
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
 import { isHalf, usePairStore } from '@/root/halfPairs';
+import { supportsHalf } from '@/root/halfSupport';
 import { WidthRow } from '@/root/WidthRow';
 import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
 import { Chip, ChipRow, SettingRow, SmallButton, useSaveOnClose } from '@/root/settingsParts';
@@ -345,7 +346,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
   };
   const title = cardTitle(card);
   // Half a row wide (and not full screen): the widget lays itself out narrow, and the title shrinks to fit.
-  const narrow = !!def.half && isHalf(card);
+  const narrow = supportsHalf(card) && isHalf(card);
   const switchOff = () => {
     close();
     setFullscreen(false);
@@ -534,6 +535,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
                   update={update}
                   toggleExpanded={toggleExpanded}
                   openFullscreen={() => setFullscreen(true)}
+                  openSettings={() => setShowSettings(true)}
                 />
               )}
             </CardHoldGuardContext.Provider>
