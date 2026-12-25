@@ -3,22 +3,49 @@ import { useUiStore } from '@/data/uiStore';
 import type { DeskLook } from '@/desk/format';
 
 import type { WindowFeature } from '../link/feature';
+import { ask, keepSoon } from '../link/link';
 
-let latest: DeskLook | null = null;
+interface Worn {
+  look: DeskLook;
+  /** The picture behind everything, and which it is. */
+  picture: { of: string; uri: string } | null;
+}
 
-function wear(next: DeskLook) {
-  latest = next;
-  const { seed, ...ui } = next;
+let worn: Worn | null = null;
+
+function wear(next: Worn) {
+  worn = next;
+  const { seed, wallpaper, ...ui } = next.look;
   useUiStore.setState(ui);
+  const photoUri = next.picture && next.picture.of === wallpaper ? next.picture.uri : null;
+  // Leaf's store forgets the colour along with a picture, so it's said again after.
+  useBackgroundStore.setState({ source: photoUri ? 'photo' : 'none', photoUri, seed });
   useBackgroundStore.setState({ seed });
 }
 
-/** Leaf's theme, accent and font. */
+async function fetchPicture(of: string) {
+  const { type, data } = await ask('image', { uri: of });
+  if (worn?.look.wallpaper !== of) return;
+  wear({ look: worn.look, picture: { of, uri: `data:${type};base64,${data}` } });
+  keepSoon();
+}
+
+/** Leaf's theme, accent, font and the picture behind it all. */
 export const look: WindowFeature = {
   name: 'look',
-  hear: { hello: (message) => wear(message.look) },
-  keep: () => latest,
+  hear: {
+    hello: ({ look: next }) => {
+      wear({ look: next, picture: worn?.picture ?? null });
+      // Without it, LeafDesk is as Leaf is with no picture.
+      if (next.wallpaper && worn?.picture?.of !== next.wallpaper) fetchPicture(next.wallpaper).catch(() => {});
+    },
+  },
+  clear: () => {
+    worn = null;
+  },
+  keep: () => worn,
   restore: (kept) => {
-    if (kept) wear(kept as DeskLook);
+    // Kept by a LeafDesk from before pictures otherwise.
+    if (kept && typeof kept === 'object' && 'look' in kept) wear(kept as Worn);
   },
 };

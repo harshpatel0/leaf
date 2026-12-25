@@ -1,3 +1,4 @@
-import { absent, later } from './none';
+import { absent } from './none';
+import { call } from './phone';
 
-export default absent({ hasUsageAccess: later(false), getUsageMinutes: later({}) });
+export default absent({ hasUsageAccess: () => call('usage.access'), getUsageMinutes: (packages: string[], since: number) => call('usage.minutes', packages, since) });

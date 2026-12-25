@@ -10,10 +10,16 @@ const file = (name) => ({ type: 'sourceFile', filePath: path.join(shims, name) }
 const STAND_INS = {
   '@/root/widgets/notes/NoteEditor': 'NoteEditor.tsx',
   '@/ui/Portal': 'Portal.tsx',
+  '@/ui/Sheet': 'Sheet.tsx',
   '@/ui/toast': 'toast.ts',
   '@/external/carry': 'carry.ts',
   '@/external/pictureFile': 'pictureFile.ts',
+  'expo-image': 'image.tsx',
+  'expo-calendar': 'calendar.ts',
+  'expo-location': 'location.ts',
+  'expo-intent-launcher': 'intent-launcher.ts',
   'expo-linking': 'linking.ts',
+  'expo-router': 'router.ts',
   'react-native-mmkv': 'mmkv.ts',
   'frost-module': 'frost-module.tsx',
   'react-native-launcher-kit': 'launcher-kit.ts',
@@ -23,7 +29,9 @@ const STAND_INS = {
 config.watchFolders = [...(config.watchFolders ?? []), path.join(__dirname, '..', 'src'), path.join(__dirname, '..', 'assets')];
 const resolve = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, name, platform) => {
-  if (STAND_INS[name]) return file(STAND_INS[name]);
+  // A stand-in may build on what it stands in for.
+  const inside = context.originModulePath.startsWith(shims);
+  if (STAND_INS[name] && !inside) return file(STAND_INS[name]);
   if (/^[a-z-]+-module$/.test(name)) return file(`${name}.ts`);
   return (resolve ?? context.resolveRequest)(context, name, platform);
 };

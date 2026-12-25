@@ -13,6 +13,9 @@ class DeskGate(private val always: (String) -> Boolean, private val onChange: ()
   @Synchronized
   fun of(computer: String): State = if (always(computer)) State.ALWAYS else states[computer] ?: State.NONE
 
+  /** Whether you've said yes already. */
+  fun isOpen(computer: String): Boolean = of(computer).let { it == State.YES || it == State.ALWAYS }
+
   /** Lets a computer through, or asks you and refuses it for now. Once you've said no, it can't ask again. */
   fun check(computer: String) {
     val (state, new) = synchronized(this) {

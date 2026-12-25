@@ -1,112 +1,153 @@
-import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Download, Eye, RefreshCw } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import type { DeskPhoto } from '@/desk/format';
+import type { DeskAlbum, DeskPhoto } from '@/desk/format';
 import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
 import { Surface } from '@/ui/Surface';
 
-import { Button } from '../../parts/Button';
-import { sizeText } from '../../parts/size';
+import { Portal } from '../../../shims/Portal';
+import { Endless } from '../../parts/Endless';
+import { IconButton } from '../../parts/IconButton';
+import { openMenu } from '../../parts/Menu';
+import { Still } from '../../parts/Still';
 import { Trouble } from '../../parts/Trouble';
+import { Viewer } from '../../parts/Viewer';
 import { Faint, Title } from '../../parts/Words';
 import { getFile } from '../transfers';
 
-import { more, openPhoto, picture, refresh, usePhotos } from '.';
+import { viewed } from './show';
+import { Thumb } from './Thumb';
 
-const SMALL = 256;
-const LARGE = 1600;
+import { more, openAlbum, refresh, usePhotos } from './store';
+
+const WIDE = 820;
 
 export function Photos() {
-  const { list, before, loading, problem, open } = usePhotos();
+  const { list, albums, album, before, loading, problem } = usePhotos();
+  const [open, setOpen] = useState<string | null>(null);
+  const { width } = useWindowDimensions();
   useEffect(() => {
-    if (!usePhotos.getState().list) void more();
+    if (!usePhotos.getState().list) void refresh();
   }, []);
+  const months = useMemo(() => byMonth(list ?? []), [list]);
 
+  const wide = width >= WIDE;
   const at = list?.findIndex((p) => p.id === open) ?? -1;
-  if (list && at >= 0) return <Viewer photo={list[at]} newer={list[at - 1]} older={list[at + 1]} />;
+  const name = albums.find((a) => a.id === album)?.name ?? 'All photos';
   return (
-    <>
-      {list ? (
-        <View style={styles.row}>
-          <Button label="Refresh" onPress={refresh} />
-        </View>
+    <View style={[styles.page, wide && styles.beside]}>
+      {albums.length > 0 ? (
+        <Surface material="card" radius={26} style={wide ? styles.albums : undefined}>
+          <ScrollView horizontal={!wide} contentContainerStyle={wide ? styles.tall : styles.flat}>
+            <Album name="All photos" cover={albums[0].cover} chosen={album === null} wide={wide} onPress={() => openAlbum(null)} />
+            {albums.map((a) => <Album key={a.id} {...a} chosen={a.id === album} wide={wide} onPress={() => openAlbum(a.id)} />)}
+          </ScrollView>
+        </Surface>
       ) : null}
-      {list?.length === 0 ? <Faint>There are no photos on your phone.</Faint> : null}
-      <View style={styles.grid}>{list?.map((p) => <Thumb key={p.id} photo={p} />)}</View>
-      {problem ? <Trouble message={problem} onRetry={() => void more()} /> : null}
-      {loading ? <Faint>Loading…</Faint> : null}
-      {before && !loading && !problem ? (
-        <View style={styles.row}>
-          <Button label="Show more" onPress={() => void more()} />
+      <Surface material="card" radius={26} style={styles.fill}>
+        <View style={styles.top}>
+          <View style={styles.fill}>
+            <Title>{name}</Title>
+          </View>
+          <IconButton Icon={RefreshCw} label="Refresh" onPress={() => void refresh()} />
         </View>
+        <ScrollView key={album} contentContainerStyle={styles.list}>
+          {months.map(({ month, photos }) => (
+            <View key={month} style={styles.month}>
+              <Faint>{month}</Faint>
+              <View style={styles.grid}>
+                {photos.map((p) => (
+                  <Thumb
+                    key={p.id}
+                    photo={p}
+                    size={wide ? 148 : 104}
+                    onOpen={() => setOpen(p.id)}
+                    onMenu={(event) =>
+                      openMenu(event, [
+                        { label: 'Open', Icon: Eye, onPress: () => setOpen(p.id) },
+                        { label: 'Copy to this computer', Icon: Download, onPress: () => getFile({ photo: p.id }) },
+                      ])
+                    }
+                  />
+                ))}
+              </View>
+            </View>
+          ))}
+          {list?.length === 0 ? <Faint>There are no photos here.</Faint> : null}
+          {problem ? <Trouble message={problem} onRetry={() => void (list ? more() : refresh())} /> : null}
+          {loading ? <Faint>Loading…</Faint> : null}
+          {before && !loading && !problem ? <Endless key={before} onNear={() => void more()} /> : null}
+        </ScrollView>
+      </Surface>
+      {list && at >= 0 ? (
+        <Portal>
+          <Viewer
+            item={viewed(list[at])}
+            onPrevious={at > 0 ? () => setOpen(list[at - 1].id) : undefined}
+            onNext={
+              at < list.length - 1
+                ? () => {
+                    setOpen(list[at + 1].id);
+                    // So going on and on isn't stopped by the end of a page.
+                    if (at > list.length - 6) void more();
+                  }
+                : undefined
+            }
+            onCopy={() => getFile({ photo: list[at].id })}
+            onClose={() => setOpen(null)}
+          />
+        </Portal>
       ) : null}
-    </>
+    </View>
   );
 }
 
-const when = (time: number) => new Date(time).toLocaleString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-
-/** Undefined while it's coming, null when the phone can't make one. */
-function usePicture(photo: string, size: number): string | null | undefined {
-  const [shown, setShown] = useState<{ of: string; uri: string | null }>();
-  useEffect(() => {
-    let here = true;
-    const show = (uri: string | null) => {
-      if (here) setShown({ of: photo, uri });
-    };
-    picture(photo, size).then(show, () => show(null));
-    return () => {
-      here = false;
-    };
-  }, [photo, size]);
-  return shown?.of === photo ? shown.uri : undefined;
+function byMonth(list: DeskPhoto[]): { month: string; photos: DeskPhoto[] }[] {
+  const months = new Map<string, DeskPhoto[]>();
+  for (const photo of list) {
+    const month = new Date(photo.time).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
+    const had = months.get(month);
+    if (had) had.push(photo);
+    else months.set(month, [photo]);
+  }
+  return [...months].map(([month, photos]) => ({ month, photos }));
 }
 
-function Thumb({ photo }: { photo: DeskPhoto }) {
+function Album({ name, cover, count, chosen, wide, onPress }: Omit<DeskAlbum, 'id' | 'count'> & { count?: number; chosen: boolean; wide: boolean; onPress: () => void }) {
   const colors = useColors();
-  const uri = usePicture(photo.id, SMALL);
+  const fonts = useFontFamily();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${photo.video ? 'Video' : 'Photo'}, ${when(photo.time)}`}
-      onPress={() => openPhoto(photo.id)}
-      style={[styles.thumb, { backgroundColor: colors.surfaceElevated }]}
+      accessibilityState={{ selected: chosen }}
+      onPress={onPress}
+      style={(state) => [styles.album, !wide && styles.short, (chosen || (state as { hovered?: boolean }).hovered) && { backgroundColor: colors.surfaceElevated }]}
     >
-      {uri ? <Image source={{ uri }} style={styles.picture} resizeMode="cover" /> : null}
-      {photo.video || uri === null ? (
-        <View style={[styles.label, { backgroundColor: colors.backgroundSolid }]}>
-          <Faint>{photo.video ? 'Video' : photo.name}</Faint>
-        </View>
-      ) : null}
+      <Still what={{ photo: cover }} style={styles.cover} />
+      <View style={wide ? styles.fill : undefined}>
+        <Text numberOfLines={1} style={[styles.name, { color: chosen ? colors.accentText : colors.text, fontFamily: fonts.medium }]}>{name}</Text>
+        {count === undefined ? null : <Text style={[styles.count, { color: colors.textMuted, fontFamily: fonts.regular }]}>{count.toLocaleString('en-AU')}</Text>}
+      </View>
     </Pressable>
   );
 }
 
-function Viewer({ photo, newer, older }: { photo: DeskPhoto; newer?: DeskPhoto; older?: DeskPhoto }) {
-  const small = usePicture(photo.id, SMALL);
-  const large = usePicture(photo.id, LARGE);
-  const uri = large ?? small;
-  return (
-    <Surface material="card" radius={26} style={styles.viewer}>
-      <View style={styles.row}>
-        <Button label="Back" onPress={() => openPhoto(null)} />
-        {newer ? <Button label="Newer" onPress={() => openPhoto(newer.id)} /> : null}
-        {older ? <Button label="Older" onPress={() => openPhoto(older.id)} /> : null}
-        <Button label="Copy to this computer" main onPress={() => getFile({ photo: photo.id })} />
-      </View>
-      {uri ? <Image source={{ uri }} style={styles.large} resizeMode="contain" accessibilityLabel={photo.name} /> : <Faint>{large === null ? 'Your phone can’t show this one, but you can still copy it.' : 'Loading…'}</Faint>}
-      <Title>{photo.name}</Title>
-      <Faint>{`${when(photo.time)} · ${sizeText(photo.size)}${photo.video ? ' · Copy this video to play it' : ''}`}</Faint>
-    </Surface>
-  );
-}
-
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  page: { flex: 1, minHeight: 0, gap: 12 },
+  beside: { flexDirection: 'row' },
+  fill: { flex: 1, minWidth: 0, minHeight: 0 },
+  albums: { width: 236 },
+  tall: { padding: 10, gap: 2 },
+  flat: { padding: 8, gap: 4 },
+  album: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 6, borderRadius: 14 },
+  short: { maxWidth: 190, paddingRight: 12 },
+  cover: { width: 42, height: 42, borderRadius: 10 },
+  name: { fontSize: 14 },
+  count: { fontSize: 12 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6 },
+  list: { paddingHorizontal: 18, paddingBottom: 18, gap: 16 },
+  month: { gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  thumb: { flexBasis: '23%', flexGrow: 1, maxWidth: '32%', aspectRatio: 1, borderRadius: 14, overflow: 'hidden' },
-  picture: { width: '100%', height: '100%' },
-  label: { position: 'absolute', left: 6, bottom: 6, maxWidth: '88%', borderRadius: 10, paddingHorizontal: 8, opacity: 0.85 },
-  viewer: { padding: 20, gap: 12 },
-  large: { width: '100%', height: 420 },
 });

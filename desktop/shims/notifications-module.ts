@@ -1,8 +1,17 @@
-import { absent, later, nothing, now } from './none';
+import type { NativeMediaSession } from '@/native/notifications';
 
-export default absent({
-  setSmsCodes: nothing, getSmsCodes: now([]), hasNotificationAccess: later(false), getActiveNotifications: later([]), getPackagesWithNotifications: later([]),
-  getLiveNotifications: later([]), openNotification: later(false), invokeNotificationAction: later(false), getMessageNotifications: later([]),
-  replyToNotification: later(false), dismissNotification: later(false), getMediaSessions: later([]), getMediaNotifications: later([]),
-  mediaCustomAction: later(false), mediaCommand: later(false),
+import { later, nothing, now } from './none';
+import { call, present } from './phone';
+
+/** What the media and reminder cards need. The notifications themselves have a page of their own (ui/features/notifications). */
+export default present({
+  setSmsCodes: nothing, getSmsCodes: now([]), getActiveNotifications: later([]), getPackagesWithNotifications: later([]),
+  getLiveNotifications: later([]), getMessageNotifications: later([]), replyToNotification: later(false), dismissNotification: later(false),
+  hasNotificationAccess: () => call('notifications.access'),
+  openNotification: (key: string) => call('notifications.open', key),
+  invokeNotificationAction: (key: string, index: number) => call('media.press', key, index),
+  getMediaSessions: async () => (await call<NativeMediaSession[]>('media.sessions')).map((s) => ({ ...s, capturedAt: Date.now() - s.capturedAt })),
+  getMediaNotifications: () => call('media.notes'),
+  mediaCustomAction: (session: string, action: string) => call('media.custom', session, action),
+  mediaCommand: (session: string, command: string, argument: number | null) => call('media.command', session, command, argument),
 });

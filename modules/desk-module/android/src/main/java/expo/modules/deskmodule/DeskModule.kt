@@ -231,7 +231,7 @@ class DeskModule : Module() {
       override fun say(message: JSONObject) = server?.send(computer.key, message.toString()) == true
       override fun piece(transfer: Int, bytes: ByteArray, length: Int) = server?.sendPiece(computer.key, transfer, bytes, length) == true
     }
-    shares.put(computer.id, DeskShare(context, line, { find(computer.key)?.may.orEmpty() }, { gate.check(computer.id) }))?.close()
+    shares.put(computer.id, DeskShare(context, line, { find(computer.key)?.may.orEmpty() }, { gate.isOpen(computer.id) }, { gate.check(computer.id) }))?.close()
   }
 
   private inner class Owner : DeskServer.Owner {

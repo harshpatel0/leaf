@@ -1,5 +1,6 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 import type { DeskFileRef, FromDesk, ToDesk } from '@/desk/format';
 
@@ -36,6 +37,30 @@ export interface ServerAnswer {
   body: string | null;
 }
 
+/** `Question` and `Answer` in src-tauri/src/features/web.rs. */
+export interface WebQuestion {
+  url: string;
+  method: string;
+  headers: [name: string, value: string][];
+  body: string | null;
+}
+
+export interface WebAnswer {
+  status: number;
+  /** Where it came from in the end. */
+  url: string;
+  headers: [name: string, value: string][];
+  /** In base64. */
+  body: string;
+}
+
+/** Pictures and videos at addresses of LeafDesk's own (src-tauri/src/scheme.rs): one on the internet, one of Leaf's on the phone, or part of a video on it. */
+export interface Addresses {
+  web: { url: string };
+  phone: { phone: string; uri: string };
+  video: { phone: string } & DeskFileRef;
+}
+
 /** What the Rust side can be asked: a command of src-tauri/src, what it takes and what it gives. A feature adds its own here. */
 export interface Commands {
   /** Fails when LeafDesk couldn't start, with why. */
@@ -62,6 +87,8 @@ export interface Commands {
    * a redirect. Fails with why when the server couldn't be reached at all.
    */
   ask_server: (args: { url: string; accept: string; body?: string; most: number }) => ServerAnswer;
+  /** Asks something on the internet, for a card. Never anything on this computer or its network. */
+  web: (args: { question: WebQuestion }) => WebAnswer;
   /** Opens a web page in the browser. */
   open_link: (args: { url: string }) => void;
   /** Copies a file from the phone to Downloads/LeafDesk. How it goes comes as `file` events. */
@@ -88,11 +115,25 @@ export type HostEvent =
 export interface Host {
   call<C extends keyof Commands>(command: C, ...args: Parameters<Commands[C]>): Promise<ReturnType<Commands[C]>>;
   listen(heard: (event: HostEvent) => void): Promise<unknown>;
+  /** For `source` and `src`. */
+  address<K extends keyof Addresses>(kind: K, what: Addresses[K]): string;
+  /** The window's own buttons. Null where the system draws them. */
+  frame: { minimise: () => void; maximise: () => void; close: () => void } | null;
 }
+
+const mac = navigator.userAgent.includes('Mac OS');
 
 const tauriHost: Host = {
   call: (command, ...args) => invoke(command, args[0]),
   listen: (heard) => listen<HostEvent>('desk', ({ payload }) => heard(payload)),
+  address: (kind, what) => `${convertFileSrc(kind, 'leaf')}?${new URLSearchParams({ ...what }).toString()}`,
+  frame: mac
+    ? null
+    : {
+        minimise: () => void getCurrentWindow().minimize(),
+        maximise: () => void getCurrentWindow().toggleMaximize(),
+        close: () => void getCurrentWindow().close(),
+      },
 };
 
 /** In a plain browser there is no Rust side, so a made-up phone answers: for working on the look of things. */

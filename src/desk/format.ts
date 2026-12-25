@@ -131,12 +131,14 @@ export interface DeskReply {
  * modules/desk-module (DeskShare.kt), not in JS.
  */
 export interface DeskQuestions {
+  /** Whether you've already said on the phone that this computer may use photos and files. Asking for any would have it ask you. */
+  ready: { with: object; gives: boolean };
   /** Newest first, a page at a time. `before`: from the last page; null when that was all. `album`: only what's in it. */
   photos: { with: { before?: string; album?: string }; gives: { items: DeskPhoto[]; before: string | null } };
   /** The folders photos are in, fullest use of late first. */
   albums: { with: object; gives: DeskAlbum[] };
   /** A photo, or a still from a video, no larger than `size` each way: a JPEG in base64. */
-  picture: { with: { photo: string; size: number }; gives: string };
+  picture: { with: DeskFileRef & { size: number }; gives: string };
   /** What's in a folder, by its path in the phone's shared storage (`''` for the top). `more`: there's too much to list. */
   folder: { with: { path: string }; gives: { items: DeskFile[]; more: boolean } };
   /** Files added or changed lately, newest first, each with its path. Not photos or videos. */
@@ -179,8 +181,8 @@ export type ToDesk =
   | { t: 'changed'; what: DeskChange[] }
   /** Something to tell the person at the computer. */
   | { t: 'notice'; message: string }
-  /** `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. */
-  | { t: 'cards'; order: string[]; changed: DeskCard[] }
+  /** `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. `off`: types you've switched off. */
+  | { t: 'cards'; order: string[]; changed: DeskCard[]; off: string[] }
   | { t: 'reply'; id: string; ok: true; value: unknown }
   /** `waitMs`: not to be asked again sooner than this. */
   | { t: 'reply'; id: string; ok: false; message: string; waitMs?: number }

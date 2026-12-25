@@ -1,8 +1,12 @@
+import type { LucideIcon } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 
 import type { DeskPermission, ToDesk } from '@/desk/format';
 
 import type { HostEvent } from './host';
+
+/** Where on the first page: beside the cards on a wide window, and above them or left out on a narrow one. */
+export type Place = 'left' | 'middle' | 'right';
 
 /**
  * One thing LeafDesk does, on the computer's side (src/desk/feature.ts is the phone's). A new one is a folder in features/,
@@ -25,12 +29,14 @@ export interface WindowFeature {
   /** Something to keep, encrypted, for while the phone is away: given back to `restore` the next time. */
   keep?: () => unknown;
   restore?: (kept: unknown) => void;
-  /** Under the phone's name. */
+  /** Beside the phone's name, while it's connected. */
   Status?: ComponentType;
-  /** Above every page. */
-  Above?: ComponentType;
-  /** On the first page, in the order features are listed. */
-  Home?: ComponentType;
-  /** A page of its own, for phones that allow it. */
-  page?: { label: string; permission: DeskPermission; Page: ComponentType };
+  /** At the end of the title bar, while it's connected. */
+  Tool?: ComponentType;
+  /** Over whatever page is open, while it's connected. It places itself. */
+  Over?: ComponentType;
+  /** On the first page, in the order features are listed. `permission`: only for phones that allow it. */
+  home?: { place: Place; permission?: DeskPermission; Panel: ComponentType };
+  /** A page of its own, for phones that allow it. It fills the window and scrolls itself. */
+  page?: { label: string; Icon: LucideIcon; permission: DeskPermission; Page: ComponentType };
 }

@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { DeskPhoneStatus } from '@/desk/format';
 
 import type { WindowFeature } from '../link/feature';
-import { Faint } from '../parts/Words';
+import { TitleText } from '../parts/TitleText';
 
 const useStatus = create<{ status: DeskPhoneStatus | null }>()(() => ({ status: null }));
 
@@ -18,7 +18,7 @@ const describe = (status: DeskPhoneStatus): string[] => [
 
 function Status() {
   const { status } = useStatus();
-  return status ? <Faint>{describe(status).join(' · ')}</Faint> : null;
+  return status ? <TitleText>{describe(status).join(' · ')}</TitleText> : null;
 }
 
 /** Battery, network and so on. */

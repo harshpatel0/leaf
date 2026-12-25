@@ -23,7 +23,7 @@ export function Asking() {
   if (!question) return null;
   const main = question.buttons.findLastIndex((button) => button.style !== 'cancel');
   return (
-    <View style={styles.over} accessibilityViewIsModal accessibilityRole="alert">
+    <View style={styles.over} aria-modal accessibilityRole="alert">
       <Surface material="sheet" radius={26} style={styles.box}>
         <Title>{question.title}</Title>
         {question.message ? <Faint>{question.message}</Faint> : null}

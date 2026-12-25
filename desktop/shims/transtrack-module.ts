@@ -1,3 +1,7 @@
-import { absent, later, now } from './none';
+import { call, onPhone, present } from './phone';
 
-export default absent({ read: later({ state: 'missing', json: null }), act: later({ state: 'missing', json: null }), open: now(false) });
+export default present({
+  read: (path: string) => call('transtrack.read', path),
+  act: (action: string, id: string) => call('transtrack.act', action, id),
+  open: (link: string | null) => onPhone('transtrack.open', link),
+});

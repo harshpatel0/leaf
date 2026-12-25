@@ -84,7 +84,8 @@ const CALLS: Record<string, Call | undefined> = {
 
   'notifications.access': { cards: ['media', 'messagereminders'], run: Notifications.hasNotificationAccess },
   'notifications.open': { cards: ['media', 'messagereminders'], needs: 'edit', run: (key) => Notifications.openNotification(text(key)) },
-  'media.sessions': { cards: ['media'], run: Notifications.getMediaSessions },
+  // `capturedAt` is by this phone's clock, so it goes as how long ago that was.
+  'media.sessions': { cards: ['media'], run: async () => (await Notifications.getMediaSessions()).map((s) => ({ ...s, capturedAt: Date.now() - s.capturedAt })) },
   'media.notes': { cards: ['media'], run: Notifications.getMediaNotifications },
   'media.command': {
     cards: ['media'],

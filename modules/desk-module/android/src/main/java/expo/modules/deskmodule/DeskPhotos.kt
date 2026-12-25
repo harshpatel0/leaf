@@ -3,6 +3,7 @@ package expo.modules.deskmodule
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -118,7 +119,29 @@ class DeskPhotos(private val context: Context) {
       if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(found.uri, Size(side, side), null) else old(id.toLong(), found.video)
     } catch (_: java.io.IOException) {
       null
-    } ?: throw DeskRefusal("Your phone can’t show that one")
+    }
+    return jpeg(bitmap)
+  }
+
+  /** The same for any picture, video or song (its cover), wherever it is. */
+  fun pictureOf(file: File, type: String?, size: Int): String {
+    val side = size.coerceIn(64, LARGEST).let { Size(it, it) }
+    val bitmap = try {
+      when {
+        Build.VERSION.SDK_INT < 29 -> null
+        type?.startsWith("image/") == true -> ThumbnailUtils.createImageThumbnail(file, side, null)
+        type?.startsWith("video/") == true -> ThumbnailUtils.createVideoThumbnail(file, side, null)
+        type?.startsWith("audio/") == true -> ThumbnailUtils.createAudioThumbnail(file, side, null)
+        else -> null
+      }
+    } catch (_: java.io.IOException) {
+      null
+    }
+    return jpeg(bitmap)
+  }
+
+  private fun jpeg(bitmap: Bitmap?): String {
+    if (bitmap == null) throw DeskRefusal("Your phone can’t show that one")
     return try {
       val jpeg = ByteArrayOutputStream()
       bitmap.compress(Bitmap.CompressFormat.JPEG, 80, jpeg)

@@ -43,5 +43,5 @@ export const notifications: WindowFeature = {
     if (!may.includes('notifications')) forget();
   },
   gone: forget,
-  Home: Notifications,
+  home: { place: 'left', permission: 'notifications', Panel: Notifications },
 };

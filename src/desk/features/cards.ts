@@ -50,10 +50,10 @@ export const cards: DeskFeature = {
       );
       const changed = [...now].filter(([id, { card, extra }]) => told.get(id)?.card !== card || told.get(id)?.extra !== extra);
       const order = [...now.keys()];
-      if (changed.length === 0 && toldOrder === order.join()) return;
-      if (!send({ t: 'cards', order, changed: changed.map(([, { card, extra }]) => forDesk(card, extra)) })) return;
+      if (changed.length === 0 && toldOrder === [...order, '', ...disabledWidgets].join()) return;
+      if (!send({ t: 'cards', order, changed: changed.map(([, { card, extra }]) => forDesk(card, extra)), off: disabledWidgets })) return;
       told = now;
-      toldOrder = order.join();
+      toldOrder = [...order, '', ...disabledWidgets].join();
     };
   },
 };

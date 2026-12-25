@@ -16,5 +16,5 @@ export const cards: WindowFeature = {
   clear,
   keep,
   restore,
-  Home: Cards,
+  home: { place: 'middle', Panel: Cards },
 };

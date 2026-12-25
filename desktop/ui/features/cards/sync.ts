@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 
-import { useRootStore, type RootCard } from '@/data/rootStore';
-import { sameData, type DeskCard, type ToDesk } from '@/desk/format';
+import { usePinnedStore } from '@/data/pinnedStore';
+import { useRootSheetStore, useRootStore, type RootCard } from '@/data/rootStore';
+import { sameData, type DeskArrange, type DeskCard, type ToDesk } from '@/desk/format';
+import { cardTitle } from '@/root/registry';
+import { isExternal } from '@/external/store';
 
 import { connected, keepSoon, may, send, tell } from '../../link/link';
 import { justUsed } from '../../web';
@@ -42,6 +45,8 @@ const SEND_AFTER = 400;
 const cards = new Map<string, DeskCard>();
 const drafts = new Map<string, Draft>();
 let order: string[] = [];
+/** Types that are switched off on the phone. */
+let off: string[] = [];
 /** Connected, and everything the phone has is here. */
 let synced = false;
 /** The store is being filled from here, so a change in it isn't yours. */
@@ -64,7 +69,10 @@ function draw() {
   const before = new Map(useRootStore.getState().cards.map((card) => [card.id, card]));
   const list = order.flatMap((id) => cards.get(id) ?? []);
   drawing = true;
-  useRootStore.setState({ cards: list.filter((card) => drawingFor(card).by === 'leaf').map((card) => forLeaf(card, before.get(card.id))) });
+  useRootStore.setState({
+    cards: list.filter((card) => drawingFor(card).by === 'leaf').map((card) => forLeaf(card, before.get(card.id))),
+    disabledWidgets: off as RootCard['type'][],
+  });
   drawing = false;
   useCards.setState({ list, clashes: [...drafts].filter(([, d]) => d.clashed).map(([id]) => ({ card: id, title: titleOf(id) })) });
 }
@@ -78,12 +86,14 @@ function onlyTicks(type: string, before: Data, after: Data): boolean {
   return plain(before) === plain(after);
 }
 
+function mayEdit(): boolean {
+  if (!may('edit')) tell('This computer can only look at cards. You can change that on your phone, in Leaf’s settings under LeafDesk.');
+  return may('edit');
+}
+
 /** Your change to a card. False when it can't be made. */
 function change(card: RootCard, before: Data, fields: string[]): boolean {
-  if (!may('edit')) {
-    tell('This computer can only look at cards. You can change that on your phone, in Leaf’s settings under LeafDesk.');
-    return false;
-  }
+  if (!mayEdit()) return false;
   if (!connected() && !onlyTicks(card.type, before, card.data)) {
     tell('Your phone isn’t connected, so that change wasn’t made.');
     return false;
@@ -140,8 +150,13 @@ export function settle(card: string, keep: 'phone' | 'computer') {
   draw();
 }
 
-export function hearCards({ order: now, changed }: Extract<ToDesk, { t: 'cards' }>) {
-  order = now;
+export function hearCards({ order: now, changed, off: switchedOff }: Pick<Extract<ToDesk, { t: 'cards' }>, 'order' | 'changed'> & { off?: string[] }) {
+  // What you've just added or archived here, the phone may not have got to yet.
+  const waiting = [...arranging.values()];
+  const added = waiting.flatMap((asked) => (asked.do === 'add' && !now.includes(asked.card) ? [asked.card] : []));
+  const archived = new Set(waiting.flatMap((asked) => (asked.do === 'archive' ? [asked.card] : [])));
+  order = [...now.filter((id) => !archived.has(id)), ...added];
+  off = switchedOff ?? [];
   const here = new Set(order);
   const before = new Map(cards);
   for (const card of changed) cards.set(card.id, card);
@@ -183,6 +198,7 @@ export function hearResult(message: Extract<ToDesk, { t: 'result' }>) {
     asked(message.ok ? null : message.message);
     return;
   }
+  if (hearArranged(message)) return;
   const found = [...drafts].find(([, d]) => d.sent?.id === message.id);
   if (!found) return;
   const [id, draft] = found;
@@ -218,6 +234,8 @@ export function lost() {
   // Never sent again by itself: it may have been done already.
   acts.forEach((answered) => answered('Your phone went away before it answered.'));
   acts.clear();
+  // It says how things are when it's back.
+  arranging.clear();
 }
 
 export function clear() {
@@ -225,10 +243,12 @@ export function clear() {
   cards.clear();
   drafts.clear();
   order = [];
+  off = [];
   draw();
 }
 
 interface Kept {
+  off?: string[];
   list: DeskCard[];
   sources: KeptSources;
 }
@@ -236,28 +256,119 @@ interface Kept {
 export function keep(): Kept {
   const list = order.flatMap((id) => cards.get(id) ?? []);
   // A kit card's extra is only news.
-  return { list: list.map((card) => (card.by === 'kit' ? { ...card, extra: undefined } : card)), sources: keepSources(list) };
+  return { list: list.map((card) => (card.by === 'kit' ? { ...card, extra: undefined } : card)), off, sources: keepSources(list) };
 }
 
 export function restore(kept: unknown) {
-  const { list, sources } = kept as Partial<Kept>;
+  const { list, sources, off: switchedOff } = kept as Partial<Kept>;
   // Kept by a LeafDesk from before this shape.
   if (!list || !sources) return;
   restoreSources(sources);
   order = list.map((card) => card.id);
+  off = switchedOff ?? [];
   for (const card of list) cards.set(card.id, card);
   draw();
+}
+
+/** Changes to which cards there are, and where, that the phone hasn't answered. */
+const arranging = new Map<string, Arrange>();
+type Arrange = DeskArrange extends infer A ? (A extends DeskArrange ? Omit<A, 't' | 'id'> : never) : never;
+
+function ask(asked: Arrange): void {
+  const id = crypto.randomUUID();
+  arranging.set(id, asked);
+  void send({ t: 'arrange', id, ...asked } as DeskArrange);
+}
+
+function hearArranged(message: Extract<ToDesk, { t: 'result' }>): boolean {
+  const asked = arranging.get(message.id);
+  if (!asked) return false;
+  arranging.delete(message.id);
+  if (!message.ok) {
+    tell(`${message.message}.`);
+    // As it is on the phone, then.
+    void send({ t: 'refresh' });
+  } else if (message.sets && asked.do === 'add') {
+    const type = asked.type as RootCard['type'];
+    useRootStore.setState({ archived: { [type]: message.sets }, restoreOffer: { cardId: asked.card, type } });
+  }
+  return true;
+}
+
+/** A card added here, as the phone will send it. */
+const made = (card: RootCard): DeskCard => ({ ...card, by: isExternal(card) ? 'kit' : 'data', title: cardTitle(card), summary: '' });
+
+/** Cards added, archived, moved, grouped, or switched off or on. It's done here at once, and asked of the phone. */
+function arrange(now: RootCard[], old: Map<string, RootCard>): void {
+  const here = new Set(now.map((card) => card.id));
+  for (const [id, card] of old) {
+    if (here.has(id)) continue;
+    archive(card.id);
+  }
+  for (const card of now) {
+    const was = old.get(card.id);
+    if (!was) {
+      cards.set(card.id, made(card));
+      order = [...order, card.id];
+      ask({ do: 'add', card: card.id, type: card.type, data: card.data });
+      continue;
+    }
+    const known = cards.get(card.id);
+    if (!known) continue;
+    if (card.group !== was.group) {
+      cards.set(card.id, { ...known, group: card.group });
+      ask({ do: 'group', card: card.id, group: card.group ?? null });
+    } else if (!card.deactivated !== !was.deactivated) {
+      cards.set(card.id, { ...known, deactivated: card.deactivated });
+      ask({ do: 'power', card: card.id, on: !card.deactivated });
+    }
+  }
+  const mine = now.map((card) => card.id);
+  const before = order.filter((id) => here.has(id));
+  if (mine.join() === before.join()) return;
+  // Cards that aren't in Leaf's store here keep their places.
+  let next = 0;
+  order = order.map((id) => (here.has(id) ? mine[next++] : id));
+  ask({ do: 'order', order: mine });
+}
+
+function archive(id: string): void {
+  cards.delete(id);
+  drafts.delete(id);
+  forgetCard(id);
+  order = order.filter((other) => other !== id);
+  ask({ do: 'archive', card: id });
+}
+
+const canArrange = (): boolean => {
+  if (!mayEdit()) return false;
+  if (!connected()) tell('Your phone isn’t connected, so that change wasn’t made.');
+  return connected();
+};
+
+/** For a card only the phone can draw, which Leaf's store here doesn't have. */
+export function archiveHere(id: string): void {
+  if (!canArrange()) return;
+  archive(id);
+  draw();
+  keepSoon();
 }
 
 /** Your changes to the cards, from Leaf's own store, which the card code writes to as it does on the phone. */
 function onChange(now: RootCard[], before: RootCard[]) {
   const old = new Map(before.map((card) => [card.id, card]));
-  let undo = now.length !== before.length || now.some((card, i) => card.id !== before[i].id);
+  const moved = now.length !== before.length || now.some((card, i) => card.id !== before[i].id || card.group !== before[i].group || !card.deactivated !== !before[i].deactivated);
+  if (moved) {
+    if (canArrange()) {
+      arrange(now, old);
+      keepSoon();
+    }
+    queueMicrotask(draw);
+  }
+  let undo = false;
   for (const card of now) {
     const was = old.get(card.id);
-    if (!was || was === card) continue;
-    if (card.group !== was.group || card.deactivated !== was.deactivated) undo = true;
-    if (card.data === was.data) continue;
+    if (!was || was === card || card.data === was.data) continue;
     const kit = cards.get(card.id)?.by === 'kit';
     // Its answer may be new, and that's kept too.
     if (kit) keepSoon();
@@ -269,14 +380,27 @@ function onChange(now: RootCard[], before: RootCard[]) {
     );
     if (fields.length > 0 && !change(card, was.data, fields)) undo = true;
   }
-  if (undo) {
-    if (now.length !== before.length) tell('Cards are added, moved and deleted on your phone.');
-    queueMicrotask(draw);
-  }
+  if (undo) queueMicrotask(draw);
 }
 
 export function watchEdits() {
+  useRootStore.setState({
+    // What archived cards held stays on the phone; it's only offered here.
+    restoreArchive: (card, set) => ask({ do: 'restore', card, set }),
+    forgetArchiveSet: () => tell('Archived data is deleted on your phone, in Leaf’s settings under Card data.'),
+  });
   useRootStore.subscribe((state, before) => {
     if (!drawing && state.cards !== before.cards) onChange(state.cards, before.cards);
+    if (!state.restoreOffer && Object.keys(state.archived).length > 0) queueMicrotask(() => useRootStore.setState({ archived: {} }));
+  });
+  usePinnedStore.subscribe((state) => {
+    if (state.items.length === 0) return;
+    queueMicrotask(() => usePinnedStore.setState({ items: [] }));
+    tell('Cards are pinned to Tiles on your phone.');
+  });
+  useRootSheetStore.subscribe((state) => {
+    if (!state.androidPickerOpen) return;
+    state.setAndroidPickerOpen(false);
+    tell('Widgets from other apps are added on your phone. They only work there.');
   });
 }

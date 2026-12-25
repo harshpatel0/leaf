@@ -119,8 +119,7 @@ fn allowed(url: &Url) -> bool {
 }
 
 pub fn set_up(app: &AppHandle) -> Result<(), Box<dyn Error>> {
-    let client = Client::builder().redirect(Policy::none()).referer(false).timeout(WAIT).dns_resolver(Arc::new(PublicOnly)).build()?;
-    app.manage(Web { client, pictures: Mutex::default() });
+    app.manage(Web::new()?);
     Ok(())
 }
 
@@ -138,6 +137,11 @@ fn headers_for(question: &Question, host: &str, at_home: bool, keys: &ServiceKey
 }
 
 impl Web {
+    fn new() -> reqwest::Result<Self> {
+        let client = Client::builder().redirect(Policy::none()).referer(false).timeout(WAIT).dns_resolver(Arc::new(PublicOnly)).build()?;
+        Ok(Web { client, pictures: Mutex::default() })
+    }
+
     async fn ask(&self, question: &Question, keys: &ServiceKeys) -> Result<Got, String> {
         let unreached = |e: reqwest::Error| if e.is_timeout() { "It took too long to answer".to_string() } else { "Couldn’t reach it".to_string() };
         let mut url = Url::parse(&question.url).map_err(|_| "That isn’t an address")?;
@@ -269,5 +273,26 @@ mod tests {
         assert!(!home.contains_key("cookie"));
         let away = headers_for(&question, "elsewhere.example", false, &keys);
         assert!(!away.contains_key("authorization") && away["accept"] == "text/html");
+    }
+
+    /// Asks the real ones, so only by hand: `cargo test -p leafdesk -- --ignored --nocapture`. Once each is plenty.
+    #[test]
+    #[ignore]
+    fn services_answer_leafdesk() {
+        let web = Web::new().unwrap();
+        for url in [
+            "https://www.theverge.com/rss/index.xml",
+            "https://feeds.bbci.co.uk/news/rss.xml",
+            "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=1d&interval=5m",
+            "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard",
+            "https://api.frankfurter.dev/v1/latest?base=AUD",
+            "https://naas.isalman.dev/no",
+        ] {
+            let question = Question { url: url.into(), method: "GET".into(), headers: vec![], body: None };
+            match tauri::async_runtime::block_on(web.ask(&question, &ServiceKeys::default())) {
+                Ok(got) => println!("{} {} bytes {url}", got.status, got.bytes.len()),
+                Err(e) => println!("{e}: {url}"),
+            }
+        }
     }
 }

@@ -1,94 +1,101 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+
+import { Surface } from '@/ui/Surface';
 
 import { FEATURES } from './features';
-import { host, type Phone } from './link/host';
-import { connected, show, useLink } from './link/link';
+import type { Place } from './link/feature';
+import { connected, useLink } from './link/link';
+import { usePages } from './pages';
 import { AddressRow, Pairing } from './Pairing';
-import { Button } from './parts/Button';
+import { NARROW, WIDE } from './parts/widths';
 import { Faint, Problem, Title } from './parts/Words';
+import { TitleBar } from './TitleBar';
 
 /** Everything in the window: pairing, or the phone that's shown. */
 export function Main() {
   const link = useLink();
+  const { open } = usePages();
   /** How many phones there were when "Pair another" was chosen: one more, and it's done. */
   const [pairing, setPairing] = useState<number | null>(null);
-  /** The feature whose page is open; null for the first page. */
-  const [open, setOpen] = useState<string | null>(null);
   const phone = link.phones.find((p) => p.id === link.phone);
-
-  if (link.broken) return <Problem>{link.broken}</Problem>;
-  if (!link.started) return <Faint>Starting… If your system asks to unlock its keychain, allow it: LeafDesk’s key is kept there.</Faint>;
-  if (!phone || pairing === link.phones.length) return <Pairing onCancel={phone ? () => setPairing(null) : null} />;
-
+  const adding = !phone || pairing === link.phones.length;
   const here = connected(link);
-  const pages = FEATURES.flatMap(({ name, page }) => (page && here && link.may.includes(page.permission) ? [{ name, ...page }] : []));
-  const current = pages.find((p) => p.name === open);
+  const current = here ? FEATURES.find((f) => f.name === open && f.page && link.may.includes(f.page.permission))?.page : undefined;
+
+  const body = () => {
+    if (link.broken) return <Middle><Problem>{link.broken}</Problem></Middle>;
+    if (!link.started) return <Middle><Faint>Starting… If your system asks to unlock its keychain, allow it: LeafDesk’s key is kept there.</Faint></Middle>;
+    if (adding) return <Middle><Pairing onCancel={phone ? () => setPairing(null) : null} /></Middle>;
+    if (current) return <View style={styles.page}><current.Page /></View>;
+    return <Home here={here} keptAt={link.keptAt} />;
+  };
   return (
     <>
-      <Header phone={phone} here={here} keptAt={link.keptAt} mayEdit={link.may.includes('edit')} onPairAnother={() => setPairing(link.phones.length)} />
-      {here ? null : <AddressRow />}
-      {link.phones.length > 1 ? (
-        <View style={styles.row}>
-          {link.phones.map((p) => <Button key={p.id} label={p.name} main={p.id === phone.id} onPress={() => void show(p.id)} />)}
-        </View>
-      ) : null}
-      {pages.length > 0 ? (
-        <View style={styles.row}>
-          <Button label="Cards" main={!current} onPress={() => setOpen(null)} />
-          {pages.map((p) => <Button key={p.name} label={p.label} main={p === current} onPress={() => setOpen(p.name)} />)}
-        </View>
-      ) : null}
-      {here ? FEATURES.map(({ name, Above }) => (Above ? <Above key={name} /> : null)) : null}
-      {current ? <current.Page /> : FEATURES.map(({ name, Home }) => (Home ? <Home key={name} /> : null))}
+      <TitleBar pairing={adding} onPair={() => setPairing(link.phones.length)} />
+      <View style={styles.fill}>{body()}</View>
+      {here && !adding ? FEATURES.map(({ name, Over }) => (Over ? <Over key={name} /> : null)) : null}
     </>
   );
 }
 
-interface HeaderProps {
-  phone: Phone;
-  here: boolean;
-  keptAt: number | null;
-  mayEdit: boolean;
-  onPairAnother: () => void;
+/** One thing by itself in the window. */
+function Middle({ children }: { children: React.ReactNode }) {
+  return (
+    <ScrollView contentContainerStyle={styles.middle}>
+      <Surface material="card" radius={30} style={styles.box}>{children}</Surface>
+    </ScrollView>
+  );
 }
 
-function Header({ phone, here, keptAt, mayEdit, onPairAnother }: HeaderProps) {
-  const [unpairing, setUnpairing] = useState(false);
-  const away = `Not connected. Turn on LeafDesk in Leaf’s settings, and type the address it shows if this doesn’t connect by itself.${keptAt ? ` These cards are from ${when(keptAt)}.` : ''}`;
+/** Notifications, cards, and photos and files: side by side when there's room. */
+function Home({ here, keptAt }: { here: boolean; keptAt: number | null }) {
+  const { width } = useWindowDimensions();
+  const may = useLink((link) => link.may);
+  const panels = (...places: Place[]) =>
+    FEATURES.flatMap(({ name, home }) =>
+      home && places.includes(home.place) && (home.place === 'middle' || here) && (!home.permission || may.includes(home.permission)) ? [<home.Panel key={name} />] : [],
+    );
+  const away = here ? null : <Away keptAt={keptAt} />;
+  if (width < NARROW) {
+    // Photos and files are a press away.
+    return <Column style={styles.fill}>{away}{panels('left', 'middle')}</Column>;
+  }
+  const left = panels('left');
+  const right = panels('right');
+  const side = [...left, ...(width < WIDE ? right : [])];
   return (
-    <View style={styles.top}>
-      <View style={styles.fill}>
-        <Title>{phone.name}</Title>
-        <Faint>{here ? (mayEdit ? 'Connected' : 'Connected, look only') : away}</Faint>
-        {here ? FEATURES.map(({ name, Status }) => (Status ? <Status key={name} /> : null)) : null}
-      </View>
-      {unpairing ? (
-        <>
-          <Button label="Keep" onPress={() => setUnpairing(false)} />
-          <Button
-            label="Unpair"
-            main
-            onPress={() => {
-              setUnpairing(false);
-              void host.call('unpair', { phone: phone.id });
-            }}
-          />
-        </>
-      ) : (
-        <>
-          <Button label="Unpair" onPress={() => setUnpairing(true)} />
-          <Button label="Pair another" onPress={onPairAnother} />
-        </>
-      )}
+    <View style={styles.columns}>
+      {side.length > 0 ? <Column style={styles.side}>{side}</Column> : null}
+      <Column style={styles.cards}>{away}{panels('middle')}</Column>
+      {width >= WIDE && right.length > 0 ? <Column style={styles.side}>{right}</Column> : null}
     </View>
   );
 }
 
-const when = (at: number) => new Date(at).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+function Column({ style, children }: { style: object; children: React.ReactNode }) {
+  return <ScrollView style={style} contentContainerStyle={styles.column} showsVerticalScrollIndicator={false}>{children}</ScrollView>;
+}
+
+function Away({ keptAt }: { keptAt: number | null }) {
+  const from = keptAt ? new Date(keptAt).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : null;
+  return (
+    <Surface material="card" radius={26} style={styles.away}>
+      <Title>Not connected</Title>
+      <Faint>{`Turn on LeafDesk in Leaf’s settings, and type the address it shows if this doesn’t connect by itself.${from ? ` These cards are from ${from}.` : ''}`}</Faint>
+      <AddressRow />
+    </Surface>
+  );
+}
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  fill: { flex: 1, minHeight: 0 },
+  page: { flex: 1, minHeight: 0, paddingHorizontal: 12, paddingBottom: 12 },
+  middle: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  box: { width: '100%', maxWidth: 520, padding: 24 },
+  columns: { flex: 1, minHeight: 0, flexDirection: 'row', justifyContent: 'center' },
+  side: { flex: 1, maxWidth: 380 },
+  cards: { flex: 1.5, maxWidth: 620 },
+  column: { paddingHorizontal: 8, paddingTop: 4, paddingBottom: 24, gap: 12 },
+  away: { padding: 20, gap: 12 },
 });

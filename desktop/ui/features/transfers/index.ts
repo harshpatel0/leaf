@@ -41,5 +41,5 @@ export function sendFiles(from: 'chosen' | 'dropped', folder?: string): void {
 export const transfers: WindowFeature = {
   name: 'transfers',
   event: { file: ({ file }) => heard(file) },
-  Above: Transfers,
+  Over: Transfers,
 };

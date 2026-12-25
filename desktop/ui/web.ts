@@ -1,5 +1,6 @@
 import { Alert } from 'react-native';
 
+import { host } from './link/host';
 import { askYou } from './parts/Asking';
 
 /** Set up before any of Leaf's own code runs. */
@@ -7,13 +8,36 @@ import { askYou } from './parts/Asking';
 // react-native-web has no alerts, and nothing would happen.
 Alert.alert = askYou;
 
-// For Leaf's own cards, the phone asks the outside world, once, and passes on what it hears (docs/LEAFDESK.md, section 5).
-// Servers' cards have their own way out (shims/carry.ts). A card that tries it from here is told there's no connection, as it would be on the phone.
+/** So a closed-off window can hold a card's `fetch`: those services don't answer web pages, and nothing here may reach the network. */
 const original = globalThis.fetch.bind(globalThis);
-globalThis.fetch = (input) => {
-  // Fonts and pictures that ship with LeafDesk are fine.
-  const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
-  return url.origin === window.location.origin ? original(input) : Promise.reject(new TypeError('LeafDesk makes no requests of its own'));
+
+const decode = (base64: string) => Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+/** These have no body, and a Response won't be made with one. */
+const BARE = [204, 205, 304];
+
+async function ask(request: Request): Promise<Response> {
+  const body = request.method === 'GET' ? null : await request.text();
+  const answer = await host.call('web', { question: { url: request.url, method: request.method, headers: [...request.headers], body } }).catch((e: unknown) => {
+    // As a browser would say it.
+    throw new TypeError(String(e));
+  });
+  const response = new Response(BARE.includes(answer.status) ? null : decode(answer.body), { status: answer.status, headers: answer.headers });
+  // Cards look at where they ended up, to read what's beside it.
+  return Object.defineProperty(response, 'url', { value: answer.url });
+}
+
+/** What Leaf's cards ask the internet goes through the Rust side (features/web.rs), which has your keys. Servers' cards have their own way out (shims/carry.ts). */
+globalThis.fetch = (input, init) => {
+  const request = new Request(input instanceof Request ? input : new URL(String(input), window.location.href), init);
+  // Fonts and pictures that ship with LeafDesk.
+  if (new URL(request.url).origin === window.location.origin) return original(request);
+  const { signal } = request;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(new DOMException('Stopped', 'AbortError'));
+    if (signal.aborted) return stop();
+    signal.addEventListener('abort', stop, { once: true });
+    ask(request).then(resolve, reject);
+  });
 };
 
 const style = document.createElement('style');

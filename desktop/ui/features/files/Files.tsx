@@ -1,65 +1,277 @@
-import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Download, Eye, FolderOpen } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 
-import type { DeskFile } from '@/desk/format';
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
 import { Surface } from '@/ui/Surface';
 
+import { Portal } from '../../../shims/Portal';
+import { tell } from '../../link/link';
 import { Button } from '../../parts/Button';
+import { Endless } from '../../parts/Endless';
+import { KINDS, kindOf } from '../../parts/kinds';
+import { openMenu } from '../../parts/Menu';
+import { mouse, useKeys, type Mouse } from '../../parts/mouse';
 import { sizeText } from '../../parts/size';
+import { Still } from '../../parts/Still';
 import { Trouble } from '../../parts/Trouble';
-import { Body, Faint, Title } from '../../parts/Words';
-import { getFile, sendFiles } from '../transfers';
+import { Viewer } from '../../parts/Viewer';
+import { Faint } from '../../parts/Words';
+import { getFile } from '../transfers';
 
-import { openFolder, useFiles } from '.';
+import { Places } from './Places';
+import { sortBy, Toolbar } from './Toolbar';
 
-export function Files() {
-  const { path, items, more, problem } = useFiles();
-  useEffect(() => {
-    const now = useFiles.getState();
-    if (!now.items) void openFolder(now.path);
-  }, []);
+import { goBack, goForward, listed, openFolder, parentOf, RECENT, useFiles, useFilesLook, type Placed, type SortBy } from './store';
 
-  const names = path.split('/').filter(Boolean);
-  return (
-    <Surface material="card" radius={26} style={styles.card}>
-      <Title>{names.at(-1) ?? 'Your phone'}</Title>
-      <View style={styles.row}>
-        {names.length > 0 ? <Button label={`Back to ${names.at(-2) ?? 'your phone'}`} onPress={() => void openFolder(names.slice(0, -1).join('/'))} /> : null}
-        <Button label={path ? 'Send files here' : 'Send files to Download'} main onPress={() => sendFiles('chosen', path || undefined)} />
-      </View>
-      <Faint>You can also drop files on this window.</Faint>
-      {problem ? <Trouble message={problem} onRetry={() => void openFolder(path)} /> : items === null ? <Faint>Loading…</Faint> : null}
-      {items?.length === 0 ? <Faint>Nothing here.</Faint> : null}
-      <View>{items?.map((item) => <Item key={item.name} item={item} path={path ? `${path}/${item.name}` : item.name} />)}</View>
-      {more ? <Faint>There’s more here than LeafDesk can list.</Faint> : null}
-    </Surface>
-  );
+const WIDE = 820;
+/** Drawn at a time: a folder can hold thousands. */
+const STEP = 120;
+const VIEWED = ['picture', 'video', 'sound'];
+
+const day = (time: number) => new Date(time).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const choose = (paths: Iterable<string>) => useFiles.setState({ chosen: new Set(paths) });
+
+function copy(items: Placed[]) {
+  const files = items.filter((item) => !item.folder);
+  files.forEach((file) => getFile({ path: file.path }));
+  if (files.length < items.length) tell(files.length > 0 ? 'Folders weren’t copied: LeafDesk copies files only.' : 'LeafDesk can’t copy whole folders yet. Open it and choose the files.');
 }
 
-const day = (time: number) => new Date(time).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+/** The phone's files, as a file manager shows them. */
+export function Files() {
+  const { path, items, more, problem, chosen, search } = useFiles();
+  const look = useFilesLook();
+  const { width } = useWindowDimensions();
+  const [open, setOpen] = useState<string | null>(null);
+  /** Where a Shift click counts from. */
+  const from = useRef<string | null>(null);
+  useEffect(() => {
+    if (!useFiles.getState().items) openFolder(useFiles.getState().path);
+  }, []);
 
-function Item({ item, path }: { item: DeskFile; path: string }) {
-  if (item.folder) {
-    return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${item.name}`} onPress={() => void openFolder(path)} style={styles.item}>
-        <Title>{item.name}</Title>
-      </Pressable>
-    );
-  }
+  const wide = width >= WIDE;
+  const list = useMemo(() => listed(items ?? [], search, look), [items, search, look]);
+  const picked = list.filter((item) => chosen.has(item.path));
+  const viewable = list.filter((item) => VIEWED.includes(kindOf(item)));
+  const at = viewable.findIndex((item) => item.path === open);
+
+  const enter = (item: Placed) => {
+    if (item.folder) openFolder(item.path);
+    else if (VIEWED.includes(kindOf(item))) setOpen(item.path);
+    else copy([item]);
+  };
+  const click = (event: Mouse, item: Placed) => {
+    const { detail, shiftKey, ctrlKey, metaKey } = event.nativeEvent;
+    if (shiftKey && from.current) {
+      const ends = [list.findIndex((i) => i.path === from.current), list.findIndex((i) => i.path === item.path)].sort((a, b) => a - b);
+      return choose(list.slice(Math.max(0, ends[0]), ends[1] + 1).map((i) => i.path));
+    }
+    from.current = item.path;
+    if (ctrlKey || metaKey) return choose(chosen.has(item.path) ? [...chosen].filter((p) => p !== item.path) : [...chosen, item.path]);
+    choose([item.path]);
+    if (detail === 2) enter(item);
+  };
+  const menu = (event: Mouse, item: Placed) => {
+    const these = chosen.has(item.path) ? picked : [item];
+    if (!chosen.has(item.path)) choose([item.path]);
+    const viewed = VIEWED.includes(kindOf(item));
+    openMenu(event, [
+      ...(these.length === 1 && (item.folder || viewed) ? [{ label: 'Open', Icon: item.folder ? FolderOpen : Eye, onPress: () => enter(item) }] : []),
+      ...(these.some((i) => !i.folder) ? [{ label: these.length > 1 ? `Copy ${these.length} to this computer` : 'Copy to this computer', Icon: Download, onPress: () => copy(these) }] : []),
+      ...(path === RECENT ? [{ label: 'Show in its folder', Icon: FolderOpen, onPress: () => openFolder(parentOf(item.path) ?? '') }] : []),
+    ]);
+  };
+
+  useKeys((event) => {
+    const { key, ctrlKey, metaKey, altKey, shiftKey } = event;
+    if (altKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      (key === 'ArrowLeft' ? goBack : goForward)();
+    } else if ((ctrlKey || metaKey) && key.toLowerCase() === 'a') {
+      choose(list.map((item) => item.path));
+    } else if (key === 'Backspace') {
+      const parent = parentOf(path);
+      if (parent !== null) openFolder(parent);
+    } else if (key === 'Escape') {
+      choose([]);
+    } else if (key === 'Enter' && picked.length > 0) {
+      if (picked.length === 1) enter(picked[0]);
+      else copy(picked);
+    } else if (key === 'ArrowDown' || key === 'ArrowUp') {
+      const now = list.findIndex((item) => item.path === picked.at(key === 'ArrowDown' ? -1 : 0)?.path);
+      const next = list[Math.max(0, Math.min(list.length - 1, now + (key === 'ArrowDown' ? 1 : -1)))];
+      if (!next) return false;
+      choose(shiftKey ? [...chosen, next.path] : [next.path]);
+      from.current = next.path;
+      document.getElementById(`file:${next.path}`)?.scrollIntoView({ block: 'nearest' });
+    } else {
+      return false;
+    }
+    return true;
+  }, at < 0);
+
+  const size = picked.reduce((all, item) => all + item.size, 0);
   return (
-    <View style={styles.item}>
-      <View style={styles.fill}>
-        <Body>{item.name}</Body>
-        <Faint>{`${sizeText(item.size)} · ${day(item.time)}`}</Faint>
-      </View>
-      <Button label="Copy" onPress={() => getFile({ path })} />
+    <View style={[styles.page, wide && styles.beside]}>
+      <Places wide={wide} />
+      <Surface material="card" radius={26} style={styles.fill}>
+        <Toolbar wide={wide} />
+        {wide && !look.grid && list.length > 0 ? <Heads /> : null}
+        <ScrollView key={path} style={styles.fill} contentContainerStyle={styles.list}>
+          <Rows key={`${look.sort} ${look.backwards} ${search}`} list={list} chosen={chosen} grid={look.grid} wide={wide} onClick={click} onMenu={menu} />
+          {problem ? <View style={styles.say}><Trouble message={problem} onRetry={() => openFolder(path)} /></View> : null}
+          {!problem && (items === null || list.length === 0) ? <View style={styles.say}><Faint>{items === null ? 'Loading…' : search ? 'Nothing here has that in its name.' : 'Nothing here.'}</Faint></View> : null}
+          {more ? <View style={styles.say}><Faint>There’s more here than LeafDesk can list.</Faint></View> : null}
+        </ScrollView>
+        <View style={styles.foot}>
+          <View style={styles.fill}>
+            <Faint>{picked.length > 0 ? `${picked.length} selected${size > 0 ? ` · ${sizeText(size)}` : ''}` : items ? `${list.length} ${list.length === 1 ? 'item' : 'items'}${wide ? ' · Drop files here to send them to your phone' : ''}` : ''}</Faint>
+          </View>
+          {picked.some((item) => !item.folder) ? <Button label="Copy to this computer" main onPress={() => copy(picked)} /> : null}
+        </View>
+      </Surface>
+      {at >= 0 ? (
+        <Portal>
+          <Viewer
+            item={{ what: { path: viewable[at].path }, name: viewable[at].name, kind: kindOf(viewable[at]), detail: `${day(viewable[at].time)} · ${sizeText(viewable[at].size)}` }}
+            onPrevious={at > 0 ? () => setOpen(viewable[at - 1].path) : undefined}
+            onNext={at < viewable.length - 1 ? () => setOpen(viewable[at + 1].path) : undefined}
+            onCopy={() => copy([viewable[at]])}
+            onClose={() => setOpen(null)}
+          />
+        </Portal>
+      ) : null}
     </View>
   );
 }
 
+/** The columns' names: click one to sort by it. */
+function Heads() {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const { sort, backwards } = useFilesLook();
+  const head = (by: SortBy, label: string, style: object) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Sort by ${label.toLowerCase()}`} onPress={() => sortBy(by)} style={style}>
+      <Text style={[styles.small, { color: sort === by ? colors.text : colors.textMuted, fontFamily: fonts.medium }]}>{`${label}${sort === by ? (backwards ? ' ↓' : ' ↑') : ''}`}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={styles.heads}>
+      {head('name', 'Name', styles.fill)}
+      {head('time', 'Date changed', styles.date)}
+      {head('kind', 'Kind', styles.kind)}
+      {head('size', 'Size', styles.sizeHead)}
+    </View>
+  );
+}
+
+interface RowsProps {
+  list: Placed[];
+  chosen: ReadonlySet<string>;
+  grid: boolean;
+  wide: boolean;
+  onClick: (event: Mouse, item: Placed) => void;
+  onMenu: (event: Mouse, item: Placed) => void;
+}
+
+function Rows({ list, chosen, grid, wide, onClick, onMenu }: RowsProps) {
+  const [shown, setShown] = useState(STEP);
+  const Item = grid ? Tile : Row;
+  return (
+    <>
+      <View style={grid ? styles.tiles : undefined} accessibilityRole="list">
+        {list.slice(0, shown).map((item) => (
+          <Item key={item.path} item={item} wide={wide} chosen={chosen.has(item.path)} onClick={(event) => onClick(event, item)} onMenu={(event) => onMenu(event, item)} />
+        ))}
+      </View>
+      {shown < list.length ? <Endless key={shown} onNear={() => setShown(shown + STEP)} /> : null}
+    </>
+  );
+}
+
+interface ItemProps {
+  item: Placed;
+  wide: boolean;
+  chosen: boolean;
+  onClick: (event: Mouse) => void;
+  onMenu: (event: Mouse) => void;
+}
+
+/** Not a Pressable: that keeps which button and which keys to itself. The arrow keys and Enter work on the list as a whole. */
+function Clickable({ item, chosen, onClick, onMenu, style, children }: Omit<ItemProps, 'wide'> & { style: ViewStyle; children: ReactNode }) {
+  const colors = useColors();
+  const [over, setOver] = useState(false);
+  return (
+    <View
+      nativeID={`file:${item.path}`}
+      accessibilityRole="button"
+      accessibilityLabel={item.name}
+      accessibilityState={{ selected: chosen }}
+      {...mouse({ onClick, onContextMenu: onMenu, onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false) })}
+      style={[style, chosen ? { backgroundColor: `${colors.accent}33` } : over && { backgroundColor: colors.surfaceElevated }]}
+    >
+      {children}
+    </View>
+  );
+}
+
+function Row({ item, wide, chosen, onClick, onMenu }: ItemProps) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const kind = kindOf(item);
+  const { Icon, colour, label } = KINDS[kind];
+  const small = [styles.small, { color: colors.textMuted, fontFamily: fonts.regular }];
+  return (
+    <Clickable item={item} chosen={chosen} onClick={onClick} onMenu={onMenu} style={styles.row}>
+      <Icon size={20} color={colour} fill={kind === 'folder' ? colour : 'none'} />
+      <View style={styles.fill}>
+        <Text numberOfLines={1} style={[styles.name, { color: colors.text, fontFamily: fonts.medium }]}>{item.name}</Text>
+        {wide || item.folder ? null : <Text style={small}>{`${sizeText(item.size)} · ${day(item.time)}`}</Text>}
+      </View>
+      {wide ? (
+        <>
+          <Text numberOfLines={1} style={[small, styles.date]}>{day(item.time)}</Text>
+          <Text numberOfLines={1} style={[small, styles.kind]}>{label}</Text>
+          <Text numberOfLines={1} style={[small, styles.size]}>{item.folder ? '' : sizeText(item.size)}</Text>
+        </>
+      ) : null}
+    </Clickable>
+  );
+}
+
+function Tile({ item, chosen, onClick, onMenu }: ItemProps) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const kind = kindOf(item);
+  const { Icon, colour } = KINDS[kind];
+  const icon = <Icon size={42} strokeWidth={1.4} color={colour} fill={kind === 'folder' ? colour : 'none'} />;
+  return (
+    <Clickable item={item} chosen={chosen} onClick={onClick} onMenu={onMenu} style={styles.tile}>
+      {kind === 'picture' || kind === 'video' ? <Still what={{ path: item.path }} style={styles.picture} missing={icon} /> : <View style={[styles.picture, styles.centre]}>{icon}</View>}
+      <Text numberOfLines={2} style={[styles.small, styles.under, { color: colors.text, fontFamily: fonts.medium }]}>{item.name}</Text>
+    </Clickable>
+  );
+}
+
 const styles = StyleSheet.create({
-  card: { padding: 20, gap: 14 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  fill: { flex: 1 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingVertical: 4 },
+  page: { flex: 1, minHeight: 0, gap: 12 },
+  beside: { flexDirection: 'row' },
+  fill: { flex: 1, minWidth: 0, minHeight: 0 },
+  heads: { flexDirection: 'row', gap: 12, paddingLeft: 54, paddingRight: 22, paddingVertical: 6 },
+  list: { paddingHorizontal: 12, paddingBottom: 12 },
+  say: { padding: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 40, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, cursor: 'auto', userSelect: 'none' },
+  name: { fontSize: 14 },
+  small: { fontSize: 12.5 },
+  date: { width: 170 },
+  kind: { width: 90 },
+  size: { width: 70, textAlign: 'right' },
+  sizeHead: { width: 70, alignItems: 'flex-end' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tile: { width: 124, padding: 8, gap: 6, borderRadius: 14, alignItems: 'center', cursor: 'auto', userSelect: 'none' },
+  picture: { width: 108, height: 84, borderRadius: 10 },
+  centre: { alignItems: 'center', justifyContent: 'center' },
+  under: { textAlign: 'center' },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: 20, paddingVertical: 6 },
 });

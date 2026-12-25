@@ -1,0 +1,105 @@
+import { ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Smartphone, Square, X } from 'lucide-react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+
+import { useColors } from '@/hooks/useColors';
+
+import { FEATURES } from './features';
+import { host } from './link/host';
+import { connected, show, useLink } from './link/link';
+import { openPage, usePages } from './pages';
+import { askYou } from './parts/Asking';
+import { Chip } from './parts/Chip';
+import { IconButton } from './parts/IconButton';
+import { openMenu } from './parts/Menu';
+import { pressed, type Mouse } from './parts/mouse';
+import { TitleText } from './parts/TitleText';
+import { NARROW, WIDE } from './parts/widths';
+
+export const TITLE_HEIGHT = 52;
+
+/** Dragging it moves the window (Tauri looks for this by name), apart from the buttons on it. */
+const drag = { dataSet: { tauriDragRegion: 'deep' } } as object;
+
+/** LeafDesk draws its own frame. On a Mac the system's buttons stay, over the left end. */
+export function TitleBar({ pairing, onPair }: { pairing: boolean; onPair: () => void }) {
+  const link = useLink();
+  const { open } = usePages();
+  const { width } = useWindowDimensions();
+  const phone = link.phones.find((p) => p.id === link.phone);
+  const here = connected(link);
+  const pages = here && !pairing ? FEATURES.flatMap(({ name, page }) => (page && link.may.includes(page.permission) ? [{ name, ...page }] : [])) : [];
+
+  const phoneMenu = (event: Mouse) => {
+    if (!phone) return;
+    openMenu(event, [
+      ...link.phones.map((p) => ({ label: p.name, Icon: Smartphone, chosen: p.id === phone.id, onPress: () => void show(p.id) })),
+      { label: 'Pair another phone', Icon: Plus, onPress: onPair },
+      {
+        label: `Unpair ${phone.name}`,
+        Icon: Link2Off,
+        danger: true,
+        onPress: () =>
+          askYou(`Unpair ${phone.name}?`, 'What this computer has kept of it is deleted. To use it again you’ll scan a new code.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Unpair', style: 'destructive', onPress: () => void host.call('unpair', { phone: phone.id }) },
+          ]),
+      },
+    ]);
+  };
+
+  return (
+    <View {...drag} style={[styles.bar, !host.frame && styles.mac]}>
+      <View style={styles.side}>
+        {phone ? <PhoneName name={phone.name} here={here} onPress={phoneMenu} /> : <TitleText strong>LeafDesk</TitleText>}
+        {here && width >= WIDE ? FEATURES.map(({ name, Status }) => (Status ? <Status key={name} /> : null)) : null}
+        {phone && !here && width >= NARROW ? <TitleText>Not connected</TitleText> : null}
+      </View>
+      {pages.length > 0 ? (
+        <View style={styles.pages}>
+          {width >= NARROW ? (
+            <>
+              <Chip label="Home" Icon={LayoutDashboard} on={open === null} onPress={() => openPage(null)} />
+              {pages.map((p) => <Chip key={p.name} label={p.label} Icon={p.Icon} on={open === p.name} onPress={() => openPage(p.name)} />)}
+            </>
+          ) : (
+            <>
+              <IconButton bare Icon={LayoutDashboard} label="Home" on={open === null} onPress={() => openPage(null)} />
+              {pages.map((p) => <IconButton key={p.name} bare Icon={p.Icon} label={p.label} on={open === p.name} onPress={() => openPage(p.name)} />)}
+            </>
+          )}
+        </View>
+      ) : null}
+      <View style={[styles.side, styles.end]}>
+        {here && !pairing ? FEATURES.map(({ name, Tool }) => (Tool ? <Tool key={name} /> : null)) : null}
+        {host.frame ? (
+          <>
+            <IconButton bare Icon={Minus} label="Minimise" onPress={host.frame.minimise} />
+            <IconButton bare size={14} Icon={Square} label="Maximise" onPress={host.frame.maximise} />
+            <IconButton bare Icon={X} label="Close" onPress={host.frame.close} />
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function PhoneName({ name, here, onPress }: { name: string; here: boolean; onPress: (event: Mouse) => void }) {
+  const colors = useColors();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${here ? 'connected' : 'not connected'}`} onPress={pressed(onPress)} style={styles.phone}>
+      <View style={[styles.dot, { backgroundColor: here ? colors.accent : colors.danger }]} />
+      <TitleText strong>{name}</TitleText>
+      <ChevronDown size={15} color={colors.onPageMuted} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: { height: TITLE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, cursor: 'auto', userSelect: 'none' } as object,
+  mac: { paddingLeft: 84 },
+  side: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  end: { justifyContent: 'flex-end', gap: 2 },
+  pages: { flexDirection: 'row', gap: 6 },
+  phone: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 34, paddingHorizontal: 10, borderRadius: 17, flexShrink: 1, minWidth: 0 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+});

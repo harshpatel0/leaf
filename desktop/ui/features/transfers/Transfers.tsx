@@ -20,7 +20,7 @@ export function Transfers() {
   const shown = [...list.filter(isGoing), ...list.filter((t) => !isGoing(t))];
   const going = list.filter(isGoing).length;
   return (
-    <Surface material="card" radius={26} style={styles.card}>
+    <Surface material="sheet" radius={26} style={styles.card}>
       <View style={styles.row}>
         <View style={styles.fill}>
           <Title>{going > 0 ? `Copying ${going} ${going === 1 ? 'file' : 'files'}` : 'Files'}</Title>
@@ -66,7 +66,7 @@ function Item({ transfer: t }: { transfer: Transfer }) {
 }
 
 const styles = StyleSheet.create({
-  card: { padding: 20, gap: 14 },
+  card: { position: 'absolute', right: 20, bottom: 20, width: 360, maxWidth: '90%', padding: 18, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fill: { flex: 1, gap: 2 },
   track: { height: 4, borderRadius: 2, marginTop: 6, overflow: 'hidden' },

@@ -1,4 +1,4 @@
-import type { DeskCard, DeskFile, DeskLook, DeskNotification, DeskPhoneStatus, DeskPhoto } from '@/desk/format';
+import type { DeskAlbum, DeskCard, DeskFile, DeskLook, DeskNotification, DeskPhoneStatus, DeskPhoto } from '@/desk/format';
 
 const now = Date.now();
 const day = 86_400_000;
@@ -32,7 +32,7 @@ export const CARDS: DeskCard[] = [
   card('tides', { station: 'Fremantle' }, { title: 'Tides', summary: 'High at 14:10' }),
 ];
 
-export const LOOK: DeskLook = { theme: 'dark', accent: '#7CC4A4', accentTone: 'dark', surfaceStyle: 'classic', fontFamily: 'jost', seed: null };
+export const LOOK: DeskLook = { theme: 'dark', accent: '#7CC4A4', accentTone: 'dark', surfaceStyle: 'classic', fontFamily: 'jost', seed: null, blurEnabled: true, compactCards: false, wallpaper: 'file:///wallpaper.jpg' };
 
 export const STATUS: DeskPhoneStatus = { battery: 82, charging: true, network: 'wifi', ringer: 'vibrate', doNotDisturb: false, freeGb: 41.3 };
 
@@ -44,6 +44,13 @@ export const NOTIFICATIONS: DeskNotification[] = [
 export const PHOTOS: DeskPhoto[] = Array.from({ length: 30 }, (_, i) => ({
   id: `p${i}`, time: now - i * 7_400_000, video: i % 7 === 3, name: i % 7 === 3 ? `VID_${1200 - i}.mp4` : `IMG_${1200 - i}.jpg`, size: 3_100_000 + i * 40_000,
 }));
+
+export const ALBUMS: DeskAlbum[] = [
+  { id: 'camera', name: 'Camera', count: 24, cover: 'p0' },
+  { id: 'shots', name: 'Screenshots', count: 6, cover: 'p4' },
+];
+/** Which photos an album has. */
+export const inAlbum = (album: string, i: number): boolean => (i % 5 === 4) === (album === 'shots');
 
 /** A made-up photo: hills under a sky. A JPEG in base64, as the phone sends. */
 export function picture(id: string, size: number): string {
@@ -70,6 +77,6 @@ const file = (name: string, size: number): DeskFile => ({ name, folder: false, s
 /** By path. */
 export const FOLDERS: Record<string, DeskFile[]> = {
   '': ['Pictures', 'Download', 'DCIM', 'Documents', 'Music'].map(folder),
-  Download: [file('Ferry tickets.pdf', 184_000), file('track 10.mp3', 8_100_000), file('track 9.mp3', 7_400_000), folder('Receipts')],
+  Download: [file('Rottnest map.png', 900_000), file('Quokka.mp4', 21_000_000), file('Ferry tickets.pdf', 184_000), file('track 10.mp3', 8_100_000), file('track 9.mp3', 7_400_000), folder('Receipts')],
   'Download/Receipts': [],
 };

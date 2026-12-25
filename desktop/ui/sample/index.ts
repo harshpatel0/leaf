@@ -1,8 +1,8 @@
-import { sameData, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
+import { sameData, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
 import type { Commands, Host, HostEvent, Transfer } from '../link/host';
 
-import { CARDS, FOLDERS, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
+import { ALBUMS, CARDS, FOLDERS, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
 import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, throughPhone } from './sources';
 
 /**
@@ -11,8 +11,9 @@ import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, t
  */
 const PHONE = { id: 'sample', name: 'Pixel (sample)' };
 const cards = new Map([...KIT_CARDS, ...CARDS].map((card) => [card.id, card]));
+let order = [...cards.keys()];
 let notifications = NOTIFICATIONS;
-let may: DeskPermission[] = ['edit', 'notifications', 'clipboard', 'photos', 'files'];
+let may: DeskPermission[] = ['edit', 'notifications', 'clipboard', 'photos', 'files', 'keys'];
 /** Whether you've said on the phone that files may be used. */
 let filesAllowed = true;
 let paired = !globalThis.location?.search.includes('unpaired');
@@ -20,17 +21,18 @@ let connected = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], shown: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', links: [] as string[], sharing: false, kept: null as string | null };
+const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', links: [] as string[], sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
-const sayCards = (changed: DeskCard[]) => say({ t: 'cards', order: [...cards.keys()], changed });
+const sayCards = (changed: DeskCard[]) => say({ t: 'cards', order, changed, off: [] });
 
 async function sayAll() {
   const list = await sources();
   say({ t: 'hello', may, look: LOOK });
   say({ t: 'phone', status: STATUS });
   if (may.includes('notifications')) sayNotifications(notifications);
+  if (may.includes('keys')) say({ t: 'keys', keys: { tmdb: 'leafdesk-key-tmdb-sample' } });
   say({ t: 'sources', list, allowHttp: true });
   sayCards([...cards.values()]);
 }
@@ -54,11 +56,31 @@ function cardOf(id: string): DeskCard {
 function answerTo(asked: Ask): unknown {
   switch (asked.what) {
     case 'photos': {
-      const from = asked.before ? PHOTOS.findIndex((p) => p.id === asked.before) : 0;
-      return { items: PHOTOS.slice(from, from + 12), before: PHOTOS[from + 12]?.id ?? null };
+      const { album, before } = asked;
+      const all = album ? PHOTOS.filter((_, i) => inAlbum(album, i)) : PHOTOS;
+      const from = before ? all.findIndex((p) => p.id === before) : 0;
+      return { items: all.slice(from, from + 12), before: all[from + 12]?.id ?? null };
     }
+    case 'ready':
+      return filesAllowed;
+    case 'albums':
+      return ALBUMS;
     case 'picture':
-      return picture(asked.photo, asked.size);
+      return picture('photo' in asked ? asked.photo : 'p5', asked.size);
+    case 'image':
+      return { type: 'image/jpeg', data: picture('p3', 1200) };
+    case 'recent':
+      return Object.entries(FOLDERS).flatMap(([path, items]) => items.filter((f) => !f.folder).map((f) => ({ ...f, path: `${path}/${f.name}` })));
+    case 'call':
+      done.calls.push(asked.name);
+      if (asked.name in CALLS) return CALLS[asked.name];
+      throw new Error('Not on this made-up phone');
+    case 'assistant':
+      return { on: true, try: ['What’s the weather?', 'Add milk to my list'] };
+    case 'say':
+      return asked.question.includes('weather') ? { ...SAID, say: 'It’s 31° and mostly clear in Perth.', card: 'sample_weather', cardLabel: 'Open weather' } : asked.question.includes('milk') ? { ...SAID, say: 'Add “milk” to your list?', offers: [{ id: 'milk', label: 'Add it' }] } : null;
+    case 'accept':
+      return { ...SAID, say: 'Added.' };
     case 'folder':
       return { items: FOLDERS[asked.path] ?? [], more: false };
     case 'card':
@@ -79,13 +101,32 @@ function move(file: Pick<Transfer, 'name' | 'size' | 'toPhone'>) {
   setTimeout(() => tell({ state: 'done', bytes: file.size }), 1300);
 }
 
+const SAID: DeskReply = { say: '', lines: [], source: null, card: null, cardLabel: null, go: false, offers: [], also: [] };
+
+/** What the phone's own modules say. */
+const CALLS: Record<string, unknown> = {
+  'apps.list': [],
+  'usage.access': true,
+  'usage.minutes': {},
+  'notifications.access': true,
+  'media.sessions': [],
+  'media.notes': [],
+  'calendar.permission': { granted: true },
+  'calendar.list': [],
+  'calendar.events': [],
+  'location.permission': { granted: true, canAskAgain: true },
+  'location.fix': { lat: -31.95, lon: 115.86, speed: 0, heading: null, accuracy: 8, altitude: 20, at: Date.now() },
+  'location.name': [{ street: 'Hay St', city: 'Perth' }],
+  'dictionary.packs': [],
+};
+
 const nameOf = (what: DeskFileRef) => ('photo' in what ? (PHOTOS.find((p) => p.id === what.photo)?.name ?? '') : (what.path.split('/').at(-1) ?? ''));
 
 /** How the phone answers each kind of message. */
 const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) => unknown } = {
   refresh: sayAll,
   ask: async (asked) => {
-    if (!filesAllowed && ['photos', 'picture', 'folder'].includes(asked.what)) {
+    if (!filesAllowed && ['photos', 'albums', 'recent', 'picture', 'folder'].includes(asked.what)) {
       return say({ t: 'reply', id: asked.id, ok: false, message: 'Allow this on your phone. It’s in Leaf’s settings, under LeafDesk' });
     }
     try {
@@ -99,6 +140,28 @@ const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) =>
     done.answers.push(asked);
     if (asked.do !== 'action') notifications = notifications.filter((n) => n.key !== asked.key);
     sayNotifications([]);
+  },
+  arrange: (asked) => {
+    done.arranged.push(asked);
+    const card = 'card' in asked ? cards.get(asked.card) : undefined;
+    if (asked.do === 'add') {
+      cards.set(asked.card, { id: asked.card, type: asked.type, title: asked.type, summary: '', by: asked.type === 'app' || asked.type === 'remote' ? 'kit' : 'data', collapsed: false, updatedAt: Date.now(), data: asked.data });
+      order = [...order, asked.card];
+    } else if (asked.do === 'archive') {
+      cards.delete(asked.card);
+      order = order.filter((id) => id !== asked.card);
+    } else if (asked.do === 'order') {
+      const named = new Set(asked.order);
+      const next = [...asked.order];
+      order = order.map((id) => (named.has(id) ? (next.shift() ?? id) : id));
+    } else if (card && asked.do === 'group') {
+      cards.set(card.id, { ...card, group: asked.group ?? undefined });
+    } else if (card && asked.do === 'power') {
+      cards.set(card.id, { ...card, deactivated: asked.on ? undefined : { at: Date.now(), auto: false, pinned: false } });
+    }
+    const now = 'card' in asked ? cards.get(asked.card) : undefined;
+    sayCards(now ? [now] : []);
+    say({ t: 'result', id: asked.id, ok: true });
   },
   act: (asked) => {
     done.acts.push(asked);
@@ -140,6 +203,10 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   ask_server: async ({ url, body }) => {
     const answer = await straight(url, body);
     return { status: answer === null ? 404 : 200, location: null, retryAfter: null, type: null, body: answer };
+  },
+  web: ({ question }) => {
+    done.asked.push(question.url);
+    throw new Error('There’s no internet in the sample.');
   },
   open_link: ({ url }) => void done.links.push(url),
   get_file: ({ what }) => {
@@ -195,4 +262,6 @@ export const sampleHost: Host = {
     heard = listener;
     Object.assign(globalThis, { samplePhone });
   },
+  address: (kind) => (kind === 'video' ? 'data:video/mp4,none' : `data:image/jpeg;base64,${picture('p2', 300)}`),
+  frame: { minimise: () => {}, maximise: () => {}, close: () => {} },
 };

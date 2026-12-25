@@ -22,9 +22,10 @@ private const val RECENT = 40
 
 /**
  * One connected computer's use of the phone's photos and files. Done here and not in JS: files are big, and Android rests
- * JS while Leaf is behind another app. `may` is what the computer is allowed right now, asked each time.
+ * JS while Leaf is behind another app. `may` is what the computer is allowed right now, asked each time. `confirm` asks you on the
+ * phone unless you've said yes already, which is what `sure` is for finding out.
  */
-class DeskShare(private val context: Context, private val line: DeskLine, private val may: () -> List<String>, private val confirm: () -> Unit) : Closeable {
+class DeskShare(private val context: Context, private val line: DeskLine, private val may: () -> List<String>, private val sure: () -> Boolean, private val confirm: () -> Unit) : Closeable {
   private val photos = DeskPhotos(context)
   private val folder = DeskFolder(Environment.getExternalStorageDirectory()) { file ->
     // So it shows up in galleries and file apps at once.
@@ -34,9 +35,19 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
 
   /** Questions answered here. A new one is a line here, and its types in `DeskQuestions` in src/desk/format.ts. */
   private val answers: Map<String, (JSONObject) -> Any> = mapOf(
+    "ready" to { _ -> sure() },
     "photos" to { asked -> allow(PHOTOS); photos.list(asked.optString("before").ifEmpty { null }, asked.optString("album").ifEmpty { null }) },
     "albums" to { _ -> allow(PHOTOS); photos.albums() },
-    "picture" to { asked -> allow(PHOTOS); photos.picture(asked.optString("photo"), asked.optInt("size")) },
+    "picture" to { asked ->
+      if (asked.has("photo")) {
+        allow(PHOTOS)
+        photos.picture(asked.optString("photo"), asked.optInt("size"))
+      } else {
+        allow(FILES)
+        val file = folder.seek(asked.optString("path"))
+        photos.pictureOf(file, typeOf(file.name), asked.optInt("size"))
+      }
+    },
     "folder" to { asked -> allow(FILES); folder.list(asked.optString("path")) },
     "recent" to { _ -> allow(FILES); recent() },
     "part" to { asked -> part(asked) },

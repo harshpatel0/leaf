@@ -1,10 +1,13 @@
-import { useEffect } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { PageId } from '@/consts/pages';
+import { BlurTargetContext } from '@/context/BlurTargetContext';
+import { useBackgroundUri } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -16,10 +19,16 @@ import { start, useLink } from './link/link';
 import { Main } from './Main';
 import { Asking } from './parts/Asking';
 import { loadFont } from './parts/fonts';
+import { MenuHost } from './parts/Menu';
+import { PickTime } from './parts/PickTime';
 
 export function App() {
   const colors = useColors();
+  const theme = useUiStore((state) => state.theme);
   const family = useUiStore((state) => state.fontFamily);
+  const uri = useBackgroundUri();
+  const behind = useRef<View>(null);
+  const drawsPicture = THEME_SHOWS_WALLPAPER[theme] && uri !== null;
   useEffect(() => void loadFont(family), [family]);
   useEffect(() => {
     // Leaf's cards rest unless they're on the page that's showing, which here they always are.
@@ -31,12 +40,21 @@ export function App() {
       <KeyboardProvider>
         <SafeAreaProvider>
           <View style={[styles.fill, { backgroundColor: colors.backgroundSolid }]}>
-            <ScrollView contentContainerStyle={styles.page}>
+            {drawsPicture ? (
+              <View ref={behind} style={StyleSheet.absoluteFill}>
+                <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessible={false} />
+                {/* Classic tints the picture, as on the phone. Glass leaves it as it is. */}
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
+              </View>
+            ) : null}
+            <BlurTargetContext.Provider value={drawsPicture ? behind : null}>
               <Main />
-            </ScrollView>
-            <Notice />
-            <PortalHost />
-            <Asking />
+              <PortalHost />
+              <PickTime />
+              <Asking />
+              <MenuHost />
+              <Notice />
+            </BlurTargetContext.Provider>
           </View>
         </SafeAreaProvider>
       </KeyboardProvider>
@@ -55,15 +73,14 @@ function Notice() {
   }, [notice]);
   if (!notice) return null;
   return (
-    <Surface material="sheet" radius={22} style={styles.notice}>
+    <Surface material="sheet" radius={22} style={styles.notice} pointerEvents="none">
       <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { fontFamily: fonts.medium, color: colors.text }]}>{notice}</Text>
     </Surface>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  page: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 16, gap: 12 },
+  fill: { flex: 1, minHeight: 0 },
   notice: { position: 'absolute', bottom: 24, alignSelf: 'center', maxWidth: 480, paddingHorizontal: 20, paddingVertical: 14 },
   noticeText: { fontSize: 14, lineHeight: 20 },
 });
