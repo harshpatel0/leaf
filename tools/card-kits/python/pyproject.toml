@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "leafcards"
+version = "0.1.0"
+description = "Make cards for the Leaf launcher in Python, without writing any XML"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.urls]
+Guide = "https://github.com/harshpatel0/leaf/blob/master/docs/MAKING_CARDS.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/leafcards"]

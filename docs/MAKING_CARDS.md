@@ -1,15 +1,26 @@
 # Making cards for Leaf
 
-You can put your own card on Leaf's Root page without changing Leaf. You describe the card in a little XML, and Leaf draws it. There are two ways to provide one:
+You can put your own card on Leaf's Root page without changing Leaf. You describe the card, and Leaf draws it. There are two ways to provide one:
 
 | | **Web card** | **App card** |
 |---|---|---|
 | Comes from | A server, in any language | An Android app |
 | Good for | Things that live elsewhere: a home server, a website, a script | Things your app already knows on the phone |
-| You need | An address that answers `POST` with XML | One content provider |
+| You need | A small server | One content provider |
 | People add it by | Typing the address | Trusting your app, which shows up by itself |
 
-**The card itself is the same either way.** Read [the card](#1-the-card), then either [web](#2-a-web-card) or [app](#3-an-app-card). At a Glance, Leaf Assistant and settings are [extras](#4-extras) you can add later.
+**The card itself is the same either way.** Cards travel as XML, but you don't have to write any: a kit does it for you.
+
+| You use | Kit |
+|---|---|
+| Python | [`leafcards`](../tools/card-kits/python/README.md), a package. Its README is all you need to start |
+| TypeScript or JavaScript (Bun, Deno, Workers, Node with a `fetch` server) | [`leafcards.ts`](../tools/card-kits/leafcards.ts), one file to copy |
+| Kotlin, in an Android app | [`LeafCards.kt`](../tools/card-kits/LeafCards.kt), one file to copy |
+| Anything else | Write the XML below, and [check it](#5-check-it) |
+
+A kit escapes your text, closes every tag, refuses fields that don't exist, answers each address, and ignores a tap that's sent twice. The parts have the same names as the XML, apart from a few that would clash with the language (`rows` and `field` in Python, `toggle` in TypeScript).
+
+Read [the card](#1-the-card), then either [web](#2-a-web-card) or [app](#3-an-app-card). At a Glance, Leaf Assistant and settings are [extras](#4-extras) you can add later.
 
 Every field and limit is in [EXTERNAL_CARDS.md](EXTERNAL_CARDS.md). The examples here make a card that counts glasses of water.
 
@@ -82,17 +93,31 @@ You don't need them all. Leaf uses the nearest view you did send, and a pin with
 | Words | `<text style="big" tone="muted">Hello</text>` |
 | An icon | `<icon name="droplet" tone="accent"/>` |
 | Things side by side, or stacked | `<row>…</row>`, `<column>…</column>` |
+| Things in even columns (1 to 4) | `<grid columns="2">…</grid>` |
+| A tinted box around things | `<box tone="warning">…</box>` |
+| A small label | `<badge tone="good">Live</badge>` |
+| A number that matters | `<stat label="Inside" value="22°" change="+1.5" tone="good" icon="thermometer"/>` |
 | A bar | `<progress value="0.4"/>` |
+| A ring | `<ring value="0.4" label="Used">40%</ring>` |
+| A chart (`line` or `bars`) | `<chart type="bars" values="3,5,2" labels="Mon,Tue,Wed"/>` |
 | A time Leaf keeps ticking | `<time at="1798182000000" show="countdown"/>` (or `ago`, `clock`) |
 | A list | `<list><item icon="check" detail="Yesterday" trailing="$4">Coffee</item></list>` |
+| A to-do list | `<list><item checked="true" action="done" value="7">Bread</item></list>` |
 | A picture | `<image src="/chart.png" alt="This week"/>` |
 | A line between things | `<divider/>` |
 | A button | `<button icon="plus" kind="main" action="drink">Add</button>` |
 | A switch | `<switch on="true" action="lights">Lights</switch>` |
+| A choice of a few, or tabs | `<choice value="day" action="tab"><option value="day">Day</option><option value="week">Week</option></choice>` |
+| A slider | `<slider value="40" min="0" max="100" step="5" unit="%" action="level">Level</slider>` |
+| A number with − and + | `<stepper value="2" min="0" max="10" action="count">Count</stepper>` |
 | Something to type in | `<input id="note" label="Note" action="save"/>` |
 | A web link (`https` only) | `<link url="https://example.com">More</link>` |
 
-- `style`: `big`, `title`, `body`, `small`
+- `style`: `big`, `title`, `body`, `small`, `mono`
+- `<text>` also takes `bold="true"`, `strike="true"` and `align` (`start`, `centre`, `end`).
+- An `<item>` also takes `progress`, `badge`, `tone` and a small picture, `image`.
+- Give a `<row>`, `<column>`, `<box>` or `<image>` an `action` to make all of it a button.
+- `<input lines="4">` is a bigger box to type in.
 - `tone`: `normal`, `muted`, `accent`, `good`, `warning`, `bad`
 
 You choose from names like these, never colours or sizes, so your card fits every Leaf theme.
@@ -100,7 +125,7 @@ You choose from names like these, never colours or sizes, so your card fits ever
 <details>
 <summary>Icon names</summary>
 
-`activity` `alarm-clock` `alert` `archive` `arrow-down` `arrow-up` `battery` `bell` `book` `box` `calendar` `camera` `car` `chart` `check` `circle-check` `clock` `cloud` `coffee` `cpu` `credit-card` `database` `dollar` `door` `download` `droplet` `file` `film` `flag` `flame` `folder` `game` `gift` `globe` `hard-drive` `heart` `house` `image` `info` `key` `leaf` `lightbulb` `list` `lock` `lock-open` `mail` `map-pin` `message` `minus` `moon` `music` `package` `pause` `phone` `play` `plug` `plus` `power` `printer` `rain` `refresh` `router` `search` `send` `server` `settings` `shield` `shopping-cart` `smile` `star` `sun` `tag` `thermometer` `trash` `truck` `tv` `upload` `user` `users` `video` `warning` `wifi` `wifi-off` `wind` `wrench` `x` `zap`
+`activity` `alarm-clock` `alert` `apple` `archive` `arrow-down` `arrow-left` `arrow-right` `arrow-up` `baby` `back` `bars` `bath` `battery` `bed` `beer` `bell` `bike` `bluetooth` `book` `bookmark` `bot` `box` `briefcase` `bug` `bus` `calendar` `camera` `car` `cat` `chart` `check` `circle-check` `clock` `cloud` `cloud-sun` `code` `coffee` `compass` `copy` `cpu` `credit-card` `crown` `database` `dog` `dollar` `door` `download` `droplet` `dumbbell` `edit` `egg` `eye` `fan` `file` `film` `filter` `flag` `flame` `flower` `fog` `folder` `footprints` `fuel` `game` `gift` `git` `globe` `grid` `hammer` `hard-drive` `headphones` `heart` `heater` `hourglass` `house` `image` `inbox` `info` `key` `keyboard` `lamp` `laptop` `leaf` `lightbulb` `lightning` `link` `list` `lock` `lock-open` `mail` `map` `map-pin` `message` `mic` `minus` `monitor` `moon` `music` `mute` `navigation` `newspaper` `package` `paint` `parking` `pause` `percent` `phone` `pie` `piggy` `pill` `pizza` `plane` `play` `plug` `plus` `power` `printer` `question` `radio` `rain` `receipt` `recycle` `refresh` `repeat` `router` `ruler` `scale` `school` `scissors` `search` `send` `server` `settings` `shield` `ship` `shopping-cart` `signal` `skip` `smartphone` `smile` `snow` `snowflake` `sofa` `sparkles` `speaker` `star` `stethoscope` `store` `sun` `sunrise` `sunset` `tag` `target` `terminal` `thermometer` `thumbs` `ticket` `timer` `train` `trash` `tree` `trending-down` `trending-up` `trophy` `truck` `tv` `umbrella` `upload` `user` `users` `utensils` `video` `volume` `wallet` `warning` `watch` `wifi` `wifi-off` `wind` `wrench` `x` `zap`
 
 </details>
 
@@ -123,7 +148,7 @@ You choose from names like these, never colours or sizes, so your card fits ever
 
 Do the thing, then answer with the whole card as it looks now. Without a tap, `ask` is `render` and there's no `event`.
 
-- `value` is the button's own `value`, or a switch's new position. `inputs` has what was typed, by the input's `id`.
+- `value` is the button's own `value`, or where a switch, slider, stepper or choice was put. A slider or stepper sends only the number it ends on. `inputs` has what was typed, by the input's `id`.
 - **Try again sends the same `event.id`.** If counting something twice matters, remember the last id and ignore a repeat.
 - `confirm="…"` on a button makes Leaf ask that question first.
 
@@ -139,7 +164,73 @@ There are two ways. Keep them yourself, as the water card does, or put a little 
 
 ## 2. A web card
 
-A whole server, in Python with nothing to install. Save it as `water.py`:
+Install the Python kit from a copy of this repo with `pip install ./tools/card-kits/python`, and save this as `water.py`:
+
+```python
+from leafcards import Cards, button, card, progress, row, text
+
+GOAL = 8
+glasses = 0
+cards = Cards("My server")
+
+
+@cards.card("water", title="Water", icon="droplet", half=True, about="Glasses of water today.")
+def water(ask):
+    global glasses
+    if ask.action == "drink":
+        glasses += 1
+    elif ask.action == "reset":
+        glasses = 0
+    count = text(f"{glasses} of {GOAL}", style="big")
+    add = button("Add", "drink", icon="plus", kind="main")
+    bar = progress(min(1, glasses / GOAL))
+    return card(
+        summary=f"{glasses} of {GOAL} glasses",
+        refresh_after=900,
+        pinned=[text(f"{glasses} of {GOAL}", tone="muted", grow=True), add, bar],
+        half=count,
+        collapsed=row(count, add, align="spread"),
+        expanded=[count, bar, row(add, button("Reset", "reset", confirm="Start again from zero?"))],
+    )
+
+
+if __name__ == "__main__":
+    cards.run(port=18081)
+```
+
+<details>
+<summary>The same in TypeScript</summary>
+
+```ts
+import { button, card, Cards, progress, row, text } from './leafcards';
+
+const GOAL = 8;
+let glasses = 0;
+
+export const cards = new Cards('My server');
+cards.card('water', { title: 'Water', icon: 'droplet', half: true, about: 'Glasses of water today.' }, (ask) => {
+  if (ask.action === 'drink') glasses += 1;
+  if (ask.action === 'reset') glasses = 0;
+  const count = text(`${glasses} of ${GOAL}`, { style: 'big' });
+  const add = button('Add', 'drink', { icon: 'plus', kind: 'main' });
+  const bar = progress(Math.min(1, glasses / GOAL));
+  return card({
+    summary: `${glasses} of ${GOAL} glasses`,
+    refreshAfter: 900,
+    pinned: [text(`${glasses} of ${GOAL}`, { tone: 'muted', grow: true }), add, bar],
+    half: count,
+    collapsed: row({ align: 'spread' }, count, add),
+    expanded: [count, bar, row({}, add, button('Reset', 'reset', { confirm: 'Start again from zero?' }))],
+  });
+});
+
+if (import.meta.main) Bun.serve({ port: 18081, hostname: '0.0.0.0', fetch: cards.fetch });
+```
+
+</details>
+
+<details>
+<summary>The same without a kit, to copy into another language</summary>
 
 ```python
 import json
@@ -198,15 +289,16 @@ if __name__ == "__main__":
     ThreadingHTTPServer(("0.0.0.0", 18081), Cards).serve_forever()
 ```
 
+</details>
+
 **1. Run it and check it answers:**
 
 ```bash
 python3 water.py
-curl -d '{"ask":"describe"}' http://localhost:18081/
-curl -d '{"ask":"render"}' http://localhost:18081/water
+bun tools/check-cards.ts http://localhost:18081
 ```
 
-`0.0.0.0` lets other devices on your network use it, which your phone needs. Anyone who can reach it can use it, so don't run it like this on a public network.
+[Check it](#5-check-it) says more about the second line. The server listens on `0.0.0.0`, which lets other devices on your network use it, as your phone needs. Anyone who can reach it can use it, so don't run it like this on a public network.
 
 **2. Switch it on in Leaf.** Settings → Backup & advanced → **Remote cards**. For a plain `http` address like this one, also switch on **Allow http**.
 
@@ -240,7 +332,59 @@ Your app needs a content provider that Leaf can call. Android starts your app to
 </provider>
 ```
 
-**2. Answer.** `path` is the address without your source's part: empty for the list of cards, then `water`. The JSON and XML are the same as a server's.
+**2. Answer.** Copy [`LeafCards.kt`](../tools/card-kits/LeafCards.kt) into your app, and:
+
+```kotlin
+package com.example.water
+
+import android.content.Context
+import com.harshpatel.leafcards.*
+
+class WaterCards : LeafCardProvider() {
+  override fun cards() = listOf(LeafCard("water", title = "Water", icon = "droplet", half = true, about = "Glasses of water today."))
+
+  override fun draw(kind: String, ask: Ask): Element {
+    val context = requireNotNull(context)
+    when (ask.action) {
+      "drink" -> setGlasses(context, glasses(context) + 1)
+      "reset" -> setGlasses(context, 0)
+    }
+    val glasses = glasses(context)
+    val count = "$glasses of $GOAL"
+    val full = minOf(1.0, glasses / GOAL.toDouble())
+    return cardWithViews(summary = "$count glasses") {
+      pinned { text(count, tone = Tone.Muted, grow = true); button("Add", "drink", icon = "plus"); progress(full) }
+      half { text(count, style = Style.Big) }
+      collapsed { row(align = Align.Spread) { text(count, style = Style.Big); button("Add", "drink", icon = "plus", kind = ButtonKind.Main) } }
+      expanded {
+        text("$count glasses", style = Style.Big)
+        progress(full)
+        row {
+          button("Add", "drink", icon = "plus", kind = ButtonKind.Main)
+          button("Reset", "reset", confirm = "Start again from zero?")
+        }
+      }
+    }
+  }
+
+  companion object {
+    private const val GOAL = 8
+
+    fun glasses(context: Context): Int = context.getSharedPreferences("water", Context.MODE_PRIVATE).getInt("glasses", 0)
+
+    /** Use this from the rest of the app too: it tells Leaf there's something new. */
+    fun setGlasses(context: Context, glasses: Int) {
+      context.getSharedPreferences("water", Context.MODE_PRIVATE).edit().putInt("glasses", glasses).apply()
+      LeafCardProvider.changed(context, "com.example.water.leafcards", "water")
+    }
+  }
+}
+```
+
+<details>
+<summary>The same without the kit, to follow in Java</summary>
+
+`path` is the address without your source's part: empty for the list of cards, then `water`. The JSON and XML are the same as a server's.
 
 ```kotlin
 package com.example.water
@@ -318,18 +462,22 @@ class WaterCards : ContentProvider() {
 
 If you put in text that isn't yours (a song title, a name), run it through `TextUtils.htmlEncode` first.
 
+</details>
+
 **3. Check it answers**, with the phone plugged in:
 
 ```bash
 adb shell "content call --uri content://com.example.water.leafcards --method leaf --arg water --extra json:s:{}"
 ```
 
+You can save the XML it prints to a file and [check it](#5-check-it).
+
 **4. Trust it in Leaf.** Settings → Cards & data → **App cards**. Your app is listed once it's installed. Switch it on, then put the card on Root from Add widget. Remote cards doesn't have to be on.
 
 ### Good to know
 
-- **Say when something changes** with `notifyChange`, as `setGlasses` does. A card that's showing updates within about 10 seconds, so you don't need `refreshAfter`. Call it when your data changes, not every time you're asked.
-- `call` runs on a background thread, so reading a database is fine. Leaf stops waiting after 5 seconds: answer with what you have, then `notifyChange` when the rest arrives.
+- **Say when something changes** with `LeafCardProvider.changed` (or `notifyChange` without the kit), as `setGlasses` does. A card that's showing updates within about 10 seconds, so you don't need `refreshAfter`. Call it when your data changes, not every time you're asked.
+- `call` runs on a background thread, so reading a database is fine. Leaf stops waiting after 5 seconds: answer with what you have, then say it changed when the rest arrives.
 - **Keep signing with the same key.** If the signature changes, Leaf switches your app off and asks for trust again. That includes moving from a debug to a release build.
 - Your app's name and icon always show on the card, as Android gives them.
 - A picture's `src` is a full `content://` address of a provider in your own app.
@@ -350,7 +498,7 @@ private fun isLeaf(): Boolean {
 
 ## 4. Extras
 
-These work the same for web and app cards.
+These work the same for web and app cards. Each kit has them too: see the [Python README](../tools/card-kits/python/README.md#settings-at-a-glance-and-leaf-assistant), or the comments in the other two.
 
 ### Settings
 
@@ -413,7 +561,35 @@ Do it, and answer with what Leaf should say:
 - Use `confirm` for anything that's hard to undo.
 - You're never sent what people say, only the action and its blanks.
 
-## 5. When something's wrong
+## 5. Check it
+
+Leaf skips what it doesn't understand, so an older Leaf can still show a newer card. That also means a typo just disappears. The checker reads your cards exactly as Leaf does, and says so instead:
+
+```bash
+bun tools/check-cards.ts http://localhost:18081   # every card, with every question Leaf asks
+bun tools/check-cards.ts card.xml                 # one answer, from a file
+```
+
+```
+http://localhost:18081/water
+  ! line 3: “tone” can’t be “purple”: use normal, muted, accent, good, warning, bad
+  ! line 3: <button> is left out: it needs an action, and a label inside or an icon
+  ! line 4: There’s no icon called “unicorn”, so it’s drawn as a globe
+```
+
+`✗` is a mistake that fails the whole answer, and `!` is something Leaf ignores. It never taps anything. It needs a copy of this repo and [bun](https://bun.sh), after `bun install`.
+
+### If an AI agent is making your card
+
+Give it this file and the kit for your language, and ask it to run the checker until it says "All good." These are the rules that matter most:
+
+1. Use a kit. Never build the XML by joining strings.
+2. Use only the parts, names and icons listed here. There are no colours, sizes, HTML or scripts.
+3. After a tap, do it and return the whole card as it is now.
+4. Fill in `collapsed`, `expanded`, `pinned` and `summary`. Keep `collapsed` to about two lines.
+5. Never put a password or key in a card, its `state` or its settings.
+
+## 6. When something's wrong
 
 | What you see | What it means |
 |---|---|
@@ -421,7 +597,7 @@ Do it, and answer with what Leaf should say:
 | "That's an http address…" | Switch on Allow http |
 | A message with a line number | Your XML has a mistake there, often an unescaped `&` |
 | "The server answered with an error (404)" | The card's address is missing: your source's address plus `/` and the `kind` |
-| A part doesn't show | Its name is wrong, or it's missing something it needs, like `action` on a button or `id` on an input |
+| A part doesn't show | [The checker](#5-check-it) says why. The Leaf on your phone may also be older than the part |
 | Your app isn't in App cards | The provider isn't `exported`, or the action isn't exactly `com.harshpatel.leaf.action.CARDS` |
 | "… didn't answer" | `call` threw an error or returned null. Look in Logcat |
 | At a Glance or phrases don't show up | Leaf rereads a server's list of cards once a day. Tap refresh next to it in Remote cards, or reopen App cards |

@@ -1,0 +1,311 @@
+"""Make cards for Leaf without writing any XML.
+
+    from leafcards import Cards, button, card, text
+
+    cards = Cards("My server")
+
+    @cards.card("hello", title="Hello", icon="smile")
+    def hello(ask):
+        return card(text("Hello!", style="big"), summary="Hello")
+
+    cards.run(port=18081)
+
+Text is escaped for you, None and False are left out (so `late and badge("Late")` works), and a field that doesn't exist is an
+error here instead of something Leaf quietly ignores. What each part looks like: docs/MAKING_CARDS.md in the Leaf repo.
+"""
+
+import json
+import re
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+__all__ = [
+    "Ask", "Cards", "Element", "badge", "box", "button", "card", "chart", "choice", "choice_setting", "column",
+    "divider", "field", "glance_item", "grid", "icon", "image", "item", "link", "number_setting", "progress", "ring",
+    "row", "rows", "slider", "stat", "stepper", "switch", "switch_setting", "text", "text_setting", "time",
+]
+
+STYLES = ("body", "big", "title", "small", "mono")
+TONES = ("normal", "muted", "accent", "good", "warning", "bad")
+SIZES = ("small", "medium", "large")
+GAPS = ("none", "small", "medium", "large")
+ALIGNS = ("start", "centre", "end", "spread")
+_NOT_IN_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff￾￿]")
+
+
+class Element:
+    def __init__(self, tag, children=(), **fields):
+        self.tag, self.children = tag, _flat(children)
+        # refresh_after here is refreshAfter in the XML.
+        self.fields = {re.sub("_(.)", lambda m: m[1].upper(), key): value for key, value in fields.items() if value is not None}
+
+    def __str__(self):
+        fields = "".join(f' {key}="{_escape(value)}"' for key, value in self.fields.items())
+        inside = "".join(str(child) if isinstance(child, Element) else _escape(child) for child in self.children)
+        return f"<{self.tag}{fields}>{inside}</{self.tag}>" if inside else f"<{self.tag}{fields}/>"
+
+
+def _flat(children):
+    out = []
+    for child in children:
+        if isinstance(child, (list, tuple)):
+            out += _flat(child)
+        elif child is not None and child is not False:
+            out.append(child)
+    return out
+
+
+def _escape(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    text = _NOT_IN_XML.sub("", str(value))
+    for char, code in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ('"', "&quot;"), ("\r", ""), ("\n", "&#10;")):
+        text = text.replace(char, code)
+    return text
+
+
+def _one_of(what, value, names):
+    if value is not None and value not in names:
+        raise ValueError(f"{what} can't be {value!r}: use {', '.join(names)}")
+    return value
+
+
+def _tone(value):
+    return _one_of("tone", value, TONES)
+
+
+# ---------------------------------------------------------------- the parts of a card
+
+def text(words, *, style=None, tone=None, bold=None, strike=None, align=None, lines=None, grow=None):
+    return Element("text", [words], style=_one_of("style", style, STYLES), tone=_tone(tone), bold=bold, strike=strike, align=_one_of("align", align, ("start", "centre", "end")), lines=lines, grow=grow)
+
+def icon(name, *, size=None, tone=None):
+    return Element("icon", name=name, size=_one_of("size", size, SIZES), tone=_tone(tone))
+
+def badge(words, *, tone=None):
+    return Element("badge", [words], tone=_tone(tone))
+
+def row(*children, gap=None, align=None, wrap=None, action=None, value=None, grow=None):
+    return Element("row", children, gap=_one_of("gap", gap, GAPS), align=_one_of("align", align, ALIGNS), wrap=wrap, action=action, value=value, grow=grow)
+
+def column(*children, gap=None, align=None, action=None, value=None, grow=None):
+    return Element("column", children, gap=_one_of("gap", gap, GAPS), align=_one_of("align", align, ALIGNS), action=action, value=value, grow=grow)
+
+def grid(*children, columns=2, gap=None):
+    return Element("grid", children, columns=columns, gap=_one_of("gap", gap, GAPS))
+
+def box(*children, tone=None, action=None, value=None):
+    return Element("box", children, tone=_tone(tone), action=action, value=value)
+
+def stat(label, value, *, change=None, tone=None, icon=None):
+    return Element("stat", label=label, value=value, change=change, tone=_tone(tone), icon=icon)
+
+def progress(value, *, tone=None):
+    return Element("progress", value=value, tone=_tone(tone))
+
+def ring(value, words=None, *, label=None, size=None, tone=None):
+    return Element("ring", [words], value=value, label=label, size=_one_of("size", size, SIZES), tone=_tone(tone))
+
+def chart(values, labels=None, *, bars=False, min=None, max=None, size=None, tone=None, alt=None):
+    names = None if labels is None else ",".join(str(label).replace(",", " ") for label in labels)
+    return Element("chart", type="bars" if bars else "line", values=",".join(str(value) for value in values), labels=names, min=min, max=max, size=_one_of("size", size, SIZES), tone=_tone(tone), alt=alt)
+
+def time(at, *, show="countdown", style=None, tone=None):
+    """`at`: a datetime, or milliseconds since 1970."""
+    return Element("time", at=int(at.timestamp() * 1000) if hasattr(at, "timestamp") else int(at), show=_one_of("show", show, ("countdown", "ago", "clock")), style=_one_of("style", style, STYLES), tone=_tone(tone))
+
+def image(src, *, alt, src_dark=None, shape=None, ratio=None, action=None, value=None):
+    return Element("image", src=src, src_dark=src_dark, alt=alt, shape=_one_of("shape", shape, ("card", "round", "plain")), ratio=ratio, action=action, value=value)
+
+def rows(*items):
+    """A list, of `item`s."""
+    return Element("list", items)
+
+def item(title, *, detail=None, trailing=None, icon=None, image=None, checked=None, progress=None, badge=None, tone=None, action=None, value=None):
+    return Element("item", [title], detail=detail, trailing=trailing, icon=icon, image=image, checked=checked, progress=progress, badge=badge, tone=_tone(tone), action=action, value=value)
+
+def button(label, action, *, value=None, icon=None, kind=None, confirm=None):
+    return Element("button", [label], action=action, value=value, icon=icon, kind=_one_of("kind", kind, ("plain", "main", "danger")), confirm=confirm)
+
+def switch(label, action, on):
+    return Element("switch", [label], action=action, on=bool(on))
+
+def choice(action, options, value, *, label=None):
+    """`options`: {"value": "Label"}, or a list when they're the same."""
+    pairs = options.items() if isinstance(options, dict) else [(option, option) for option in options]
+    return Element("choice", [Element("option", [name], value=key) for key, name in pairs], action=action, value=value, label=label)
+
+def slider(label, action, value, *, min=0, max=100, step=None, unit=None):
+    return Element("slider", [label], action=action, value=value, min=min, max=max, step=step, unit=unit)
+
+def stepper(label, action, value, *, min=None, max=None, step=None, unit=None):
+    return Element("stepper", [label], action=action, value=value, min=min, max=max, step=step, unit=unit)
+
+def field(id, *, label=None, placeholder=None, value=None, action=None, keyboard=None, lines=None, grow=None):
+    """Somewhere to type. What's typed comes back in `ask.inputs[id]`."""
+    return Element("input", id=id, label=label, placeholder=placeholder, value=value, action=action, keyboard=_one_of("keyboard", keyboard, ("text", "number", "email", "url")), lines=lines, grow=grow)
+
+def link(words, url):
+    return Element("link", [words], url=url)
+
+def divider():
+    return Element("divider")
+
+def card(*parts, summary=None, collapsed=None, half=None, expanded=None, fullscreen=None, pinned=None, title=None, message=None, refresh_after=None, status=None, state=None):
+    """The whole card: a look for each view (a part or a list of them), or just parts, used for every view."""
+    looks = {"pinned": pinned, "half": half, "collapsed": collapsed, "expanded": expanded, "fullscreen": fullscreen}
+    if parts and any(look is not None for name, look in looks.items() if name != "pinned"):
+        raise ValueError("Give card() either parts for every view, or a look for each view, not both")
+    views = [Element(name, look if isinstance(look, (list, tuple)) else [look]) for name, look in looks.items() if look is not None]
+    kept = None if state is None else Element("state", [state if isinstance(state, str) else json.dumps(state)])
+    return Element("card", [kept, views, parts], version=1, title=title, summary=summary, message=message, refresh_after=refresh_after, status=_one_of("status", status, ("ok", "needs_setup", "error")))
+
+
+# ---------------------------------------------------------------- settings
+
+def switch_setting(key, label, default=False, *, help=None):
+    return Element("setting", key=key, type="switch", label=label, default=default, help=help)
+
+def text_setting(key, label, default="", *, placeholder=None, help=None):
+    return Element("setting", key=key, type="text", label=label, default=default, placeholder=placeholder, help=help)
+
+def number_setting(key, label, default, *, min=None, max=None, step=None, help=None):
+    return Element("setting", key=key, type="number", label=label, default=default, min=min, max=max, step=step, help=help)
+
+def choice_setting(key, label, options, default=None, *, help=None):
+    pairs = options.items() if isinstance(options, dict) else [(option, option) for option in options]
+    return Element("setting", [Element("option", [name], value=value) for value, name in pairs], key=key, type="choice", label=label, default=default, help=help)
+
+
+# ---------------------------------------------------------------- At a Glance
+
+def glance_item(id, title, words=None, *, icon=None, at=None, until=None, button=None, action=None, value=None):
+    return Element("item", [words], id=id, title=title, icon=icon, at=at, until=until, button=button, action=action, value=value)
+
+
+# ---------------------------------------------------------------- answering Leaf
+
+class Ask:
+    """What Leaf sent. `action` is None unless someone tapped something (or said it)."""
+
+    def __init__(self, sent):
+        event = sent.get("event") or {}
+        self.sent = sent
+        self.card = sent.get("card")
+        self.settings = sent.get("settings") or {}
+        self.state = sent.get("state")
+        self.action = event.get("action") or sent.get("action")
+        self.value = event.get("value")
+        self.inputs = event.get("inputs") or sent.get("inputs") or {}
+        self.id = event.get("id") or sent.get("id")
+
+    def state_or(self, start):
+        """The state you last gave `card()`, or `start` the first time."""
+        return json.loads(self.state) if self.state else start
+
+
+class Card:
+    def __init__(self, draw, fields, settings):
+        self.draw, self.fields, self.settings = draw, fields, settings
+        self.draw_glance, self.phrases = None, []
+
+    def glance(self, draw):
+        """@hello.glance: return a list of `glance_item`s, usually an empty one."""
+        self.draw_glance = draw
+        return draw
+
+    def says(self, *phrases, label, confirm=None):
+        """@hello.says("say hello to {name}", label="Say hello"): return what Leaf should say, or [that, line, line…]."""
+        def add(run):
+            self.phrases.append((run.__name__, phrases, label, confirm, run))
+            return run
+        return add
+
+
+class Cards:
+    def __init__(self, name):
+        self.name, self.cards = name, {}
+        self._done = deque(maxlen=500)
+
+    def card(self, kind, *, title, icon=None, about=None, half=None, settings=()):
+        if not re.fullmatch("[A-Za-z0-9_-]+", kind):
+            raise ValueError("A card's kind can only have letters, digits, - and _")
+
+        def add(draw):
+            self.cards[kind] = Card(draw, dict(kind=kind, title=title, icon=icon, about=about, half=half), settings)
+            return self.cards[kind]
+        return add
+
+    def answer(self, path, sent):
+        """The XML for one of Leaf's questions, or None if there's nothing at that address. For use with any web framework."""
+        kind, _, part = path.strip("/").partition("/")
+        if not kind:
+            return str(Element("cards", [self._describe(card) for card in self.cards.values()], version=1, name=self.name))
+        card = self.cards.get(kind)
+        if not card:
+            return None
+        ask = Ask(sent)
+        if not ask.id or part == "assistant":
+            return self._part(card, part, ask)
+        # Try again sends the same id: it's been done, so only show how things are now.
+        if ask.id in self._done:
+            ask.action = None
+            return self._part(card, part, ask)
+        self._done.append(ask.id)
+        try:
+            return self._part(card, part, ask)
+        except Exception:
+            self._done.remove(ask.id)  # It wasn't done after all.
+            raise
+
+    def _part(self, card, part, ask):
+        if not part:
+            return str(card.draw(ask))
+        if part == "ataglance" and card.draw_glance:
+            return str(Element("ataglance", card.draw_glance(ask) or [], version=1))
+        if part == "assistant" and card.phrases:
+            return str(self._assist(card, ask))
+        return None
+
+    @staticmethod
+    def _describe(card):
+        return Element("card", card.settings, **card.fields, ataglance=bool(card.draw_glance) or None, assistant=bool(card.phrases) or None)
+
+    @staticmethod
+    def _assist(card, ask):
+        if ask.sent.get("ask") == "actions":
+            return Element("assistant", [Element("action", [Element("say", [phrase]) for phrase in phrases], id=id, label=label, confirm=confirm) for id, phrases, label, confirm, _ in card.phrases], version=1)
+        run = next((run for id, _, _, _, run in card.phrases if id == ask.action), None)
+        said = run(ask) if run else "I don’t know how to do that any more."
+        say, *lines = said if isinstance(said, (list, tuple)) else [said]
+        return Element("reply", [Element("line", [line]) for line in lines], version=1, say=say)
+
+    def run(self, port, host="0.0.0.0", base=""):
+        """Answers Leaf until it's stopped. `base`: the path in the address you add, if any. Anyone who can reach it can use it."""
+        cards = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                path = self.path.partition("?")[0]
+                try:
+                    size = int(self.headers.get("Content-Length") or 0)
+                    sent = json.loads(self.rfile.read(min(size, 1_000_000)))
+                    found = cards.answer(path[len(base):], sent) if path.startswith(base) else None
+                except Exception as problem:
+                    self.log_error("%s: %r", path, problem)
+                    return self._send(500, "Something went wrong. The server's own log says what.")
+                self._send(200, found, "application/xml") if found else self._send(404, "No card here.")
+
+            def do_GET(self):
+                self._send(200, "Cards for Leaf. Add this address in Leaf.")
+
+            def _send(self, status, body, type="text/plain"):
+                data = body.encode()
+                self.send_response(status)
+                self.send_header("Content-Type", f"{type}; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        print(f"Cards on http://{host}:{port}{base}")
+        ThreadingHTTPServer((host, port), Handler).serve_forever()

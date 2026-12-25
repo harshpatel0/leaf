@@ -2,7 +2,7 @@
 
 **Status: agreed 2026-12-25. Remote cards work, over `https` and local `http`. App cards are written but not yet tried on a phone. Access keys are not built.** To try them: `tools/remote-cards/server.ts` and `tools/app-cards/`.
 
-**Making a card? Start with [MAKING_CARDS.md](MAKING_CARDS.md).** This is the full reference.
+**Making a card? Start with [MAKING_CARDS.md](MAKING_CARDS.md), which has kits that write the XML for you.** This is the full reference.
 
 Cards on Root whose content comes from outside Leaf. The outside describes the card in XML; Leaf draws it with its own parts and styles.
 
@@ -156,31 +156,40 @@ Each part is an element, and its fields are attributes unless it says content. A
 
 | Element | Fields | Notes |
 |---|---|---|
-| `column` | content: parts; `gap`, `align` | Top to bottom |
-| `row` | content: parts; `gap`, `align`, `wrap` | Side by side |
-| `text` | content: the text; `style`, `tone`, `lines` | Plain text; no markup |
+| `column` | content: parts; `gap`, `align`, `action`, `value` | Top to bottom. With an `action`, all of it is a button |
+| `row` | content: parts; `gap`, `align`, `wrap`, `action`, `value` | Side by side |
+| `grid` | content: parts; `columns` 1 to 4 (default 2), `gap` | Even columns, filled left to right |
+| `box` | content: parts; `tone`, `action`, `value` | A tinted box |
+| `text` | content: the text; `style`, `tone`, `lines`, `bold`, `strike`, `align` | Plain text; no markup. `align`: `start`, `centre`, `end` |
+| `badge` | content: up to 40 characters; `tone` | A small outlined label |
+| `stat` | `label`, `value`, `change`, `icon`, `tone` | A number that matters. `tone` colours `change` |
 | `icon` | `name`, `size`, `tone` | From Leaf's icon list |
-| `image` | `src`, `srcDark`, `alt`, `shape`, `ratio` | Rules in section 8. `alt` required |
-| `list` | content: `<item>`s | Each: content is its title; `detail`, `trailing`, `icon`, `action`, `value` |
+| `image` | `src`, `srcDark`, `alt`, `shape`, `ratio`, `action`, `value` | Rules in section 8. `alt` required |
+| `list` | content: `<item>`s | Each: content is its title; `detail`, `trailing`, `icon`, `image` (small, in place of the icon), `checked` (a tick box; ticked items are crossed out), `progress`, `badge`, `tone`, `action`, `value` |
 | `button` | content: its label; `icon`, `kind`, `action`, `value`, `confirm` | `kind`: `main`, `plain`, `danger`. `confirm`: a question Leaf asks first |
 | `link` | content: its label; `url` | Rules in section 8 |
-| `input` | `id`, `label`, `placeholder`, `value`, `keyboard`, `action` | `id` required. Typed text stays in Leaf until an `action` is sent, and goes back to `value` once one works. `keyboard`: `text`, `number`, `email`, `url`. No password type |
+| `input` | `id`, `label`, `placeholder`, `value`, `keyboard`, `lines` 1 to 8, `action` | `id` required. With more than one line, Enter makes a new line, so a button has to send it. Typed text stays in Leaf until an `action` is sent, and goes back to `value` once one works. `keyboard`: `text`, `number`, `email`, `url`. No password type |
 | `switch` | content: its label; `on`, `action` | Sends `value: true` or `false` |
+| `choice` | content: up to 12 `<option value>`s; `label`, `value`, `action` | One of a few, or tabs. Sends the option's `value` |
+| `slider` | content: its label; `value`, `min` (0), `max` (100), `step` (1), `unit`, `action` | Sends the number once, when let go |
+| `stepper` | content: its label; `value`, `min` (0), `max`, `step` (1), `unit`, `action` | − and +. Quick taps are sent as one number |
 | `progress` | `value` 0 to 1, `tone` | Leaf animates between values |
+| `ring` | content: a few words for the middle; `value` 0 to 1, `label`, `size`, `tone` | |
+| `chart` | `type` (`line`, `bars`), `values`, `labels`, `min`, `max`, `size`, `tone`, `alt` | `values` and `labels` have commas between them, one label for each value. A value that isn't a number leaves the chart out. Bars always start at zero |
 | `time` | `at` (epoch ms), `show`, `style` | `show`: `countdown`, `ago`, `clock`. Leaf does the ticking |
 | `divider` | | |
 
 Named values:
 
-- `style`: `big`, `title`, `body` (default), `small`
+- `style`: `big`, `title`, `body` (default), `small`, `mono`
 - `tone`: `normal` (default), `muted`, `accent`, `good`, `warning`, `bad`
 - `gap`: `none`, `small` (default), `medium`, `large`
 - `align`: `start` (default), `centre`, `end`, `spread` (rows only)
-- icon `size`: `small`, `medium` (default), `large`
+- icon, ring and chart `size`: `small`, `medium` (default), `large`
 - image `shape`: `card` (default), `round`, `plain`
-- icons: the names in `src/external/icons.ts`
+- icons: the names in `src/external/iconList.ts`
 
-An unknown value falls back to its default. Charts and maps are left out of version 1.
+An unknown value falls back to its default. Maps, custom colours and fonts, HTML and video are left out. `tools/check-cards.ts` reports everything Leaf ignores.
 
 ## 3. Events
 
@@ -328,9 +337,10 @@ First numbers, to adjust once there are real cards.
 | Time to answer | 10 s for a server, 5 s for an app |
 | Parts in a view | 200, nested at most 8 deep |
 | One text | 2,000 characters |
+| Values in a chart | 200 |
 | `state` | 4 KB |
 | Shortest `refreshAfter` | 60 s; anything shorter is raised to it. An app can say when it has news instead (section 9) |
-| Images in a view | 20, at most 2 MB each |
+| Images in a view, counting those in lists | 20, at most 2 MB each |
 
 An answer over a limit or that doesn't parse is a failed answer. It never crashes the card.
 
@@ -407,7 +417,8 @@ Within a version, fields, parts and values are only ever added. Unknown ones are
 - A `WidgetType` for each kind of source, `remote` and `app`, so each can be switched off on its own. The card's data holds the server, kind and settings. `registry.ts` stays a fixed list; Add widget adds one entry for each card that is set up.
 - The last answer and its `state` are saved apart from the card (`answers.ts`), because Leaf Assistant searches card data.
 - One persisted store holds the sources (servers and apps alike) and the cards switched on from each. An app is trusted on this phone only: a backup brings back its cards, not the trust.
-- `src/external/`: `xml.ts` (a small strict XML reader), `format.ts` (types and the parser every answer goes through), `ask.ts` (requests within the limits), `answers.ts` (what was last said, and when to ask again), `glance.ts` (At a Glance), `assistant.ts` and `phrases.ts` (Leaf Assistant), `store.ts` (servers and apps), `apps.ts` (trust, and news from apps), `Parts.tsx` (draws the parts). The card itself is `src/root/widgets/RemoteWidget.tsx`.
+- `src/external/`: `xml.ts` (a small strict XML reader), `format.ts` (types and the parser every answer goes through), `ask.ts` (requests within the limits), `answers.ts` (what was last said, and when to ask again), `glance.ts` (At a Glance), `assistant.ts` and `phrases.ts` (Leaf Assistant), `store.ts` (servers and apps), `apps.ts` (trust, and news from apps), `Parts.tsx` and `Shapes.tsx` (draw the parts), `iconList.ts` and `icons.ts` (icon names, and the icons).
+- `tools/card-kits/`: the kits that write the XML in Python, TypeScript and Kotlin. A new part or field goes in all three. `tools/check-cards.ts` runs `format.ts` with `withNotes`, so it can't disagree with Leaf. The card itself is `src/root/widgets/RemoteWidget.tsx`.
 - Every request to a server goes in the Connection log, without bodies or keys.
 - `pruneRemovedCards.ts` must leave `external` cards alone when their source is only missing.
 
