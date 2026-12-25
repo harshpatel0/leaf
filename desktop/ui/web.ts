@@ -1,3 +1,4 @@
+import { convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { Alert } from 'react-native';
 
 import { host } from './link/host';
@@ -26,8 +27,12 @@ async function ask(request: Request): Promise<Response> {
   return Object.defineProperty(response, 'url', { value: answer.url });
 }
 
+/** Where Tauri itself carries messages to the Rust side: `http://ipc.localhost/` on Windows. Those must go as they are, or each would be sent as another. */
+const messages = isTauri() ? convertFileSrc('', 'ipc') : null;
+
 /** What Leaf's cards ask the internet goes through the Rust side (features/web.rs), which has your keys. Servers' cards have their own way out (shims/carry.ts). */
 globalThis.fetch = (input, init) => {
+  if (messages && String(input instanceof Request ? input.url : input).startsWith(messages)) return original(input, init);
   const request = new Request(input instanceof Request ? input : new URL(String(input), window.location.href), init);
   // Fonts and pictures that ship with LeafDesk.
   if (new URL(request.url).origin === window.location.origin) return original(request);
