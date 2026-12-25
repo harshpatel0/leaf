@@ -7,7 +7,7 @@ What the code does today. The plan, and why things are this way, is in [LEAFDESK
 | Phone: server, pairing, keys | `modules/desk-module/` (Kotlin) |
 | Phone: which cards to send, and making changes | `src/desk/`, screen in `src/app/desk.tsx` |
 | Computer: finding the phone, pairing, connection, encrypted cache | `desktop/core/` (Rust) |
-| Computer: window, keychain | `desktop/src-tauri/` |
+| Computer: window, tray, popups, clipboard, keychain | `desktop/src-tauri/` |
 | Computer: what's in the window (Leaf's own card code, through react-native-web) | `desktop/ui/`, stand-ins for phone-only libraries in `desktop/shims/` |
 
 The message types are in `src/desk/format.ts`, which both sides import.
@@ -24,7 +24,7 @@ The message types are in `src/desk/format.ts`, which both sides import.
 ## Pairing
 
 1. LeafDesk shows a QR code: `leaf://desk?v=1&k=<its public key>&s=<16 random bytes>`, both base64url. It lasts 5 minutes and works once.
-2. The phone's camera app opens the link in Leaf, which **asks first** and lets you choose whether the computer may change cards. Leaving that screen ends pairing.
+2. The phone's camera app opens the link in Leaf, which **asks first** and lets you choose what the computer may do. Leaving that screen ends pairing.
 3. The computer connects to `/pair`. The phone starts the handshake, since it knows the computer's key from the code, and sends `{version, secret, name}`. The computer checks the secret and answers `{name}`.
 4. The phone sends `{"t":"paired"}` and both save the other's key.
 
@@ -34,7 +34,11 @@ From then on the computer connects to `/session` and starts the handshake. The p
 
 From the phone:
 
-- `hello`: whether this computer may change cards, and Leaf's look (theme, accent, font…).
+- `hello`: what this computer may do (`may`), and Leaf's look (theme, accent, font…).
+- `phone`: battery, network type, ringer, Do Not Disturb and free space, on each change. Never the WiFi's name.
+- `notifications`: `order` and `changed`, as for cards, newest first.
+- `clip`: text copied on the phone.
+- `notice`: something to tell the person at the computer.
 - `cards`: `order` lists every card, top to bottom, and one that isn't in it is gone. `changed` holds the cards this computer doesn't have as they are now.
 - `result`: how a change went. The card as it is now is always sent first.
 
@@ -42,6 +46,18 @@ From the computer:
 
 - `refresh`: send everything again.
 - `edit`: `set` and `unset` for one card's data, with the stamp it was made on top of (`base`) and what those fields held then (`was`).
+- `answer`: dismiss a notification, reply to it, or press one of its buttons.
+- `clip`: text copied on the computer.
+
+## Permissions
+
+Every paired computer sees cards and phone status. The rest is switched on for each computer in Leaf, and the phone checks it on every message:
+
+| `may` | Allows | When pairing |
+| --- | --- | --- |
+| `edit` | Changing cards | On |
+| `notifications` | Seeing, dismissing and replying to notifications | Off |
+| `clipboard` | Sharing copied text, both ways | Off |
 
 Rules:
 
@@ -50,6 +66,9 @@ Rules:
 - Alarms belong to the phone. It ignores alarm ids from a computer, and sets or cancels its own to fit the change.
 - While disconnected, LeafDesk only accepts ticking tasks, and sends those when the phone is back. They are lost if LeafDesk is closed first.
 - Adding, moving and deleting cards happens on the phone. Folding a card on the computer stays on the computer.
+- Android only lets Leaf see what's copied while Leaf is in front, so that's when copies on the phone are sent. Copies on the computer go straight away.
+- Copies marked as secret (by a password manager, say) aren't sent, from either side. Neither is anything over 100,000 characters.
+- Notifications are kept in memory only, and dropped when the connection ends.
 - LeafDesk makes no requests to the internet. A card that needs one shows what the phone last fetched.
 
 ## Where keys and cards are kept

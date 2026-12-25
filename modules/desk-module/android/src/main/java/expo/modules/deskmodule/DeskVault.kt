@@ -12,8 +12,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** A computer this phone is paired with. */
-data class PairedComputer(val key: ByteArray, val name: String, val canEdit: Boolean) {
+/** A computer this phone is paired with. `may`: what you let it do besides see cards (`edit`, `notifications`, `clipboard`; JS says what they mean). */
+data class PairedComputer(val key: ByteArray, val name: String, val may: List<String>) {
   val id: String get() = idOf(key)
 
   companion object {
@@ -56,7 +56,7 @@ class DeskVault(context: Context) {
     get() {
       val saved = JSONArray(prefs.getString("computers", null) ?: return emptyList())
       return (0 until saved.length()).map(saved::getJSONObject).map {
-        PairedComputer(Base64.decode(it.getString("key"), Base64.NO_WRAP), it.getString("name"), it.getBoolean("edit"))
+        PairedComputer(Base64.decode(it.getString("key"), Base64.NO_WRAP), it.getString("name"), it.getString("may").split(",").filter(String::isNotEmpty))
       }
     }
 
@@ -68,7 +68,7 @@ class DeskVault(context: Context) {
 
   private fun write(computers: List<PairedComputer>) {
     val saved = JSONArray()
-    for (c in computers) saved.put(JSONObject().put("key", Base64.encodeToString(c.key, Base64.NO_WRAP)).put("name", c.name).put("edit", c.canEdit))
+    for (c in computers) saved.put(JSONObject().put("key", Base64.encodeToString(c.key, Base64.NO_WRAP)).put("name", c.name).put("may", c.may.joinToString(",")))
     prefs.edit().putString("computers", saved.toString()).apply()
   }
 

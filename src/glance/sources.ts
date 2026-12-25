@@ -115,9 +115,9 @@ const liveSignal = (n: NativeActiveNotification) =>
 /** Categories that are never news, even from an app the user picked. Others (status, sys, ...) are common on ordinary banking and email alerts. */
 const NEVER_NEWS = ['transport', 'progress', 'service', 'navigation', 'alarm', 'stopwatch', 'workout'];
 /** A notification from an app the user picked: shown unless it is ongoing, media/progress-like or a live update. */
-const pickedPlain = (n: NativeActiveNotification) => !SYSTEM.test(n.packageName) && !n.isOngoing && !NEVER_NEWS.includes(n.category ?? '') && !liveSignal(n);
+export const pickedPlain = (n: NativeActiveNotification) => !SYSTEM.test(n.packageName) && !n.isOngoing && !NEVER_NEWS.includes(n.category ?? '') && !liveSignal(n);
 /** The text to show: many apps leave `text` empty and use the expanded text or the sub-text. */
-const textOf = (n: NativeActiveNotification) => n.text || n.bigText || n.subText || null;
+export const textOf = (n: NativeActiveNotification) => n.text || n.bigText || n.subText || null;
 
 /** The notification's text, joined. */
 const body = (n: NativeActiveNotification) => `${n.title ?? ''} ${n.text ?? ''}`;

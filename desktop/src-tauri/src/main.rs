@@ -3,15 +3,25 @@
 //! The LeafDesk window. It shows Leaf's own cards (../dist) and passes messages between them and `leafdesk-core`, which does
 //! the talking to phones.
 
+mod copies;
+
 use std::{error::Error, fs, io, net::SocketAddr, path::PathBuf, sync::{Arc, OnceLock}};
 
+use copies::Copies;
 use leafdesk_core::{Cache, Desk, Identity, Pairing, PhoneState};
-use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, State};
+use serde_json::{json, Value};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    AppHandle, Emitter, Manager, State, WindowEvent,
+};
+use tauri_plugin_notification::NotificationExt;
 
 struct Running {
     desk: Desk,
     cache: Cache,
+    /// None where there's no clipboard to be had: everything else still works.
+    copies: Option<Copies>,
 }
 
 /// Running, or why not: the window says so. Empty while the system asks to unlock its keychain, which can take a while.
@@ -66,12 +76,35 @@ fn cached(state: State<Started>, phone: &str) -> Result<Option<String>, String> 
 
 #[tauri::command]
 fn keep(state: State<Started>, phone: &str, json: &str) -> Result<(), String> {
-    let Running { desk, cache } = running(&state)?;
+    let Running { desk, cache, .. } = running(&state)?;
     // Unpaired a moment ago: nothing of it may be left behind.
     if desk.phones().iter().any(|p| p.id == phone) {
         cache.put(phone, json).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Shows a notification of the phone's as one of this computer's.
+#[tauri::command]
+fn notify(app: AppHandle, title: &str, body: &str) -> Result<(), String> {
+    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+}
+
+/// Whether to pass on what's copied on this computer.
+#[tauri::command]
+fn share_copies(state: State<Started>, on: bool) -> Result<(), String> {
+    if let Some(copies) = &running(&state)?.copies {
+        copies.share(on);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn copy(state: State<Started>, text: String) -> Result<(), String> {
+    match &running(&state)?.copies {
+        Some(copies) => copies.put(text).map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
 }
 
 /// This computer's key and the cache's, from the system's keychain. They're never kept anywhere else: without a keychain,
@@ -103,7 +136,11 @@ fn start(app: &AppHandle) -> Result<Running, String> {
         let name = gethostname::gethostname().to_string_lossy().into_owned();
         // On the runtime, which outlives this.
         let (desk, events) = tauri::async_runtime::block_on(async { Desk::start(identity, &folder, name) })?;
-        Ok((Running { desk, cache }, events))
+        let window = app.clone();
+        let copies = Copies::start(move |text| {
+            let _ = window.emit_to("main", "desk", json!({ "event": "copied", "text": text }));
+        });
+        Ok((Running { desk, cache, copies: copies.ok() }, events))
     };
     let (running, mut events) = ready().map_err(|e| format!("LeafDesk couldn’t start: {e}"))?;
 
@@ -119,24 +156,63 @@ fn start(app: &AppHandle) -> Result<Running, String> {
     Ok(running)
 }
 
+fn open(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+/// Closing the window leaves LeafDesk here, still showing notifications.
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "open", "Open LeafDesk", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let mut tray = TrayIconBuilder::new().tooltip("LeafDesk").menu(&Menu::with_items(app, &[&show, &quit])?).on_menu_event(|app, event| match event.id().as_ref() {
+        "open" => open(app),
+        "quit" => app.exit(0),
+        _ => {}
+    });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
         // Two at once would fight over the phone.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| open(app)))
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let started = Started::default();
             app.manage(started.clone());
             let handle = app.handle().clone();
             // Not here: the window would freeze for as long as the keychain takes.
             std::thread::spawn(move || started.set(start(&handle)));
+            // Without a place to go, closing the window just quits.
+            if tray(app.handle()).is_ok() {
+                if let Some(window) = app.get_webview_window("main") {
+                    let hiding = window.clone();
+                    window.on_window_event(move |event| {
+                        if let WindowEvent::CloseRequested { api, .. } = event {
+                            api.prevent_close();
+                            let _ = hiding.hide();
+                        }
+                    });
+                }
+            }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![phones, begin_pairing, cancel_pairing, try_address, send, unpair, cached, keep])
-        .run(tauri::generate_context!())?;
+        .invoke_handler(tauri::generate_handler![phones, begin_pairing, cancel_pairing, try_address, send, unpair, cached, keep, notify, share_copies, copy])
+        .build(tauri::generate_context!())?
+        .run(|_app, _event| {
+            // Its icon in the Dock was clicked.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                open(_app);
+            }
+        });
     Ok(())
 }

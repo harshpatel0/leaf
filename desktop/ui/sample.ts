@@ -1,4 +1,4 @@
-import { sameData, type DeskCard, type DeskLook, type ToDesk } from '@/desk/format';
+import { sameData, type DeskAnswer, type DeskCard, type DeskLook, type DeskNotification, type DeskPermission, type DeskPhoneStatus, type ToDesk } from '@/desk/format';
 
 import type { DeskEvent, Host } from './host';
 
@@ -38,12 +38,27 @@ const PHONE = 'sample';
 let heard: (event: DeskEvent) => void = () => {};
 let paired = !window.location.search.includes('unpaired');
 let connected = true;
-let canEdit = true;
+let may: DeskPermission[] = ['edit', 'notifications', 'clipboard'];
+const status: DeskPhoneStatus = { battery: 82, charging: true, network: 'wifi', ringer: 'vibrate', doNotDisturb: false, freeGb: 41.3 };
+let notifications: DeskNotification[] = [
+  { key: 'chat', app: 'Messages', title: 'Sam', text: 'Bring the esky?', time: now - 240_000, canReply: true, actions: [{ index: 1, title: 'Mark as read' }], messages: [{ sender: 'Sam', text: 'Still on for tomorrow?', time: now - 300_000 }, { sender: null, text: 'Yep, 11ish', time: now - 280_000 }, { sender: 'Sam', text: 'Bring the esky?', time: now - 240_000 }] },
+  { key: 'mail', app: 'Email', title: 'Your ferry booking', text: 'Rottnest Island, 27 December', time: now - 3_600_000, canReply: false, actions: [] },
+];
 let kept: string | null = null;
 
+// What the pretend phone and computer were asked to do, for checking.
+const copied: string[] = [];
+const answers: DeskAnswer[] = [];
+const shown: string[] = [];
+let clipboard = '';
+let sharing = false;
+
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE, message: JSON.parse(JSON.stringify(message)) as ToDesk });
+const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
 const sayAll = () => {
-  say({ t: 'hello', canEdit, look });
+  say({ t: 'hello', may, look });
+  say({ t: 'phone', status });
+  if (may.includes('notifications')) sayNotifications(notifications);
   say({ t: 'cards', order: [...cards.keys()], changed: [...cards.values()] });
 };
 const put = (id: string, data: Record<string, unknown>) => {
@@ -65,6 +80,12 @@ export const sampleHost: Host = {
     if (!connected) return false;
     setTimeout(() => {
       if (message.t === 'refresh') return sayAll();
+      if (message.t === 'clip') return void copied.push(message.text);
+      if (message.t === 'answer') {
+        answers.push(message);
+        if (message.do === 'dismiss' || message.do === 'reply') notifications = notifications.filter((n) => n.key !== message.key);
+        return sayNotifications([]);
+      }
       const card = cards.get(message.card);
       if (!card) return say({ t: 'result', id: message.id, ok: false, clash: false, message: 'That card is no longer on your phone' });
       const fields = [...Object.keys(message.set), ...message.unset];
@@ -82,19 +103,29 @@ export const sampleHost: Host = {
   },
   cached: async () => kept,
   keep: async (_phone, json) => void (kept = json),
+  notify: async (title, body) => void shown.push(`${title}: ${body}`),
+  shareCopies: async (on) => void (sharing = on),
+  copy: async (text) => void (clipboard = text),
   listen: async (listener) => {
     heard = listener;
     // To play the phone's part from the browser's console.
     Object.assign(window, {
       samplePhone: {
-        cards, put,
+        cards, put, copied, answers, shown,
+        here: () => ({ clipboard, sharing }),
+        clip: (text: string) => say({ t: 'clip', text }),
+        copy: (text: string) => sharing && heard({ event: 'copied', text }),
+        post: (n: DeskNotification) => {
+          notifications = [n, ...notifications.filter((o) => o.key !== n.key)];
+          sayNotifications([n]);
+        },
         connect: (on: boolean) => {
           connected = on;
           heard(on ? { event: 'connected', phone: PHONE, name: 'Pixel (sample)' } : { event: 'disconnected', phone: PHONE });
           if (on) sayAll();
         },
-        allow: (edit: boolean) => {
-          canEdit = edit;
+        allow: (permissions: DeskPermission[]) => {
+          may = permissions;
           sayAll();
         },
       },

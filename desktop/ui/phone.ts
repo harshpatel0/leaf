@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { useBackgroundStore } from '@/data/backgroundStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { sameData, type DeskCard, type DeskLook, type ToDesk } from '@/desk/format';
+import { sameData, type DeskAnswer, type DeskCard, type DeskLook, type DeskNotification, type DeskPermission, type DeskPhoneStatus, type ToDesk } from '@/desk/format';
 import { cardTitle } from '@/root/registry';
 
 import { host, type DeskEvent, type Phone } from './host';
@@ -29,7 +29,12 @@ interface PhoneView {
   phones: Phone[];
   /** The one whose cards are shown. */
   phone: string | null;
-  canEdit: boolean;
+  /** What the phone lets this computer do. */
+  may: DeskPermission[];
+  /** Null while it isn't connected. */
+  status: DeskPhoneStatus | null;
+  /** Newest first. Kept in memory only, and only while connected. */
+  notifications: DeskNotification[];
   /** When these cards came, if they're from last time. */
   keptAt: number | null;
   /** LeafDesk can't work at all, and why. */
@@ -41,7 +46,7 @@ interface PhoneView {
 }
 
 export const usePhone = create<PhoneView>()(() => ({
-  started: false, phones: [], phone: null, canEdit: false, keptAt: null, broken: null, notice: null, clashes: [],
+  started: false, phones: [], phone: null, may: [], status: null, notifications: [], keptAt: null, broken: null, notice: null, clashes: [],
 }));
 
 const SEND_AFTER = 400;
@@ -100,7 +105,7 @@ function onlyTicks(type: string, before: Data, after: Data): boolean {
 /** Your change to a card. False when it can't be made. */
 function change(card: RootCard, before: Data, fields: string[]): boolean {
   const view = usePhone.getState();
-  if (!view.canEdit) {
+  if (!view.may.includes('edit')) {
     tell('This computer can only look at cards. You can change that on your phone, in Leaf’s settings under LeafDesk.');
     return false;
   }
@@ -163,7 +168,10 @@ export function settle(card: string, keep: 'phone' | 'computer') {
 
 function hear(message: ToDesk) {
   if (message.t === 'hello') {
-    usePhone.setState({ canEdit: message.canEdit });
+    const { may } = message;
+    usePhone.setState((view) => ({ may, notifications: may.includes('notifications') ? view.notifications : [] }));
+    if (!may.includes('notifications')) heardNotifications = false;
+    void host.shareCopies(may.includes('clipboard'));
     dress(message.look);
     keepSoon();
   } else if (message.t === 'cards') {
@@ -192,6 +200,14 @@ function hear(message: ToDesk) {
     draw();
     for (const id of drafts.keys()) flush(id);
     keepSoon();
+  } else if (message.t === 'phone') {
+    usePhone.setState({ status: message.status });
+  } else if (message.t === 'notifications') {
+    hearNotifications(message.order, message.changed);
+  } else if (message.t === 'clip') {
+    void host.copy(message.text);
+  } else if (message.t === 'notice') {
+    tell(message.message);
   } else if (message.t === 'result') {
     const found = [...drafts].find(([, d]) => d.sent?.id === message.id);
     if (!found) return;
@@ -211,13 +227,39 @@ function hear(message: ToDesk) {
   }
 }
 
+/** Whether the phone's first list since connecting has come. What was already there isn't news. */
+let heardNotifications = false;
+
+function hearNotifications(order: string[], changed: DeskNotification[]) {
+  const before = new Map(usePhone.getState().notifications.map((n) => [n.key, n]));
+  const now = new Map(before);
+  for (const n of changed) now.set(n.key, n);
+  usePhone.setState({ notifications: order.flatMap((key) => now.get(key) ?? []) });
+  if (heardNotifications && !document.hasFocus()) {
+    for (const n of changed) {
+      // Changed without anything new in it (a button came or went)? Then it's not news either.
+      const old = before.get(n.key);
+      if (old && (old.time >= n.time || (old.title === n.title && old.text === n.text))) continue;
+      void host.notify(n.title ? `${n.app}: ${n.title}` : n.app, n.text);
+    }
+  }
+  heardNotifications = true;
+}
+
+/** Nothing of the phone's but its cards outlasts the connection. */
+function goQuiet() {
+  heardNotifications = false;
+  usePhone.setState({ status: null, notifications: [] });
+  void host.shareCopies(false);
+}
+
 /** So the cards can be seen while the phone is away. */
 function keepSoon() {
   clearTimeout(keeping);
   const { phone } = usePhone.getState();
   keeping = setTimeout(() => {
     if (phone && synced && phone === usePhone.getState().phone) {
-      void host.keep(phone, JSON.stringify({ at: Date.now(), look, canEdit: usePhone.getState().canEdit, cards: order.map((id) => cards.get(id)) }));
+      void host.keep(phone, JSON.stringify({ at: Date.now(), look, may: usePhone.getState().may, cards: order.map((id) => cards.get(id)) }));
     }
   }, 2000);
 }
@@ -228,22 +270,28 @@ export async function show(phone: string | null) {
   drafts.clear();
   order = [];
   synced = false;
-  usePhone.setState({ phone, canEdit: false, keptAt: null, notice: null });
+  goQuiet();
+  usePhone.setState({ phone, may: [], keptAt: null, notice: null });
   draw();
   if (!phone) return;
   // Asked for first: if it's connected, its cards may well beat the kept ones here.
   void host.send(phone, { t: 'refresh' });
   const kept = await host.cached(phone).catch(() => null);
   if (!kept || synced || usePhone.getState().phone !== phone) return;
-  const last = JSON.parse(kept) as { at: number; look: DeskLook | null; canEdit: boolean; cards: DeskCard[] };
+  const last = JSON.parse(kept) as { at: number; look: DeskLook | null; may: DeskPermission[]; cards: DeskCard[] };
   order = last.cards.map((card) => card.id);
   for (const card of last.cards) cards.set(card.id, card);
   if (last.look) dress(last.look);
-  usePhone.setState({ keptAt: last.at, canEdit: last.canEdit });
+  usePhone.setState({ keptAt: last.at, may: last.may });
   draw();
 }
 
 async function onEvent(event: DeskEvent) {
+  if (event.event === 'copied') {
+    const { phone, may } = usePhone.getState();
+    if (phone && may.includes('clipboard')) void host.send(phone, { t: 'clip', text: event.text });
+    return;
+  }
   if (event.event === 'message') {
     if (event.phone === usePhone.getState().phone) hear(event.message);
     return;
@@ -260,6 +308,7 @@ async function onEvent(event: DeskEvent) {
     void host.send(phone, { t: 'refresh' });
   } else if (event.event === 'disconnected') {
     synced = false;
+    goQuiet();
     drafts.forEach(takeBack);
     usePhone.setState({ keptAt: Date.now() });
   }
@@ -302,4 +351,10 @@ export async function start() {
   } catch (e) {
     usePhone.setState({ broken: String(e) });
   }
+}
+
+/** Dismisses a notification on the phone, replies to it, or presses one of its buttons. It says so if it couldn't. */
+export function answer(asked: DeskAnswer) {
+  const { phone } = usePhone.getState();
+  if (phone) void host.send(phone, asked);
 }

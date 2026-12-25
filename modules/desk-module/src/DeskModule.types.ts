@@ -1,9 +1,23 @@
+/** `edit`: change cards. `notifications`: see and answer them. `clipboard`: share what's copied, both ways. */
+export type DeskPermission = 'edit' | 'notifications' | 'clipboard';
+
+/** How the phone is doing. */
+export interface DeskPhoneStatus {
+  /** Percent. */
+  battery: number | null;
+  charging: boolean;
+  network: 'wifi' | 'mobile' | 'other' | 'none';
+  ringer: 'on' | 'vibrate' | 'silent';
+  doNotDisturb: boolean;
+  freeGb: number;
+}
+
 export interface DeskComputer {
   id: string;
   /** What it calls itself. */
   name: string;
-  /** Allowed to change cards, not only see them. */
-  canEdit: boolean;
+  /** What you let it do besides see cards. */
+  may: DeskPermission[];
   connected: boolean;
 }
 
@@ -21,11 +35,13 @@ export interface DeskStatus {
 
 export interface DeskMessage {
   computer: string;
-  canEdit: boolean;
+  may: DeskPermission[];
   json: string;
 }
 
 export type DeskModuleEvents = {
   onStatus: (status: DeskStatus) => void;
   onMessage: (message: DeskMessage) => void;
+  onPhone: (status: DeskPhoneStatus) => void;
+  onCopied: (copied: { text: string }) => void;
 };

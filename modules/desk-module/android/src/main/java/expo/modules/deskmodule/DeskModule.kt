@@ -15,6 +15,8 @@ import java.util.concurrent.TimeUnit
 
 private const val EVENT_STATUS = "onStatus"
 private const val EVENT_MESSAGE = "onMessage"
+private const val EVENT_PHONE = "onPhone"
+private const val EVENT_COPIED = "onCopied"
 
 /** With no computer connected for this long, the server turns itself off. */
 private const val IDLE_MINUTES = 10L
@@ -46,14 +48,25 @@ class DeskModule : Module() {
 
   /** What the computer being paired will be allowed to do. */
   @Volatile
-  private var pairCanEdit = false
+  private var pairMay = emptyList<String>()
+
+  private val phoneMade = lazy {
+    DeskPhone(context, { sendEvent(EVENT_PHONE, it) }, { sendEvent(EVENT_COPIED, mapOf("text" to it)) })
+  }
+  private val phone by phoneMade
 
   override fun definition() = ModuleDefinition {
     Name("DeskModule")
 
-    Events(EVENT_STATUS, EVENT_MESSAGE)
+    Events(EVENT_STATUS, EVENT_MESSAGE, EVENT_PHONE, EVENT_COPIED)
+
+    OnActivityEntersForeground { if (phoneMade.isInitialized()) phone.opened(appContext.currentActivity) }
 
     OnDestroy {
+      if (phoneMade.isInitialized()) {
+        phone.watch(false)
+        phone.shareCopies(false, null)
+      }
       worker.execute { stop(null) }
       worker.shutdown()
     }
@@ -66,7 +79,7 @@ class DeskModule : Module() {
     Function("stop") { worker.execute { stop(null) } }
 
     /** Turns the server on and lets in the computer with this code, once. False when the code isn't one. */
-    Function("pair") { key: String, secret: String, canEdit: Boolean ->
+    Function("pair") { key: String, secret: String, may: List<String> ->
       val computer = try {
         Base64.decode(key, Base64.URL_SAFE)
       } catch (_: IllegalArgumentException) {
@@ -75,7 +88,7 @@ class DeskModule : Module() {
       if (computer?.size != 32) {
         false
       } else {
-        pairCanEdit = canEdit
+        pairMay = may
         worker.execute { start(DeskCode(computer, secret)) }
         true
       }
@@ -89,9 +102,9 @@ class DeskModule : Module() {
       }
     }
 
-    Function("setCanEdit") { id: String, canEdit: Boolean ->
+    Function("setMay") { id: String, may: List<String> ->
       worker.execute {
-        vault.computers.find { it.id == id }?.let { vault.put(it.copy(canEdit = canEdit)) }
+        vault.computers.find { it.id == id }?.let { vault.put(it.copy(may = may)) }
         tell()
       }
     }
@@ -113,6 +126,14 @@ class DeskModule : Module() {
       val computer = vault.computers.find { it.id == id }
       computer != null && server?.send(computer.key, json) == true
     }
+
+    /** Whether to say how the phone is doing (battery and so on), as events. */
+    Function("watchPhone") { on: Boolean -> phone.watch(on).let { } }
+
+    /** Whether to say what's copied on the phone. Android only lets Leaf see it while Leaf is in front. */
+    Function("shareCopies") { on: Boolean -> phone.shareCopies(on, appContext.currentActivity).let { } }
+
+    Function("copy") { text: String -> phone.copy(text).let { } }
   }
 
   private fun status(): Map<String, Any?> {
@@ -123,7 +144,7 @@ class DeskModule : Module() {
       "pairing" to (on?.code != null),
       "problem" to problem,
       "computers" to vault.computers.map {
-        mapOf("id" to it.id, "name" to it.name, "canEdit" to it.canEdit, "connected" to (on?.isConnected(it.key) == true))
+        mapOf("id" to it.id, "name" to it.name, "may" to it.may, "connected" to (on?.isConnected(it.key) == true))
       },
     )
   }
@@ -176,7 +197,7 @@ class DeskModule : Module() {
   private inner class Owner : DeskServer.Owner {
     override fun knows(computer: ByteArray) = vault.computers.any { it.key.contentEquals(computer) }
 
-    override fun paired(computer: ByteArray, name: String) = vault.put(PairedComputer(computer, name, pairCanEdit))
+    override fun paired(computer: ByteArray, name: String) = vault.put(PairedComputer(computer, name, pairMay))
 
     override fun connected(computer: ByteArray) = tell()
 
@@ -194,7 +215,7 @@ class DeskModule : Module() {
         server?.hangUp(computer)
         return tell()
       }
-      sendEvent(EVENT_MESSAGE, mapOf("computer" to from.id, "canEdit" to from.canEdit, "json" to message.toString()))
+      sendEvent(EVENT_MESSAGE, mapOf("computer" to from.id, "may" to from.may, "json" to message.toString()))
     }
 
     override fun listening(port: Int) {

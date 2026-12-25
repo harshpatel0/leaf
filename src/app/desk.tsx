@@ -1,3 +1,4 @@
+import { ActivityAction, startActivityAsync } from 'expo-intent-launcher';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Monitor, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -8,7 +9,9 @@ import { BOTTOM_BAR_SPACE } from '@/consts/layout';
 import { useDeskStore } from '@/desk/store';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { cancelDeskPairing, pairDesk, setDeskCanEdit, startDesk, stopDesk, unpairDesk, type DeskComputer } from '@/native/desk';
+import { useOnReturn } from '@/hooks/useOnReturn';
+import { cancelDeskPairing, pairDesk, setDeskMay, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
+import { hasNotificationAccess } from '@/native/notifications';
 import { Row } from '@/ui/Row';
 import { PressableSurface, Surface } from '@/ui/Surface';
 
@@ -26,7 +29,8 @@ export default function DeskScreen() {
   const fonts = useFontFamily();
   const params = useLocalSearchParams<{ v?: string; k?: string; s?: string }>();
   const { on, address, pairing, problem, computers } = useDeskStore();
-  const [canEdit, setCanEdit] = useState(true);
+  const [may, setMay] = useState<DeskPermission[]>(['edit']);
+  const [access, setAccess] = useState(true);
   const [badCode, setBadCode] = useState(false);
   /** The scanned code that has been dealt with, so it isn't offered again. */
   const [usedCode, setUsedCode] = useState<string | null>(null);
@@ -35,9 +39,12 @@ export default function DeskScreen() {
 
   // Leaving this screen ends pairing, so a computer can't slip in later.
   useEffect(() => cancelDeskPairing, []);
+  const checkAccess = () => void hasNotificationAccess().then(setAccess);
+  useEffect(checkAccess, []);
+  useOnReturn(checkAccess);
 
   const pair = ({ key, secret }: { key: string; secret: string }) => {
-    setBadCode(!pairDesk(key, secret, canEdit));
+    setBadCode(!pairDesk(key, secret, may));
     setUsedCode(secret);
   };
 
@@ -84,7 +91,7 @@ export default function DeskScreen() {
                 ? 'It will see the cards on Root, notes included, whenever LeafDesk is on. Only go on if you just scanned this code from LeafDesk on your own computer, and not in a public place.'
                 : 'That code is from a newer LeafDesk. Update Leaf first.'}
             </Text>
-            {scanned.version === '1' ? <Row variant="toggle" label="Let it change cards" value={canEdit} onValueChange={setCanEdit} /> : null}
+            {scanned.version === '1' ? <Permissions may={may} onChange={setMay} /> : null}
             <View style={styles.buttons}>
               {scanned.version === '1' ? button('Pair', () => pair(scanned), true) : null}
               {button('Cancel', () => setUsedCode(scanned.secret), false)}
@@ -113,7 +120,10 @@ export default function DeskScreen() {
           <Surface key={computer.id} material="inset" radius={20} style={styles.panel}>
             <Text style={[styles.heading, { fontFamily: fonts.bold, color: colors.text }]}>{computer.name}</Text>
             <Text style={[styles.body, faint]}>{computer.connected ? 'Connected' : 'Not connected'}</Text>
-            <Row variant="toggle" label="Can change cards" value={computer.canEdit} onValueChange={(value) => setDeskCanEdit(computer.id, value)} />
+            <Permissions may={computer.may} onChange={(next) => setDeskMay(computer.id, next)} />
+            {computer.may.includes('notifications') && !access ? (
+              <Row variant="nav" label="Leaf needs notification access" onPress={() => void startActivityAsync(ActivityAction.NOTIFICATION_LISTENER_SETTINGS)} />
+            ) : null}
             <View style={styles.buttons}>{button('Unpair', () => confirmUnpair(computer), false)}</View>
           </Surface>
         ))}
@@ -124,6 +134,18 @@ export default function DeskScreen() {
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+const PERMISSIONS: { id: DeskPermission; label: string; description: string }[] = [
+  { id: 'edit', label: 'Change cards', description: 'Edit notes, tick tasks, start timers' },
+  { id: 'notifications', label: 'Notifications', description: 'See, dismiss and reply to them' },
+  { id: 'clipboard', label: 'Share clipboard', description: 'What you copy goes both ways. From your phone, only while you’re in Leaf' },
+];
+
+function Permissions({ may, onChange }: { may: DeskPermission[]; onChange: (may: DeskPermission[]) => void }) {
+  return PERMISSIONS.map(({ id, label, description }) => (
+    <Row key={id} variant="toggle" label={label} description={description} value={may.includes(id)} onValueChange={(on) => onChange(on ? [...may, id] : may.filter((p) => p !== id))} />
+  ));
 }
 
 const styles = StyleSheet.create({

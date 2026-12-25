@@ -7,7 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PageId } from '@/consts/pages';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import type { DeskCard } from '@/desk/format';
+import type { DeskCard, DeskPhoneStatus } from '@/desk/format';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { CardFrame } from '@/root/CardFrame';
@@ -20,6 +20,7 @@ import { CardGuard } from './CardGuard';
 import { loadFont } from './fonts';
 import { host } from './host';
 import { AddressRow, Pairing } from './Pairing';
+import { Notifications } from './Notifications';
 import { isConnected, settle, show, start, usePhone } from './phone';
 
 export function App() {
@@ -63,7 +64,7 @@ function Page() {
   if (!phone || pairing === view.phones.length) return <Pairing onCancel={phone ? () => setPairing(null) : null} />;
 
   const status = isConnected(view)
-    ? view.canEdit ? 'Connected' : 'Connected, look only'
+    ? [view.may.includes('edit') ? 'Connected' : 'Connected, look only', ...(view.status ? describe(view.status) : [])].join(' · ')
     : `Not connected. Turn on LeafDesk in Leaf’s settings, and type the address it shows if this doesn’t connect by itself.${view.keptAt ? ` These cards are from ${when(view.keptAt)}.` : ''}`;
   return (
     <>
@@ -100,6 +101,7 @@ function Page() {
           </View>
         </Surface>
       ))}
+      <Notifications />
       {cards.map((card) => <Card key={card.id} card={card} />)}
       {cards.length === 0 && isConnected(view) ? <Text style={faint}>No cards on your phone’s Root yet.</Text> : null}
     </>
@@ -143,6 +145,15 @@ function Notice() {
     </Surface>
   );
 }
+
+const NETWORK = { wifi: 'WiFi', mobile: 'Mobile data', other: 'Online', none: 'No internet' } as const;
+
+const describe = (status: DeskPhoneStatus): string[] => [
+  ...(status.battery === null ? [] : [`${status.battery}%${status.charging ? ', charging' : ''}`]),
+  NETWORK[status.network],
+  ...(status.doNotDisturb ? ['Do Not Disturb'] : status.ringer === 'on' ? [] : [status.ringer === 'vibrate' ? 'Vibrate' : 'Silent']),
+  `${Math.round(status.freeGb)} GB free`,
+];
 
 const when = (at: number) => new Date(at).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 

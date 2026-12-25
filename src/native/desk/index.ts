@@ -1,6 +1,6 @@
-import DeskModule, { type DeskComputer, type DeskMessage, type DeskStatus } from 'desk-module';
+import DeskModule, { type DeskComputer, type DeskMessage, type DeskPermission, type DeskPhoneStatus, type DeskStatus } from 'desk-module';
 
-export type { DeskComputer, DeskMessage, DeskStatus };
+export type { DeskComputer, DeskMessage, DeskPermission, DeskPhoneStatus, DeskStatus };
 
 /**
  * Sole app-level entry point for the desk-module native calls - nothing
@@ -9,12 +9,15 @@ export type { DeskComputer, DeskMessage, DeskStatus };
 export const deskStatus = (): DeskStatus => DeskModule.status();
 export const startDesk = (): void => DeskModule.start();
 export const stopDesk = (): void => DeskModule.stop();
-export const pairDesk = (key: string, secret: string, canEdit: boolean): boolean => DeskModule.pair(key, secret, canEdit);
+export const pairDesk = (key: string, secret: string, may: DeskPermission[]): boolean => DeskModule.pair(key, secret, may);
 export const cancelDeskPairing = (): void => DeskModule.cancelPairing();
-export const setDeskCanEdit = (id: string, canEdit: boolean): void => DeskModule.setCanEdit(id, canEdit);
+export const setDeskMay = (id: string, may: DeskPermission[]): void => DeskModule.setMay(id, may);
 export const unpairDesk = (id: string): void => DeskModule.unpair(id);
 /** False when that computer isn't connected. */
 export const sendToDesk = (id: string, json: string): boolean => DeskModule.send(id, json);
+export const watchPhone = (on: boolean): void => DeskModule.watchPhone(on);
+export const shareCopies = (on: boolean): void => DeskModule.shareCopies(on);
+export const copyFromDesk = (text: string): void => DeskModule.copy(text);
 
 export function onDeskStatus(listener: (status: DeskStatus) => void): () => void {
   const subscription = DeskModule.addListener('onStatus', listener);
@@ -23,5 +26,15 @@ export function onDeskStatus(listener: (status: DeskStatus) => void): () => void
 
 export function onDeskMessage(listener: (message: DeskMessage) => void): () => void {
   const subscription = DeskModule.addListener('onMessage', listener);
+  return () => subscription.remove();
+}
+
+export function onDeskPhone(listener: (status: DeskPhoneStatus) => void): () => void {
+  const subscription = DeskModule.addListener('onPhone', listener);
+  return () => subscription.remove();
+}
+
+export function onPhoneCopied(listener: (text: string) => void): () => void {
+  const subscription = DeskModule.addListener('onCopied', ({ text }) => listener(text));
   return () => subscription.remove();
 }

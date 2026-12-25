@@ -2,9 +2,25 @@ import { useBackgroundStore } from '@/data/backgroundStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { applyEdit, isPhoneOnly } from '@/desk/applyEdit';
-import type { DeskCard, DeskLook, FromDesk, ToDesk } from '@/desk/format';
+import type { DeskCard, DeskLook, DeskNotification, FromDesk, ToDesk } from '@/desk/format';
+import { answer, deskNotifications } from '@/desk/notifications';
 import { useDeskStore } from '@/desk/store';
-import { deskStatus, onDeskMessage, onDeskStatus, sendToDesk, type DeskMessage, type DeskStatus } from '@/native/desk';
+import {
+  copyFromDesk,
+  deskStatus,
+  onDeskMessage,
+  onDeskPhone,
+  onDeskStatus,
+  onPhoneCopied,
+  sendToDesk,
+  shareCopies,
+  watchPhone,
+  type DeskMessage,
+  type DeskPermission,
+  type DeskPhoneStatus,
+  type DeskStatus,
+} from '@/native/desk';
+import { onNotificationsChanged } from '@/native/notifications';
 import { cardTitle, WIDGETS } from '@/root/registry';
 
 /** What one connected computer has been told. */
@@ -14,10 +30,19 @@ interface Told {
   cards: Map<string, RootCard>;
   /** Null until the first list, so an empty one is sent too. */
   order: string | null;
+  phone: DeskPhoneStatus | null;
+  /** Each notification as JSON, by key; null before the first list. */
+  notifications: Map<string, string> | null;
 }
+
+const nothing = (): Told => ({ hello: '', cards: new Map(), order: null, phone: null, notifications: null });
 
 const computers = new Map<string, Told>();
 let queued = false;
+let phone: DeskPhoneStatus | null = null;
+let notifications: DeskNotification[] | null = null;
+/** Stops hearing about notifications; null while no computer wants them. */
+let deaf: (() => void) | null = null;
 
 const send = (id: string, message: ToDesk) => sendToDesk(id, JSON.stringify(message));
 
@@ -37,12 +62,27 @@ function forDesk(card: RootCard): DeskCard {
   return { ...card, data: {}, phoneOnly: { title: cardTitle(card), summary } };
 }
 
+const may = (id: string, what: DeskPermission) => useDeskStore.getState().computers.some((c) => c.id === id && c.may.includes(what));
+
+function tellNotifications(id: string, told: Told) {
+  if (!may(id, 'notifications')) told.notifications = null;
+  else if (notifications) {
+    const now = new Map(notifications.map((n) => [n.key, JSON.stringify(n)]));
+    const before = told.notifications;
+    const changed = notifications.filter((n) => before?.get(n.key) !== now.get(n.key));
+    if (before && changed.length === 0 && before.size === now.size) return;
+    if (send(id, { t: 'notifications', order: [...now.keys()], changed })) told.notifications = now;
+  }
+}
+
 /** Sends one computer whatever it doesn't have yet. */
 function tell(id: string, told: Told) {
-  const canEdit = useDeskStore.getState().computers.find((c) => c.id === id)?.canEdit ?? false;
-  const hello: ToDesk = { t: 'hello', canEdit, look: look() };
+  const allowed = useDeskStore.getState().computers.find((c) => c.id === id)?.may ?? [];
+  const hello: ToDesk = { t: 'hello', may: allowed, look: look() };
   const helloJson = JSON.stringify(hello);
   if (helloJson !== told.hello && send(id, hello)) told.hello = helloJson;
+  if (phone && told.phone !== phone && send(id, { t: 'phone', status: phone })) told.phone = phone;
+  tellNotifications(id, told);
 
   const { cards: all, disabledWidgets } = useRootStore.getState();
   const cards = all.filter((card) => !disabledWidgets.includes(card.type));
@@ -70,11 +110,45 @@ function setStatus(status: DeskStatus) {
   useDeskStore.setState(status);
   const connected = new Set(status.computers.filter((c) => c.connected).map((c) => c.id));
   for (const id of computers.keys()) if (!connected.has(id)) computers.delete(id);
-  for (const id of connected) if (!computers.has(id)) computers.set(id, { hello: '', cards: new Map(), order: null });
+  for (const id of connected) if (!computers.has(id)) computers.set(id, nothing());
+  listen();
   tellAll();
 }
 
-function hear({ computer, canEdit, json }: DeskMessage) {
+/** Only while a connected computer has a use for it. */
+function listen() {
+  watchPhone(computers.size > 0);
+  if (computers.size === 0) phone = null;
+  const ids = [...computers.keys()];
+  shareCopies(ids.some((id) => may(id, 'clipboard')));
+  const wanted = ids.some((id) => may(id, 'notifications'));
+  if (wanted && !deaf) {
+    deaf = onNotificationsChanged(() => void readNotifications());
+    void readNotifications();
+  } else if (!wanted && deaf) {
+    deaf();
+    deaf = null;
+    notifications = null;
+  }
+}
+
+let reading = 0;
+
+async function readNotifications() {
+  const mine = ++reading;
+  const now = await deskNotifications().catch(() => []);
+  // Asked again since, or no longer wanted.
+  if (mine !== reading || !deaf) return;
+  notifications = now;
+  tellAll();
+}
+
+async function act(computer: string, asked: Extract<FromDesk, { t: 'answer' }>) {
+  const done = may(computer, 'notifications') && (await answer(asked).catch(() => false));
+  if (!done) send(computer, { t: 'notice', message: asked.do === 'reply' ? 'Your reply wasn’t sent: that notification has gone from your phone.' : 'That notification has gone from your phone.' });
+}
+
+function hear({ computer, json }: DeskMessage) {
   let message: FromDesk | null;
   try {
     message = JSON.parse(json) as FromDesk | null;
@@ -83,13 +157,15 @@ function hear({ computer, canEdit, json }: DeskMessage) {
   }
   if (message?.t === 'refresh') {
     // It has just started, or lost its place: everything again.
-    const told: Told = { hello: '', cards: new Map(), order: null };
+    const told = nothing();
     computers.set(computer, told);
     tell(computer, told);
   }
+  if (message?.t === 'answer') void act(computer, message);
+  if (message?.t === 'clip' && typeof message.text === 'string' && may(computer, 'clipboard')) copyFromDesk(message.text);
   if (message?.t === 'edit') {
     const { id } = message;
-    const problem = canEdit ? applyEdit(message) : { clash: false, message: 'This computer can only look. You can change that in Leaf’s settings' };
+    const problem = may(computer, 'edit') ? applyEdit(message) : { clash: false, message: 'This computer can only look. You can change that in Leaf’s settings' };
     // The card first, so by the time it hears how it went, the computer has the phone's version.
     tellAll();
     send(computer, problem ? { t: 'result', id, ok: false, ...problem } : { t: 'result', id, ok: true });
@@ -104,6 +180,13 @@ export function startDeskSync(): void {
   started = true;
   onDeskStatus(setStatus);
   onDeskMessage(hear);
+  onDeskPhone((status) => {
+    phone = status;
+    tellAll();
+  });
+  onPhoneCopied((text) => {
+    for (const id of computers.keys()) if (may(id, 'clipboard')) send(id, { t: 'clip', text });
+  });
   useRootStore.subscribe((state, before) => {
     if (state.cards !== before.cards || state.disabledWidgets !== before.disabledWidgets) tellSoon();
   });

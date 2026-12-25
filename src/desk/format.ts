@@ -1,6 +1,9 @@
 import type { AccentTone, SurfaceStyle, ThemeId } from '@/consts/colors';
 import type { FontFamilyId } from '@/consts/fonts';
 import type { RootCard } from '@/data/rootStore';
+import type { DeskPermission, DeskPhoneStatus } from '@/native/desk';
+
+export type { DeskPermission, DeskPhoneStatus };
 
 /** What Leaf and LeafDesk say to each other (docs/LEAFDESK_PROTOCOL.md). Both apps import this file. */
 
@@ -21,8 +24,29 @@ export interface DeskLook {
   seed: string | null;
 }
 
+export interface DeskNotification {
+  key: string;
+  app: string;
+  title: string;
+  text: string;
+  time: number;
+  /** A chat's latest messages. No sender: it was you. */
+  messages?: { sender: string | null; text: string; time: number }[];
+  canReply: boolean;
+  /** The app's own buttons. */
+  actions: { index: number; title: string }[];
+}
+
 export type ToDesk =
-  | { t: 'hello'; canEdit: boolean; look: DeskLook }
+  /** `may`: what this computer is allowed to do. The phone checks again each time. */
+  | { t: 'hello'; may: DeskPermission[]; look: DeskLook }
+  | { t: 'phone'; status: DeskPhoneStatus }
+  /** As `cards`, newest first. Only with the `notifications` permission. */
+  | { t: 'notifications'; order: string[]; changed: DeskNotification[] }
+  /** Copied on the phone. Only with the `clipboard` permission, as is the same from the computer. */
+  | { t: 'clip'; text: string }
+  /** Something to tell the person at the computer. */
+  | { t: 'notice'; message: string }
   /** `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. */
   | { t: 'cards'; order: string[]; changed: DeskCard[] }
   | { t: 'result'; id: string; ok: true }
@@ -41,7 +65,10 @@ export interface DeskEdit {
   was: Record<string, unknown>;
 }
 
-export type FromDesk = DeskEdit | { t: 'refresh' };
+/** What to do with a notification. */
+export type DeskAnswer = { t: 'answer'; key: string } & ({ do: 'dismiss' } | { do: 'reply'; text: string } | { do: 'action'; index: number });
+
+export type FromDesk = DeskEdit | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' };
 
 /** Whether two saved values are the same to a person. Alarm ids aren't: they're this phone's own, and come and go by themselves. */
 export function sameData(a: unknown, b: unknown): boolean {

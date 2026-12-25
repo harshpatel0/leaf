@@ -1,0 +1,99 @@
+//! What's copied on this computer, while a phone shares its clipboard with it.
+
+use std::{
+    error::Error,
+    sync::{Arc, Mutex, MutexGuard},
+    thread,
+};
+
+use clipboard_rs::{Clipboard, ClipboardContext, ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext, ContentFormat};
+
+type Outcome<T> = Result<T, Box<dyn Error + Send + Sync>>;
+
+/// Longer than anyone means to paste into another device.
+const LONGEST: usize = 100_000;
+
+/// How password managers ask for a copy to be left alone, on Windows, macOS and Linux.
+const SECRET: [&str; 6] = [
+    "ExcludeClipboardContentFromMonitorProcessing",
+    "Clipboard Viewer Ignore",
+    "CanIncludeInClipboardHistory",
+    "org.nspasteboard.ConcealedType",
+    "org.nspasteboard.TransientType",
+    "x-kde-passwordManagerHint",
+];
+
+struct Shared {
+    /// Kept: on Linux, what an app copied goes when the app's hold on it does.
+    clipboard: ClipboardContext,
+    on: bool,
+    /// The last text sent or received, so nothing goes back where it came from.
+    last: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct Copies(Arc<Mutex<Shared>>);
+
+struct Watcher<F> {
+    copies: Copies,
+    copied: F,
+}
+
+impl<F: FnMut(String) + Send> ClipboardHandler for Watcher<F> {
+    fn on_clipboard_change(&mut self) {
+        if let Some(text) = self.copies.fresh() {
+            (self.copied)(text);
+        }
+    }
+}
+
+impl Copies {
+    /// Watches from now on, but looks at nothing until it's switched on.
+    pub fn start(copied: impl FnMut(String) + Send + 'static) -> Outcome<Self> {
+        let copies = Self(Arc::new(Mutex::new(Shared { clipboard: ClipboardContext::new()?, on: false, last: None })));
+        let handler = Watcher { copies: copies.clone(), copied };
+        thread::spawn(move || {
+            if let Ok(mut watcher) = ClipboardWatcherContext::new() {
+                watcher.add_handler(handler);
+                watcher.start_watch();
+            }
+        });
+        Ok(copies)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Shared> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn share(&self, on: bool) {
+        self.lock().on = on;
+    }
+
+    fn fresh(&self) -> Option<String> {
+        let mut shared = self.lock();
+        if !shared.on || !shared.clipboard.has(ContentFormat::Text) {
+            return None;
+        }
+        // Can't tell whether it's a secret? Then treat it as one.
+        let formats = shared.clipboard.available_formats().ok()?;
+        if formats.iter().any(|f| SECRET.contains(&f.as_str())) {
+            return None;
+        }
+        let text = shared.clipboard.get_text().ok()?;
+        if text.is_empty() || text.len() > LONGEST || shared.last.as_ref() == Some(&text) {
+            return None;
+        }
+        shared.last = Some(text.clone());
+        Some(text)
+    }
+
+    /// Puts text from the phone on this computer's clipboard.
+    pub fn put(&self, text: String) -> Outcome<()> {
+        let mut shared = self.lock();
+        if !shared.on || text.len() > LONGEST * 4 {
+            return Ok(());
+        }
+        shared.last = Some(text.clone());
+        shared.clipboard.set_text(text)
+    }
+}
