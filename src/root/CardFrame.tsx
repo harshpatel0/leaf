@@ -759,7 +759,7 @@ function CardSettings({
               {def.polls ? <AutoPauseRow card={card} update={update} /> : null}
             </>
           ) : (
-            <def.Settings card={card} update={update} expanded={expanded} />
+            <def.Settings card={card} update={update} expanded={expanded} onDone={onDone} />
           )}
         </>
       ) : (
@@ -770,7 +770,7 @@ function CardSettings({
           <WidthRow card={card} update={update} />
           {LIVE_CARD_TYPES.has(card.type) ? <LiveNotifyRow card={card} update={update} /> : null}
           {def.polls ? <AutoPauseRow card={card} update={update} /> : null}
-          {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} /> : null}
+          {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} onDone={onDone} /> : null}
         </>
       )}
     </View>

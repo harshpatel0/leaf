@@ -70,7 +70,7 @@ export function checkAddress(typed: string, allowHttp: boolean): { url: string; 
 }
 
 /** What a card can be asked for besides itself. */
-export type CardPart = 'assistant' | 'ataglance' | 'data' | 'page' | 'more';
+export type CardPart = 'assistant' | 'ataglance' | 'data' | 'page' | 'more' | 'options';
 
 /** Where one of a server's cards is asked for: `https://x/cards?a=b`, "disk", "ataglance" → `https://x/cards/disk/ataglance?a=b`. */
 export function routeOf(server: string, kind: string, part?: CardPart): string {

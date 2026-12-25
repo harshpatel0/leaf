@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Check, KeyRound, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 
 import { SERVICES, useConnectionsStore, type ServiceId } from '@/data/connectionsStore';
 import { useColors } from '@/hooks/useColors';
@@ -129,6 +129,7 @@ export function TextSetting({
   secret = false,
   width = 180,
   capitalize = false,
+  keyboard = 'default',
 }: {
   label: string;
   value: string;
@@ -138,6 +139,7 @@ export function TextSetting({
   width?: number;
   /** A name people read (a list called “Shopping”): capitalise words and let the keyboard correct. Off for keys and addresses. */
   capitalize?: boolean;
+  keyboard?: KeyboardTypeOptions;
 }) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -161,6 +163,7 @@ export function TextSetting({
           returnKeyType="done"
           placeholder={placeholder}
           placeholderTextColor={colors.textFaint}
+          keyboardType={keyboard}
           secureTextEntry={secret}
           autoCapitalize={capitalize ? 'words' : 'none'}
           autoCorrect={capitalize}

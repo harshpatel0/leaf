@@ -24,10 +24,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from time import time as time_now
 
 __all__ = [
-    "Ask", "CARDKIT", "Cards", "Element", "a", "badge", "bold", "box", "button", "card", "chart", "code", "choice", "choice_setting", "column",
-    "divider", "field", "glance_item", "grid", "icon", "image", "italic", "item", "link", "make_key", "more", "not_for_you", "number_setting", "page",
+    "Ask", "CARDKIT", "Cards", "Element", "a", "badge", "bold", "box", "button", "button_setting", "card", "chart", "code", "choice", "choice_setting", "column",
+    "date_setting", "divider", "field", "found", "glance_item", "grid", "icon", "image", "italic", "item", "link", "list_setting", "make_key", "many_setting", "more", "note", "not_for_you", "number_setting", "option", "page",
     "progress", "ring",
-    "row", "rows", "slider", "stat", "stepper", "stored_item", "strike", "switch", "switch_setting", "text", "text_setting", "time",
+    "row", "rows", "slider", "stat", "stepper", "stored_item", "strike", "switch", "switch_setting", "text", "text_setting", "time", "time_setting", "section",
 ]
 
 #: The CardKit version this makes cards for. A Leaf with an older one keeps them off until you say otherwise.
@@ -184,23 +184,24 @@ def link(words, url):
 def divider():
     return Element("divider")
 
-def card(*parts, summary=None, collapsed=None, half=None, expanded=None, fullscreen=None, pinned=None, title=None, message=None, refresh_after=None, status=None, state=None, pages=None, go=None):
+def card(*parts, summary=None, collapsed=None, half=None, expanded=None, fullscreen=None, pinned=None, title=None, message=None, refresh_after=None, status=None, state=None, pages=None, go=None, save=None):
     """The whole card: a look for each view (a part or a list of them), or just parts, used for every view.
-    `pages`: up to 10 to send along, so they open at once: {"story/12": page(...)}. `go`: where to go after a tap: "back", "start" or a page."""
+    `pages`: up to 10 to send along, so they open at once: {"story/12": page(...)}. `go`: where to go after a tap: "back", "start" or a page.
+    `save`: settings to change after a tap, by key. For one that's a list, all of it: [option("nrl", "NRL")]."""
     looks = {"pinned": pinned, "half": half, "collapsed": collapsed, "expanded": expanded, "fullscreen": fullscreen}
     if parts and any(look is not None for name, look in looks.items() if name != "pinned"):
         raise ValueError("Give card() either parts for every view, or a look for each view, not both")
     views = [Element(name, look if isinstance(look, (list, tuple)) else [look]) for name, look in looks.items() if look is not None]
     along = [Element("page", made.children, **{**made.fields, "version": None, "name": name}) for name, made in (pages or {}).items()]
-    return Element("card", [_state(state), views, along, parts], version=CARDKIT, go=go, title=title, summary=summary, message=message, refresh_after=refresh_after, status=_one_of("status", status, ("ok", "needs_setup", "error")))
+    return Element("card", [_state(state), _saves(save), views, along, parts], version=CARDKIT, go=go, title=title, summary=summary, message=message, refresh_after=refresh_after, status=_one_of("status", status, ("ok", "needs_setup", "error")))
 
 
 def _state(state):
     return None if state is None else Element("state", [state if isinstance(state, str) else json.dumps(state)])
 
-def page(*parts, title=None, message=None, refresh_after=None, status=None, state=None, go=None):
+def page(*parts, title=None, message=None, refresh_after=None, status=None, state=None, go=None, save=None):
     """One of a card's pages. `title` goes next to Back. `state` replaces the card's."""
-    return Element("page", [_state(state), parts], version=CARDKIT, title=title, message=message, refresh_after=refresh_after, status=_one_of("status", status, ("ok", "needs_setup", "error")), go=go)
+    return Element("page", [_state(state), _saves(save), parts], version=CARDKIT, title=title, message=message, refresh_after=refresh_after, status=_one_of("status", status, ("ok", "needs_setup", "error")), go=go)
 
 def more(items, next=None):
     """What comes next in a list. `next`: where to go on from after this; leave it out at the end."""
@@ -209,18 +210,68 @@ def more(items, next=None):
 
 # ---------------------------------------------------------------- settings
 
-def switch_setting(key, label, default=False, *, help=None):
-    return Element("setting", key=key, type="switch", label=label, default=default, help=help)
+# Every one takes `when`: only shown while another setting is on ("alerts") or is something ("mode=train").
 
-def text_setting(key, label, default="", *, placeholder=None, help=None):
-    return Element("setting", key=key, type="text", label=label, default=default, placeholder=placeholder, help=help)
+def _setting(type, key, label, options=(), chosen=(), **fields):
+    if isinstance(options, dict):
+        options = [option(value, name) for value, name in options.items()]
+    made = [one if isinstance(one, Element) else option(one, one) for one in options]
+    for one in made:
+        if one.fields["value"] in chosen:
+            one.fields["selected"] = True
+    return Element("setting", made, key=key, type=type, label=label, **fields)
 
-def number_setting(key, label, default, *, min=None, max=None, step=None, help=None):
-    return Element("setting", key=key, type="number", label=label, default=default, min=min, max=max, step=step, help=help)
+def option(value, label, *, detail=None, icon=None, image=None):
+    """One thing a setting can be, with more to show for it than a name."""
+    return Element("option", [label], value=value, detail=detail, icon=icon, image=image)
 
-def choice_setting(key, label, options, default=None, *, help=None):
-    pairs = options.items() if isinstance(options, dict) else [(option, option) for option in options]
-    return Element("setting", [Element("option", [name], value=value) for value, name in pairs], key=key, type="choice", label=label, default=default, help=help)
+def found(options, message=None):
+    """What a setting can be, for `@card.options`. `message`: said when there's nothing."""
+    return Element("options", options, version=CARDKIT, message=message)
+
+def switch_setting(key, label, default=False, *, help=None, when=None):
+    return _setting("switch", key, label, default=default, help=help, when=when)
+
+def text_setting(key, label, default="", *, placeholder=None, keyboard=None, help=None, when=None):
+    return _setting("text", key, label, default=default, placeholder=placeholder, keyboard=_one_of("keyboard", keyboard, ("text", "number", "email", "url")), help=help, when=when)
+
+def number_setting(key, label, default, *, min=None, max=None, step=None, unit=None, help=None, when=None):
+    return _setting("number", key, label, default=default, min=min, max=max, step=step, unit=unit, help=help, when=when)
+
+def choice_setting(key, label, options=(), default=None, *, ask=None, search=None, placeholder=None, help=None, when=None):
+    """`ask`: the choices come from `@card.options(key)`, which can go by the other settings. `search`: the same, by what's typed."""
+    return _setting("choice", key, label, options, default=default, ask=ask, search=search, placeholder=placeholder, help=help, when=when)
+
+def many_setting(key, label, options=(), default=(), *, ask=None, search=None, placeholder=None, help=None, when=None):
+    """Any of several. The value is a list."""
+    return _setting("many", key, label, options, default, ask=ask, search=search, placeholder=placeholder, help=help, when=when)
+
+def list_setting(key, label, options=(), default=(), *, ask=None, search=None, typed=None, max=None, placeholder=None, help=None, when=None):
+    """Theirs to add to, put in order and take from. `options` are suggestions; `typed`: anything they type can go in it. The value is a list."""
+    return _setting("list", key, label, options, default, ask=ask, search=search, typed=typed, max=max, placeholder=placeholder, help=help, when=when)
+
+def time_setting(key, label, default="", *, help=None, when=None):
+    '''"07:30", or empty.'''
+    return _setting("time", key, label, default=default, help=help, when=when)
+
+def date_setting(key, label, default="", *, help=None, when=None):
+    '''"2026-12-25", or empty.'''
+    return _setting("date", key, label, default=default, help=help, when=when)
+
+def button_setting(label, action=None, *, value=None, open=None, button=None, confirm=None, danger=None, help=None, when=None):
+    """Sends `action` to the card, or opens one of its pages. `button`: what's on it."""
+    if not (action or open):
+        raise ValueError("A button needs something to do: an action, or a page to open")
+    return _setting("button", None, label, action=action, value=value, open=open, button=button, confirm=confirm, danger=danger, help=help, when=when)
+
+def section(label, *, when=None):
+    return _setting("section", None, label, when=when)
+
+def note(words, *, when=None):
+    return _setting("note", None, words, when=when)
+
+def _saves(save):
+    return [Element("setting", value, key=key) if isinstance(value, (list, tuple)) else Element("setting", key=key, value=value) for key, value in (save or {}).items()]
 
 
 # ---------------------------------------------------------------- At a Glance
@@ -300,7 +351,7 @@ class Ask:
 class Card:
     def __init__(self, draw, fields, settings):
         self.draw, self.fields, self.settings = draw, fields, settings
-        self.pages, self.lists = {}, {}
+        self.pages, self.lists, self.choices = {}, {}, {}
         self.draw_glance, self.tell_stored, self.phrases = None, None, []
 
     def page(self, name):
@@ -315,6 +366,13 @@ class Card:
         def add(draw):
             self.lists[id] = draw
             return draw
+        return add
+
+    def options(self, key):
+        """@sport.options("team"): what the setting with that key can be, as `teams(ask, typed)`. Return `found([option(...)])`."""
+        def add(find):
+            self.choices[key] = find
+            return find
         return add
 
     def glance(self, draw):
@@ -398,6 +456,8 @@ class Cards:
             name, _, id = ask.page.partition("/")
             made = card.pages[name](ask, id) if name in card.pages else None
             return page(status="error", message="This page isn’t there any more.") if made is None else made
+        if part == "options" and ask.sent.get("key") in card.choices:
+            return card.choices[ask.sent["key"]](ask, ask.sent.get("query") or "")
         if part == "more" and ask.sent.get("list") in card.lists:
             return card.lists[ask.sent["list"]](ask, ask.sent.get("from"))
         if part == "ataglance" and card.draw_glance:

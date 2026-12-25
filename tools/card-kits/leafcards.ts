@@ -127,6 +127,8 @@ interface CardLook {
   pages?: Record<string, Element>;
   /** After a tap: `back`, `start`, or a page to go to. */
   go?: string;
+  /** After a tap: settings to change, by key. For one that's a list, all of it: `[option('nrl', 'NRL')]`. */
+  save?: Record<string, Scalar | Element[]>;
 }
 interface Views {
   half?: Child;
@@ -138,15 +140,15 @@ interface Views {
 /** The whole card: a look for each view, or else parts after the first argument, used for every view. */
 export function card(look: CardLook & Views): Element;
 export function card(look: CardLook, ...parts: Child[]): Element;
-export function card({ state, pages, pinned, half, collapsed, expanded, fullscreen, ...fields }: CardLook & Views, ...parts: Child[]): Element {
+export function card({ state, pages, save, pinned, half, collapsed, expanded, fullscreen, ...fields }: CardLook & Views, ...parts: Child[]): Element {
   const views = Object.entries({ pinned, half, collapsed, expanded, fullscreen }).flatMap(([name, look]) => (look === undefined ? [] : [new Element(name, {}, [look])]));
   const along = Object.entries(pages ?? {}).map(([name, made]) => new Element('page', { ...made.fields, version: null, name }, made.children));
-  return new Element('card', { version: CARDKIT, ...fields }, [stateIn(state), views, along, parts]);
+  return new Element('card', { version: CARDKIT, ...fields }, [stateIn(state), saves(save), views, along, parts]);
 }
 const stateIn = (state: unknown) => (state === undefined ? null : new Element('state', {}, [JSON.stringify(state)]));
 
 /** One of the card's pages. `title` goes next to Back. `state`: replaces the card's. */
-export const page = ({ state, ...look }: Pick<CardLook, 'title' | 'message' | 'refreshAfter' | 'status' | 'state' | 'go'>, ...parts: Child[]) => new Element('page', { version: CARDKIT, ...look }, [stateIn(state), ...parts]);
+export const page = ({ state, save, ...look }: Pick<CardLook, 'title' | 'message' | 'refreshAfter' | 'status' | 'state' | 'go' | 'save'>, ...parts: Child[]) => new Element('page', { version: CARDKIT, ...look }, [stateIn(state), saves(save), ...parts]);
 /** What comes next in a `feed`. `next`: where to go on from after this; leave it out at the end. */
 export const moreItems = (items: Child[], next?: Value | null) => new Element('more', { version: CARDKIT, next }, items);
 
@@ -154,13 +156,45 @@ export const moreItems = (items: Child[], next?: Value | null) => new Element('m
 
 interface SettingLook {
   help?: string;
+  /** Only shown while another setting is on ("alerts") or is something ("mode=train"). */
+  when?: string;
 }
+/** Where the choices come from: `ask`, your `options` for it, which can go by the other settings; `search`, the same, by what's typed. */
+interface Choices extends SettingLook {
+  ask?: boolean;
+  search?: boolean;
+  placeholder?: string;
+}
+type SettingOptions = Options | Element[];
+const settingOptions = (options: SettingOptions, chosen: readonly string[] = []) =>
+  (Array.isArray(options) && options[0] instanceof Element ? (options as Element[]) : optionsOf(options as Options)).map((one) => (chosen.includes(String(one.fields.value)) ? new Element('option', { ...one.fields, selected: true }, one.children) : one));
+
+/** One thing a setting can be, with more to show for it than a name. */
+export const option = (value: string, label: string, look: { detail?: string; icon?: string; image?: string } = {}) => new Element('option', { value, ...look }, [label]);
+/** What a setting can be, for its `options`. `message`: said when there's nothing. */
+export const found = (options: Child[], message?: string) => new Element('options', { version: CARDKIT, message }, options);
+
 export const setting = {
   toggle: (key: string, label: string, start: boolean, look: SettingLook = {}) => new Element('setting', { key, type: 'switch', label, default: start, ...look }),
-  text: (key: string, label: string, start = '', look: SettingLook & { placeholder?: string } = {}) => new Element('setting', { key, type: 'text', label, default: start, ...look }),
-  number: (key: string, label: string, start: number, look: SettingLook & Omit<Range, 'unit'> = {}) => new Element('setting', { key, type: 'number', label, default: start, ...look }),
-  choice: (key: string, label: string, options: Options, start?: string, look: SettingLook = {}) => new Element('setting', { key, type: 'choice', label, default: start, ...look }, optionsOf(options)),
+  text: (key: string, label: string, start = '', look: SettingLook & { placeholder?: string; keyboard?: 'text' | 'number' | 'email' | 'url' } = {}) => new Element('setting', { key, type: 'text', label, default: start, ...look }),
+  number: (key: string, label: string, start: number, look: SettingLook & Range = {}) => new Element('setting', { key, type: 'number', label, default: start, ...look }),
+  choice: (key: string, label: string, options: SettingOptions, start?: string, look: Choices = {}) => new Element('setting', { key, type: 'choice', label, default: start, ...look }, settingOptions(options)),
+  /** Any of several. The value is a list. */
+  many: (key: string, label: string, options: SettingOptions, start: string[] = [], look: Choices = {}) => new Element('setting', { key, type: 'many', label, ...look }, settingOptions(options, start)),
+  /** Theirs to add to, put in order and take from. `options` are suggestions; `typed`: anything they type can go in it. The value is a list. */
+  list: (key: string, label: string, options: SettingOptions = [], start: string[] = [], look: Choices & { typed?: boolean; max?: number } = {}) => new Element('setting', { key, type: 'list', label, ...look }, settingOptions(options, start)),
+  /** "07:30", or empty. */
+  time: (key: string, label: string, start = '', look: SettingLook = {}) => new Element('setting', { key, type: 'time', label, default: start, ...look }),
+  /** "2026-12-25", or empty. */
+  date: (key: string, label: string, start = '', look: SettingLook = {}) => new Element('setting', { key, type: 'date', label, default: start, ...look }),
+  /** Sends `action` to the card, or opens one of its pages. `button`: what's on it. */
+  button: (label: string, does: Pick<Tap, 'action' | 'value' | 'open'>, look: SettingLook & { button?: string; confirm?: string; danger?: boolean } = {}) => new Element('setting', { type: 'button', label, ...does, ...look }),
+  section: (label: string, look: Pick<SettingLook, 'when'> = {}) => new Element('setting', { type: 'section', label, ...look }),
+  note: (words: string, look: Pick<SettingLook, 'when'> = {}) => new Element('setting', { type: 'note', label: words, ...look }),
 };
+
+/** Settings to change along with an answer to a tap. */
+const saves = (save: Record<string, Scalar | Element[]> = {}) => Object.entries(save).map(([key, value]) => (Array.isArray(value) ? new Element('setting', { key }, value) : new Element('setting', { key, value })));
 
 // ------------------------------------------------------------------ At a Glance
 
@@ -239,7 +273,8 @@ export interface Ask<State = unknown> {
   value: string | number | boolean | null;
   /** What was typed, or what filled a phrase's blanks. */
   inputs: Record<string, string>;
-  settings: Record<string, string | number | boolean>;
+  /** A `many` or `list` one is a list. */
+  settings: Record<string, any>;
   /** What you last gave `card()`; null the first time. */
   state: State | null;
   /** A random id for this one card. */
@@ -267,6 +302,8 @@ interface CardOptions {
   pages?: Record<string, (ask: Ask, id: string) => Answer<Element | null>>;
   /** What comes next in each `feed`, by its id. `from`: its `more`, or the last `next`. */
   more?: Record<string, (ask: Ask, from: string) => Answer<Element>>;
+  /** What a setting can be, by its key, for those with `ask` or `search`. `query`: what's been typed. */
+  options?: Record<string, (ask: Ask, query: string) => Answer<Element>>;
   /** Usually an empty list. */
   glance?: (ask: Ask) => Answer<Child[]>;
   /** What can be said to Leaf Assistant, by your own name for each. */
@@ -356,6 +393,7 @@ export class Cards {
       const draw = card.pages && Object.hasOwn(card.pages, name) ? card.pages[name] : null;
       return (await draw?.(ask, rest.join('/'))) ?? page({ status: 'error', message: 'This page isn’t there any more.' });
     }
+    if (part === 'options' && card.options && Object.hasOwn(card.options, String(sent.key))) return await card.options[String(sent.key)](ask, String(sent.query ?? ''));
     if (part === 'more' && card.more && Object.hasOwn(card.more, String(sent.list))) return await card.more[String(sent.list)](ask, String(sent.from));
     if (part === 'ataglance' && card.glance) return new Element('ataglance', {}, await card.glance(ask));
     if (part === 'data' && card.stored) return new Element('data', {}, await card.stored(ask));

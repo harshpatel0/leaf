@@ -11,6 +11,7 @@ import {
   parseDescription,
   parseGlance,
   parseMore,
+  parseOptions,
   parsePage,
   parseReply,
   parseStored,
@@ -26,6 +27,8 @@ import {
   type GlanceRequest,
   type ItemsAnswer,
   type MoreRequest,
+  type OptionsAnswer,
+  type OptionsRequest,
   type PageRequest,
   type PictureRequest,
   type RunRequest,
@@ -184,13 +187,14 @@ async function guardedFetch({ url, method, body, keyId, accept, maxBytes, tooBig
   }
 }
 
-type LeafRequest = DescribeRequest | CardRequest | PageRequest | MoreRequest | GlanceRequest | ActionsRequest | RunRequest | StoredRequest | PictureRequest;
+type LeafRequest = DescribeRequest | CardRequest | PageRequest | MoreRequest | OptionsRequest | GlanceRequest | ActionsRequest | RunRequest | StoredRequest | PictureRequest;
 
 const PURPOSE: Record<LeafRequest['ask'], string> = {
   describe: 'Card list',
   render: 'Card',
   page: 'Page',
   more: 'More of a list',
+  options: 'Setting choices',
   event: 'Tap',
   ataglance: 'At a Glance',
   actions: 'Assistant phrases',
@@ -254,6 +258,10 @@ export const askPage = (server: string, kind: string, context: CardContext, page
 /** What comes next in a list. */
 export const askMore = (server: string, kind: string, context: CardContext, where: Pick<MoreRequest, 'page' | 'list' | 'from'>): Promise<ItemsAnswer> =>
   ask(server, [kind, 'more'], { ...about(context), ask: 'more', ...where }, parseMore);
+
+/** What a setting can be. */
+export const askOptions = (server: string, kind: string, context: CardContext, key: string, query: string): Promise<OptionsAnswer> =>
+  ask(server, [kind, 'options'], { ...about(context), ask: 'options', key, query }, parseOptions);
 
 /** What a card has for At a Glance: its own small answer, so the card isn't asked for just to find out. */
 export const askGlance = (server: string, kind: string, context: CardContext, event?: GlanceRequest['event']): Promise<GlanceAnswer> =>

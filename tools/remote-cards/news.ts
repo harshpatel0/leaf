@@ -6,12 +6,46 @@
  * Then add http://<this computer>:18083 in Leaf. Without HOST it answers this computer only. It asks a news site for its feed at
  * most once every 15 minutes, and only while someone is looking.
  */
-import { a, card, Cards, choice, does, feed, image, item, moreItems, page, row, setting, storedItem, text, type Ask, type Element } from '../card-kits/leafcards';
-import { fetchFeed, loadArticle, PRESET_FEEDS, type ArticleBlock, type Feed, type FeedItem } from '../../src/root/widgets/news/feed';
+import { lookup } from 'node:dns/promises';
+
+import { a, card, Cards, choice, does, feed, found, image, item, moreItems, option, page, row, setting, storedItem, text, type Ask, type Element } from '../card-kits/leafcards';
+import { fetchFeed, loadArticle, normaliseUrl, PRESET_FEEDS, type ArticleBlock, type Feed, type FeedItem } from '../../src/root/widgets/news/feed';
 
 const KEEP_MS = 15 * 60_000;
 const PAGE = 10;
-const sources = Object.fromEntries(PRESET_FEEDS.map(({ title, url }) => [title.toLowerCase().replace(/[^a-z]+/g, '-'), { title, url }]));
+/** What each feed is called, by its address. */
+const titles = new Map(PRESET_FEEDS.map(({ title, url }) => [url, title]));
+const titleOf = (url: string) => titles.get(url) ?? new URL(url).hostname.replace(/^www\./, '');
+
+/**
+ * Anyone who has the card can type a feed's address, and this server may see more than they can: only sites on the open internet
+ * are asked, never something on this network. That goes for wherever a site sends it on to, and for the stories and pictures in a
+ * feed, so every request made here is checked.
+ */
+const PRIVATE = /^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|22[4-9]|2[3-5]\d)\./;
+async function isPublic(address: string): Promise<boolean> {
+  if (!URL.canParse(address)) return false;
+  const { protocol, hostname, port } = new URL(address);
+  if (!/^https?:$/.test(protocol) || port || !hostname.includes('.')) return false;
+  const found = await lookup(hostname, { all: true }).catch(() => []);
+  return found.length > 0 && found.every(({ address: ip, family }) => (family === 4 ? !PRIVATE.test(ip) : /^[23]/.test(ip)));
+}
+const fetchAnything = globalThis.fetch;
+const MOST_HOPS = 5;
+globalThis.fetch = Object.assign(
+  async (input: string | URL | Request, init?: RequestInit) => {
+    let address = input instanceof Request ? input.url : String(input);
+    for (let hop = 0; hop <= MOST_HOPS; hop++) {
+      if (!(await isPublic(address))) throw new Error('Not on the open internet');
+      const response = await fetchAnything(address, { ...init, redirect: 'manual' });
+      const next = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+      if (!next) return response;
+      address = new URL(next, address).href;
+    }
+    throw new Error('Sent on too many times');
+  },
+  { preconnect: fetchAnything.preconnect },
+);
 
 const feeds = new Map<string, { at: number; feed: Promise<Feed> }>();
 const stories = new Map<string, FeedItem & { source: string }>();
@@ -30,11 +64,18 @@ function trim(kept: Map<string, unknown>, most: number): void {
   for (const key of kept.keys()) if (kept.size > most) kept.delete(key);
 }
 
+async function readFeed(url: string): Promise<Feed> {
+  const got = await fetchFeed(url);
+  if (!titles.has(url)) titles.set(url, got.title.slice(0, 80));
+  trim(titles, 500);
+  return got;
+}
+
 function headlines(source: string): Promise<Feed> {
   const known = feeds.get(source);
   if (known && Date.now() - known.at < KEEP_MS) return known.feed;
-  const next = fetchFeed(sources[source].url).then((got) => {
-    for (const story of got.items) stories.set(nameOf(story.link), { ...story, source: sources[source].title });
+  const next = readFeed(source).then((got) => {
+    for (const story of got.items) stories.set(nameOf(story.link), { ...story, source: titleOf(source) });
     trim(stories, 1_000);
     return got;
   });
@@ -54,8 +95,9 @@ const headline = (story: FeedItem, snippet = true) =>
 
 const chosen = (ask: Ask) => {
   const { source } = (ask.state ?? {}) as { source?: string };
-  const wanted = ask.action === 'source' ? String(ask.value) : (source ?? String(ask.settings.source));
-  return Object.hasOwn(sources, wanted) ? wanted : Object.keys(sources)[0];
+  const mine = ask.settings.sources as string[];
+  const wanted = ask.action === 'source' ? String(ask.value) : source;
+  return mine.find((url) => url === wanted) ?? mine[0];
 };
 
 function block(part: ArticleBlock): Element | null {
@@ -101,7 +143,21 @@ cards.card(
     title: 'News',
     icon: 'newspaper',
     about: 'Headlines from a few news sites, to read right here.',
-    settings: [setting.choice('source', 'Start with', Object.fromEntries(Object.entries(sources).map(([id, { title }]) => [id, title])))],
+    settings: [
+      setting.list('sources', 'Sources', Object.fromEntries(titles), [...titles.keys()], { search: true, max: 12, placeholder: 'A site or feed, like theverge.com' }),
+      setting.toggle('snippets', 'Show the start of each story', true),
+    ],
+    options: {
+      sources: async (_ask, typed) => {
+        const address = normaliseUrl(typed);
+        // Still being typed.
+        if (!/\.[a-z]{2,}/i.test(address)) return found([], 'Type a site’s address, like theverge.com.');
+        const got = await fetchFeed(address).catch(() => null);
+        if (!got) return found([], 'There’s no feed there.');
+        titles.set(got.url, got.title.slice(0, 80));
+        return found([option(got.url, got.title.slice(0, 80), { detail: `${got.items.length} stories, from ${new URL(got.url).hostname}`, icon: 'newspaper' })]);
+      },
+    },
     stored: ({ clear }) => {
       if (clear.includes('stories')) for (const kept of [feeds, stories, articles, pictures]) kept.clear();
       return [stories.size > 0 && storedItem('stories', 'Stories', `${stories.size} headlines, until this server stops`)];
@@ -111,21 +167,26 @@ cards.card(
       headlines: async (ask, from) => {
         const start = Number(from) || 0;
         const { items } = await headlines(chosen(ask));
-        return moreItems(items.slice(start, start + PAGE).map((one) => headline(one)), start + PAGE < items.length ? start + PAGE : null);
+        return moreItems(items.slice(start, start + PAGE).map((one) => headline(one, ask.settings.snippets)), start + PAGE < items.length ? start + PAGE : null);
       },
     },
   },
   async (ask) => {
+    const mine = ask.settings.sources as string[];
+    if (mine.length === 0) return card({ status: 'needs_setup', message: 'Add a source to read.' });
     const source = chosen(ask);
-    const { items } = await headlines(source);
-    const tabs = choice('source', Object.fromEntries(Object.entries(sources).map(([id, { title }]) => [id, title])), source, { scroll: true });
+    const tabs = choice('source', Object.fromEntries(mine.map((url) => [url, titleOf(url)])), source, { scroll: true });
+    const got = await headlines(source).catch(() => null);
+    // The other sources can still be read.
+    if (!got) return card({ state: { source }, summary: titleOf(source), refreshAfter: 300 }, tabs, text(`${titleOf(source)} can’t be read right now.`, { tone: 'muted' }));
+    const { items } = got;
     return card({
       summary: items[0]?.title.slice(0, 200),
       state: { source },
       refreshAfter: 20 * 60,
       collapsed: feed('top', { look: 'stories' }, ...items.slice(0, 1).map((one) => headline(one, false))),
-      expanded: [tabs, feed('headlines', { look: 'stories' }, ...items.slice(0, 3).map((one) => headline(one)))],
-      fullscreen: [tabs, feed('headlines', { look: 'stories', more: items.length > PAGE ? PAGE : null }, ...items.slice(0, PAGE).map((one) => headline(one)))],
+      expanded: [tabs, feed('headlines', { look: 'stories' }, ...items.slice(0, 3).map((one) => headline(one, ask.settings.snippets)))],
+      fullscreen: [tabs, feed('headlines', { look: 'stories', more: items.length > PAGE ? PAGE : null }, ...items.slice(0, PAGE).map((one) => headline(one, ask.settings.snippets)))],
     });
   },
 );

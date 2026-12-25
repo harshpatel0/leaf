@@ -4,7 +4,7 @@ import { persist } from 'zustand/middleware';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { mmkvStorage, persistStorage } from '@/data/storage';
 import { hostOf, isHttp } from '@/external/address';
-import { CARDKIT, type AssistantAction, type CardInfo, type Description, type SettingValue } from '@/external/format';
+import { CARDKIT, type AssistantAction, type CardInfo, type Description, type FieldValue } from '@/external/format';
 import { newId } from '@/utils/newId';
 
 /** For a source that's an app on the phone. */
@@ -48,7 +48,9 @@ export interface RemoteCardData {
   kind?: string;
   /** The random id the server knows this card by. */
   ref?: string;
-  settings?: Record<string, SettingValue>;
+  settings?: Record<string, FieldValue>;
+  /** What the picked choices are called, by setting and value: the source may not say again. */
+  labels?: Record<string, Record<string, string>>;
   /** False: kept out of At a Glance / Leaf Assistant (its settings). */
   glance?: boolean;
   assistant?: boolean;

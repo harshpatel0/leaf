@@ -9,7 +9,7 @@
  */
 import { routeOf, type CardPart } from '../src/external/address';
 import { iconList } from '../src/external/iconList';
-import { CARDKIT, parseActions, parseCard, parseDescription, parseGlance, parseMore, parsePage, parseReply, parseStored, settingValues, viewOf, withNotes, type CardAnswer, type Note, type Part } from '../src/external/format';
+import { CARDKIT, parseActions, parseCard, parseDescription, parseGlance, parseMore, parseOptions, parsePage, parseReply, parseStored, settingValues, viewOf, withNotes, type CardAnswer, type Note, type Part } from '../src/external/format';
 import { sealed } from './card-kits/leafcards';
 import { parseXml, type XmlElement } from '../src/external/xml';
 
@@ -76,6 +76,9 @@ async function checkServer(server: string): Promise<void> {
     const card = await ask(undefined, { ...context, ask: 'render' }, parseCard);
     if (card && card.status === 'ok' && !viewOf(card, 'expanded') && !viewOf(card, 'collapsed')) say('!', 'It has nothing to show');
     if (card) await checkPages(card, (page) => ask('page', { ...context, ask: 'page', page }, parsePage), (page, list, from) => ask('more', { ...context, ask: 'more', page, list, from }, parseMore));
+    for (const field of settings) {
+      if ('from' in field && field.from !== 'here') await ask('options', { ...context, ask: 'options', key: field.key, query: field.from === 'search' ? 'a' : '' }, parseOptions);
+    }
     if (glance) await ask('ataglance', { ...context, ask: 'ataglance' }, parseGlance);
     if (assistant) await ask('assistant', { ...hello, ask: 'actions' }, parseActions);
     if (stores) await ask('data', { ...hello, ask: 'data', clear: [] }, parseStored);
@@ -119,7 +122,7 @@ async function checkPages(card: CardAnswer, askPage: (page: string) => Promise<C
   }
 }
 
-const PARSERS: Record<string, (xml: string) => unknown> = { cards: parseDescription, card: parseCard, page: parsePage, more: parseMore, ataglance: parseGlance, assistant: parseActions, reply: parseReply, data: parseStored };
+const PARSERS: Record<string, (xml: string) => unknown> = { cards: parseDescription, card: parseCard, page: parsePage, more: parseMore, options: parseOptions, ataglance: parseGlance, assistant: parseActions, reply: parseReply, data: parseStored };
 
 const target = process.argv[2];
 if (!target) {

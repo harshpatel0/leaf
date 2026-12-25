@@ -29,6 +29,8 @@ export interface WidgetSettingsProps {
   update: (patch: Record<string, unknown>) => void;
   /** Settings opened out to the whole screen - room for longer lists. */
   expanded: boolean;
+  /** Closes them. Missing where they stand on their own (Settings → Manage cards). */
+  onDone?: () => void;
 }
 
 export interface WidgetDefinition {

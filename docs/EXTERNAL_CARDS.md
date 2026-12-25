@@ -33,6 +33,7 @@ A source has one address, and each of its cards has its own addresses below it. 
 | `/cards/parcels/page` | `page` | One of its pages was opened, or a refresh of the one showing is due | `<page>` |
 | `/cards/parcels/page` | `event` | Someone used a part on a page that has an `action` | `<page>`, already updated |
 | `/cards/parcels/more` | `more` | The end of a list with `more` is near | `<more>`: the next items |
+| `/cards/parcels/options` | `options` | A setting that asks for its choices is open (section 4) | `<options>` |
 | `/cards/parcels/ataglance` | `ataglance` | Tiles is showing and a check is due | `<ataglance>`: what's worth a glance (section 5) |
 | `/cards/parcels/ataglance` | `event` | Someone used an item's button | `<ataglance>`, already updated |
 | `/cards/parcels/assistant` | `actions` | With each `describe` | `<assistant>`: the phrases it answers to (section 6) |
@@ -241,10 +242,49 @@ An unknown value falls back to its default. Maps, custom colours and fonts, HTML
 |---|---|---|
 | `switch` | | true / false |
 | `text` | `placeholder`, `keyboard` | text |
-| `number` | `min`, `max`, `step` | number |
-| `choice` | content: `<option value="…">Label</option>` | one `value` |
+| `number` | `min`, `max`, `step`, `unit` (shown after it) | number |
+| `choice` | options | one `value` |
+| `many` | options | a list of values, in the order they were picked |
+| `list` | options, `typed`, `max` (60 at most) | a list of values, in the order the person put them |
+| `time` | | `"07:30"`, or empty |
+| `date` | | `"2026-12-25"`, or empty |
+| `section` | | none: a heading |
+| `note` | | none: a line of words, the `label` |
+| `button` | `action` and `value`, or `open`; `button` (what's on it), `confirm`, `danger` | none |
 
-All have `key`, `label`, `default` and an optional `help` line. Leaf draws them in the card's own settings, below the ones every card has, and saves the values with the card. If a new description drops a field, its value is no longer sent; if a saved value no longer fits, the default is used.
+All have a `label`. All but the last three have a `key` of their own and a `default`, and any can have a `help` line. Leaf draws them in the card's own settings, below the ones every card has, and saves the values with the card. If a new description drops a field, its value is no longer sent; if a saved value no longer fits, the default is used.
+
+**Options** are `<option value="…" detail="…" icon="…" image="…">Label</option>`; only `value` and the label are needed. In a `many` or `list`, the ones with `selected="true"` are the default. Up to 12 show as chips, and more as a list that opens. In a `list` they are suggestions to add, and `typed="true"` lets people add anything they type.
+
+**Options from the source.** With `ask="true"` or `search="true"`, Leaf asks `/{kind}/options` while the setting is open: straight away for `ask`, and as someone types for `search`.
+
+```json
+{ "version": 3, "ask": "options", "card": "…", "settings": { "league": "afl" }, "state": null, "key": "team", "query": "" }
+```
+
+```xml
+<options version="3" message="No teams by that name.">
+  <option value="8" image="/logos/8.png" detail="Perth">Eagles</option>
+</options>
+```
+
+`settings` is there so one can go by another (teams in the league that's chosen). `message` shows only when there are no options. Leaf remembers what a picked option was called, so the source needn't list it again. 60 options at most.
+
+**`when`** shows a setting only while another one is on or isn't empty (`when="alerts"`), or has a value (`when="mode=train"`). A hidden setting keeps its value, and it's still sent.
+
+**A `button`** is a tap like any other: its `action` is sent as an `event` and the card's new answer comes back, or `open` leaves the settings for one of the card's pages. `confirm` is a question to ask first.
+
+**Changed from the card.** The answer to an `event`, a card's or a page's, can hold settings to save:
+
+```xml
+<card version="3">
+  <setting key="league" value="nrl"/>
+  <setting key="teams"><option value="8">Eagles</option><option value="3">Dockers</option></setting>
+  …
+</card>
+```
+
+For a `many` or `list` that's the whole list. Only the card's own settings can be changed, only to something they can be, and only in answer to a tap.
 
 There is deliberately no secret field. A server that has to know who's asking gives out access keys (section 9).
 
@@ -505,7 +545,7 @@ The format is **CardKit**, and its version is counted apart from Leaf's (`CARDKI
 |---|---|
 | 1 | The first cards |
 | 2 | Access keys, stored data |
-| 3 | Pages, lists that go on, words picked out in text, scrolling rows, `look`, `copy`, `share`, `paste`, `caption` |
+| 3 | Pages, lists that go on, words picked out in text, scrolling rows, `look`, `copy`, `share`, `paste`, `caption`; settings `many`, `list`, `time`, `date`, `section`, `note` and `button`, `when`, options from the source, settings changed by a tap |
 
 - `version` on `<cards>` is what a source's cards are made for. A `<card>` in it can have a `version` of its own. Every other answer has one too.
 - **Leaf has the same or a newer one:** nothing to do.

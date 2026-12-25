@@ -84,6 +84,8 @@ Run it, and check it with `bun tools/check-cards.ts http://localhost:18081` if y
 
 ### Settings, At a Glance and Leaf Assistant
 
+There's a function for each kind of setting: `switch_setting`, `text_setting`, `number_setting`, `choice_setting`, `many_setting`, `list_setting`, `time_setting`, `date_setting` and `button_setting`, with `section` and `note` between them. `@water.options("key")` answers one made with `ask=True` or `search=True`, and `card(…, save={"goal": 9})` changes one after a tap.
+
 ```python
 from leafcards import glance_item, number_setting
 

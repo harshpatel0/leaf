@@ -579,7 +579,40 @@ Put fields inside the card in your `<cards>` answer, and Leaf adds them to the c
 </card>
 ```
 
-The types are `switch`, `text`, `number` and `choice`.
+| `type` | For | Arrives as |
+|---|---|---|
+| `switch` | On or off | `true` |
+| `text` | Typing | `"6000"` |
+| `number` | A number with − and + | `8` |
+| `choice` | One of several | `"litres"` |
+| `many` | Any of several | `["mon", "tue"]` |
+| `list` | A list of their own, to add to, put in order and take from | `["cba", "bhp"]` |
+| `time`, `date` | The phone's own pickers | `"07:30"`, `"2026-12-25"`, or empty |
+| `section`, `note` | A heading, or a line of words | |
+| `button` | Doing something, or opening one of your pages | |
+
+Add `when="alerts"` to show a setting only while another is on, or `when="unit=litres"` while it has that value.
+
+**Choices only you know**, such as teams or stocks: use `search="true"` (or `ask="true"` when there's nothing to type) and answer `/water/options`. With the Python kit:
+
+```python
+from leafcards import Cards, card, found, list_setting, option, text
+
+cards = Cards("Stocks")
+KNOWN = {"CBA": "Commonwealth Bank", "BHP": "BHP Group", "WES": "Wesfarmers"}
+
+@cards.card("stocks", title="Stocks", settings=[list_setting("symbols", "Stocks", search=True, max=20)])
+def stocks(ask):
+    return card(*[text(KNOWN.get(symbol, symbol)) for symbol in ask.settings["symbols"]] or [text("Add a stock in settings.")])
+
+@stocks.options("symbols")
+def find(ask, typed):
+    return found([option(symbol, symbol, detail=name) for symbol, name in KNOWN.items() if typed.lower() in f"{symbol} {name}".lower()], "No stock by that name.")
+
+cards.run(port=18084)
+```
+
+**Changing a setting from the card itself:** answer a tap with what it is now, such as `card(…, save={"unit": "litres"})`. For a `many` or `list`, send the whole list of options.
 
 ### At a Glance
 

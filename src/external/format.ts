@@ -28,7 +28,10 @@ export const LIMITS = {
   text: 2_000,
   state: 4_096,
   cards: 20,
-  settings: 30,
+  settings: 40,
+  /** To choose from in a setting, and in a list of them. */
+  settingOptions: 60,
+  listed: 60,
   chartValues: 200,
   options: 12,
   storedItems: 30,
@@ -57,6 +60,8 @@ export const newerKit = (kit: number): string => `This card is made for CardKit 
 // ------------------------------------------------------------------ what Leaf sends
 
 export type SettingValue = string | number | boolean;
+/** A `many` or `list` setting has several. */
+export type FieldValue = SettingValue | string[];
 
 export interface CardEvent {
   /** The same when it's tried again, so the server can ignore a repeat. */
@@ -82,7 +87,7 @@ export interface DescribeRequest extends Request {
 export interface CardContext {
   /** A random id for this one card. */
   card: string;
-  settings: Record<string, SettingValue>;
+  settings: Record<string, FieldValue>;
   /** The `<state>` from its last answer. */
   state: string | null;
 }
@@ -111,6 +116,13 @@ export interface MoreRequest extends AboutCard {
   page: string | null;
   list: string;
   from: string;
+}
+
+/** To `/{kind}/options`: what a setting can be, for what's been typed (`query`, empty for a setting that isn't searched). */
+export interface OptionsRequest extends AboutCard {
+  ask: 'options';
+  key: string;
+  query: string;
 }
 
 /** To `/{kind}/ataglance`: what's worth a glance, or a tap on one of its buttons. */
@@ -154,12 +166,40 @@ interface FieldBase {
   key: string;
   label: string;
   help: string | null;
+  /** Only shown while another setting is on (`is` null) or is this. */
+  when: { key: string; is: string | null } | null;
 }
+
+/** Something a setting can be. */
+export interface Option {
+  value: string;
+  label: string;
+  detail?: string;
+  icon?: string;
+  image?: string;
+}
+
+/** Where the choices come from. `ask`: the source, going by the other settings. `search`: the source, going by what's typed. */
+interface Choices {
+  options: Option[];
+  from: 'here' | 'ask' | 'search';
+  placeholder: string;
+}
+
+/** Something in a card's settings with nothing to save. */
+export type SettingExtra = FieldBase & ({ type: 'section' } | { type: 'note' } | { type: 'button'; text: string; tap: Tap; confirm: string | null; danger: boolean });
 export type SettingField =
   | (FieldBase & { type: 'switch'; default: boolean })
   | (FieldBase & { type: 'text'; default: string; placeholder: string; keyboard: Keyboard })
-  | (FieldBase & { type: 'number'; default: number; min: number | null; max: number | null; step: number })
-  | (FieldBase & { type: 'choice'; default: string; options: { value: string; label: string }[] });
+  | (FieldBase & { type: 'number'; default: number; min: number | null; max: number | null; step: number; unit: string })
+  | (FieldBase & Choices & { type: 'choice'; default: string })
+  /** Any of them, in the order they were picked. */
+  | (FieldBase & Choices & { type: 'many'; default: string[] })
+  /** Yours to add to, put in order and take from. `typed`: anything you type can go in it. */
+  | (FieldBase & Choices & { type: 'list'; default: string[]; typed: boolean; most: number })
+  /** "07:30" and "2026-12-25", or empty. */
+  | (FieldBase & { type: 'time' | 'date'; default: string })
+  | SettingExtra;
 
 /** One card a server offers. */
 export interface CardInfo {
@@ -348,6 +388,14 @@ export interface CardAnswer {
   pages?: Record<string, CardAnswer>;
   /** Where to go once a tap has been answered: `back`, `start`, or a page. */
   go?: string | null;
+  /** Settings a tap changed, by key: what they are now, and what each choice is called. */
+  save?: Record<string, Option[]>;
+}
+
+export interface OptionsAnswer {
+  options: Option[];
+  /** Said when there's nothing to choose from. */
+  message: string | null;
 }
 
 /** Whose look a view borrows when it has none of its own, nearest first. */
@@ -498,11 +546,55 @@ function open(xml: string, name: string, kit: number): XmlElement {
 
 // ------------------------------------------------------------------ describe
 
-function parseField(el: XmlElement): SettingField | null {
-  const key = attr(el, 'key', 60);
-  const label = attr(el, 'label', 100);
+/** `alerts`, or `mode=train`. */
+function whenOf(el: XmlElement): FieldBase['when'] {
+  const when = attr(el, 'when', 200);
+  if (!when) return null;
+  const at = when.indexOf('=');
+  return at === -1 ? { key: when, is: null } : { key: when.slice(0, at), is: when.slice(at + 1) };
+}
+
+/** "7:30" or "2026-12-25", as it's kept; empty when it's neither. */
+function asMoment(type: 'time' | 'date', text: string | null): string {
+  const found = (type === 'time' ? /^([01]?\d|2[0-3]):([0-5]\d)$/ : /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/).exec(text?.trim() ?? '');
+  return !found ? '' : type === 'time' ? `${found[1].padStart(2, '0')}:${found[2]}` : found[0];
+}
+
+function choicesIn(el: XmlElement): Choices {
+  const search = flag(el, 'search');
+  const ask = flag(el, 'ask');
+  return { options: parseOptionList(el.children, LIMITS.settingOptions), from: search ? 'search' : ask ? 'ask' : 'here', placeholder: attr(el, 'placeholder', 100) ?? '' };
+}
+
+/** `<option value="…" detail="…" image="…">Label</option>`, each value once. */
+function parseOptionList(elements: XmlElement[], most: number): Option[] {
+  const seen = new Set<string>();
+  return elements.slice(0, most).flatMap((el): Option[] => {
+    const value = el.name === 'option' ? (attr(el, 'value') ?? inside(el, 100)) : null;
+    if (!value || seen.has(value)) {
+      note(el, 'This is left out: a setting chooses between <option>s, each with a value of its own');
+      return [];
+    }
+    seen.add(value);
+    const option: Option = { value, label: inside(el, 100) ?? value.slice(0, 100) };
+    const detail = attr(el, 'detail', 200);
+    const icon = attr(el, 'icon', 60);
+    const image = attr(el, 'image');
+    if (detail) option.detail = detail;
+    if (icon) option.icon = icon;
+    if (image) option.image = image;
+    return [option];
+  });
+}
+
+const NAMELESS = ['section', 'note', 'button'];
+
+/** `nth`: a section, note or button needn't have a key, as nothing is saved for it. */
+function parseField(el: XmlElement, nth: number): SettingField | null {
+  const key = attr(el, 'key', 60) ?? (NAMELESS.includes(el.attributes.get('type') ?? '') ? ` ${nth}` : null);
+  const label = attr(el, 'label', el.attributes.get('type') === 'note' ? 500 : 100);
   if (el.name !== 'setting' || !key || !label) return null;
-  const base = { key, label, help: attr(el, 'help', 300) };
+  const base = { key, label, help: attr(el, 'help', 300), when: whenOf(el) };
   switch (raw(el, 'type')) {
     case 'switch':
       return { ...base, type: 'switch', default: flag(el, 'default') };
@@ -512,13 +604,38 @@ function parseField(el: XmlElement): SettingField | null {
       const min = number(el, 'min');
       const max = number(el, 'max');
       const step = number(el, 'step');
-      return { ...base, type: 'number', default: number(el, 'default') ?? min ?? 0, min, max, step: step !== null && step > 0 ? step : 1 };
+      return { ...base, type: 'number', default: number(el, 'default') ?? min ?? 0, min, max, step: step !== null && step > 0 ? step : 1, unit: attr(el, 'unit', 20) ?? '' };
     }
     case 'choice': {
-      const options = optionsIn(el, 50);
-      if (options.length === 0) return null;
-      const chosen = options.find((option) => option.value === raw(el, 'default')) ?? options[0];
-      return { ...base, type: 'choice', default: chosen.value, options };
+      const choices = choicesIn(el);
+      const { options, from } = choices;
+      if (options.length === 0 && from === 'here') return null;
+      const wanted = attr(el, 'default') ?? '';
+      const chosen = options.find((option) => option.value === wanted)?.value;
+      return { ...base, ...choices, type: 'choice', default: chosen ?? (from === 'here' ? options[0].value : wanted) };
+    }
+    case 'many':
+    case 'list': {
+      const choices = choicesIn(el);
+      const typed = flag(el, 'typed');
+      if (choices.options.length === 0 && choices.from === 'here' && !typed) return null;
+      const chosen = el.children.filter((child) => child.name === 'option' && flag(child, 'selected')).map((child) => attr(child, 'value') ?? inside(child, 100) ?? '');
+      const start = choices.options.map((option) => option.value).filter((value) => chosen.includes(value));
+      return raw(el, 'type') === 'many'
+        ? { ...base, ...choices, type: 'many', default: start }
+        : { ...base, ...choices, type: 'list', default: start, typed, most: between(Math.floor(number(el, 'max') ?? LIMITS.listed), 1, LIMITS.listed) };
+    }
+    case 'time':
+    case 'date': {
+      const type = raw(el, 'type') as 'time' | 'date';
+      return { ...base, type, default: asMoment(type, attr(el, 'default')) };
+    }
+    case 'section':
+    case 'note':
+      return { ...base, type: raw(el, 'type') as 'section' | 'note' };
+    case 'button': {
+      const tap = tapOf(el);
+      return tap && (tap.action || tap.open) ? { ...base, type: 'button', text: attr(el, 'button', 30) ?? (tap.open ? 'Open' : 'Do it'), tap, confirm: attr(el, 'confirm', 300), danger: flag(el, 'danger') } : null;
     }
     default:
       return null;
@@ -542,14 +659,17 @@ export function parseDescription(xml: string): Description {
     }
     seen.add(kind);
     const keys = new Set<string>();
-    const settings = el.children.slice(0, LIMITS.settings).flatMap((child) => {
-      const field = parseField(child);
+    const settings = el.children.slice(0, LIMITS.settings).flatMap((child, nth) => {
+      const field = parseField(child, nth);
       if (!field || keys.has(field.key)) {
-        note(child, 'This setting is left out: it needs a key of its own, a label and a type (switch, text, number, or choice with options)');
+        note(child, 'This setting is left out: it needs a key of its own, a label and a type: switch, text, number, time, date, choice, many or list (those three with options, or ask or search), section, note, or button (with an action or open)');
         return [];
       }
       keys.add(field.key);
       return [field];
+    });
+    settings.forEach((field) => {
+      if (field.when && !settings.some((other) => other !== field && other.key === field.when?.key)) note(el, `“${field.label}” waits for a setting called “${field.when.key}”, which isn’t there, so it’s never shown`);
     });
     return [{ kind, kit: Math.max(1, number(el, 'version') ?? number(root, 'version') ?? 1), title, icon: attr(el, 'icon', 60), about: attr(el, 'about', 300), half: flag(el, 'half'), glance: flag(el, 'ataglance'), assistant: flag(el, 'assistant'), stores: flag(el, 'data'), settings }];
   });
@@ -558,8 +678,22 @@ export function parseDescription(xml: string): Description {
 }
 
 /** The value a field has: what was saved if it still fits, else the default. */
-export function settingValue(field: SettingField, saved: unknown): SettingValue {
+export function settingValue(field: SettingField, saved: unknown): FieldValue {
   switch (field.type) {
+    case 'section':
+    case 'note':
+    case 'button':
+      return '';
+    case 'time':
+    case 'date':
+      return typeof saved === 'string' ? asMoment(field.type, saved) : field.default;
+    case 'many':
+    case 'list': {
+      if (!Array.isArray(saved)) return field.default;
+      const known = field.from === 'here' && !(field.type === 'list' && field.typed) ? new Set(field.options.map((option) => option.value)) : null;
+      const kept = [...new Set(saved)].filter((value): value is string => typeof value === 'string' && value !== '' && value.length <= LIMITS.text && (!known || known.has(value)));
+      return kept.slice(0, field.type === 'list' ? field.most : LIMITS.settingOptions);
+    }
     case 'switch':
       return typeof saved === 'boolean' ? saved : field.default;
     case 'text':
@@ -567,12 +701,52 @@ export function settingValue(field: SettingField, saved: unknown): SettingValue 
     case 'number':
       return typeof saved === 'number' && Number.isFinite(saved) && saved >= (field.min ?? -Infinity) && saved <= (field.max ?? Infinity) ? saved : field.default;
     case 'choice':
+      // The source's own choices aren't known here, so it's taken as it was picked.
+      if (field.from !== 'here') return typeof saved === 'string' ? saved.slice(0, LIMITS.text) : field.default;
       return field.options.some((option) => option.value === saved) ? (saved as string) : field.default;
   }
 }
 
-export const settingValues = (fields: SettingField[], saved: Record<string, unknown>): Record<string, SettingValue> =>
-  Object.fromEntries(fields.map((field) => [field.key, settingValue(field, saved[field.key])]));
+/** Has something to save. */
+export const isSaved = (field: SettingField): field is Exclude<SettingField, SettingExtra> => !NAMELESS.includes(field.type);
+
+export const settingValues = (fields: SettingField[], saved: Record<string, unknown>): Record<string, FieldValue> =>
+  Object.fromEntries(fields.filter(isSaved).map((field) => [field.key, settingValue(field, saved[field.key])]));
+
+/** Whether a setting is shown, going by the others. One that waits for a hidden one is hidden too. */
+export function isShown(field: SettingField, fields: SettingField[], values: Record<string, FieldValue>, seen: string[] = []): boolean {
+  const { when } = field;
+  if (!when) return true;
+  const other = fields.find((one) => one.key === when.key && one !== field);
+  if (!other || seen.includes(other.key) || !isShown(other, fields, values, [...seen, field.key])) return false;
+  const value = values[when.key];
+  if (when.is === null) return Array.isArray(value) ? value.length > 0 : !!value;
+  return Array.isArray(value) ? value.includes(when.is) : String(value) === when.is;
+}
+
+/** What a setting is once a tap in the card has changed it; undefined when it can't be that. */
+export function savedValue(field: SettingField, options: Option[]): FieldValue | undefined {
+  const first = options[0]?.value ?? '';
+  switch (field.type) {
+    case 'switch':
+      return first === 'true' ? true : first === 'false' ? false : undefined;
+    case 'number': {
+      const value = toNumber(first);
+      return value !== null && settingValue(field, value) === value ? value : undefined;
+    }
+    case 'many':
+    case 'list':
+      return settingValue(field, options.map((option) => option.value));
+    case 'time':
+    case 'date':
+      return asMoment(field.type, first) || (first === '' ? '' : undefined);
+    case 'text':
+    case 'choice':
+      return settingValue(field, first) === first ? first : undefined;
+    default:
+      return undefined;
+  }
+}
 
 // ------------------------------------------------------------------ render and event
 
@@ -906,11 +1080,13 @@ export function parseCard(xml: string, kit = CARDKIT): CardAnswer {
   let state: string | null = null;
   let pinned: CardAnswer['pinned'] = null;
   const pages: Record<string, CardAnswer> = {};
+  const save = savedIn(root);
   for (const el of root.children) {
     const view = VIEWS.find((name) => name === el.name);
     if (view) look(el);
     if (view) views[view] = parseView(el.children);
     else if (el.name === 'pinned') pinned = parsePinned(el);
+    else if (el.name === 'setting') continue;
     else if (el.name === 'state') state = inside(el, LIMITS.state);
     else if (el.name === 'page') {
       const name = pageName(el, 'name');
@@ -932,7 +1108,24 @@ export function parseCard(xml: string, kit = CARDKIT): CardAnswer {
     pinned,
     pages,
     go: whereTo(root),
+    save,
   };
+}
+
+/** `<setting key="team" value="8">Eagles</setting>`, or with `<option>`s for one that has several. */
+function savedIn(root: XmlElement): Record<string, Option[]> {
+  const out: [string, Option[]][] = [];
+  for (const el of root.children) {
+    if (el.name !== 'setting') continue;
+    const key = attr(el, 'key', 60);
+    if (!key) {
+      note(el, 'This setting isn’t saved: it needs the key of one of the card’s settings');
+      continue;
+    }
+    const value = attr(el, 'value');
+    out.push([key, value === null ? parseOptionList(el.children, LIMITS.listed) : [{ value, label: inside(el, 100) ?? value.slice(0, 100) }]]);
+  }
+  return Object.fromEntries(out);
 }
 
 function whereTo(root: XmlElement): string | null {
@@ -943,7 +1136,7 @@ function whereTo(root: XmlElement): string | null {
 function pageIn(el: XmlElement): CardAnswer {
   look(el);
   const state = el.children.find((child) => child.name === 'state');
-  const parts = el.children.filter((child) => child !== state);
+  const parts = el.children.filter((child) => child !== state && child.name !== 'setting');
   return {
     status: oneOf(STATUSES, el, 'status'),
     title: attr(el, 'title', 80),
@@ -960,7 +1153,12 @@ export function parsePage(xml: string, kit = CARDKIT): CardAnswer {
   const root = open(xml, 'page', kit);
   // It may say which it is, as it does when it's sent with a card.
   raw(root, 'name');
-  return { ...pageIn(root), go: whereTo(root) };
+  return { ...pageIn(root), go: whereTo(root), save: savedIn(root) };
+}
+
+export function parseOptions(xml: string, kit = CARDKIT): OptionsAnswer {
+  const root = open(xml, 'options', kit);
+  return { options: parseOptionList(root.children, LIMITS.settingOptions), message: attr(root, 'message', 300) };
 }
 
 export function parseMore(xml: string, kit = CARDKIT): ItemsAnswer {

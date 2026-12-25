@@ -8,11 +8,12 @@ import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { AppIcon } from '@/external/AppIcon';
 import { answerFor, askFor, forgetAnswers, giveKey, newEvent, nextAskAt, pageKey, useAnswer } from '@/external/answers';
-import { CARDKIT, newerKit, settingValue, settingValues, viewOf, type CardInfo, type SettingField, type SettingValue } from '@/external/format';
+import { CARDKIT, newerKit, settingValues, viewOf, type CardInfo } from '@/external/format';
 import { KeyField } from '@/external/KeyField';
 import { NamedIcon } from '@/external/NamedIcon';
 import { CardParts } from '@/external/Parts';
 import { closedFull, goBack, openPage, pageOf, tookFull, usePlace } from '@/external/places';
+import { SettingFields, SwitchRow } from '@/external/SettingFields';
 import { remoteData, sourceIn, sourceName, sourceOf, useRemoteStore, type CardServer, type RemoteCardData, type RemoteGap } from '@/external/store';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
@@ -20,7 +21,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { useFullPage } from '@/root/fullPage';
 import { retireRemote } from '@/root/retireRemote';
-import { Chip, ChipRow, SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
+import { SettingRow, SmallButton } from '@/root/settingsParts';
 import { SETTLE_DELAY } from '@/root/settleDelay';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { ProgressFill } from '@/ui/ProgressFill';
@@ -326,36 +327,29 @@ function touchPinned(cardId: string): void {
   useUiStore.getState().setCurrentPage(PageId.Root);
 }
 
-function RemoteSettings({ card, update }: WidgetSettingsProps) {
+function RemoteSettings({ card, update, onDone }: WidgetSettingsProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const data = remoteData(card);
   const servers = useRemoteStore((state) => state.servers);
   const allowHttp = useRemoteStore((state) => state.allowHttp);
   const { server, info, gap } = sourceIn({ servers, allowHttp }, data);
-  const saved = data.settings ?? {};
   // One for each thing it can do, its blanks as dots (“turn on the … lights”).
   const phrases = (info && server?.actions[info.kind]) ? server.actions[info.kind].map((action) => action.phrases[0].replace(/\{\w+\}/g, '…')) : [];
-  const set = (key: string, value: SettingValue) => update({ settings: { ...saved, [key]: value } });
   return (
     <>
-      {info?.settings.map((field) => (
-        <View key={field.key}>
-          <Field field={field} value={settingValue(field, saved[field.key])} onChange={(value) => set(field.key, value)} />
-          {field.help ? <Text style={[styles.help, { color: colors.textFaint, fontFamily: fonts.regular }]}>{field.help}</Text> : null}
-        </View>
-      ))}
+      {server && info ? <SettingFields card={card} info={info} server={server} reachable={!gap} update={update} onDone={onDone} /> : null}
       {server && info && (info.kit ?? 1) > CARDKIT ? (
         <>
-          <Field field={{ ...SWITCH, key: 'newer', label: 'Use it anyway' }} value={gap !== 'newer'} onChange={(on) => (on ? offerAnyway(server.id, info) : useRemoteStore.getState().setNewer(server.id, info.kind, false))} />
+          <SwitchRow label="Use it anyway" on={gap !== 'newer'} onChange={(on) => (on ? offerAnyway(server.id, info) : useRemoteStore.getState().setNewer(server.id, info.kind, false))} />
           <Text style={[styles.help, { color: colors.textFaint, fontFamily: fonts.regular }]}>{newerKit(info.kit ?? 0)}</Text>
         </>
       ) : null}
       {info?.glance ? (
-        <Field field={{ ...SWITCH, key: 'glance', label: 'Show in At a Glance' }} value={data.glance !== false} onChange={(on) => update({ glance: on })} />
+        <SwitchRow label="Show in At a Glance" on={data.glance !== false} onChange={(on) => update({ glance: on })} />
       ) : null}
       {info?.assistant ? (
-        <Field field={{ ...SWITCH, key: 'assistant', label: 'Answer Leaf Assistant' }} value={data.assistant !== false} onChange={(on) => update({ assistant: on })} />
+        <SwitchRow label="Answer Leaf Assistant" on={data.assistant !== false} onChange={(on) => update({ assistant: on })} />
       ) : null}
       {info?.assistant && data.assistant !== false && phrases.length > 0 ? (
         <Text style={[styles.help, { color: colors.textFaint, fontFamily: fonts.regular }]}>{`Say ${phrases.map((phrase) => `“${phrase}”`).join(', ')}`}</Text>
@@ -369,51 +363,6 @@ function RemoteSettings({ card, update }: WidgetSettingsProps) {
       ) : null}
     </>
   );
-}
-
-const SWITCH = { type: 'switch', help: null, default: true } as const;
-
-function Field({ field, value, onChange }: { field: SettingField; value: SettingValue; onChange: (value: SettingValue) => void }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
-  switch (field.type) {
-    case 'switch':
-      return (
-        <SettingRow label={field.label}>
-          <SmallButton selected={value === true} onPress={() => onChange(value !== true)}>
-            <Text style={[styles.buttonText, { color: value === true ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{value === true ? 'On' : 'Off'}</Text>
-          </SmallButton>
-        </SettingRow>
-      );
-    case 'text':
-      return <TextSetting label={field.label} value={String(value)} placeholder={field.placeholder} onSave={onChange} />;
-    case 'number': {
-      const n = value as number;
-      // Adding 0.1 again and again drifts off the round numbers.
-      const step = (by: number) => Number((n + by).toFixed(6));
-      const down = step(-field.step);
-      const up = step(field.step);
-      return (
-        <SettingRow label={field.label}>
-          <SmallButton disabled={field.min !== null && down < field.min} onPress={() => onChange(down)}>
-            <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.medium }]}>−</Text>
-          </SmallButton>
-          <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.semibold }]}>{String(n)}</Text>
-          <SmallButton disabled={field.max !== null && up > field.max} onPress={() => onChange(up)}>
-            <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.medium }]}>+</Text>
-          </SmallButton>
-        </SettingRow>
-      );
-    }
-    case 'choice':
-      return (
-        <ChipRow label={field.label}>
-          {field.options.map((option) => (
-            <Chip key={option.value} label={option.label} selected={option.value === value} onPress={() => onChange(option.value)} />
-          ))}
-        </ChipRow>
-      );
-  }
 }
 
 const WIDGET_NAME = { remote: 'Remote card', app: 'App card' };

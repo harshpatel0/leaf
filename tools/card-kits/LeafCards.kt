@@ -182,34 +182,66 @@ class Views {
   fun fullscreen(parts: Parts.() -> Unit) = add("fullscreen", parts)
 }
 
-private fun cardOf(children: List<Any?>, summary: String?, title: String?, message: String?, refreshAfter: Int?, status: Status?, state: String?, pages: Map<String, Element>, go: String?) =
-  Element("card", listOf("version" to CARDKIT, "go" to go, "title" to title, "summary" to summary, "message" to message, "refreshAfter" to refreshAfter, "status" to status?.xml), listOf(state?.let { Element("state", children = listOf(it)) }) + pages.map { (name, page) -> page.named(name) } + children)
+private fun cardOf(children: List<Any?>, summary: String?, title: String?, message: String?, refreshAfter: Int?, status: Status?, state: String?, pages: Map<String, Element>, go: String?, save: Map<String, Any>) =
+  Element("card", listOf("version" to CARDKIT, "go" to go, "title" to title, "summary" to summary, "message" to message, "refreshAfter" to refreshAfter, "status" to status?.xml), listOf(state?.let { Element("state", children = listOf(it)) }) + saves(save) + pages.map { (name, page) -> page.named(name) } + children)
+
+/** Settings to change along with an answer to a tap: a value, or a list of `option`s for one that has several. */
+private fun saves(save: Map<String, Any>) = save.map { (key, value) -> if (value is List<*>) Element("setting", listOf("key" to key), value) else Element("setting", listOf("key" to key, "value" to value)) }
 
 /** A card that looks the same in every view. [message]: a short toast after a tap. [state]: handed back next time.
- * [pages]: up to 10 to send along, so they open at once. [go]: where to go after a tap: "back", "start" or a page. */
-fun card(summary: String? = null, title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, pages: Map<String, Element> = emptyMap(), go: String? = null, parts: Parts.() -> Unit) =
-  cardOf(Parts().apply(parts).made, summary, title, message, refreshAfter, status, state, pages, go)
+ * [pages]: up to 10 to send along, so they open at once. [go]: where to go after a tap: "back", "start" or a page.
+ * [save]: settings to change after a tap, by key. For one that's a list, all of it: `listOf(option("nrl", "NRL"))`. */
+fun card(summary: String? = null, title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, pages: Map<String, Element> = emptyMap(), go: String? = null, save: Map<String, Any> = emptyMap(), parts: Parts.() -> Unit) =
+  cardOf(Parts().apply(parts).made, summary, title, message, refreshAfter, status, state, pages, go, save)
 
 /** A card with a look for each view. */
-fun cardWithViews(summary: String? = null, title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, pages: Map<String, Element> = emptyMap(), go: String? = null, views: Views.() -> Unit) =
-  cardOf(Views().apply(views).made, summary, title, message, refreshAfter, status, state, pages, go)
+fun cardWithViews(summary: String? = null, title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, pages: Map<String, Element> = emptyMap(), go: String? = null, save: Map<String, Any> = emptyMap(), views: Views.() -> Unit) =
+  cardOf(Views().apply(views).made, summary, title, message, refreshAfter, status, state, pages, go, save)
 
 /** One of the card's pages. [title] goes next to Back. [state] replaces the card's. */
-fun page(title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, go: String? = null, parts: Parts.() -> Unit) =
-  Element("page", listOf("version" to CARDKIT, "title" to title, "message" to message, "refreshAfter" to refreshAfter, "status" to status?.xml, "go" to go), listOf(state?.let { Element("state", children = listOf(it)) }) + Parts().apply(parts).made)
+fun page(title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, go: String? = null, save: Map<String, Any> = emptyMap(), parts: Parts.() -> Unit) =
+  Element("page", listOf("version" to CARDKIT, "title" to title, "message" to message, "refreshAfter" to refreshAfter, "status" to status?.xml, "go" to go), listOf(state?.let { Element("state", children = listOf(it)) }) + saves(save) + Parts().apply(parts).made)
 
 /** What comes next in a list. [next]: where to go on from after this; null at the end. */
 fun moreItems(next: Any? = null, items: Items.() -> Unit) = Element("more", listOf("version" to CARDKIT, "next" to next), Items().apply(items).made)
 
 // ---------------------------------------------------------------- settings, At a Glance, Leaf Assistant
 
+/** One thing a setting can be. */
+fun option(value: String, label: String, detail: String? = null, icon: String? = null, image: String? = null) =
+  Element("option", listOf("value" to value, "detail" to detail, "icon" to icon, "image" to image), listOf(label))
+
+/** What a setting can be, for `choicesFor`. [message]: said when there's nothing. */
+fun found(options: List<Element>, message: String? = null) = Element("options", listOf("version" to CARDKIT, "message" to message), options)
+
+/**
+ * `on`: only shown while another setting is on ("alerts") or is something ("mode=train"). `ask`: the choices come from
+ * `choicesFor`, which can go by the other settings. `search`: the same, by what's typed.
+ */
 object Setting {
-  private fun of(type: String, key: String, label: String, start: Any?, help: String?, vararg more: Pair<String, Any?>, options: List<Any?> = emptyList()) =
-    Element("setting", listOf("key" to key, "type" to type, "label" to label, "default" to start, "help" to help) + more, options)
-  fun switch(key: String, label: String, start: Boolean, help: String? = null) = of("switch", key, label, start, help)
-  fun text(key: String, label: String, start: String = "", placeholder: String? = null, help: String? = null) = of("text", key, label, start, help, "placeholder" to placeholder)
-  fun number(key: String, label: String, start: Number, min: Number? = null, max: Number? = null, step: Number? = null, help: String? = null) = of("number", key, label, start, help, "min" to min, "max" to max, "step" to step)
-  fun choice(key: String, label: String, options: Map<String, String>, start: String? = null, help: String? = null) = of("choice", key, label, start, help, options = optionsOf(options))
+  private fun of(type: String, key: String?, label: String, start: Any?, help: String?, on: String?, vararg more: Pair<String, Any?>, options: List<Any?> = emptyList()) =
+    Element("setting", listOf("key" to key, "type" to type, "label" to label, "default" to start, "help" to help, "when" to on) + more, options)
+  private fun marked(options: Map<String, String>, start: List<String>) = options.map { (value, name) -> Element("option", listOf("value" to value, "selected" to if (value in start) true else null), listOf(name)) }
+  fun switch(key: String, label: String, start: Boolean, help: String? = null, on: String? = null) = of("switch", key, label, start, help, on)
+  fun text(key: String, label: String, start: String = "", placeholder: String? = null, help: String? = null, on: String? = null, keyboard: Keyboard? = null) = of("text", key, label, start, help, on, "placeholder" to placeholder, "keyboard" to keyboard?.xml)
+  fun number(key: String, label: String, start: Number, min: Number? = null, max: Number? = null, step: Number? = null, help: String? = null, on: String? = null, unit: String? = null) = of("number", key, label, start, help, on, "min" to min, "max" to max, "step" to step, "unit" to unit)
+  fun choice(key: String, label: String, options: Map<String, String> = emptyMap(), start: String? = null, help: String? = null, on: String? = null, ask: Boolean? = null, search: Boolean? = null, placeholder: String? = null) =
+    of("choice", key, label, start, help, on, "ask" to ask, "search" to search, "placeholder" to placeholder, options = optionsOf(options))
+  /** Any of several: `ask.list(key)`. */
+  fun many(key: String, label: String, options: Map<String, String> = emptyMap(), start: List<String> = emptyList(), help: String? = null, on: String? = null, ask: Boolean? = null, search: Boolean? = null, placeholder: String? = null) =
+    of("many", key, label, null, help, on, "ask" to ask, "search" to search, "placeholder" to placeholder, options = marked(options, start))
+  /** Theirs to add to, put in order and take from: `ask.list(key)`. [options] are suggestions; [typed]: anything they type can go in it. */
+  fun list(key: String, label: String, options: Map<String, String> = emptyMap(), start: List<String> = emptyList(), help: String? = null, on: String? = null, ask: Boolean? = null, search: Boolean? = null, typed: Boolean? = null, max: Int? = null, placeholder: String? = null) =
+    of("list", key, label, null, help, on, "ask" to ask, "search" to search, "typed" to typed, "max" to max, "placeholder" to placeholder, options = marked(options, start))
+  /** "07:30", or empty. */
+  fun time(key: String, label: String, start: String = "", help: String? = null, on: String? = null) = of("time", key, label, start, help, on)
+  /** "2026-12-25", or empty. */
+  fun date(key: String, label: String, start: String = "", help: String? = null, on: String? = null) = of("date", key, label, start, help, on)
+  /** Sends [action] to the card, or opens one of its pages. [button]: what's on it. */
+  fun button(label: String, action: String? = null, value: Any? = null, open: String? = null, button: String? = null, confirm: String? = null, danger: Boolean? = null, help: String? = null, on: String? = null) =
+    of("button", null, label, null, help, on, "action" to action, "value" to value, "open" to open, "button" to button, "confirm" to confirm, "danger" to danger)
+  fun section(label: String, on: String? = null) = of("section", null, label, null, null, on)
+  fun note(words: String, on: String? = null) = of("note", null, words, null, null, on)
 }
 
 fun glanceItem(id: String, title: String, words: String? = null, icon: String? = null, at: Long? = null, until: Long? = null, button: String? = null, action: String? = null, value: Any? = null, open: String? = null) =
@@ -232,6 +264,8 @@ class LeafCard(val kind: String, val title: String, val icon: String? = null, va
 class Ask(val cardkit: Int, val action: String?, val value: Any?, val inputs: Map<String, String>, private val settings: JSONObject, val state: String?) {
   fun text(setting: String, otherwise: String = ""): String = settings.optString(setting, otherwise)
   fun number(setting: String, otherwise: Double = 0.0): Double = settings.optDouble(setting, otherwise)
+  /** What's in a `many` or `list` setting. */
+  fun list(setting: String): List<String> = settings.optJSONArray(setting)?.let { all -> (0 until all.length()).map { all.optString(it) } }.orEmpty()
   fun isOn(setting: String, otherwise: Boolean = false): Boolean = settings.optBoolean(setting, otherwise)
 }
 
@@ -258,6 +292,9 @@ abstract class LeafCardProvider : ContentProvider() {
 
   /** What comes next in a list, from its `more` or the last `next`. Return `moreItems(next) { … }`. */
   open fun moreOf(kind: String, list: String, from: String, ask: Ask): Element? = null
+
+  /** What a setting with `ask` or `search` can be. [typed]: what's been typed. Return `found(listOf(option(…)))`. */
+  open fun choicesFor(kind: String, key: String, typed: String, ask: Ask): Element? = null
 
   /** The CardKit your cards need. Lower it if you've used nothing newer, and a Leaf that has that one keeps them on. */
   open val cardkit = CARDKIT
@@ -306,6 +343,7 @@ abstract class LeafCardProvider : ContentProvider() {
         val page = sent.optString("page")
         drawPage(card.kind, page.substringBefore('/'), page.substringAfter('/', ""), ask) ?: page(status = Status.Error, message = "This page isn’t there any more.") {}
       }
+      "options" -> choicesFor(card.kind, sent.optString("key"), sent.optString("query"), ask)
       "more" -> moreOf(card.kind, sent.optString("list"), sent.optString("from"), ask)
       "ataglance" -> Element("ataglance", listOf("version" to 1), glance(card.kind, ask))
       "data" -> {

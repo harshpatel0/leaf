@@ -4,7 +4,7 @@ import { useRootStore, type RootCard } from '@/data/rootStore';
 import { mmkvStorage } from '@/data/storage';
 import { askActions, AskError, askCard, askDescription, askMore, askPage } from '@/external/ask';
 import { saveKey, tryKey } from '@/external/keys';
-import { LIMITS, settingValues, type CardAnswer, type CardContext, type CardEvent, type CardInfo, type ListItem, type Part } from '@/external/format';
+import { LIMITS, savedValue, settingValues, type CardAnswer, type CardContext, type CardEvent, type CardInfo, type ListItem, type Part } from '@/external/format';
 import { follow, forgetPlace, pageOf, placeOf } from '@/external/places';
 import { isAllowed, isExternal, isTooNew, remoteData, sourceOf, useRemoteStore, type CardServer } from '@/external/store';
 import { toast } from '@/ui/toast';
@@ -192,6 +192,7 @@ export async function askFor(cardId: string, page: string | null = null, event?:
     if (event) {
       outdateOthers(cardId, key);
       if (answer.message) toast(answer.message);
+      saveSettings(cardId, answer, asked);
       // Only if you're still where you tapped.
       if (answer.go && pageOf(placeOf(cardId)) === page) follow(cardId, answer.go);
     }
@@ -210,6 +211,32 @@ export async function askFor(cardId: string, page: string | null = null, event?:
   } finally {
     if (turns.get(key) === turn) asking.delete(key);
   }
+}
+
+/** Settings a tap in the card changed. Only its own, and only to something they can be. */
+function saveSettings(cardId: string, { save = {} }: CardAnswer, sentWith: string): void {
+  const card = useRootStore.getState().cards.find((c) => c.id === cardId);
+  const info = card && sourceOf(card).info;
+  if (!info) return;
+  const data = remoteData(card);
+  const settings = { ...data.settings };
+  const goneBy = JSON.stringify(settingValues(info.settings, settings));
+  const labels = { ...data.labels };
+  let changed = false;
+  for (const field of info.settings) {
+    const value = Object.hasOwn(save, field.key) ? savedValue(field, save[field.key]) : undefined;
+    if (value === undefined) continue;
+    settings[field.key] = value;
+    labels[field.key] = Object.fromEntries(save[field.key].map((option) => [option.value, option.label]));
+    changed = true;
+  }
+  if (!changed) return;
+  useRootStore.getState().updateCardData(cardId, { settings, labels });
+  // The answer this came with already goes by them, so nothing has to be asked again. Unless you changed one meanwhile.
+  if (goneBy !== sentWith) return;
+  const asked = JSON.stringify(settingValues(info.settings, settings));
+  const start = `${cardId}\n`;
+  for (const key of Object.keys(useAnswers.getState().cards)) if (key === cardId || key.startsWith(start)) change(key, { asked }, false);
 }
 
 /** The pages sent along with a card, and the state a page sent for its card. */
