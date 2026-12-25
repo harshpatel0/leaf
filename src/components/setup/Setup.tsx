@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackgroundStep, ColourStep, DrawersStep, LayoutStep, SwitchesStep, TypeStep } from '@/components/setup/steps';
 import { CATEGORY_PRESETS, type DrawerCategory } from '@/consts/appCategories';
 import { useTilesStore } from '@/data/tilesStore';
+import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useVisibleApps } from '@/hooks/useVisibleApps';
@@ -43,7 +44,10 @@ export function Setup({ onBack, onDone }: { onBack: () => void; onDone: () => vo
   const [index, setIndex] = useState(0);
   const [side, setSide] = useState<1 | -1>(1);
   const [demo, setDemo] = useState<DemoId>(STEPS[0].demo);
-  const [categories, setCategories] = useState<Set<DrawerCategory>>(() => new Set(CATEGORY_PRESETS.map((preset) => preset.id)));
+  const [categories, setCategories] = useState<Set<DrawerCategory>>(
+    // Set up again with drawers of your own: leave them be unless you ask.
+    () => new Set(useUiStore.getState().onboarded && useTilesStore.getState().drawers.length > 0 ? [] : CATEGORY_PRESETS.map((preset) => preset.id)),
+  );
   const step = STEPS[index];
   const last = index === STEPS.length - 1;
 

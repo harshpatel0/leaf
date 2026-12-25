@@ -77,7 +77,8 @@ export function AssistantDemo({ playing }: { playing: boolean }) {
           {reply ? (
             <Animated.View key={turn} entering={FadeInDown.springify().damping(18).stiffness(180)} exiting={FadeOut.duration(100)} style={styles.said}>
               <Text style={[styles.say, { color: colors.text, fontFamily: fonts.heavy }]}>{act?.auto ? act.doneSay : reply.say}</Text>
-              {reply.lines.slice(0, 2).map((line) => (
+              {/* Not where the answer would take you: there's nothing to open here. */}
+              {reply.lines.filter((line) => !line.startsWith('Opens ')).slice(0, 2).map((line) => (
                 <Text key={line} style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.regular }]}>
                   {line}
                 </Text>

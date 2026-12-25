@@ -34,6 +34,12 @@ import { haptics } from '@/utils/haptics';
 
 /** Every choice applies as it's made: the small phone above, and Leaf behind it, change with it. */
 
+/** The themes without a picture (Focus, Sun, …) would hide the one just picked, so it brings back one that shows it. */
+function showPicture() {
+  const { theme, setTheme } = useUiStore.getState();
+  if (theme !== 'light' && theme !== 'dark') setTheme(theme === 'sun' ? 'light' : 'dark');
+}
+
 export function BackgroundStep() {
   const colors = useColors();
   const source = useBackgroundStore((state) => state.source);
@@ -53,6 +59,7 @@ export function BackgroundStep() {
               accessibilityLabel={`${preset.title}, by ${preset.photographer}`}
               onPress={() => {
                 haptics.step();
+                showPicture();
                 void useBackgroundStore.getState().choosePreset(preset);
               }}
               style={[styles.picture, { borderColor: selected ? colors.accent : 'transparent', backgroundColor: colors.tile }]}
@@ -69,8 +76,14 @@ export function BackgroundStep() {
         })}
       </Strip>
       <Strip>
-        <Pill label="Your wallpaper" Icon={Smartphone} selected={source === 'system'} onPress={() => void useBackgroundStore.getState().switchToSystemWallpaper()} />
-        <Pill label="A photo" Icon={ImagePlus} selected={false} onPress={() => void useBackgroundStore.getState().pickPhoto()} />
+        <Pill label="Your wallpaper" Icon={Smartphone} selected={source === 'system'} onPress={() => {
+            showPicture();
+            void useBackgroundStore.getState().switchToSystemWallpaper();
+          }} />
+        <Pill label="A photo" Icon={ImagePlus} selected={false} onPress={() => {
+            showPicture();
+            void useBackgroundStore.getState().pickPhoto();
+          }} />
         <Pill label="More" Icon={Ellipsis} selected={false} onPress={() => setMore(true)} />
       </Strip>
       <BackgroundSheet visible={more} onClose={() => setMore(false)} />
@@ -225,7 +238,7 @@ export function DrawersStep({ value, onChange }: { value: Set<DrawerCategory>; o
               <Text numberOfLines={1} style={[styles.drawerName, { color: colors.text, fontFamily: fonts.semibold }]}>
                 {preset.name}
               </Text>
-              <Text style={[styles.drawerCount, { color: colors.textMuted, fontFamily: fonts.regular }]}>{count === 0 ? 'No apps yet' : `${count} app${count === 1 ? '' : 's'}`}</Text>
+              <Text style={[styles.drawerCount, { color: colors.textMuted, fontFamily: fonts.regular }]}>{count === 0 ? 'Nothing to add' : `${count} app${count === 1 ? '' : 's'}`}</Text>
             </View>
             <Tick on={on} />
           </PressableSurface>

@@ -422,7 +422,10 @@ export function JumpScene({ playing, strips }: SceneProps & { strips: boolean })
   return (
     <>
       <RootScene />
-      <Appear on={open} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim }]} />
+      {/* Its own black or white, not a scrim: in Focus and Sun a scrim leaves the cards showing between the names. */}
+      <Appear on={open} style={StyleSheet.absoluteFill}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid, opacity: 0.86 }]} />
+      </Appear>
       {cards.map(([title, detail, Icon], i) => {
         const y = 250 + i * 54;
         return (
