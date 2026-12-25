@@ -1,6 +1,6 @@
 # External cards
 
-**Status: agreed 2026-12-25. Remote cards work, over `https` and local `http`. App cards, access keys, stored data and pages are written but not yet tried on a phone. This is CardKit 3 (section 10).** To try them: `tools/remote-cards/server.ts`, `tools/remote-cards/news.ts` and `tools/app-cards/`.
+**Status: in Leaf since 1.17.0, as CardKit 3 (section 10).** To try them: `tools/remote-cards/server.ts`, `tools/remote-cards/news.ts` and `tools/app-cards/`.
 
 **Making a card? Start with [MAKING_CARDS.md](MAKING_CARDS.md), which has kits that write the XML for you.** This is the full reference.
 

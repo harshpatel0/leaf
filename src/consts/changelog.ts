@@ -21,6 +21,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.17.0',
+    date: '2026-12-25',
+    changes: [
+      { kind: 'new', text: 'Remote cards: put cards from a server on Root, such as one you run at home. It’s off until you switch it on in Settings → Backup & advanced. Only add servers you trust.' },
+      { kind: 'new', text: 'App cards: other apps on your phone can offer cards for Root too. Each app stays off until you trust it.' },
+      { kind: 'new', text: 'These cards can have pages to open, lists that go on as you scroll, settings of their own, lines in At a Glance and answers in Leaf Assistant.' },
+      { kind: 'new', text: 'A server can ask for an access key. What’s sent is encrypted with it both ways, and the key itself never leaves your phone.' },
+      { kind: 'new', text: 'Card data also lists what these cards keep, and can ask them to clear it.' },
+      { kind: 'new', text: 'Making cards: a guide, and kits for Python, TypeScript and Kotlin, are in Leaf’s code on GitHub.' },
+    ],
+  },
+  {
     version: '1.16.1',
     date: '2026-12-25',
     changes: [{ kind: 'fixed', text: 'Focus and Sun themes: grey text stands out more, so it’s easier to read on black and on white.' }],
