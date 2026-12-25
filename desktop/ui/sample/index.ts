@@ -315,7 +315,8 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     if (name !== 'Clock') throw `Your phone has no app called “${name}”`;
   },
   screen_locked: () => screen.locked,
-  unlock_screen: ({ pin, remember }) => {
+  unlock_screen: ({ pin, remember, check }) => {
+    if (check) screen.locked = true;
     if (!screen.locked) return 'open';
     if (!pin && !screen.remembered) return 'needsPin';
     if (pin && pin !== '2580') return 'wrong';

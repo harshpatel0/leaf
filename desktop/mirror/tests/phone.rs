@@ -2,7 +2,7 @@ mod pretend;
 
 use std::{sync::mpsc, time::Duration};
 
-use leafdesk_mirror::{pair_by_code, pair_by_qr, unlock, Adb, Desktop, Input, Options, PairingCode, Screen, Unlocked};
+use leafdesk_mirror::{lock, pair_by_code, pair_by_qr, unlock, Adb, Desktop, Input, Options, PairingCode, Screen, Unlocked};
 use pretend::{Phone, Shared};
 
 const SERIAL: &str = "adb-SERIAL1-abc._adb-tls-connect._tcp";
@@ -122,4 +122,16 @@ async fn only_types_a_pin_when_one_is_wanted() {
     let (how, phone) = unlocking(Phone { pin: Some("2580"), ..paired() }, Some("2580")).await;
     assert_eq!(how, Unlocked::Open);
     assert!(phone.lock().unwrap().heard.is_empty());
+}
+
+#[tokio::test]
+async fn locks_to_try_a_pin() {
+    let open = || Phone { pin: Some("2580"), ..paired() };
+    let (adb, phone) = with(open()).await;
+    assert!(lock(&adb, SERIAL).await.unwrap() && phone.lock().unwrap().locked);
+    // Already: its power button would only wake it.
+    let (adb, phone) = with(Phone { locked: true, ..open() }).await;
+    assert!(lock(&adb, SERIAL).await.unwrap() && phone.lock().unwrap().awake);
+    let (adb, phone) = with(Phone { slow: true, ..open() }).await;
+    assert!(!lock(&adb, SERIAL).await.unwrap() && phone.lock().unwrap().awake);
 }

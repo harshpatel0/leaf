@@ -2,6 +2,7 @@ import {
   AppWindow,
   ChevronLeft,
   Circle,
+  KeyRound,
   LockOpen,
   Maximize,
   Minimize,
@@ -169,7 +170,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
       const is = await host.call('screen_locked').catch(() => false);
       if (!here) return;
       setLocked(is);
-      if (is && first && !remembered) setAsking({ wrong: false });
+      if (is && first && !remembered) setAsking({ wrong: 0 });
     };
     // It's only just been woken.
     const soon = setTimeout(() => void check(true), 800);
@@ -203,16 +204,18 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
 
   const unlock = async (pin?: string, remember = false) => {
     if (unlocking) return;
+    const { changing = false, wrong = 0 } = asking ?? {};
     setAsking(null);
     setUnlocking(true);
     try {
-      const went = await host.call('unlock_screen', { pin, remember });
-      // The one it remembered is wrong by now, and forgotten.
-      if (went === 'wrong') onAbout({ ...about, remembered: false });
-      if (went === 'openWithPin' && remember) onAbout({ ...about, remembered: true });
+      const went = await host.call('unlock_screen', { pin, remember: remember || changing, check: changing });
+      // The one it remembered is wrong by now, and forgotten. One you've typed changes nothing until it works.
+      if (went === 'wrong' && !pin) onAbout({ ...about, remembered: false });
+      if (went === 'openWithPin' && (remember || changing)) onAbout({ ...about, remembered: true });
+      if (went === 'openWithPin' && changing) setSaid('That PIN is right, and remembered from now on.');
       const shut = went === 'needsPin' || went === 'wrong';
       setLocked(shut);
-      if (shut) setAsking({ wrong: went === 'wrong' });
+      if (shut) setAsking({ wrong: went === 'wrong' ? wrong + 1 : 0, old: !pin && went === 'wrong', changing });
       else if (went === 'open' && !locked) setSaid('Your phone is already unlocked.');
     } catch (e) {
       setSaid(String(e));
@@ -285,6 +288,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
         <View style={styles.gap} />
         {desktop ? <Do Icon={AppWindow} label="Open an app" on={on} go={() => setChoosing(true)} /> : null}
         <Do Icon={LockOpen} label={unlocking ? 'Unlocking…' : 'Unlock your phone'} on={on && !unlocking} go={() => void unlock()} />
+        {remembered ? <Do Icon={KeyRound} label="Change or forget the PIN it remembers" on={on && !unlocking} go={() => setAsking({ wrong: 0, changing: true })} /> : null}
         {desktop ? null : <Do Icon={Power} label="Lock or wake your phone" on={on} go={() => press(KEYS.power)} />}
         <Do Icon={Volume1} label="Quieter" on={on} go={() => press(KEYS.quieter)} />
         <Do Icon={Volume2} label="Louder" on={on} go={() => press(KEYS.louder)} />

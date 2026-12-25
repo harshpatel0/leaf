@@ -11,7 +11,7 @@ pub use adb::{Adb, Found, State};
 pub use control::Input;
 pub use screen::{Control, Desktop, Options, Screen};
 pub use setup::{pair_by_code, pair_by_qr, PairingCode};
-pub use unlock::{is_locked, unlock, Lock, Unlocked};
+pub use unlock::{is_locked, lock, unlock, Lock, Unlocked};
 
 /// In words for a person.
 pub type Outcome<T> = Result<T, String>;

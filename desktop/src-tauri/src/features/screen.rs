@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use leafdesk_mirror::{is_locked, pair_by_code, pair_by_qr, unlock, Adb, Control, Desktop, Found, Input, Options, PairingCode, Screen, State as PhoneState, Unlocked};
+use leafdesk_mirror::{is_locked, lock as lock_phone, pair_by_code, pair_by_qr, unlock, Adb, Control, Desktop, Found, Input, Options, PairingCode, Screen, State as PhoneState, Unlocked};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{
@@ -285,14 +285,17 @@ pub async fn screen_locked(screens: State<'_, Screens>) -> Result<bool, String> 
     Ok(is_locked(&screens.adb, &serial).await?.showing)
 }
 
-/// Without a PIN, the one that's remembered is used, if there is one.
+/// Without a PIN, the one that's remembered is used, if there is one. `check`: locks the phone first, to see whether the PIN is right.
 #[tauri::command]
-pub async fn unlock_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, pin: Option<String>, remember: bool) -> Result<Unlocked, String> {
+pub async fn unlock_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, pin: Option<String>, remember: bool, check: Option<bool>) -> Result<Unlocked, String> {
     locks.check(Area::Screen)?;
     let _one = screens.unlocking.try_lock().map_err(|_| "Still unlocking")?;
     let (serial, control) = live(&screens)?;
     let Target { hardware, phone, desktop, .. } = target(&screens)?;
     let typed = pin.is_some();
+    if check == Some(true) && !lock_phone(&screens.adb, &serial).await? {
+        return Err("Your phone didn’t lock, so that PIN couldn’t be tried. Lock it yourself, then try again".into());
+    }
     let of = hardware.clone();
     let pin = match pin {
         Some(pin) => Some(pin),

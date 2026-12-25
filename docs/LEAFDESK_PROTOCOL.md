@@ -214,7 +214,7 @@ This has nothing to do with the connection above. It goes through Android's own 
 - A PIN is remembered only if you ask, and only once it has worked. It's in the system's keychain and never in the plain file (`pins.rs`), can't be read back by a window, and goes when it's wrong, when you forget it, when the phone is unpaired or when you stop using the keychain.
 - To try it without a phone: `cargo run -p leafdesk-mirror --example pretend 15037`, then LeafDesk with `ANDROID_ADB_SERVER_PORT=15037`.
 
-**Unlocking.** The window asks for the PIN by itself when it opens on a locked phone (`screen_locked`), and has a button for it after that. The PIN is typed as keys on the phone's own screen. A desktop's keys don't go there, so for a desktop the phone's own screen is opened too, only while it's typed.
+**Unlocking.** The window asks for the PIN by itself when it opens on a locked phone (`screen_locked`), and has a button for it after that. The PIN is typed as keys on the phone's own screen. A desktop's keys don't go there, so for a desktop the phone's own screen is opened too, only while it's typed. A wrong PIN is counted and never retried by itself, and a remembered one that's wrong is forgotten. Changing the remembered one (`check`) locks the phone first and tries the new one, so only one that works replaces the old; the PIN on the phone itself is never changed.
 
 ## Permissions
 

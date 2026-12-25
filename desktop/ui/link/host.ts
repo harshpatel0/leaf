@@ -230,8 +230,8 @@ export interface Commands {
   screen_app: (args: { name: string }) => void;
   /** Whether the phone's lock screen is in the way. */
   screen_locked: () => boolean;
-  /** Without a `pin`, the one that's remembered is used. `remember`: once it has worked. */
-  unlock_screen: (args: { pin?: string; remember: boolean }) => Unlocked;
+  /** Without a `pin`, the one that's remembered is used. `remember`: once it has worked. `check`: locks the phone first, to try it. */
+  unlock_screen: (args: { pin?: string; remember: boolean; check?: boolean }) => Unlocked;
   forget_pin: () => void;
   /** Whether this window can be seen. After that, `shown` events say. */
   is_shown: () => boolean;

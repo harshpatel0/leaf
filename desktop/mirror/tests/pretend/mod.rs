@@ -20,6 +20,8 @@ pub struct Phone {
     pub asking: bool,
     /// Opens at the last number, without Enter.
     pub eager: bool,
+    /// Its power button doesn't lock it at once.
+    pub slow: bool,
     pub typed: String,
     pub tries: u32,
     /// Paired for wireless debugging.
@@ -143,6 +145,10 @@ fn shell(command: &str, phone: &mut Phone) -> String {
     }
     if command == "input keyevent 224" {
         phone.awake = true;
+    }
+    if command == "input keyevent 26" {
+        phone.awake = !phone.awake;
+        phone.locked |= !phone.awake && !phone.slow;
     }
     if command.starts_with("input swipe") {
         if phone.pin.is_some() { phone.asking = true } else { phone.locked = false }

@@ -45,6 +45,26 @@ pub async fn is_locked(adb: &Adb, serial: &str) -> Outcome<Lock> {
     Ok(read(&said))
 }
 
+/// As its power button does, so a PIN can be tried. False: it didn't lock, as some phones wait a while first.
+pub async fn lock(adb: &Adb, serial: &str) -> Outcome<bool> {
+    let now = is_locked(adb, serial).await?;
+    if now.showing && now.secret {
+        return Ok(true);
+    }
+    if now.awake {
+        adb.run(serial, "input keyevent 26").await?;
+    }
+    for _ in 0..6 {
+        sleep(Duration::from_millis(300)).await;
+        if is_locked(adb, serial).await?.secret {
+            return Ok(true);
+        }
+    }
+    // As it was.
+    adb.run(serial, "input keyevent 224").await?;
+    Ok(false)
+}
+
 /// From `wm size`. The last line is what's in use.
 fn read_size(said: &str) -> Option<(u32, u32)> {
     let (width, height) = said.lines().rev().find_map(|line| line.split_once("size: ")?.1.trim().split_once('x'))?;
