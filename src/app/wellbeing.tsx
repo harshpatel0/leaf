@@ -14,6 +14,7 @@ import { useAllUsageMinutes, useAppUsageMinutes, useUsageShare } from '@/data/us
 import { useWellbeingStore, type AppLimit } from '@/data/wellbeingStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { isWellbeingAccessEnabled, openAccessibilitySettings } from '@/native/apps';
 import { hasUsageAccess } from '@/native/usageStats';
 import { ProgressFill } from '@/ui/ProgressFill';
@@ -135,6 +136,7 @@ function LimitedApp({ packageName, limit, onPress }: { packageName: string; limi
   const colors = useColors();
   const fonts = useFontFamily();
   const app = useInstalledAppsStore((state) => state.apps.find((a) => a.packageName === packageName));
+  const icon = useResolvedAppIcon(packageName, app?.iconUri ?? null);
   const used = useAppUsageMinutes(packageName);
   const strict = limit.mode === 'strict';
   const share = useUsageShare(packageName);
@@ -142,8 +144,8 @@ function LimitedApp({ packageName, limit, onPress }: { packageName: string; limi
   return (
     <Pressable onPress={onPress}>
       <Surface material="card" radius={20} style={styles.card}>
-        {app?.iconUri ? (
-          <Image source={{ uri: app.iconUri }} style={styles.icon} contentFit="contain" transition={0} />
+        {icon ? (
+          <Image source={{ uri: icon }} style={styles.icon} contentFit="contain" transition={0} />
         ) : (
           <View style={styles.icon} />
         )}

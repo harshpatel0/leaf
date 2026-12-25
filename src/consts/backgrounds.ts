@@ -98,6 +98,9 @@ export const PRESET_BACKGROUNDS: PresetBackground[] = [
   unsplash('ygfPn1lc11M', 'light', 'A building with balconies', 'Julia Kadel', 'photo-1660229871424-329197c246c3'),
 ];
 
+/** What a new Leaf starts with, and what a small phone shows when the picture is your wallpaper, which Leaf can't read. Bundled, so it needs no network. */
+export const FIRST_BACKGROUND = PRESET_BACKGROUNDS.find((preset) => preset.id === 'mine-diani-sunrise') ?? PRESET_BACKGROUNDS[0];
+
 const CDN = 'https://images.unsplash.com';
 
 /** Small portrait preview for the picker. */

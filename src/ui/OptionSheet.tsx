@@ -2,7 +2,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'r
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { DemoStage } from '@/showcase/DemoStage';
+import type { DemoId } from '@/showcase/demos';
 import { Radio, Sheet } from '@/ui/Sheet';
+import { haptics } from '@/utils/haptics';
 
 export interface SheetOption<T extends string> {
   value: T;
@@ -22,6 +25,8 @@ interface OptionSheetProps<T extends string> {
   onSelect: (value: T) => void;
   /** Extra content under the list (e.g. a follow-up action). */
   footer?: React.ReactNode;
+  /** Shows what's chosen on a small phone above the list. The sheet then stays open, so you can try a few. */
+  demo?: DemoId;
 }
 
 /** Single-choice list in a Sheet: icon, label (+ description), radio. Picking closes it. */
@@ -33,19 +38,21 @@ export function OptionSheet<T extends string>({
   selected,
   onSelect,
   footer,
+  demo,
 }: OptionSheetProps<T>) {
   const colors = useColors();
   const fonts = useFontFamily();
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={title}>
+    <Sheet visible={visible} onClose={onClose} title={title} above={demo ? (height) => <DemoStage demo={demo} height={height} /> : undefined}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
         {options.map((option) => (
           <Pressable
             key={option.value}
             onPress={() => {
               onSelect(option.value);
-              onClose();
+              if (demo) haptics.step();
+              else onClose();
             }}
             style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.tilePressed }]}
           >

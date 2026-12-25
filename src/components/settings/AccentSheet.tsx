@@ -6,21 +6,22 @@ import { ACCENT_PRESETS, inkFor } from '@/consts/colors';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { DemoStage } from '@/showcase/DemoStage';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { Sheet } from '@/ui/Sheet';
 import { haptics } from '@/utils/haptics';
 
-/** Accent picker: a 4-column grid of named swatches. Picking applies live and closes. */
+/** Accent picker: a 4-column grid of named swatches. Picking applies live, on the small phone above too. */
 export function AccentSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Accent">
+    <Sheet visible={visible} onClose={onClose} title="Accent" above={(height) => <DemoStage demo="home" height={height} />}>
       <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
         Used only for notifications, what’s selected, Highlight and Marker tiles, and “now” in charts.
       </Text>
-      <AccentGrid onPicked={onClose} />
+      <AccentGrid />
     </Sheet>
   );
 }

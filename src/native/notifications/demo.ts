@@ -7,7 +7,7 @@ import type { NativeActiveNotification, NativeLiveNotification, NativeMessageNot
  */
 const MIN = 60_000;
 
-const AVATARS = [require('../../../assets/demo/avatar-1.png'), require('../../../assets/demo/avatar-2.png'), require('../../../assets/demo/avatar-3.png')];
+const AVATARS = [require('../../../assets/demo/chat-flowers.jpg'), require('../../../assets/demo/chat-cat.jpg'), require('../../../assets/demo/chat-hike.jpg')];
 const AVATAR_PREFIX = 'demo:avatar:';
 
 /** What to draw for a chat's picture: a demo chat's bundled avatar, or the real file the notification came with. */

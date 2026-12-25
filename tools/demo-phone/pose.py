@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import mmkv
@@ -30,13 +30,20 @@ def run(*args):
 
 run('root')
 time.sleep(2)
-run('shell', 'am', 'force-stop', APP)
-time.sleep(1)
 folder = Path(tempfile.mkdtemp())
-for name in ('canopy-store', 'canopy-store.crc'):
-    run('pull', f'{FILES}/mmkv/{name}', str(folder / name))
-meta = (folder / 'canopy-store.crc').read_bytes()
-saved = mmkv.read((folder / 'canopy-store').read_bytes(), meta)
+# Android starts its home app again as soon as it's stopped, so what's copied can be half-written: go again if it is.
+for go in range(8):
+    run('shell', 'am', 'force-stop', APP)
+    for name in ('canopy-store', 'canopy-store.crc'):
+        run('pull', f'{FILES}/mmkv/{name}', str(folder / name))
+    meta = (folder / 'canopy-store.crc').read_bytes()
+    try:
+        saved = mmkv.read((folder / 'canopy-store').read_bytes(), meta)
+        break
+    except ValueError:
+        time.sleep(2)
+else:
+    sys.exit('Could not read what Leaf has saved')
 owner = run('shell', 'stat', '-c', '%U:%G', FILES).decode().strip()
 
 
@@ -47,7 +54,11 @@ def put(name, state, version=0):
     saved[name] = json.dumps(old, ensure_ascii=False, separators=(',', ':'))
 
 
-now = int(time.time() * 1000)
+# Early evening, whatever the time is here: the times on the cards then go with the status bar and the picture.
+evening = datetime.now().replace(hour=20, minute=12, second=0)
+run('shell', 'settings', 'put', 'global', 'auto_time', '0')
+run('shell', 'date', evening.strftime('%m%d%H%M%Y.%S'))
+now = int(evening.timestamp() * 1000)
 MINUTE = 60_000
 day = lambda ahead: (date.today() + timedelta(days=ahead)).isoformat()
 task = lambda i, text, done=False: {'id': f't{i}', 'text': text, 'done': done}
@@ -55,7 +66,7 @@ task = lambda i, text, done=False: {'id': f't{i}', 'text': text, 'done': done}
 put('canopy.ui', {
     'theme': 'dark', 'surfaceStyle': 'glass', 'accent': '#8FD3FF', 'fontFamily': 'jost', 'iconSource': 'iconpack',
     'onboarded': True, 'settingsTourSeen': True, 'homePromptPending': False, 'folderOpen': 'full', 'useDrawers': True,
-    'hidePinnedTiles': False, 'drawerVertical': 'bottom', 'drawerHorizontal': 'left', 'pinnedStripOnRoot': False,
+    'hidePinnedTiles': False, 'drawerVertical': 'bottom', 'drawerHorizontal': 'left', 'pinnedStripOnRoot': False, 'autoPinLive': False, 'messageStrip': True, 'glanceOff': ['calls'],
 }, 5)
 put('canopy.iconPacks', {'selectedPacks': [DELTA]})
 put('canopy.background', {'source': 'photo', 'photoUri': f'file://{FILES.replace("/data/data", "/data/user/0")}/demo-wallpaper.jpg', 'presetId': None, 'unsplash': None, 'seed': None})
@@ -71,7 +82,7 @@ put('canopy.root', {'archived': {}, 'disabledWidgets': [], 'foldedGroups': [], '
     ]
 ]})
 put('canopy.pinned', {'items': [
-    *({'id': f'pin_card_{card}', 'kind': 'card', 'cardId': f'demo_{card}'} for card in ('weather', 'countdown')),
+    *({'id': f'pin_card_{card}', 'kind': 'card', 'cardId': f'demo_{card}'} for card in ('weather',)),
     *({'id': f'pin_{app}', 'kind': 'app', 'packageName': app} for app in ('com.google.android.dialer', 'com.whatsapp', 'com.android.chrome', 'com.spotify.music', 'com.android.camera2')),
 ]})
 drawer = lambda name, icon, *apps: {'id': f'demo_{icon}', 'name': name, 'iconKey': icon, 'packageNames': list(apps)}
@@ -83,21 +94,24 @@ put('canopy.tiles', {'tileSettings': {}, 'drawers': [
     drawer('Money & shops', 'shopping', 'com.commbank.netbank', 'com.woolworths', 'com.amazon.mShop.android.shopping', 'com.ebay.mobile', 'com.ingka.ikea.app', 'com.paypal.android.p2pmobile', 'com.google.android.apps.walletnfcrel'),
 ]}, 2)
 # Limits are pressed into service by hand, on screen: Instagram has the one that's shown.
-put('canopy.wellbeing.v1', {'enabled': True, 'limits': {'com.instagram.android': {'mode': 'gentle', 'minutes': 30, 'waitSeconds': 5, 'windowMinutes': 2}, 'com.zhiliaoapp.musically': {'mode': 'strict', 'minutes': 20, 'waitSeconds': 15, 'windowMinutes': 2}}})
+put('canopy.wellbeing.v1', {'enabled': True, 'limits': {'com.instagram.android': {'mode': 'gentle', 'minutes': 0, 'waitSeconds': 4, 'windowMinutes': 2}, 'com.zhiliaoapp.musically': {'mode': 'strict', 'minutes': 20, 'waitSeconds': 15, 'windowMinutes': 2}}})
 
 store, crc = mmkv.write(saved, meta)
 (folder / 'canopy-store').write_bytes(store)
 (folder / 'canopy-store.crc').write_bytes(crc)
+run('shell', 'am', 'force-stop', APP)
 for name in ('canopy-store', 'canopy-store.crc'):
     run('push', str(folder / name), f'{FILES}/mmkv/{name}')
 run('push', wallpaper, f'{FILES}/demo-wallpaper.jpg')
 run('shell', f'chown {owner} {FILES}/mmkv/* {FILES}/demo-wallpaper.jpg; chmod 600 {FILES}/mmkv/*; restorecon -R {FILES}')
+run('shell', 'am', 'force-stop', APP)
 for permission in ('appops set {} GET_USAGE_STATS allow', 'pm grant {} android.permission.READ_CALENDAR'):
     subprocess.run([adb, '-s', serial, 'shell', permission.format(APP)], stdin=subprocess.DEVNULL, capture_output=True)
 # A status bar with nothing to say but the time.
 run('shell', 'settings', 'put', 'global', 'sysui_demo_allowed', '1')
-for command in ('enter', 'clock -e hhmm 1012', 'battery -e level 82 -e plugged false', 'network -e wifi show -e level 4 -e fully true', 'network -e mobile hide', 'notifications -e visible false'):
+for command in ('enter', 'clock -e hhmm 2012', 'battery -e level 82 -e plugged false', 'network -e wifi show -e level 4 -e fully true', 'network -e mobile hide', 'notifications -e visible false'):
     run('shell', f'am broadcast -a com.android.systemui.demo -e command {command}')
 run('shell', f'cmd role add-role-holder android.app.role.HOME {APP}')
 run('shell', 'input', 'keyevent', 'HOME')
+run('shell', 'cmd', 'uimode', 'night', 'yes')
 print('Posed')

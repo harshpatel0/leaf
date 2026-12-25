@@ -1,0 +1,88 @@
+import { useEventListener } from 'expo';
+import { Image } from 'expo-image';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+
+import { Camera, WHOLE } from '@/showcase/Camera';
+import { CLIPS, type ClipId } from '@/showcase/clips';
+import { PhoneFrame } from '@/showcase/MiniPhone';
+
+/**
+ * A recording of Leaf or LeafDesk, looping without sound in its frame, with the camera moving in on what's happening. Only
+ * plays while `playing`; with motion turned down in Android it's a still picture.
+ */
+export function Clip({ id, playing, viewWidth, viewHeight }: { id: ClipId; playing: boolean; viewWidth: number; viewHeight: number }) {
+  const clip = CLIPS[id];
+  const calm = useReducedMotion();
+  const [started, setStarted] = useState(false);
+  const [now, setNow] = useState(0);
+  const shown = useSharedValue(0);
+  const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
+  const player = useVideoPlayer(clip.video, (p) => {
+    p.loop = true;
+    p.muted = true;
+    p.audioMixingMode = 'mixWithOthers';
+    p.keepScreenOnWhilePlaying = false;
+    p.timeUpdateEventInterval = 0.1;
+  });
+  // Which shot it's up to, not the time itself, so it only draws again when the camera has somewhere to go.
+  useEventListener(player, 'timeUpdate', ({ currentTime }) => {
+    let at = 0;
+    clip.shots.forEach((shot, i) => {
+      if (currentTime >= shot.at) at = i;
+    });
+    setNow(at);
+  });
+  useEffect(() => {
+    if (playing && !calm) {
+      player.play();
+      return;
+    }
+    player.pause();
+  }, [playing, calm, player]);
+
+  const phone = clip.frame === 'phone';
+  // As big as fits, leaving some air around it.
+  const height = phone ? Math.min(viewHeight - 16, (viewWidth - 48) / clip.ratio) : Math.min(viewHeight - 16, (viewWidth - 32) / clip.ratio);
+  const width = height * clip.ratio;
+  const film = (
+    <>
+      <Image source={clip.still} style={StyleSheet.absoluteFill} contentFit="cover" />
+      {calm ? null : (
+        <Animated.View style={[StyleSheet.absoluteFill, fade]}>
+          <VideoView
+            player={player}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            nativeControls={false}
+            // A texture can be scaled, clipped and drawn over; the default surface can't.
+            surfaceType="textureView"
+            onFirstFrameRender={() => {
+              shown.value = withTiming(1, { duration: 260 });
+              setStarted(true);
+            }}
+          />
+        </Animated.View>
+      )}
+    </>
+  );
+  return (
+    <View accessible accessibilityLabel={clip.label} importantForAccessibility="yes">
+      <Camera shot={started ? clip.shots[now] : WHOLE} width={width} height={height} viewWidth={viewWidth} viewHeight={viewHeight}>
+        {phone ? (
+          <PhoneFrame width={width} height={height} whole>
+            {film}
+          </PhoneFrame>
+        ) : (
+          <View style={styles.window}>{film}</View>
+        )}
+      </Camera>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  window: { flex: 1, borderRadius: 10, overflow: 'hidden', backgroundColor: '#000', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255, 255, 255, 0.25)' },
+});

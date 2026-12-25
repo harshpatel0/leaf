@@ -25,6 +25,14 @@ runOnUI(() => {
   ui.__flushAnimationFrame = (at) => flush((at as number) / SLOW);
   ui._getAnimationTimestamp = () => (time() as number) / SLOW;
 })();
+// The timers that go with the animations (a drawer has finished opening, a hold is long enough). Not the long ones.
+const later = globalThis.setTimeout;
+globalThis.setTimeout = ((then: () => void, wait = 0, ...rest: []) =>
+  later(then, wait > 0 && wait < 5000 ? wait * SLOW : wait, ...rest)) as typeof setTimeout;
+// And the clock, so a countdown on screen counts as fast as it should once the clip is sped up.
+const clock = Date.now.bind(Date);
+const from = clock();
+Date.now = () => Math.round(from + (clock() - from) / SLOW);
 TS
 { echo "import '@/slowTime';"; cat "$kept"; } > "$layout"
 (cd android && nice ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=6 --console=plain)

@@ -1,0 +1,35 @@
+import { createContext, useContext, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+
+import { useAppActive } from '@/hooks/useAppActive';
+import { Camera, WHOLE } from '@/showcase/Camera';
+import { DEMOS, type DemoId } from '@/showcase/demos';
+import { PHONE, useYourLook } from '@/showcase/look';
+import { MiniPhone } from '@/showcase/MiniPhone';
+
+/** Which demo a settings page is showing, and how a row asks for its own. Null where there's no small phone (the search). */
+export const DemoContext = createContext<{ demo: DemoId | null; show: (demo: DemoId) => void } | null>(null);
+export const useDemo = () => useContext(DemoContext);
+
+/** A small phone in your own look, acting out a setting, with the camera on the part it's about. */
+export function DemoStage({ demo, height, whole, playing = true }: { demo: DemoId; height: number; whole?: boolean; playing?: boolean }) {
+  const look = useYourLook();
+  const active = useAppActive();
+  const [width, setWidth] = useState(0);
+  const { shot, Scene } = DEMOS[demo];
+  const phone = ((height - 8) * PHONE.width) / PHONE.height;
+  return (
+    <View importantForAccessibility="no-hide-descendants" style={{ height }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width > 0 ? (
+        <Camera shot={whole ? WHOLE : shot} width={phone} height={height - 8} viewWidth={width} viewHeight={height}>
+          <MiniPhone width={phone} look={look}>
+            <Animated.View key={demo} entering={FadeIn.duration(260)} exiting={FadeOut.duration(180)} style={StyleSheet.absoluteFill}>
+              <Scene playing={active && playing} />
+            </Animated.View>
+          </MiniPhone>
+        </Camera>
+      ) : null}
+    </View>
+  );
+}

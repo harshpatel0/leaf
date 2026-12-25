@@ -27,6 +27,8 @@ interface SheetProps {
   bottomGap?: number;
   /** Closed, but its content stays mounted (unseen, taking no touches): a row dragged out of it still owns the finger. */
   keepMounted?: boolean;
+  /** Drawn in the dimmed space above the panel, given its height: what a setting looks like as you choose. Left out when there's no room. */
+  above?: (height: number) => React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -35,6 +37,8 @@ const OPEN_MS = SHEET_OPEN_MS;
 /** Room between the content and the keyboard while it's up. */
 const KEYBOARD_GAP = 10;
 const DISMISS_DRAG = 90;
+/** Less room than this above the panel, and a preview there would be too small to say anything. */
+const ABOVE_MIN = 150;
 
 /**
  * Ratio-style bottom sheet: dimmed backdrop, rounded panel sliding up from the
@@ -42,7 +46,7 @@ const DISMISS_DRAG = 90;
  * backdrop or go back to dismiss. Rides up above the keyboard. Rendered through
  * the Portal (not RN Modal) so it sees keyboard insets and Canopy's blur target.
  */
-export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, keepMounted = false, children }: SheetProps) {
+export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, keepMounted = false, above, children }: SheetProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
@@ -149,6 +153,13 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, k
     };
   });
 
+  const [panelHeight, setPanelHeight] = useState(0);
+  const room = screenHeight - insets.top - panelHeight - 12;
+  const aboveStyle = useAnimatedStyle(() => ({
+    opacity: progress.value * (1 - Math.min(1, dragY.value / (DISMISS_DRAG * 2))),
+    transform: [{ translateY: (1 - progress.value) * 30 }, { scale: 0.94 + progress.value * 0.06 }],
+  }));
+
   if (!mounted && !keepMounted) return null;
 
   return (
@@ -157,7 +168,13 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, k
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim }, backdropStyle]}>
           <Pressable style={styles.fill} onPress={onClose} />
         </Animated.View>
+        {above && panelHeight > 0 && room >= ABOVE_MIN ? (
+          <Animated.View pointerEvents="none" style={[styles.above, { top: insets.top + 6, height: room }, aboveStyle]}>
+            {above(room)}
+          </Animated.View>
+        ) : null}
         <Animated.View
+          onLayout={above ? (e) => setPanelHeight(e.nativeEvent.layout.height) : undefined}
           style={[
             styles.panel,
             { paddingBottom: restGap },
@@ -198,6 +215,11 @@ const styles = StyleSheet.create({
   },
   fill: {
     flex: 1,
+  },
+  above: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
   },
   panel: {
     position: 'absolute',

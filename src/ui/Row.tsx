@@ -1,9 +1,11 @@
+import { Play } from 'lucide-react-native';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useSettingsSearchQuery } from '@/context/SettingsSearchContext';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { SettingMediaView } from '@/ui/SettingMediaView';
+import { useDemo } from '@/showcase/DemoStage';
+import type { DemoId } from '@/showcase/demos';
 import { haptics } from '@/utils/haptics';
 
 interface BaseRowProps {
@@ -12,8 +14,8 @@ interface BaseRowProps {
   icon?: React.ReactNode;
   /** Extra words the settings search matches on (not shown). */
   keywords?: string;
-  /** Key into SETTING_MEDIA: its photo or video shows under the row (nothing if there's no entry). */
-  mediaId?: string;
+  /** What the small phone at the top of the page can act out for this row: changing the setting plays it, and so does its play button. */
+  demo?: DemoId;
 }
 
 interface NavRowProps extends BaseRowProps {
@@ -41,6 +43,7 @@ type RowProps = NavRowProps | ToggleRowProps | HeaderRowProps;
 export function Row(props: RowProps) {
   const fonts = useFontFamily();
   const colors = useColors();
+  const stage = useDemo();
   const searchQuery = useSettingsSearchQuery()?.trim().toLowerCase();
 
   if (searchQuery) {
@@ -53,10 +56,13 @@ export function Row(props: RowProps) {
     return <Text style={[styles.header, { fontFamily: fonts.medium, color: colors.textFaint }]}>{props.label}</Text>;
   }
 
+  const demo = props.demo;
+  const act = stage && demo ? () => stage.show(demo) : undefined;
   const flip =
     props.variant === 'toggle'
       ? (value: boolean) => {
           haptics.step();
+          act?.();
           props.onValueChange(value);
         }
       : undefined;
@@ -72,6 +78,20 @@ export function Row(props: RowProps) {
           </Text>
         ) : null}
       </View>
+      {act ? (
+        <Pressable
+          onPress={() => {
+            haptics.step();
+            act();
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`Show what ${props.label} does`}
+          style={[styles.play, { backgroundColor: stage?.demo === demo ? colors.accent : colors.tile }]}
+        >
+          <Play size={11} color={stage?.demo === demo ? colors.accentInk : colors.textMuted} fill={stage?.demo === demo ? colors.accentInk : colors.textMuted} />
+        </Pressable>
+      ) : null}
       {props.variant === 'toggle' ? (
         <Switch
           value={props.value}
@@ -94,34 +114,24 @@ export function Row(props: RowProps) {
     </View>
   );
 
-  const media = props.mediaId ? (
-    <SettingMediaView id={props.mediaId} on={props.variant === 'toggle' ? props.value : undefined} />
-  ) : null;
-
   if (props.variant === 'nav') {
     return (
-      <>
-        <Pressable onPress={props.onPress} style={({ pressed }) => pressed && { backgroundColor: colors.tilePressed }}>
-          {content}
-        </Pressable>
-        {media}
-      </>
+      <Pressable onPress={props.onPress} style={({ pressed }) => pressed && { backgroundColor: colors.tilePressed }}>
+        {content}
+      </Pressable>
     );
   }
 
   // Anywhere on the row flips it, not just the switch.
   return (
-    <>
-      <Pressable
-        onPress={() => flip?.(!props.value)}
-        accessibilityRole="switch"
-        accessibilityState={{ checked: props.value }}
-        style={({ pressed }) => pressed && { backgroundColor: colors.tilePressed }}
-      >
-        {content}
-      </Pressable>
-      {media}
-    </>
+    <Pressable
+      onPress={() => flip?.(!props.value)}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: props.value }}
+      style={({ pressed }) => pressed && { backgroundColor: colors.tilePressed }}
+    >
+      {content}
+    </Pressable>
   );
 }
 
@@ -156,6 +166,14 @@ const styles = StyleSheet.create({
   },
   description: {
     fontSize: 12,
+  },
+  play: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
   },
   valueText: {
     fontSize: 14,

@@ -23,7 +23,7 @@ export type { SurfaceMaterial };
 
 const PRESSED_ON_ACCENT = 'rgba(0, 0, 0, 0.12)';
 
-interface Paint {
+export interface Paint {
   /** Solid/translucent fill, or the tint over a blur. */
   color: string;
   /** When set, blur Canopy's background under `color` with this tint. */
@@ -53,7 +53,7 @@ export const OnCardContext = createContext(false);
  * The veil expo-blur used to lay over its blur for each tint (at intensity 60),
  * kept so frost looks as it did.
  */
-const FROST_VEIL = {
+export const FROST_VEIL = {
   dark: 'rgba(25, 25, 25, 0.41)',
   light: 'rgba(249, 249, 249, 0.47)',
   default: 'rgba(255, 255, 255, 0.26)',
@@ -62,7 +62,7 @@ const FROST_VEIL = {
 const paintCache = new Map<string, Paint>();
 
 /** Material → paint for a theme, style, accent and whether frosting is possible. Cached: every tile shares a few objects. */
-function paintFor(
+export function paintFor(
   material: SurfaceMaterial,
   pressed: boolean,
   theme: ThemeId,
@@ -184,7 +184,7 @@ export function SurfaceFill({
 }
 
 /** Aurora's colour drifting corner to corner. One svg per surface; only drawn in the Aurora style. */
-function Drift({ from, to }: { from: string; to: string }) {
+export function Drift({ from, to }: { from: string; to: string }) {
   return (
     <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
       <Defs>

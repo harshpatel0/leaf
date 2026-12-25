@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PageId } from '@/consts/pages';
@@ -12,9 +13,10 @@ import { useAppUsageMinutes } from '@/data/usageStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNowSeconds } from '@/hooks/useNow';
+import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { launchApp, wellbeingGrant, wellbeingState } from '@/native/apps';
 import { ProgressFill } from '@/ui/ProgressFill';
-import { PressableSurface, Surface } from '@/ui/Surface';
+import { BlurOverlay, PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
 function minutesLabel(minutes: number): string {
@@ -67,6 +69,7 @@ export default function BlockedScreen() {
     return () => sub.remove();
   }, []);
 
+  const icon = useResolvedAppIcon(packageName, app?.iconUri ?? null);
   const name = app?.label ?? 'This app';
   const strict = limit ? limit.mode === 'strict' : (state?.strict ?? false);
   const allowance = limit?.minutes ?? 0;
@@ -93,13 +96,15 @@ export default function BlockedScreen() {
     : `You've had ${minutesLabel(used)} of ${name} today${allowance > 0 ? `, past your ${minutesLabel(allowance)} free` : ''}. Still want in?`;
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid }]} />
+      <BlurOverlay />
       <View style={styles.center}>
-        {app?.iconUri ? (
-          <Image source={{ uri: app.iconUri }} style={styles.icon} contentFit="contain" transition={0} />
-        ) : (
-          <View style={styles.icon} />
-        )}
+        <View style={styles.badge}>
+          <Breath delay={0} color={colors.accent} />
+          <Breath delay={420} color={colors.accent} />
+          {icon ? <Image source={{ uri: icon }} style={styles.icon} contentFit="contain" transition={0} /> : <View style={styles.icon} />}
+        </View>
         <Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]}>{title}</Text>
         <Text style={[styles.body, { color: colors.textMuted, fontFamily: fonts.regular }]}>{body}</Text>
 
@@ -137,6 +142,18 @@ export default function BlockedScreen() {
   );
 }
 
+/** A ring that swells and settles at the pace of a slow breath. */
+function Breath({ delay, color }: { delay: number; color: string }) {
+  const calm = useReducedMotion();
+  const breath = useSharedValue(0);
+  useEffect(() => {
+    if (calm) return;
+    breath.value = withDelay(delay, withRepeat(withTiming(1, { duration: 2400, easing: Easing.inOut(Easing.sin) }), -1, true));
+  }, [breath, calm, delay]);
+  const style = useAnimatedStyle(() => ({ opacity: 0.1 + breath.value * 0.12, transform: [{ scale: 0.8 + breath.value * 0.35 }] }));
+  return <Animated.View style={[styles.breath, { backgroundColor: color }, style]} />;
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -148,20 +165,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 14,
   },
+  badge: {
+    width: 190,
+    height: 190,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  breath: {
+    position: 'absolute',
+    width: 176,
+    height: 176,
+    borderRadius: 88,
+  },
   icon: {
     width: 84,
     height: 84,
-    marginBottom: 6,
   },
   title: {
-    fontSize: 28,
+    fontSize: 34,
+    letterSpacing: -0.5,
     textAlign: 'center',
   },
   body: {
     fontSize: 15,
     lineHeight: 22,
     textAlign: 'center',
-    maxWidth: 320,
+    maxWidth: 300,
   },
   meter: {
     alignSelf: 'stretch',

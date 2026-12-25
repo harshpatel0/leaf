@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useUiStore, type DrawerHorizontal, type DrawerVertical } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { DemoStage } from '@/showcase/DemoStage';
 import { Sheet } from '@/ui/Sheet';
 import { haptics } from '@/utils/haptics';
 
@@ -18,7 +19,7 @@ export const DRAWER_POSITION_LABEL = (v: DrawerVertical, h: DrawerHorizontal) =>
  */
 export function DrawerPositionSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   return (
-    <Sheet visible={visible} onClose={onClose} title="Drawer position">
+    <Sheet visible={visible} onClose={onClose} title="Drawer position" above={(height) => <DemoStage demo="home" height={height} whole />}>
       <DrawerPositionGrid />
     </Sheet>
   );
