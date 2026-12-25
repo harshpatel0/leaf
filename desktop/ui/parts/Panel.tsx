@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-
+import { Glide } from './Moving';
 import { Plate } from './Plate';
 import { Title } from './Words';
 
@@ -15,13 +15,14 @@ export function Panel({ title, action, children }: { title: string; action?: Rea
         </View>
         {action}
       </View>
-      {children}
+      <Glide style={styles.rows}>{children}</Glide>
     </Plate>
   );
 }
 
 const styles = StyleSheet.create({
   card: { padding: 18, gap: 12 },
+  rows: { gap: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34 },
   fill: { flex: 1 },
 });

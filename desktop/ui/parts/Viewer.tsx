@@ -11,6 +11,7 @@ import { nameOfRef } from '../link/stills';
 
 import type { FileKind } from './kinds';
 import { useKeys } from './mouse';
+import { Moving } from './Moving';
 import { useStill } from './Still';
 
 export interface Viewed {
@@ -45,21 +46,23 @@ export function Viewer({ item, onPrevious, onNext, actions, onClose }: Props) {
     return true;
   });
   return (
-    <View style={styles.over} aria-modal>
-      <View style={styles.top}>
-        <View style={styles.fill}>
-          <Text numberOfLines={1} style={[styles.name, { fontFamily: fonts.semibold }]}>{item.name}</Text>
-          <Text numberOfLines={1} style={[styles.detail, { fontFamily: fonts.regular }]}>{item.detail}</Text>
+    <Moving style={StyleSheet.absoluteFill}>
+      <View style={styles.over} aria-modal>
+        <View style={styles.top}>
+          <View style={styles.fill}>
+            <Text numberOfLines={1} style={[styles.name, { fontFamily: fonts.semibold }]}>{item.name}</Text>
+            <Text numberOfLines={1} style={[styles.detail, { fontFamily: fonts.regular }]}>{item.detail}</Text>
+          </View>
+          {actions.map((action) => <Round key={action.label} {...action} />)}
+          <Round Icon={X} label="Close" onPress={onClose} />
         </View>
-        {actions.map((action) => <Round key={action.label} {...action} />)}
-        <Round Icon={X} label="Close" onPress={onClose} />
+        <View style={styles.middle}>
+          <View style={styles.side}>{onPrevious ? <Round Icon={ChevronLeft} label="Previous" onPress={onPrevious} /> : null}</View>
+          <View style={styles.stage}>{plays ? <Player key={nameOfRef(item.what)} item={item} /> : <Moving key={nameOfRef(item.what)} way="pop" style={styles.whole}><Picture item={item} /></Moving>}</View>
+          <View style={styles.side}>{onNext ? <Round Icon={ChevronRight} label="Next" onPress={onNext} /> : null}</View>
+        </View>
       </View>
-      <View style={styles.middle}>
-        <View style={styles.side}>{onPrevious ? <Round Icon={ChevronLeft} label="Previous" onPress={onPrevious} /> : null}</View>
-        <View style={styles.stage}>{plays ? <Player key={nameOfRef(item.what)} item={item} /> : <Picture item={item} />}</View>
-        <View style={styles.side}>{onNext ? <Round Icon={ChevronRight} label="Next" onPress={onNext} /> : null}</View>
-      </View>
-    </View>
+    </Moving>
   );
 }
 
@@ -116,6 +119,7 @@ const styles = StyleSheet.create({
   middle: { flex: 1, minHeight: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 20 },
   side: { width: 44 },
   stage: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minWidth: 0, minHeight: 0 },
+  whole: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
   picture: { width: '100%', height: '100%' },
   video: { width: '100%', height: '100%', objectFit: 'contain' } as object,
   sound: { width: '100%', maxWidth: 520, height: 56 },

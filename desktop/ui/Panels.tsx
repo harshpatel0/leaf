@@ -6,6 +6,7 @@ import { isShut, useGuard } from './link/guard';
 import { connected, fast, useLink } from './link/link';
 import { Guarded } from './parts/Guarded';
 import { Locked } from './parts/Locked';
+import { Glide } from './parts/Moving';
 import { Plate } from './parts/Plate';
 import { NARROW } from './parts/widths';
 
@@ -26,7 +27,7 @@ export function usePanels(features: WindowFeature[]): (...places: Place[]) => Re
 }
 
 export function Column({ style, children }: { style: object; children: ReactNode }) {
-  return <ScrollView style={style} contentContainerStyle={styles.column} showsVerticalScrollIndicator={false}>{children}</ScrollView>;
+  return <ScrollView style={style} showsVerticalScrollIndicator={false}><Glide style={styles.column}>{children}</Glide></ScrollView>;
 }
 
 const styles = StyleSheet.create({

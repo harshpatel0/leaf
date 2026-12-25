@@ -21,6 +21,7 @@ import { Asking } from './parts/Asking';
 import { AskName } from './parts/AskName';
 import { loadFont } from './parts/fonts';
 import { MenuHost } from './parts/Menu';
+import { Moving } from './parts/Moving';
 import { PickTime } from './parts/PickTime';
 import { Settings } from './Settings';
 
@@ -84,14 +85,17 @@ function Notice() {
   }, [notice]);
   if (!notice) return null;
   return (
-    <Surface material="sheet" radius={22} style={styles.notice} pointerEvents="none">
-      <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { fontFamily: fonts.medium, color: colors.text }]}>{notice}</Text>
-    </Surface>
+    <Moving way="rise" style={styles.noticeAt}>
+      <Surface material="sheet" radius={22} style={styles.notice}>
+        <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { fontFamily: fonts.medium, color: colors.text }]}>{notice}</Text>
+      </Surface>
+    </Moving>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
-  notice: { position: 'absolute', bottom: 24, alignSelf: 'center', maxWidth: 480, paddingHorizontal: 20, paddingVertical: 14 },
+  noticeAt: { position: 'absolute', bottom: 24, alignSelf: 'center', maxWidth: 480, pointerEvents: 'none' },
+  notice: { paddingHorizontal: 20, paddingVertical: 14 },
   noticeText: { fontSize: 14, lineHeight: 20 },
 });

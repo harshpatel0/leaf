@@ -10,6 +10,7 @@ import { Portal } from '../../../shims/Portal';
 import { Endless } from '../../parts/Endless';
 import { IconButton } from '../../parts/IconButton';
 import { openMenu } from '../../parts/Menu';
+import { Slide } from '../../parts/Moving';
 import { Plate, useInset } from '../../parts/Plate';
 import { Still } from '../../parts/Still';
 import { Trouble } from '../../parts/Trouble';
@@ -53,33 +54,35 @@ export function Photos() {
           </View>
           <IconButton Icon={RefreshCw} label="Refresh" onPress={() => void refresh()} />
         </View>
-        <ScrollView key={album} contentContainerStyle={styles.list}>
-          {months.map(({ month, photos }) => (
-            <View key={month} style={styles.month}>
-              <Faint>{month}</Faint>
-              <View style={styles.grid}>
-                {photos.map((p) => (
-                  <Thumb
-                    key={p.id}
-                    photo={p}
-                    size={wide ? 148 : 104}
-                    onOpen={() => setOpen(p.id)}
-                    onMenu={(event) =>
-                      openMenu(event, [
-                        { label: 'Open', Icon: Eye, onPress: () => setOpen(p.id) },
-                        ...waysToTake([{ photo: p.id }]),
-                      ])
-                    }
-                  />
-                ))}
+        <Slide short id={album ?? ''} at={albums.findIndex((a) => a.id === album)}>
+          <ScrollView contentContainerStyle={styles.list}>
+            {months.map(({ month, photos }) => (
+              <View key={month} style={styles.month}>
+                <Faint>{month}</Faint>
+                <View style={styles.grid}>
+                  {photos.map((p) => (
+                    <Thumb
+                      key={p.id}
+                      photo={p}
+                      size={wide ? 148 : 104}
+                      onOpen={() => setOpen(p.id)}
+                      onMenu={(event) =>
+                        openMenu(event, [
+                          { label: 'Open', Icon: Eye, onPress: () => setOpen(p.id) },
+                          ...waysToTake([{ photo: p.id }]),
+                        ])
+                      }
+                    />
+                  ))}
+                </View>
               </View>
-            </View>
-          ))}
-          {list?.length === 0 ? <Faint>There are no photos here.</Faint> : null}
-          {problem ? <Trouble message={problem} onRetry={() => void (list ? more() : refresh())} /> : null}
-          {loading ? <Faint>Loading…</Faint> : null}
-          {before && !loading && !problem ? <Endless key={before} onNear={() => void more()} /> : null}
-        </ScrollView>
+            ))}
+            {list?.length === 0 ? <Faint>There are no photos here.</Faint> : null}
+            {problem ? <Trouble message={problem} onRetry={() => void (list ? more() : refresh())} /> : null}
+            {loading ? <Faint>Loading…</Faint> : null}
+            {before && !loading && !problem ? <Endless key={before} onNear={() => void more()} /> : null}
+          </ScrollView>
+        </Slide>
       </Plate>
       {list && at >= 0 ? (
         <Portal>

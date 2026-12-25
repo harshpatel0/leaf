@@ -10,6 +10,7 @@ import { AddressRow, Pairing } from './Pairing';
 import { Column, usePanels } from './Panels';
 import { Button } from './parts/Button';
 import { Locked } from './parts/Locked';
+import { Slide } from './parts/Moving';
 import { NeedsWifi } from './parts/NeedsWifi';
 import { Plate } from './parts/Plate';
 import { NARROW, WIDE } from './parts/widths';
@@ -26,7 +27,8 @@ export function Main() {
   const phone = link.phones.find((p) => p.id === link.phone);
   const adding = !phone || pairing === link.phones.length;
   const here = connected(link);
-  const current = here ? FEATURES.find((f) => f.name === open && f.page && (!f.page.permission || link.may.includes(f.page.permission)))?.page : undefined;
+  const place = here ? FEATURES.findIndex((f) => f.name === open && f.page && (!f.page.permission || link.may.includes(f.page.permission))) : -1;
+  const current = FEATURES[place]?.page;
 
   const { begun } = link;
   const shut = begun?.state === 'locked' || isShut('app', guard);
@@ -41,10 +43,12 @@ export function Main() {
     if (current) return <View style={styles.page}>{current.wifi && !fast(link) ? <NeedsWifi what={current.label} /> : current.lock && isShut(current.lock, guard) ? <Middle><Locked area={current.lock} title={current.label} /></Middle> : <current.Page />}</View>;
     return <Home here={here} keptAt={link.keptAt} />;
   };
+  /** The pages are in a row, with the first one at its start (-1). */
+  const paged = running && !adding;
   return (
     <>
       <TitleBar running={running} pairing={adding} onPair={() => setPairing(link.phones.length)} />
-      <View style={styles.fill}>{body()}</View>
+      <Slide id={paged ? (current ? `page ${open}` : 'home') : `${begun?.state} ${shut}`} at={paged ? place : null}>{body()}</Slide>
       {running && here && !adding ? FEATURES.map(({ name, Over }) => (Over ? <Over key={name} /> : null)) : null}
     </>
   );

@@ -7,6 +7,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { Surface } from '@/ui/Surface';
 
 import { Button } from './Button';
+import { box, Over } from './Moving';
 import { Title } from './Words';
 
 export interface Picking {
@@ -56,8 +57,8 @@ function Dialog({ asked }: { asked: Picking }) {
   };
 
   return (
-    <View style={styles.over} aria-modal>
-      <Surface material="sheet" radius={26} style={styles.box}>
+    <Over style={styles.over} scrim={<View style={[StyleSheet.absoluteFill, styles.scrim]} />}>
+      <Surface material="sheet" radius={26} style={styles.box} aria-modal {...box}>
         <Title>{mode === 'date' ? 'Choose a date' : 'Choose a time'}</Title>
         {element('input', {
           type: mode,
@@ -75,12 +76,13 @@ function Dialog({ asked }: { asked: Picking }) {
           <Button label="Choose" main onPress={choose} />
         </View>
       </Surface>
-    </View>
+    </Over>
   );
 }
 
 const styles = StyleSheet.create({
-  over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#0008' },
+  over: { alignItems: 'center', justifyContent: 'center', padding: 24 },
+  scrim: { backgroundColor: '#0008' },
   box: { width: '100%', maxWidth: 340, padding: 22, gap: 16 },
   field: { height: 48, borderRadius: 16, borderWidth: 0, paddingHorizontal: 16, fontSize: 18 },
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },

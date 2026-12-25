@@ -33,6 +33,8 @@ A window feature can also have a place on the first page (`home`: left, middle o
 - `desktop/metro.config.js` lists what stands in for each phone-only library.
 - What can't be drawn is left out, and never takes the rest of the window along (`ui/parts/Guarded.tsx`).
 
+**Movement** is in `ui/parts/motion.ts` (how) and `Moving.tsx` (what uses it): `Slide` for pages and what's inside them, `Glide` for anything in a column, `Over` for boxes over the window, `Moving` for the rest. What leaves is a copy, so React never waits for it. None of it runs if the computer is set to show fewer animations. Don't fade a card for long: Glass loses its blur while it's see-through.
+
 ### The windows
 
 Every window opens the same page, and `host.window` says which it is: LeafDesk itself (`main`), the phone's screen (`screen`), or what a click on the tray icon brings up (`tray`, `src-tauri/src/tray.rs` and `ui/tray/`). That last one has At a Glance, copied text, notifications and cards, from the same features (`IN_TRAY` in `ui/features/index.ts`). It opens by the icon and goes when you click elsewhere or press Esc. Linux doesn't say when the icon is clicked, so there it's in the icon's menu.

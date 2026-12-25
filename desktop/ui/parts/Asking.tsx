@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { Surface } from '@/ui/Surface';
 
 import { Button } from './Button';
-import { asks } from './mouse';
+import { askingBox, Over } from './Moving';
 import { Faint, Title } from './Words';
 
 interface Question {
@@ -24,8 +24,8 @@ export function Asking() {
   if (!question) return null;
   const main = question.buttons.findLastIndex((button) => button.style !== 'cancel');
   return (
-    <View style={styles.over} aria-modal accessibilityRole="alert" {...asks}>
-      <Surface material="sheet" radius={26} style={styles.box}>
+    <Over style={styles.over} scrim={<View style={[StyleSheet.absoluteFill, styles.scrim]} />}>
+      <Surface material="sheet" radius={26} style={styles.box} aria-modal accessibilityRole="alert" {...askingBox}>
         <Title>{question.title}</Title>
         {question.message ? <Faint>{question.message}</Faint> : null}
         <View style={styles.buttons}>
@@ -42,12 +42,13 @@ export function Asking() {
           ))}
         </View>
       </Surface>
-    </View>
+    </Over>
   );
 }
 
 const styles = StyleSheet.create({
-  over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#0008' },
+  over: { alignItems: 'center', justifyContent: 'center', padding: 24 },
+  scrim: { backgroundColor: '#0008' },
   box: { width: '100%', maxWidth: 420, padding: 22, gap: 10 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, paddingTop: 6 },
 });

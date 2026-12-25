@@ -5,6 +5,7 @@ import { Surface } from '@/ui/Surface';
 
 import { host, type Transfer } from '../../link/host';
 import { Button } from '../../parts/Button';
+import { Moving } from '../../parts/Moving';
 import { useInset } from '../../parts/Plate';
 import { sizeText } from '../../parts/size';
 import { Body, Faint, Title } from '../../parts/Words';
@@ -21,16 +22,18 @@ export function Transfers() {
   const shown = [...list.filter(isGoing), ...list.filter((t) => !isGoing(t))];
   const going = list.filter(isGoing).length;
   return (
-    <Surface material="sheet" radius={26} style={styles.card}>
-      <View style={styles.row}>
-        <View style={styles.fill}>
-          <Title>{going > 0 ? `Copying ${going} ${going === 1 ? 'file' : 'files'}` : 'Files'}</Title>
+    <Moving way="rise" style={styles.at}>
+      <Surface material="sheet" radius={26} style={styles.card}>
+        <View style={styles.row}>
+          <View style={styles.fill}>
+            <Title>{going > 0 ? `Copying ${going} ${going === 1 ? 'file' : 'files'}` : 'Files'}</Title>
+          </View>
+          {going < list.length ? <Button label="Clear" onPress={clearFinished} /> : null}
         </View>
-        {going < list.length ? <Button label="Clear" onPress={clearFinished} /> : null}
-      </View>
-      {shown.slice(0, FEW).map((t) => <Item key={t.id} transfer={t} />)}
-      {shown.length > FEW ? <Faint>{`And ${shown.length - FEW} more`}</Faint> : null}
-    </Surface>
+        {shown.slice(0, FEW).map((t) => <Item key={t.id} transfer={t} />)}
+        {shown.length > FEW ? <Faint>{`And ${shown.length - FEW} more`}</Faint> : null}
+      </Surface>
+    </Moving>
   );
 }
 
@@ -57,7 +60,7 @@ function Item({ transfer: t }: { transfer: Transfer }) {
         <Faint>{describe(t)}</Faint>
         {t.state === 'moving' ? (
           <View style={[styles.track, { backgroundColor: inset }]}>
-            <View style={[styles.bar, { backgroundColor: colors.accent, width: `${t.size > 0 ? (t.bytes / t.size) * 100 : 100}%` }]} />
+            <View {...grows} style={[styles.bar, { backgroundColor: colors.accent, width: `${t.size > 0 ? (t.bytes / t.size) * 100 : 100}%` }]} />
           </View>
         ) : null}
       </View>
@@ -67,8 +70,12 @@ function Item({ transfer: t }: { transfer: Transfer }) {
   );
 }
 
+/** Smoothly (motion.ts). */
+const grows = { dataSet: { grows: '' } } as object;
+
 const styles = StyleSheet.create({
-  card: { position: 'absolute', right: 24, bottom: 88, width: 360, maxWidth: '90%', padding: 18, gap: 12 },
+  at: { position: 'absolute', right: 24, bottom: 88, width: 360, maxWidth: '90%' },
+  card: { padding: 18, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fill: { flex: 1, gap: 2 },
   track: { height: 4, borderRadius: 2, marginTop: 6, overflow: 'hidden' },

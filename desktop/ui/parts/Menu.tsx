@@ -7,6 +7,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Surface } from '@/ui/Surface';
 
+import { box, Over } from './Moving';
 import type { Mouse } from './mouse';
 
 export interface MenuItem {
@@ -56,12 +57,12 @@ export function MenuHost() {
   if (!open) return null;
   const tall = items.length * ROW + PAD * 2;
   return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable accessibilityLabel="Close menu" style={[StyleSheet.absoluteFill, styles.still]} onPress={close} />
+    <Over key={`${at.x} ${at.y}`} scrim={<Pressable accessibilityLabel="Close menu" style={[StyleSheet.absoluteFill, styles.still]} onPress={close} />}>
       <Surface
         material="sheet"
         radius={16}
         accessibilityRole="menu"
+        {...box}
         style={[styles.menu, { left: Math.max(8, Math.min(at.x, width - WIDTH - 8)), top: Math.max(8, Math.min(at.y, height - tall - 8)), borderColor: '#8884' }]}
       >
         {items.map(({ label, Icon, onPress, danger, chosen }) => (
@@ -80,7 +81,7 @@ export function MenuHost() {
           </Pressable>
         ))}
       </Surface>
-    </View>
+    </Over>
   );
 }
 

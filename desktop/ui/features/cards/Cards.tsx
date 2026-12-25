@@ -19,6 +19,7 @@ import { connected, useLink } from '../../link/link';
 import { Button } from '../../parts/Button';
 import { Chip } from '../../parts/Chip';
 import { Guarded } from '../../parts/Guarded';
+import { Glide } from '../../parts/Moving';
 import { Plate } from '../../parts/Plate';
 import { TitleText } from '../../parts/TitleText';
 import { Faint, Title } from '../../parts/Words';
@@ -76,7 +77,7 @@ export function Cards() {
         {here && mayEdit ? <Chip Icon={Plus} label="Add a card" onPress={() => useRootSheetStore.getState().setAddWidgetOpen(true)} /> : null}
       </View>
       {clashes.map(({ card, title }) => <Clash key={card} card={card} title={title} />)}
-      <View>
+      <Glide>
         {expandForSettings(items, settingsFor).map((item) => {
           switch (item.kind) {
             case 'header':
@@ -99,7 +100,7 @@ export function Cards() {
               );
           }
         })}
-      </View>
+      </Glide>
       <RideCards />
       {items.length === 0 && here ? <Plate style={styles.panel}><Faint>{list.length === 0 ? 'No cards on your phone’s Root yet.' : 'The cards on your phone’s Root can only be shown there.'}</Faint></Plate> : null}
       <AddWidgetSheet />

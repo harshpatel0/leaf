@@ -8,10 +8,10 @@ import { host } from './link/host';
 import { connected, fast, show, useLink } from './link/link';
 import { openPage, usePages } from './pages';
 import { askYou } from './parts/Asking';
-import { Chip } from './parts/Chip';
 import { IconButton } from './parts/IconButton';
 import { openMenu } from './parts/Menu';
 import { pressed, type Mouse } from './parts/mouse';
+import { Tab } from './parts/Tab';
 import { TitleText } from './parts/TitleText';
 import { NARROW, TIGHT, WIDE } from './parts/widths';
 import { openSettings } from './Settings';
@@ -60,8 +60,8 @@ export function TitleBar({ running, pairing, onPair }: { /** Started, and not lo
         <View style={styles.pages}>
           {width >= NARROW ? (
             <>
-              <Chip label="Home" Icon={LayoutDashboard} on={open === null} onPress={() => openPage(null)} />
-              {pages.map((p) => <Chip key={p.name} label={p.label} Icon={p.Icon} on={open === p.name} onPress={() => openPage(p.name)} />)}
+              <Tab label="Home" Icon={LayoutDashboard} on={open === null} onPress={() => openPage(null)} />
+              {pages.map((p) => <Tab key={p.name} label={p.label} Icon={p.Icon} on={open === p.name} onPress={() => openPage(p.name)} />)}
             </>
           ) : (
             <>

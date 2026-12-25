@@ -5,7 +5,7 @@ import { X } from 'lucide-react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { asks } from '../ui/parts/mouse';
+import { askingBox, Over } from '../ui/parts/Moving';
 import { Portal } from './Portal';
 import { SurfaceFill } from '@/ui/Surface';
 
@@ -35,9 +35,8 @@ export function Sheet({ visible, onClose, title, children }: Props) {
   if (!visible) return null;
   return (
     <Portal>
-      <View style={styles.over}>
-        <Pressable accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim }]} />
-        <View style={[styles.panel, { maxHeight: height * 0.84 }]} aria-modal {...asks}>
+      <Over style={styles.over} scrim={<Pressable accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim }]} />}>
+        <View style={[styles.panel, { maxHeight: height * 0.84 }]} aria-modal {...askingBox}>
           <SurfaceFill material="sheet" />
           <View style={styles.top}>
             <Text style={[styles.title, { color: colors.text, fontFamily: fonts.bold }]}>{title}</Text>
@@ -47,13 +46,13 @@ export function Sheet({ visible, onClose, title, children }: Props) {
           </View>
           {children}
         </View>
-      </View>
+      </Over>
     </Portal>
   );
 }
 
 const styles = StyleSheet.create({
-  over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  over: { alignItems: 'center', justifyContent: 'center', padding: 20 },
   panel: { width: '100%', maxWidth: 560, borderRadius: 28, overflow: 'hidden', paddingBottom: 18 },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 22, paddingTop: 20, paddingBottom: 14 },
   title: { flex: 1, fontSize: 22 },

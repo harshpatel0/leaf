@@ -25,6 +25,7 @@ export function IconButton({ Icon, label, onPress, disabled = false, on = false,
   const inset = useInset();
   return (
     <Pressable
+      {...presses}
       {...(hinted ? hint(label) : null)}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -36,5 +37,8 @@ export function IconButton({ Icon, label, onPress, disabled = false, on = false,
     </Pressable>
   );
 }
+
+/** It gives a little (motion.ts). */
+const presses = { dataSet: { press: '' } } as object;
 
 const styles = StyleSheet.create({ button: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' } });

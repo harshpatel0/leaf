@@ -11,6 +11,7 @@ import { Button } from '../../parts/Button';
 import { Endless } from '../../parts/Endless';
 import { KINDS, kindOf } from '../../parts/kinds';
 import { openMenu } from '../../parts/Menu';
+import { Slide } from '../../parts/Moving';
 import { Plate, useInset } from '../../parts/Plate';
 import { mouse, useKeys, type Mouse } from '../../parts/mouse';
 import { sizeText } from '../../parts/size';
@@ -160,12 +161,14 @@ export function Files() {
       <Plate style={styles.fill}>
         <Toolbar wide={wide} />
         {wide && !look.grid && list.length > 0 ? <Heads /> : null}
-        <ScrollView key={path} style={styles.fill} contentContainerStyle={styles.list} {...mouse({ onContextMenu: folderMenu })}>
-          <Rows key={`${look.sort} ${look.backwards} ${search}`} list={list} chosen={chosen} cut={held?.cut ? held.paths : NONE} grid={look.grid} wide={wide} onClick={click} onMenu={menu} />
-          {problem ? <View style={styles.say}><Trouble message={problem} onRetry={() => openFolder(path)} /></View> : null}
-          {!problem && (items === null || list.length === 0) ? <View style={styles.say}><Faint>{items === null ? 'Loading…' : search ? 'Nothing here has that in its name.' : 'Nothing here.'}</Faint></View> : null}
-          {more ? <View style={styles.say}><Faint>There’s more here than LeafDesk can list.</Faint></View> : null}
-        </ScrollView>
+        <Slide short id={path} at={path === RECENT ? null : path.split('/').filter(Boolean).length}>
+          <ScrollView style={styles.fill} contentContainerStyle={styles.list} {...mouse({ onContextMenu: folderMenu })}>
+            <Rows key={`${look.sort} ${look.backwards} ${search}`} list={list} chosen={chosen} cut={held?.cut ? held.paths : NONE} grid={look.grid} wide={wide} onClick={click} onMenu={menu} />
+            {problem ? <View style={styles.say}><Trouble message={problem} onRetry={() => openFolder(path)} /></View> : null}
+            {!problem && (items === null || list.length === 0) ? <View style={styles.say}><Faint>{items === null ? 'Loading…' : search ? 'Nothing here has that in its name.' : 'Nothing here.'}</Faint></View> : null}
+            {more ? <View style={styles.say}><Faint>There’s more here than LeafDesk can list.</Faint></View> : null}
+          </ScrollView>
+        </Slide>
         <View style={styles.foot}>
           <View style={styles.fill}>
             <Faint>{picked.length > 0 ? `${picked.length} selected${size > 0 ? ` · ${sizeText(size)}` : ''}` : items ? `${list.length} ${list.length === 1 ? 'item' : 'items'}${wide ? ' · Drop files here to send them to your phone' : ''}` : ''}</Faint>
