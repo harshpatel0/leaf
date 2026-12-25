@@ -2,12 +2,13 @@ import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { reloadAppAsync } from "expo";
 import * as Application from "expo-application";
 import * as IntentLauncher from "expo-intent-launcher";
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import {
   AppWindow,
   BellRing,
   EyeOff,
   Home,
+  Hourglass,
   LayoutPanelLeft,
   MessageCircle,
   Image as ImageIcon,
@@ -58,10 +59,11 @@ import {
   PermissionsAndroid,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { RNLauncherKitHelper } from "react-native-launcher-kit";
-import Animated, { FadeInLeft, FadeInRight } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInLeft, FadeInRight } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AccentSheet } from "@/components/settings/AccentSheet";
@@ -115,6 +117,8 @@ import { backupToFile, confirmRestore } from "@/data/backup";
 import { isLockAccessEnabled, openAccessibilitySettings, restartApp } from "@/native/apps";
 import { hasNotificationAccess, setDemoMode, setSmsCodes } from "@/native/notifications";
 import { hasUsageAccess } from "@/native/usageStats";
+import { DemoContext, DemoStage } from "@/showcase/DemoStage";
+import type { DemoId } from "@/showcase/demos";
 import { OptionSheet, type SheetOption } from "@/ui/OptionSheet";
 import { Row } from "@/ui/Row";
 import { useAssistantNote } from "@/assistant/AssistantSheet";
@@ -151,25 +155,57 @@ type SheetId =
   | "appCards"
   | "connectionLog";
 
-/** "manage" is a sub-page of Cards & data, so it isn't in PAGES (the list on the front). */
+/** "manage" is a sub-page of Cards & data, so it isn't in GROUPS (the list on the front). */
 type PageId = "home" | "look" | "root" | "cards" | "apps" | "assistant" | "glance" | "backup" | "about" | "manage";
 
-const PAGES: {
+interface Page {
   id: PageId;
   title: string;
   description: string;
   Icon: typeof Home;
-}[] = [
-  { id: "home", title: "Home & Tiles", description: "Home app, double tap to lock, drawers and pinned tiles", Icon: Home },
-  { id: "look", title: "Look & feel", description: "Theme, accent, font, background, icons, haptics, performance", Icon: Palette },
-  { id: "root", title: "Root", description: "Pinned cards, live notifications, card layout", Icon: LayoutPanelLeft },
-  { id: "cards", title: "Cards & data", description: "Connections, which cards are on, saved data, idle cards", Icon: ListChecks },
-  { id: "apps", title: "Apps & access", description: "Hidden apps, Digital Wellbeing, permissions", Icon: EyeOff },
-  { id: "assistant", title: "Leaf Assistant", description: "Voice, search, pull down and lookups", Icon: Sparkles },
-  { id: "glance", title: "At a Glance", description: "The card on Tiles, what shows up in it and the pulled-down list", Icon: Layers },
-  { id: "backup", title: "Backup & advanced", description: "Back up, restore, LeafDesk and the connection log", Icon: Database },
-  { id: "about", title: "About Leaf", description: "What’s new, tour, restart", Icon: History },
+  /** What the small phone at the top of the page starts with. Pages without one have no small phone. */
+  demo?: DemoId;
+}
+
+/** Things big enough to have a screen of their own, listed among the pages. */
+interface Place {
+  title: string;
+  description: string;
+  Icon: typeof Home;
+  href: "/wellbeing" | "/desk";
+  keywords: string;
+}
+
+const GROUPS: { title: string; items: (Page | Place)[] }[] = [
+  {
+    title: "Make it yours",
+    items: [
+      { id: "look", title: "Look & feel", description: "Theme, colour, font, background and icons", Icon: Palette, demo: "home" },
+      { id: "home", title: "Home & Tiles", description: "Drawers, folders and pinned apps", Icon: Home, demo: "home" },
+      { id: "root", title: "Root", description: "Pinned cards and live notifications", Icon: LayoutPanelLeft, demo: "strip" },
+      { id: "glance", title: "At a Glance", description: "The card on Tiles, and what shows up in it", Icon: Layers, demo: "glance" },
+    ],
+  },
+  {
+    title: "More from Leaf",
+    items: [
+      { id: "assistant", title: "Leaf Assistant", description: "Ask your cards", Icon: Sparkles, demo: "assistant" },
+      { href: "/wellbeing", title: "Digital Wellbeing", description: "A pause before the apps that eat your day", Icon: Hourglass, keywords: "app limiter limit screen time block focus pause breath" },
+      { href: "/desk", title: "LeafDesk", description: "Leaf on your computer", Icon: Monitor, keywords: "leafdesk desktop computer pc mac windows linux pair connect sync" },
+    ],
+  },
+  {
+    title: "Everything else",
+    items: [
+      { id: "cards", title: "Cards & data", description: "Which cards are on, their keys and what they’ve saved", Icon: ListChecks },
+      { id: "apps", title: "Apps & access", description: "Hidden apps and permissions", Icon: EyeOff },
+      { id: "backup", title: "Backup & advanced", description: "Back up, restore, remote cards, connection log", Icon: Database },
+      { id: "about", title: "About Leaf", description: "What’s new, the tour, restart", Icon: History },
+    ],
+  },
 ];
+const PAGES = GROUPS.flatMap((group) => group.items).filter((item): item is Page => "id" in item);
+const PLACES = GROUPS.flatMap((group) => group.items).filter((item): item is Place => "href" in item);
 
 const THEME_DESCRIPTION = {
   light: "Your wallpaper under a light tint",
@@ -181,7 +217,7 @@ const THEME_DESCRIPTION = {
 } as const;
 
 const PAUSE_IDLE_OPTIONS: SheetOption<string>[] = [
-  { value: "0", label: "Never", description: "Cards keep updating until you switch them off" },
+  { value: "0", label: "Never", description: "They keep updating until you switch them off" },
   { value: "5", label: "After 5 minutes" },
   { value: "15", label: "After 15 minutes" },
   { value: "30", label: "After 30 minutes" },
@@ -214,41 +250,41 @@ function wakeLabel(minutes: number): string {
 
 const PULL_DOWN_OPTIONS: SheetOption<PullDownMode>[] = [
   { value: "off", label: "Off", description: "No pull-down" },
-  { value: "camera", label: "From the camera", description: "Grab just under the camera and pull a blob down." },
+  { value: "camera", label: "From the camera", description: "Pull down from just under the camera" },
 ];
 
 const FOLDER_OPEN_OPTIONS: SheetOption<FolderOpenStyle>[] = [
-  { value: "full", label: "Fill the pinned area", description: "Like One UI: the folder takes over the whole bottom area. Drag tiles to rearrange" },
-  { value: "bubbles", label: "Bubbles", description: "The apps spring out above the folder as floating bubbles" },
-  { value: "inline", label: "Inline", description: "The apps open beside the folder, pushing the other tiles along" },
+  { value: "full", label: "Fill the pinned area", description: "The folder takes over the bottom of the screen" },
+  { value: "bubbles", label: "Bubbles", description: "Apps spring out above the folder" },
+  { value: "inline", label: "Inline", description: "Apps open beside the folder, pushing the others along" },
 ];
 const FOLDER_OPEN_LABEL: Record<FolderOpenStyle, string> = { full: "Fill pinned area", bubbles: "Bubbles", inline: "Inline" };
 
 const ACCENT_TONE_OPTIONS: SheetOption<AccentTone>[] = [
-  { value: "dark", label: "Darkened", description: "A deep shade of your accent - treated as a dark theme" },
-  { value: "light", label: "Lightened", description: "A soft tint of your accent - treated as a light theme" },
+  { value: "dark", label: "Darkened", description: "A deep shade of your accent" },
+  { value: "light", label: "Lightened", description: "A soft tint of your accent" },
 ];
 
 const SURFACE_OPTIONS: SheetOption<SurfaceStyle>[] = [
   {
     value: "classic",
     label: "Classic",
-    description: "Flat, solid tiles - Ratio 2 & 3",
+    description: "Flat and solid",
   },
   {
     value: "glass",
     label: "Glass",
-    description: "Frosted, see-through tiles - Ratio 4",
+    description: "Frosted, with your background showing through",
   },
   {
     value: "aurora",
     label: "Aurora",
-    description: "Tiles and cards tinted from your accent, drifting from one hue into the next",
+    description: "Tinted from your accent, drifting from one hue into the next",
   },
   {
     value: "pastel",
     label: "Pastel",
-    description: "Soft, flat tints of your accent - no blur, so it is also light to draw",
+    description: "Soft, flat tints of your accent",
   },
 ];
 
@@ -445,8 +481,8 @@ export default function SettingsScreen() {
   const [embeddingBytes] = useState(() => embeddingState()?.shippedBytes ?? 0);
   const embeddingDescription =
     embeddingBytes <= 0
-      ? "Understands more ways of saying things (“cross bread off the shopping list”). This build of Leaf doesn’t include it"
-      : `A small model that understands more ways of saying things (“cross bread off the shopping list”). About ${(embeddingBytes / 1_000_000).toFixed(1)} MB, unpacked from Leaf when you switch it on and deleted when you switch it off. It runs on this phone and never goes online`;
+      ? "This build of Leaf doesn’t include it"
+      : `Understands more ways of saying things. ${(embeddingBytes / 1_000_000).toFixed(1)} MB, and never goes online`;
   const switchEmbedding = (on: boolean) => {
     if (!on) {
       setEmbeddingModel(false);
@@ -501,16 +537,23 @@ export default function SettingsScreen() {
   const [page, setPage] = useState<PageId | null>(null);
   // Which way the last page change went, so the new page slides in from that side.
   const [back, setBack] = useState(false);
+  /** What the small phone at the top is acting out: the page's own to start with, then the setting you last touched. */
+  const [demo, setDemo] = useState<DemoId | null>(null);
+  const focused = useIsFocused();
+  const { height } = useWindowDimensions();
   const goTo = (id: PageId) => {
     setBack(false);
     setPage(id);
+    setDemo(PAGES.find((p) => p.id === id)?.demo ?? null);
   };
   const searching = settingsQuery.length > 0;
   const on = (id: PageId) => (searching && id !== "manage") || page === id;
+  const stage = !searching && page !== null ? demo : null;
   const pageTitle = page === "manage" ? "Manage cards" : (PAGES.find((p) => p.id === page)?.title ?? "Settings");
   const goBack = useCallback(() => {
     setBack(true);
     setPage((current) => (current === "manage" ? "cards" : null));
+    setDemo(null);
   }, []);
   // Only while this screen is in front: Digital Wellbeing, the tour and the overview open over it, and Back is theirs.
   useFocusEffect(
@@ -643,6 +686,12 @@ export default function SettingsScreen() {
       </View>
 
       <SettingsSearchContext.Provider value={settingsQuery}>
+      <DemoContext.Provider value={stage ? { demo: stage, show: setDemo } : null}>
+        {stage ? (
+          <Animated.View key={page} entering={FadeIn.duration(260)} style={styles.stage}>
+            <DemoStage demo={stage} height={Math.round(height * 0.32)} playing={focused && sheet === null} />
+          </Animated.View>
+        ) : null}
         <Animated.ScrollView
           key={searching ? "search" : (page ?? "list")}
           entering={(back ? FadeInLeft : FadeInRight).duration(220)}
@@ -650,14 +699,32 @@ export default function SettingsScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {!searching && page === null
-            ? PAGES.map((p) => (
+            ? GROUPS.map((group) => (
+                <View key={group.title}>
+                  <Row variant="header" label={group.title} />
+                  {group.items.map((item) => (
+                    <Row
+                      key={item.title}
+                      variant="nav"
+                      icon={<item.Icon size={18} color={colors.textMuted} />}
+                      label={item.title}
+                      description={item.description}
+                      onPress={() => ("id" in item ? goTo(item.id) : router.push(item.href))}
+                    />
+                  ))}
+                </View>
+              ))
+            : null}
+          {searching
+            ? PLACES.map((place) => (
                 <Row
-                  key={p.id}
+                  key={place.href}
                   variant="nav"
-                  icon={<p.Icon size={18} color={colors.textMuted} />}
-                  label={p.title}
-                  description={p.description}
-                  onPress={() => goTo(p.id)}
+                  icon={<place.Icon size={18} color={colors.textMuted} />}
+                  label={place.title}
+                  description={place.description}
+                  keywords={place.keywords}
+                  onPress={() => router.push(place.href)}
                 />
               ))
             : null}
@@ -683,9 +750,10 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Lock size={18} color={colors.textMuted} />}
             label="Double tap to lock"
+            demo="lock"
             description={
               doubleTapLock && !lockAccess
-                ? "Needs Accessibility access - switch Leaf on in Android’s settings (toggle off and on to open them)"
+                ? "Needs Accessibility access. Turn this off and on to open Android’s settings"
                 : undefined
             }
             keywords="lock screen sleep double tap accessibility"
@@ -748,7 +816,8 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Minimize2 size={18} color={colors.textMuted} />}
             label="Close animation"
-            description="Coming home, the app shrinks back into its tile. When off, Android's own animation plays and the tile gives a little bounce"
+            demo="close"
+            description="Apps shrink back into their tile"
             keywords="launch return home transition app closing"
             value={closeAnimation}
             onValueChange={(on) => useUiStore.getState().setCloseAnimation(on)}
@@ -787,7 +856,8 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Rows3 size={18} color={colors.textMuted} />}
             label="Use drawers"
-            description="Off: Tiles shows only your pinned tiles and pinned cards"
+            demo="drawers"
+            description="Off, Tiles has only what you’ve pinned"
             keywords="drawers folders categories tiles pinned only"
             value={useDrawers}
             onValueChange={(on) => useUiStore.getState().setUseDrawers(on)}
@@ -796,6 +866,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<LayoutPanelLeft size={18} color={colors.textMuted} />}
             label="Drawer position"
+            demo="home"
             keywords="align layout place drawers"
             value={DRAWER_POSITION_LABEL(drawerVertical, drawerHorizontal)}
             onPress={() => setSheet("drawerPosition")}
@@ -804,7 +875,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<LayoutGrid size={18} color={colors.textMuted} />}
             label="Widgets match the theme"
-            description="Android widgets that use Material You colours are recoloured to Leaf's theme (Android 14 and up). Others keep their own look"
+            description="For widgets with Material You colours, on Android 14 and up"
             keywords="android widgets colour color theme material you dark light recolor"
             value={widgetsMatchTheme}
             onValueChange={(on) => useUiStore.getState().setWidgetsMatchTheme(on)}
@@ -813,7 +884,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Rows3 size={18} color={colors.textMuted} />}
             label="How folders open"
-            description="A pinned folder's tiles: filling the pinned area, springing out as bubbles, or inline beside it"
+            demo="folder"
             keywords="folder bubbles floating inline full screen fullscreen one ui open burst shelf pinned rearrange"
             value={FOLDER_OPEN_LABEL[folderOpen]}
             onPress={() => setSheet("folderOpen")}
@@ -829,6 +900,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<ChevronsUp size={18} color={colors.textMuted} />}
             label="Tuck pinned tiles away"
+            demo="tuck"
             keywords="hide pinned apps swipe up tray dock"
             value={hidePinnedTiles}
             onValueChange={setHidePinnedTiles}
@@ -837,8 +909,8 @@ export default function SettingsScreen() {
             <Row
               variant="toggle"
               icon={<ChevronsUp size={18} color={colors.textMuted} />}
-              label="Remember pull out drawer state"
-              description="On: the pinned tiles stay as you left them - up or tucked - across pages and apps. Off: they tuck themselves away when you change page or come back from an app"
+              label="Keep them out once pulled up"
+              description="They stay up until you put them away"
               keywords="remember pull out drawer tray pinned tiles tuck state auto open close"
               value={rememberPullOut}
               onValueChange={(on) => useUiStore.getState().setRememberPullOut(on)}
@@ -855,7 +927,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Sparkles size={18} color={colors.textMuted} />}
             label="Frosted surfaces"
-            description="Bar, tiles and widgets blur the background behind them. Needs a Leaf background. Turning it off is lighter on the phone"
+            description="Blurs what’s behind tiles and cards. Needs a background from Leaf. Off is lighter on the phone"
             keywords="blur frost glass performance"
             value={blurEnabled}
             onValueChange={setBlurEnabled}
@@ -871,7 +943,8 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Pin size={18} color={colors.textMuted} />}
             label="Keep pinned cards on screen"
-            description="The pinned strip stays at the top of every page, like the search bar. When off, it stays on Tiles"
+            demo="strip"
+            description="On every page, not just Tiles"
             keywords="pinned strip live root top"
             value={pinnedStripOnRoot}
             onValueChange={setPinnedStripOnRoot}
@@ -880,6 +953,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Rows3 size={18} color={colors.textMuted} />}
             label="Slim pinned cards"
+            demo="strip"
             keywords="pinned strip compact small thin"
             value={slimPinned}
             onValueChange={(on) => useUiStore.getState().setSlimPinned(on)}
@@ -888,7 +962,8 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Rows3 size={18} color={colors.textMuted} />}
             label="Pinned cards in the Cards menu"
-            description="The menu on Root’s left edge lists each card as its pinned strip, with live info. When off, it shows only names"
+            demo="jump"
+            description="The menu on Root’s left edge shows live info, not just names"
             keywords="cards menu jump flyout pinned strip list names root"
             value={jumpPinnedLook}
             onValueChange={(on) => useUiStore.getState().setJumpPinnedLook(on)}
@@ -897,6 +972,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Shrink size={18} color={colors.textMuted} />}
             label="Compact cards"
+            demo="compact"
             keywords="root cards small smaller compact dense"
             value={compactCards}
             onValueChange={(on) => useUiStore.getState().setCompactCards(on)}
@@ -905,7 +981,8 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<BellRing size={18} color={colors.textMuted} />}
             label="Live notifications for running cards"
-            description="A running timer or stopwatch, a flight in the air and live games show in your notifications (Live Updates on Android 16)"
+            demo="shade"
+            description="Timers, flights and games show in Android’s notifications too"
             keywords="live update notification ongoing timer flight sports"
             value={ownLiveUpdates}
             onValueChange={(on) => useUiStore.getState().setOwnLiveUpdates(on)}
@@ -914,7 +991,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Pin size={18} color={colors.textMuted} />}
             label="Show pinned widgets in Root"
-            description="As full cards in the feed. When off, pinned ones are only in the strip"
+            description="As full cards, as well as in the strip"
             value={showPinnedInRoot}
             onValueChange={setShowPinnedInRoot}
           />
@@ -922,7 +999,8 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<RadioIcon size={18} color={colors.textMuted} />}
             label="Automatically pin live notifications"
-            description="What's playing, downloads, timers and rides show at the top of Tiles"
+            demo="live"
+            description="Music, downloads, timers and rides show at the top of Tiles"
             keywords="live notification media music pinned"
             value={autoPinLive}
             onValueChange={setAutoPinLive}
@@ -931,7 +1009,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<RadioIcon size={18} color={colors.textMuted} />}
             label="Progress bars as live notifications"
-            description="Downloads, uploads and anything else showing a progress bar appear on the Live card. Hide an app with Hidden from Live"
+            description="Downloads, uploads and the like show on the Live card"
             keywords="live notification progress bar download upload"
             value={progressAsLive}
             onValueChange={(on) => useUiStore.getState().setProgressAsLive(on)}
@@ -962,7 +1040,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<KeyRound size={18} color={colors.textMuted} />}
             label="Connections"
-            description="Keys for the services cards use - Google Maps, TomTom, TMDB, YouTube - shared by every card"
+            description="Your keys for Google Maps, TomTom, TMDB and YouTube"
             keywords="api key keys google maps tomtom tmdb youtube traffic popcorn commute transtrack services"
             value={
               connectedCount === 0
@@ -976,7 +1054,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<ListChecks size={18} color={colors.textMuted} />}
             label="Cards"
-            description="Choose which cards Leaf offers - switched-off ones leave the chips, search and Add widget, and their cards leave Root"
+            description="Choose which ones Leaf offers"
             keywords="cards widgets enable disable hide show turn on off toggle root"
             value={disabledCards === 0 ? "All on" : `${disabledCards} off`}
             onPress={() => useRootSheetStore.getState().setCardsOpen(true)}
@@ -985,7 +1063,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<AppWindow size={18} color={colors.textMuted} />}
             label="App cards"
-            description="Cards from your other apps. Each one is off until you say you trust it"
+            description="From your other apps. Each is off until you trust it"
             keywords="app cards external other apps trust permission third party"
             value={cardApps === 0 ? "None" : `${cardApps} app${cardApps === 1 ? "" : "s"}`}
             onPress={() => setSheet("appCards")}
@@ -995,7 +1073,7 @@ export default function SettingsScreen() {
               variant="nav"
               icon={<Globe size={18} color={colors.textMuted} />}
               label="Remote cards"
-              description="Add cards from a server by its address, and choose which ones Leaf offers"
+              description="From a server, by its address"
               keywords="remote cards server url address add external xml"
               value={remoteServers === 0 ? "None" : `${remoteServers} server${remoteServers === 1 ? "" : "s"}`}
               onPress={() => setSheet("remoteCards")}
@@ -1006,7 +1084,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Database size={18} color={colors.textMuted} />}
             label="Card data"
-            description="What your cards have saved - notes, lists, what you’ve watched - and clearing it"
+            description="See and clear what your cards have saved"
             keywords="card data storage saved notes todo watched clear erase delete forget reset privacy"
             value={cardDataCount === 0 ? "None" : `${cardDataCount} card${cardDataCount === 1 ? "" : "s"}`}
             onPress={() => setSheet("cardData")}
@@ -1016,7 +1094,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Power size={18} color={colors.textMuted} />}
             label="Switch idle cards off"
-            description="Cards you choose turn themselves off after you haven't used them for this long, to save battery and requests. Cards that are off keep their place and pin, and come back when expanded"
+            description="Saves battery. They keep their place, and come back when you expand them"
             keywords="idle pause deactivate battery polling requests auto off cards"
             value={idleLabel(pauseIdleMinutes)}
             onPress={() => setSheet("pauseIdle")}
@@ -1027,7 +1105,7 @@ export default function SettingsScreen() {
                 variant="nav"
                 icon={<Power size={18} color={colors.textMuted} />}
                 label="Cards that sleep"
-                description="Choose which ones: the ones on live outside data or your location - TransTrack, nearby traffic, GPS - or any other. The rest stay awake"
+                description="The rest stay awake"
                 keywords="sleep idle pause which cards choose commute transtrack traffic gps weather"
                 value={`${sleepTypeCount} card${sleepTypeCount === 1 ? "" : "s"}`}
                 onPress={() => setSheet("sleepCards")}
@@ -1036,7 +1114,7 @@ export default function SettingsScreen() {
                 variant="nav"
                 icon={<Clock size={18} color={colors.textMuted} />}
                 label="Turn them back on at"
-                description="Cards switched off by the timer wake up at this time each day. Ones you switched off yourself stay off"
+                description="Ones you switched off yourself stay off"
                 keywords="schedule wake reactivate morning time"
                 value={wakeLabel(wakeAtMinutes)}
                 onPress={() => pickWakeTime(wakeAtMinutes)}
@@ -1129,7 +1207,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Search size={18} color={colors.textMuted} />}
             label="Find hidden apps in search"
-            description="They stay out of Tiles and the Drawer, but searching by name still finds them"
+            description="Searching by name still finds them"
             keywords="hidden search show"
             value={searchHiddenApps}
             onValueChange={(on) =>
@@ -1140,20 +1218,12 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Search size={18} color={colors.textMuted} />}
             label="Find hidden apps’ shortcuts"
-            description="Search shows their shortcuts (a new chat, an incognito tab) even when the apps don’t show"
+            description="Such as a new chat or an incognito tab"
             keywords="hidden search shortcuts"
             value={searchHiddenShortcuts}
             onValueChange={(on) =>
               useUiStore.getState().setSearchHiddenShortcuts(on)
             }
-          />
-
-          <Row
-            variant="nav"
-            icon={<Timer size={18} color={colors.textMuted} />}
-            label="Digital Wellbeing"
-            keywords="app limiter limit screen time block focus"
-            onPress={() => router.push("/wellbeing")}
           />
 
           <Row variant="header" label="Access" />
@@ -1194,7 +1264,7 @@ export default function SettingsScreen() {
               />
             }
             label="Text messages (for codes)"
-            description="Optional: lets Leaf read verification codes from texts, since Android hides them from notifications"
+            description="Optional. Android hides verification codes from notifications"
             keywords="sms text messages codes otp verification permission bank"
             value={smsAccessGranted ? "Granted" : "Grant"}
             onPress={() => {
@@ -1213,6 +1283,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Layers size={18} color={colors.textMuted} />}
             label="At a Glance card on Tiles"
+            demo="glance"
             keywords="at a glance messages strip card tiles home slim notification reply chat"
             value={messageStrip}
             onValueChange={(on) => useUiStore.getState().setMessageStrip(on)}
@@ -1240,7 +1311,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<KeyRound size={18} color={colors.textMuted} />}
             label="Read codes from texts"
-            description="Android hides codes from notifications, so Leaf reads the text itself. Only the code is kept, for ten minutes"
+            description="Android hides them from notifications. Only the code is kept, for ten minutes"
             keywords="at a glance verification codes sms text message otp bank westpac sensitive hidden permission"
             value={smsCodes}
             onValueChange={(on) => {
@@ -1253,7 +1324,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Layers size={18} color={colors.textMuted} />}
             label="Choose apps"
-            description="Whose notifications are forwarded by Other apps, like a bank or a transit app"
+            description="Whose notifications Other apps shows, like your bank’s"
             keywords="at a glance apps forward service alerts notifications"
             value={glanceApps.length === 0 ? "None" : String(glanceApps.length)}
             onPress={() => setSheet("glanceApps")}
@@ -1262,7 +1333,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<MessageCircle size={18} color={colors.textMuted} />}
             label="Cheeky empty lines"
-            description="When the pulled-down At a Glance is empty, allow a few jokes that poke at you a little (like “very unpopular”)"
+            description="Jokes at your expense when there’s nothing to show"
             keywords="messages empty no messages jokes funny cheeky humour"
             value={cheekyEmpty}
             onValueChange={(on) => useUiStore.getState().setCheekyEmpty(on)}
@@ -1289,22 +1360,12 @@ export default function SettingsScreen() {
             onPress={confirmRestore}
           />
 
-          <Row variant="header" label="Computer" />
-          <Row
-            variant="nav"
-            icon={<Monitor size={18} color={colors.textMuted} />}
-            label="LeafDesk"
-            description="Your cards on your computer, over your home network"
-            keywords="leafdesk desktop computer pc mac windows linux pair connect sync"
-            onPress={() => router.push("/desk")}
-          />
-
           <Row variant="header" label="Advanced" />
           <Row
             variant="toggle"
             icon={<ScrollText size={18} color={colors.textMuted} />}
             label="Connection log"
-            description="Keep a log of every request Leaf makes - what it's for, where it went, how it was started, how long it took and what came back - to see what's asking for what. It stays on this phone, keys hidden"
+            description="Notes every request Leaf makes. It stays on this phone, with keys hidden"
             keywords="connection log requests network debug api http status polling endpoint advanced"
             value={connectionLog}
             onValueChange={(on) => useUiStore.getState().setConnectionLog(on)}
@@ -1321,7 +1382,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Globe size={18} color={colors.textMuted} />}
             label="Remote cards"
-            description="Let Leaf show cards that come from a server. Add them in Cards & data"
+            description="Cards from a server. Add them in Cards & data"
             keywords="remote cards server url external xml advanced developer"
             value={remoteOn}
             onValueChange={(on) => (on ? confirmRemoteCards() : useRemoteStore.getState().setEnabled(false))}
@@ -1349,6 +1410,7 @@ export default function SettingsScreen() {
             icon={<Sparkles size={18} color={colors.textMuted} />}
             label="Leaf Assistant"
             description={assistantNote}
+            demo="assistant"
             keywords="assistant ask questions voice help cards next train shopping list leaf ai llm"
             value={assistantOn}
             onValueChange={(on) => useAssistantStore.getState().setEnabled(on)}
@@ -1366,6 +1428,7 @@ export default function SettingsScreen() {
                 variant="nav"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Pull down to ask"
+            demo="pull"
                 keywords="assistant pull down swipe camera blob gesture invoke"
                 value={PULL_DOWN_OPTIONS.find((o) => o.value === assistantPullDown)?.label ?? "Off"}
                 onPress={() => setSheet("pullDown")}
@@ -1374,7 +1437,7 @@ export default function SettingsScreen() {
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Use it for Root’s search"
-                description="Tapping Root’s search bar opens Leaf Assistant instead. It answers as you type, and commands like “timer 5m” still work"
+                description="Answers as you type. Commands like “timer 5m” still work"
                 keywords="assistant replace root search bar command line instead"
                 value={assistantSearch}
                 onValueChange={(on) => useAssistantStore.getState().setReplaceSearch(on)}
@@ -1383,7 +1446,7 @@ export default function SettingsScreen() {
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Look things up without a card"
-                description="Ask about something you haven’t got a card for (“is there traffic?”, “weather in Nairobi”) and Leaf fetches the answer the way that card would - nothing is added to Root, and you can keep it as a real card afterwards. It goes online, so it runs only when you press go"
+                description="“Weather in Nairobi” works without a Weather card. It goes online, only when you press go"
                 keywords="assistant temporary lookup without card resolve missing traffic weather commute nairobi"
                 value={assistantTemp}
                 onValueChange={(on) => useAssistantStore.getState().setTempCards(on)}
@@ -1391,8 +1454,8 @@ export default function SettingsScreen() {
               <Row
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
-                label="Use data from cards that aren’t on Root"
-                description="Off: Leaf Assistant only uses the cards on Root and what you say (“next train from Claremont”, “traffic to Fremantle”), and tells you when it needs one. On: it can also read what cards that aren’t on Root left saved on this phone - your saved drive, stations, stocks. Nothing is recovered from anywhere else, and you can delete what’s archived in Settings → Root → Card data"
+                label="Use cards that aren’t on Root"
+                description="Such as the stations or stocks they left saved on this phone. Clear them in Cards & data → Card data"
                 keywords="assistant cards not on root deleted saved data archive remembered privacy card data erase"
                 value={assistantDeleted}
                 onValueChange={(on) => useAssistantStore.getState().setUseDeleted(on)}
@@ -1401,7 +1464,7 @@ export default function SettingsScreen() {
                 variant="toggle"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Speak answers to voice questions"
-                description="Tap the mic in Leaf Assistant and ask out loud: it listens on this phone only (Android 13+ with an offline speech pack - nothing is sent anywhere), and reads the answer back. Typed questions stay silent"
+                description="Your voice stays on this phone. Needs Android 13 and an offline speech pack"
                 keywords="assistant voice speak talk microphone mic listen speech text to speech read aloud"
                 value={assistantSpeaks}
                 onValueChange={(on) => useAssistantStore.getState().setSpeakReplies(on)}
@@ -1418,8 +1481,8 @@ export default function SettingsScreen() {
               <Row
                 variant="toggle"
                 icon={<Ban size={18} color={colors.textMuted} />}
-                label="Allow Leaf Assistant to search for stuff using DuckDuckGo and Wikipedia"
-                description="Instead of saying it can only work with your cards, a question Leaf Assistant can’t place is looked up on DuckDuckGo (and Wikipedia, when DuckDuckGo has nothing) and it shows what it finds - marked at the bottom as coming from an external source, since it isn’t Leaf Assistant itself answering. It goes online, only when you press go"
+                label="Search the web"
+                description="For questions your cards can’t answer. It goes online, only when you press go, and says where the answer came from"
                 keywords="assistant search stuff duckduckgo web random questions answer anything lookup untrusted"
                 value={assistantAnything}
                 onValueChange={(on) => useAssistantStore.getState().setAnswerAnything(on)}
@@ -1427,11 +1490,11 @@ export default function SettingsScreen() {
               <Row
                 variant="toggle"
                 icon={<Ban size={18} color={colors.textMuted} />}
-                label="Resolve unknown responses using NaaS"
+                label="Say no when it’s stuck"
                 description={
                   noCardOn
-                    ? "When a question can’t be resolved, the answer comes from the No card instead - the one thing here that goes online (naas.isalman.dev)"
-                    : "Needs the No card - it’s switched off (Leaf → Cards)"
+                    ? "A creative “no” from the No card. It goes online (naas.isalman.dev)"
+                    : "Needs the No card, which is switched off (Leaf → Cards)"
                 }
                 keywords="naas no card unknown unresolved fallback assistant"
                 value={naasChosen && noCardOn}
@@ -1466,7 +1529,7 @@ export default function SettingsScreen() {
           <Row
             variant="nav"
             icon={<Sparkles size={18} color={colors.textMuted} />}
-            label="Show the overview again"
+            label="Set Leaf up again"
             keywords="overview onboarding setup tour intro welcome walkthrough"
             onPress={() => router.push("/onboarding")}
           />
@@ -1474,7 +1537,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Clapperboard size={18} color={colors.textMuted} />}
             label="Demo mode"
-            description="Fake messages, a delivery, a timer, a code and a parcel, for recording clips. Music stays real. Nothing real is read or changed. A restart switches it off"
+            description="Made-up messages, parcels, timers and phone use, for screenshots. A restart switches it off"
             keywords="demo recording screenshot fake data video presentation"
             value={demoMode}
             onValueChange={setDemoMode}
@@ -1489,6 +1552,7 @@ export default function SettingsScreen() {
             </>
           ) : null}
         </Animated.ScrollView>
+      </DemoContext.Provider>
       </SettingsSearchContext.Provider>
 
       <OptionSheet
@@ -1505,6 +1569,7 @@ export default function SettingsScreen() {
         visible={sheet === "pullDown"}
         onClose={closeSheet}
         title="Pull down to ask"
+        demo="pull"
         options={PULL_DOWN_OPTIONS}
         selected={assistantPullDown}
         onSelect={(mode) => useAssistantStore.getState().setPullDownMode(mode)}
@@ -1513,6 +1578,7 @@ export default function SettingsScreen() {
         visible={sheet === "theme"}
         onClose={closeSheet}
         title="Theme"
+        demo="home"
         options={themeOptions}
         selected={theme}
         onSelect={setTheme}
@@ -1521,6 +1587,7 @@ export default function SettingsScreen() {
         visible={sheet === "accentTone"}
         onClose={closeSheet}
         title="Accent theme"
+        demo="home"
         options={ACCENT_TONE_OPTIONS}
         selected={accentTone}
         onSelect={(value) => useUiStore.getState().setAccentTone(value)}
@@ -1529,6 +1596,7 @@ export default function SettingsScreen() {
         visible={sheet === "surface"}
         onClose={closeSheet}
         title="Surface style"
+        demo="home"
         options={SURFACE_OPTIONS}
         selected={surfaceStyle}
         onSelect={setSurfaceStyle}
@@ -1537,6 +1605,7 @@ export default function SettingsScreen() {
         visible={sheet === "folderOpen"}
         onClose={closeSheet}
         title="How folders open"
+        demo="folder"
         options={FOLDER_OPEN_OPTIONS}
         selected={folderOpen}
         onSelect={(value) => useUiStore.getState().setFolderOpen(value)}
@@ -1545,6 +1614,7 @@ export default function SettingsScreen() {
         visible={sheet === "font"}
         onClose={closeSheet}
         title="Font"
+        demo="home"
         options={fontOptions}
         selected={fontFamily}
         onSelect={setFontFamily}
@@ -1553,6 +1623,7 @@ export default function SettingsScreen() {
         visible={sheet === "iconSource"}
         onClose={closeSheet}
         title="Icon style"
+        demo="home"
         options={ICON_SOURCE_OPTIONS}
         selected={iconSource}
         onSelect={(source) => {
@@ -1624,6 +1695,9 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
+  },
+  stage: {
+    marginTop: 8,
   },
   manage: {
     paddingHorizontal: 16,

@@ -183,7 +183,7 @@ export function onList(details: TitleDetails, saved: SavedTitle | null, list: Li
  */
 function PopcornBody({ card, expanded, fullscreen, header, update, openFullscreen }: WidgetBodyProps) {
   const data = card.data as PopcornData;
-  // Shared with every card: Settings → Root → Connections.
+  // Shared with every card: Settings → Cards & data → Connections.
   const apiKey = useServiceKey('tmdb');
   const titles = data.titles ?? [];
   const colors = useColors();
@@ -263,7 +263,7 @@ function PopcornBody({ card, expanded, fullscreen, header, update, openFullscree
       <View style={styles.gap}>
         {header}
         <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-          Add your TMDB key in Settings → Root → Connections (free at themoviedb.org → Settings → API), then look up anything you’re watching.
+          Add your TMDB key in Settings → Cards & data → Connections (free at themoviedb.org → Settings → API), then look up anything you’re watching.
         </Text>
       </View>
     );

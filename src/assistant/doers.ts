@@ -278,7 +278,7 @@ export function removeTitle(cardId: string, key: string) {
  */
 export async function addTitle(cardId: string, query: string, list: ListKey): Promise<{ ok: true; title: SavedTitle } | { ok: false; reason: string }> {
   const apiKey = serviceKey('tmdb');
-  if (!apiKey) return { ok: false, reason: 'Add your TMDB key in Settings → Root → Connections first.' };
+  if (!apiKey) return { ok: false, reason: 'Add your TMDB key in Settings → Cards & data → Connections first.' };
   try {
     const [hit] = await searchTitles(apiKey, query);
     if (!hit) return { ok: false, reason: `Nothing on TMDB called “${query}”.` };

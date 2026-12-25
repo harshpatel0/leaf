@@ -1,0 +1,15 @@
+# Demo phone
+
+Makes an emulator look lived in, and records the clips in `assets/showcase/` (listed in `src/showcase/clips.ts`). Everything on it is made up. Never point it at your own phone: it replaces Leaf's data.
+
+| File | What it does |
+|---|---|
+| `make-apps.py`, `apps.json` | Small stand-in apps with the names and packages of ones people use, so icon packs have something to dress |
+| `pose.py` | Fills Leaf's stores: drawers, cards, pins, a wallpaper, limits. `mmkv.py` reads and writes them |
+| `slow-build.sh` | Builds a Leaf that runs several times slower, because an emulator without a graphics card can't draw every frame. It puts the source back afterwards. Never hand this build to anyone |
+| `record.py` | Plays a script of touches (JSON, timed as in the finished clip), records it and speeds it back up |
+| `leafdesk.js` | The same for LeafDesk, in a browser with its sample data |
+
+To redo a clip: slow build, install, pose, Demo mode on, then `record.py`. Save the video and its first frame as a `.jpg` in `assets/showcase/`, and set where the camera goes in `clips.ts`. Then install a normal build.
+
+Delta Icon Pack is by Leif (CC BY-NC-ND 4.0): install it on the emulator, don't add it to the repo.

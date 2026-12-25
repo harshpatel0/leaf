@@ -164,7 +164,7 @@ const opener = (card: RootCard, patch?: Record<string, unknown>) =>
   card.id === DELETED_ID
     ? {
         type: card.type,
-        source: `From an archived ${nameOf(card.type)} card - delete it in Settings → Root → Card data`,
+        source: `From an archived ${nameOf(card.type)} card - delete it in Settings → Cards & data → Card data`,
         // Bringing the card back restores exactly what it kept.
         jump: () => focus(useRootStore.getState().addCard(card.type)),
         jumpLabel: `Bring back ${nameOf(card.type)}`,
@@ -1244,7 +1244,7 @@ function youtubeReply(query: string): Reply {
   const url = youtubeSearchUrl(query);
   return reply('youtube', `Search YouTube for “${query}”`, {
     type: 'youtube',
-    lines: ['Add a YouTube key under Settings → Root → Connections and I can list the videos here.'],
+    lines: ['Add a YouTube key under Settings → Cards & data → Connections and I can list the videos here.'],
     source: 'Opens YouTube',
     act: { label: 'Search YouTube', doneSay: 'Opened YouTube.', auto: false, closes: true, run: () => void Linking.openURL(url) },
   });

@@ -73,7 +73,7 @@ export function Chip({ label, selected = false, onPress, icon: Icon }: { label: 
 
 /**
  * The outside services a card uses, each ticked when its key is in
- * Settings → Root → Connections (shared by every card) - tap to go there.
+ * Settings → Cards & data → Connections (shared by every card) - tap to go there.
  */
 export function ConnectionsRow({ services }: { services: ServiceId[] }) {
   const colors = useColors();

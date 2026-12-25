@@ -21,6 +21,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '2.1.0',
+    date: '2026-12-26',
+    changes: [
+      { kind: 'new', text: 'A new welcome: see what Leaf does, try Leaf Assistant, then make it yours with a small phone that shows each choice as you make it. Settings → About Leaf → Take the tour.' },
+      { kind: 'new', text: 'Settings show you what they do. A small phone at the top acts out each one, in your own colours, font and icons.' },
+      { kind: 'improved', text: 'LeafDesk and Digital Wellbeing have their own places in Settings.' },
+      { kind: 'improved', text: 'Digital Wellbeing: a calmer screen when an app is paused, over your own background.' },
+      { kind: 'new', text: 'LeafDesk: notifications on your computer show who they’re from, with their buttons and replies.' },
+      { kind: 'fixed', text: 'Replying to a message keeps the keyboard up, so you can send another straight away.' },
+      { kind: 'fixed', text: 'The backgrounds that come with Leaf load again.' },
+      { kind: 'fixed', text: 'Cards on Root no longer get squashed.' },
+    ],
+  },
+  {
     version: '2.0.0',
     date: '2026-12-26',
     changes: [
@@ -686,7 +700,7 @@ export const CHANGELOG: Release[] = [
     changes: [
       { kind: 'new', text: 'Reminders are now part of To do: tap the bell beside “Add a task” to give a task a time (a quick chip or your own), and it rings as a notification then, even with Leaf closed. Your old Reminders card moves across as a “Reminders” page on To do (or becomes the To do card if you didn’t have one), and Leaf Assistant’s “remind me…” goes there too. The Reminders card is gone.' },
       { kind: 'new', text: 'Hold a tab on a card with pages or groups - To do lists, Notes pages, Commute groups - for its menu: rename it, delete it, or spin it off to a card of its own (or onto another card of the same kind).' },
-      { kind: 'new', text: 'Deleting a card is now Archiving it: its data is kept, and if you add the card again with more than one archived set, you pick which to restore (tap its name or the restore icon) or delete the ones you don’t want. Nothing archived is overwritten any more. Delete archived data for good in Settings → Root → Card data; Leaf Assistant says when it’s using an archived card’s data.' },
+      { kind: 'new', text: 'Deleting a card is now Archiving it: its data is kept, and if you add the card again with more than one archived set, you pick which to restore (tap its name or the restore icon) or delete the ones you don’t want. Nothing archived is overwritten any more. Delete archived data for good in Settings → Cards & data → Card data; Leaf Assistant says when it’s using an archived card’s data.' },
       { kind: 'new', text: 'Leaf Assistant can answer with more than one card: ask something that Calendar, To do and Weather could each answer and they all show, each with its own jump button.' },
       { kind: 'new', text: 'Leaf Assistant does more: change Settings → Root switches (“make cards compact”, “hide the pinned strip”), fold or open every card, pin and unpin cards, go to Root, Tiles or the Drawer, make a new To do list, and search YouTube with your YouTube card’s key (“videos about sourdough”).' },
       { kind: 'new', text: 'Voice for Leaf Assistant: tap the mic and ask out loud. It listens on the phone only (Android 13+ with an offline speech pack - nothing is sent anywhere), and reads the answer back. Typed questions stay silent; Settings → Leaf Assistant turns the speaking off.' },

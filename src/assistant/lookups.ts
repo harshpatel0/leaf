@@ -72,7 +72,7 @@ const unsaved = (type: WidgetType, data: Data): RootCard => ({ id: 'lookup', typ
  */
 const savedFor = (type: WidgetType): Data => (assistantUsesDeleted() ? ((useRootStore.getState().archived[type]?.[0]?.data ?? {}) as Data) : {});
 
-const USED_DELETED = 'Using what an archived card kept - delete it in Settings → Root → Card data.';
+const USED_DELETED = 'Using what an archived card kept - delete it in Settings → Cards & data → Card data.';
 /** The Tavily key, when the Web Search card hasn't been switched off (Leaf → Cards) - it's that card's connection. */
 const webSearchKey = () => (isWidgetEnabled('websearch') ? serviceKey('tavily') : null);
 

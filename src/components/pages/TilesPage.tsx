@@ -179,7 +179,7 @@ export function TilesPage() {
   // Coming back to Leaf (or the page remounting) after a long time away - say from opening an app
   // off the tray: the shelf's state is split between the shared progress (what's drawn) and this
   // component's own flags, and either can be the one that got reset. If either says it was up, it
-  // was up: put both back, so no swipe down and up is needed to wake it. (Settings → Remember pull out drawer state; off, it
+  // was up: put both back, so no swipe down and up is needed to wake it. (Settings → Keep them out once pulled up; off, it
   // comes back tucked away instead.)
   useEffect(() => {
     const restore = () => {
@@ -246,7 +246,7 @@ export function TilesPage() {
   }, [trayMode, setTray]);
 
   // Changing page - arriving on Tiles from Root, the Drawer or Back, or leaving it - tucks the pinned tiles away, so they never
-  // sit up by themselves (and the cards over the other pages fold back out); with "Remember pull out drawer state" on they stay as
+  // sit up by themselves (and the cards over the other pages fold back out); with "Keep them out once pulled up" on they stay as
   // they were instead. Either way a tile being dragged over from the Drawer brings the tray up: it needs it to be dropped onto.
   useEffect(
     () =>
@@ -271,7 +271,7 @@ export function TilesPage() {
   useEffect(() => {
     if (!trayOpen) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      // On another page (the tray stays up there with "Remember pull out drawer state"): Back is the pager's.
+      // On another page (the tray stays up there with "Keep them out once pulled up"): Back is the pager's.
       // With another screen over home (Settings...), it's that screen's.
       if (!navigation.isFocused() || useUiStore.getState().currentPage !== PageId.Tiles) return false;
       setTray(false);

@@ -12,7 +12,7 @@ import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 
 /**
- * Settings → Root → Connections: one key per outside service, shared by
+ * Settings → Cards & data → Connections: one key per outside service, shared by
  * every card that uses it. Each says which cards (or Background) use it and for what.
  */
 export function ConnectionsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {

@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import * as IntentLauncher from 'expo-intent-launcher';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { Accessibility, Plus, Timer, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -17,6 +17,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useResolvedAppIcon } from '@/hooks/useResolvedAppIcon';
 import { isWellbeingAccessEnabled, openAccessibilitySettings } from '@/native/apps';
 import { hasUsageAccess } from '@/native/usageStats';
+import { DemoStage } from '@/showcase/DemoStage';
 import { ProgressFill } from '@/ui/ProgressFill';
 import { Row } from '@/ui/Row';
 import { PressableSurface, Surface } from '@/ui/Surface';
@@ -34,6 +35,7 @@ export default function WellbeingScreen() {
   const enabled = useWellbeingStore((state) => state.enabled);
   const limits = useWellbeingStore((state) => state.limits);
   const packages = Object.keys(limits);
+  const focused = useIsFocused();
   const [usageAccess, setUsageAccess] = useState(false);
   const [limiterAccess, setLimiterAccess] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -61,11 +63,12 @@ export default function WellbeingScreen() {
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: BOTTOM_BAR_SPACE }}>
+        {packages.length === 0 ? <DemoStage demo="pause" height={280} playing={focused && !picking && editing === null} /> : null}
         <Row
           variant="toggle"
           icon={<Timer size={18} color={colors.textMuted} />}
           label="App limits"
-          description="Gentle makes you pause before an app opens, every time, with no limit. Strict stops an app once you've used its daily limit, then opens it for a few minutes at a time, once every 30"
+          description="Gentle has you pause before an app opens. Strict stops it at your daily limit, then allows a few minutes every half hour"
           value={enabled}
           onValueChange={(on) => useWellbeingStore.getState().setEnabled(on)}
         />
@@ -83,7 +86,7 @@ export default function WellbeingScreen() {
           variant="nav"
           icon={<Accessibility size={18} color={limiterAccess ? colors.accent : colors.textMuted} />}
           label="Limiter access"
-          description="Switch Leaf Digital Wellbeing on under Accessibility. It only sees which app just opened, never what's on screen"
+          description="Under Accessibility. It only sees which app just opened, never what’s on screen"
           value={limiterAccess ? 'On' : 'Turn on'}
           onPress={openAccessibilitySettings}
         />

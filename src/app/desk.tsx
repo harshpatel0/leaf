@@ -1,8 +1,8 @@
 import { ActivityAction, startActivityAsync } from 'expo-intent-launcher';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { Monitor, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BOTTOM_BAR_SPACE } from '@/consts/layout';
@@ -14,6 +14,7 @@ import { useOnReturn } from '@/hooks/useOnReturn';
 import { hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
 import { allowDeskFiles, askDeskNearby, cancelDeskPairing, checkDeskNearby, pairDesk, setDeskCable, setDeskMay, setDeskNearby, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
 import { hasNotificationAccess } from '@/native/notifications';
+import { Clip } from '@/showcase/Clip';
 import { Row } from '@/ui/Row';
 import { PressableSurface, Surface } from '@/ui/Surface';
 
@@ -39,6 +40,8 @@ export default function DeskScreen() {
   /** The scanned code that has been dealt with, so it isn't offered again. */
   const [usedCode, setUsedCode] = useState<string | null>(null);
   const scanned = params.k && params.s && params.s !== usedCode ? { version: params.v, key: params.k, secret: params.s } : null;
+  const focused = useIsFocused();
+  const { width } = useWindowDimensions();
   const faint = { fontFamily: fonts.regular, color: colors.textMuted };
 
   // Leaving this screen ends pairing, so a computer can't slip in later.
@@ -97,6 +100,15 @@ export default function DeskScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        {/* What it is, until there's a computer paired and you know. */}
+        {computers.length === 0 && !scanned ? (
+          <>
+            <View style={styles.clip}>
+              <Clip id="desk" playing={focused} viewWidth={width} viewHeight={Math.round(width * 0.62)} />
+            </View>
+            <Text style={[styles.lead, { fontFamily: fonts.medium, color: colors.text }]}>Your cards, chats, photos and files, on your computer.</Text>
+          </>
+        ) : null}
         {scanned ? (
           <Surface material="inset" radius={20} style={styles.panel}>
             <Text style={[styles.heading, { fontFamily: fonts.bold, color: colors.text }]}>Pair this computer?</Text>
@@ -237,6 +249,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 28 },
   close: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   content: { paddingHorizontal: 16, paddingBottom: BOTTOM_BAR_SPACE, gap: 14 },
+  clip: { marginHorizontal: -16 },
+  lead: { fontSize: 18, lineHeight: 24 },
   panel: { padding: 18, gap: 12 },
   computer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   heading: { fontSize: 18 },
