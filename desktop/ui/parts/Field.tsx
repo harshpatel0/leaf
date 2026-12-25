@@ -10,13 +10,17 @@ interface Props {
   placeholder: string;
   label: string;
   width?: number;
+  /** Starts with the keys, and with this much of it selected. */
+  select?: [number, number];
 }
 
-export function Field({ value, onChange, onEnter, placeholder, label, width }: Props) {
+export function Field({ value, onChange, onEnter, placeholder, label, width, select }: Props) {
   const colors = useColors();
   const fonts = useFontFamily();
   return (
     <TextInput
+      autoFocus={select !== undefined}
+      onFocus={select && ((event) => (event.target as unknown as HTMLInputElement).setSelectionRange(...select))}
       value={value}
       onChangeText={onChange}
       onSubmitEditing={onEnter}

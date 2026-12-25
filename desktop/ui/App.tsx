@@ -18,6 +18,7 @@ import { FEATURES } from './features';
 import { start, useLink } from './link/link';
 import { Main } from './Main';
 import { Asking } from './parts/Asking';
+import { AskName } from './parts/AskName';
 import { loadFont } from './parts/fonts';
 import { MenuHost } from './parts/Menu';
 import { PickTime } from './parts/PickTime';
@@ -53,6 +54,7 @@ export function App() {
               <Settings />
               <PortalHost />
               <PickTime />
+              <AskName />
               <Asking />
               <MenuHost />
               <Notice />

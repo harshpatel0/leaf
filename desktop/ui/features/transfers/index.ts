@@ -28,10 +28,12 @@ export const isGoing = ({ state }: Transfer): boolean => state === 'waiting' || 
 
 export const clearFinished = (): void => useTransfers.setState(({ list }) => ({ list: list.filter(isGoing) }));
 
-/** Sends files to a folder on the phone, or its downloads: ones you're asked to choose, or that you dropped on the window. */
-export function sendFiles(from: 'chosen' | 'dropped', folder?: string): void {
+const SEND = { chosen: 'send_files', dropped: 'send_dropped', copied: 'send_copied' } as const;
+
+/** Sends files to a folder on the phone, or its downloads: ones you're asked to choose, that you dropped on the window, or that you copied on this computer. */
+export function sendFiles(from: keyof typeof SEND, folder?: string): void {
   const { phone } = useLink.getState();
-  if (phone) host.call(from === 'chosen' ? 'send_files' : 'send_dropped', { phone, folder }).catch(problem);
+  if (phone) host.call(SEND[from], { phone, folder }).catch(problem);
 }
 
 /** Files on their way, either direction. Photos and Files both use it. */

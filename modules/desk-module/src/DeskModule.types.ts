@@ -2,7 +2,7 @@
  * `edit`: change cards. `notifications`: see and answer them. `clipboard`: share what's copied, both ways. `photos`: see and
  * copy photos and videos. `files`: look through, copy and add files. `keys`: have the keys from Settings → Connections.
  */
-export type DeskPermission = 'edit' | 'notifications' | 'clipboard' | 'photos' | 'files' | 'keys';
+export type DeskPermission = 'edit' | 'notifications' | 'clipboard' | 'photos' | 'files' | 'organise' | 'keys';
 
 /** Your answer to using photos and files, on top of the permission: `none` until a computer first tries. All but `always` are forgotten when LeafDesk turns off. */
 export type DeskFilesAnswer = 'none' | 'asking' | 'yes' | 'always' | 'no';

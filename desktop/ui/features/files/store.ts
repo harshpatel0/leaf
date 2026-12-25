@@ -123,7 +123,7 @@ export async function loadRecent(): Promise<void> {
 }
 
 /** Where things sent to the phone go: the folder that's open. */
-export const sendHere = (from: 'chosen' | 'dropped'): void => {
+export const sendHere = (from: 'chosen' | 'dropped' | 'copied'): void => {
   const { path } = useFiles.getState();
   sendFiles(from, path === RECENT ? undefined : path || undefined);
 };

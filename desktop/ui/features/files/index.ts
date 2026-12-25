@@ -3,6 +3,7 @@ import { FolderOpen } from 'lucide-react-native';
 import type { WindowFeature } from '../../link/feature';
 import { may, tell } from '../../link/link';
 
+import { letGo } from './change';
 import { Files } from './Files';
 import { RecentFiles } from './RecentFiles';
 import { forget, refresh, sendHere, useFiles } from './store';
@@ -29,7 +30,10 @@ export const files: WindowFeature = {
       if (file.toPhone && file.state === 'done' && useFiles.getState().items) refresh();
     },
   },
-  gone: forget,
+  gone: () => {
+    forget();
+    letGo();
+  },
   allowed: (permissions) => {
     if (!permissions.includes('files')) forget();
   },

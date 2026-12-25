@@ -161,6 +161,10 @@ Moving a file is between the Rust core and the phone's native code. It never pas
 - The window can't name a file on the computer. You choose them in the system's own dialog or drop them on the window, and what comes from the phone goes to `Downloads/LeafDesk`. What you chose to copy goes to `Copied` in there and onto the clipboard, and is never deleted, as a video editor goes on using a file from where it was. LeafDesk's own settings (`link/prefs.ts`) say which of the two is the usual one.
 - `modules/desk-module`: `DeskTransfers.kt` moves files, `DeskFolder.kt` and `DeskPhotos.kt` are where they come from, and `DeskShare.kt` joins those up and checks permissions. On the computer it's `core/src/transfers.rs`.
 
+### Changing files
+
+`change` makes folders, renames, moves, copies and deletes, with the `organise` permission as well as `files` (off until you allow it on the phone). `DeskFolder.kt` does it: only within shared storage, never the whole of it or `Android` itself, and nothing is ever replaced (a taken name gets a number; a rename to one is refused). All of a request's paths are checked before any is touched. Android has no bin for files, so what's deleted is gone, and LeafDesk asks first. In the window, what's cut or copied is held in `files/change.ts` until you go to another window; pasting without that sends the files on the computer's clipboard.
+
 ### Playing and showing
 
 Pictures and videos have addresses of LeafDesk's own (`leaf://localhost/…`, `scheme.rs`). The player asks for a video a part at a time, and so does LeafDesk (`part`), so it plays while it's still on the phone and nothing is saved. Whether it can play depends on the system: HEVC, which many phones record in, often needs a codec on Windows. Copying the video always works.

@@ -131,6 +131,8 @@ export interface Commands {
   send_files: (args: { phone: string; folder?: string }) => void;
   /** Sends what was last dropped on the window. */
   send_dropped: (args: { phone: string; folder?: string }) => void;
+  /** Sends the files on this computer's clipboard. Fails when there are none. */
+  send_copied: (args: { phone: string; folder?: string }) => void;
   stop_file: (args: { id: number }) => void;
   /** Shows a file that came from the phone, in the file manager. */
   show_file: (args: { id: number }) => void;

@@ -1,4 +1,4 @@
-import { ArrowDownUp, ArrowLeft, ArrowRight, ArrowUp, LayoutGrid, List, RefreshCw, Search, Upload } from 'lucide-react-native';
+import { ArrowDownUp, ArrowLeft, ArrowRight, ArrowUp, ClipboardPaste, FolderPlus, LayoutGrid, List, RefreshCw, Search, Upload } from 'lucide-react-native';
 import { Fragment } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { IconButton } from '../../parts/IconButton';
 import { openMenu } from '../../parts/Menu';
 import { useInset } from '../../parts/Plate';
 
+import { newFolder, paste, useHeld } from './change';
 import { goBack, goForward, openFolder, parentOf, RECENT, refresh, sendHere, useFiles, useFilesLook, type SortBy } from './store';
 
 const SORTS: { by: SortBy; label: string }[] = [
@@ -27,6 +28,7 @@ export function Toolbar({ wide }: { wide: boolean }) {
   const fonts = useFontFamily();
   const { path, back, forward, search } = useFiles();
   const { sort, grid } = useFilesLook();
+  const { held } = useHeld();
   const parent = parentOf(path);
   const searching = (
     <View style={[styles.search, { backgroundColor: inset }]}>
@@ -53,6 +55,8 @@ export function Toolbar({ wide }: { wide: boolean }) {
         <IconButton Icon={RefreshCw} label="Refresh" onPress={refresh} />
         <IconButton Icon={ArrowDownUp} label="Sort" onPress={(event) => openMenu(event, SORTS.map(({ by, label }) => ({ label, chosen: by === sort, onPress: () => sortBy(by) })))} />
         <IconButton Icon={grid ? List : LayoutGrid} label={grid ? 'Show as a list' : 'Show as a grid'} onPress={() => useFilesLook.setState({ grid: !grid })} />
+        {path === RECENT ? null : <IconButton Icon={FolderPlus} label="New folder" onPress={newFolder} />}
+        {held && path !== RECENT ? <IconButton on Icon={ClipboardPaste} label={`${held.cut ? 'Move' : 'Copy'} ${held.paths.length === 1 ? 'it' : `${held.paths.length} items`} here`} onPress={paste} /> : null}
         <IconButton Icon={Upload} label={path && path !== RECENT ? 'Send files here' : 'Send files to Downloads'} onPress={() => sendHere('chosen')} />
       </View>
       {wide ? null : searching}

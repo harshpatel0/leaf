@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { Surface } from '@/ui/Surface';
 
 import { Button } from './Button';
+import { asks } from './mouse';
 import { Faint, Title } from './Words';
 
 interface Question {
@@ -23,7 +24,7 @@ export function Asking() {
   if (!question) return null;
   const main = question.buttons.findLastIndex((button) => button.style !== 'cancel');
   return (
-    <View style={styles.over} aria-modal accessibilityRole="alert">
+    <View style={styles.over} aria-modal accessibilityRole="alert" {...asks}>
       <Surface material="sheet" radius={26} style={styles.box}>
         <Title>{question.title}</Title>
         {question.message ? <Faint>{question.message}</Faint> : null}

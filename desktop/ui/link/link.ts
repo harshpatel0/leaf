@@ -52,11 +52,11 @@ const ANSWER_WITHIN = 30_000;
 const asked = new Map<string, (reply: Extract<ToDesk, { t: 'reply' }>) => void>();
 
 /** Asks the phone something. Fails with words for a person when it won't answer. */
-export async function ask<Q extends keyof DeskQuestions>(what: Q, details: DeskQuestions[Q]['with']): Promise<DeskQuestions[Q]['gives']> {
+export async function ask<Q extends keyof DeskQuestions>(what: Q, details: DeskQuestions[Q]['with'], within = ANSWER_WITHIN): Promise<DeskQuestions[Q]['gives']> {
   const id = crypto.randomUUID();
   const reply = new Promise<Extract<ToDesk, { t: 'reply' }>>((resolve) => {
     asked.set(id, resolve);
-    setTimeout(() => resolve({ t: 'reply', id, ok: false, message: 'Your phone didn’t answer' }), ANSWER_WITHIN);
+    setTimeout(() => resolve({ t: 'reply', id, ok: false, message: 'Your phone didn’t answer' }), within);
   });
   try {
     const sent = await send({ t: 'ask', id, what, ...details } as DeskAsk).catch((e: unknown) => {

@@ -19,12 +19,16 @@ export const pressed = (press: (event: Mouse) => void) => (event: unknown) => pr
 
 export const elementOf = (ref: RefObject<View | null>): HTMLElement | null => ref.current as unknown as HTMLElement | null;
 
+/** Marks a question over the window: until it's answered, `useKeys` hears nothing. */
+export const asks = { dataSet: { asks: '' } } as object;
+
 /** Keys, while this is on screen and nobody is typing. Return true when it was one of yours. */
 export function useKeys(press: (event: KeyboardEvent) => boolean, on = true): void {
   useEffect(() => {
     if (!on) return;
     const heard = (event: KeyboardEvent) => {
       const { target } = event;
+      if (document.querySelector('[data-asks]')) return;
       if (event.defaultPrevented || (target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       if (press(event)) event.preventDefault();
     };

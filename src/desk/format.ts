@@ -143,6 +143,11 @@ export interface DeskQuestions {
   folder: { with: { path: string }; gives: { items: DeskFile[]; more: boolean } };
   /** Files added or changed lately, newest first, each with its path. Not photos or videos. */
   recent: { with: object; gives: (DeskFile & { path: string })[] };
+  /**
+   * Moves files about, with the `organise` permission as well as `files`. Paths are as in `folder`; `path` with a new folder is where it goes. Gives where
+   * they are now. Nothing's ever replaced: one whose name is taken gets a number after it. What's deleted is gone for good.
+   */
+  change: { with: DeskChangeFiles; gives: string[] };
   /** Up to `length` bytes of a video or sound from `from`, for playing it while it's still on the phone. `size`: of all of it. */
   part: { with: DeskFileRef & { from: number; length: number }; gives: DeskBytes & { size: number } };
   /** A picture Leaf made or saved itself, by the `file://` address in something it sent: an app's icon, a song's cover. */
@@ -160,6 +165,8 @@ export interface DeskQuestions {
   /** A picture from a `kit` card's source, in base64. */
   cardPicture: { with: { card: string; src: string }; gives: string };
 }
+
+export type DeskChangeFiles = { do: 'folder'; path: string; name: string } | { do: 'rename'; path: string; name: string } | { do: 'move'; paths: string[]; to: string } | { do: 'copy'; paths: string[]; to: string } | { do: 'delete'; paths: string[] };
 
 /** A file on the phone. */
 export type DeskFileRef = { photo: string } | { path: string };

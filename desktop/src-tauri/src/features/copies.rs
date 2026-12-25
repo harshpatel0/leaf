@@ -109,6 +109,12 @@ impl Copies {
         shared.clipboard.set_text(text)
     }
 
+    /// Files on this computer's clipboard, if that's what's there.
+    pub fn files(&self) -> Vec<PathBuf> {
+        let found = self.lock().clipboard.get_files().unwrap_or_default();
+        found.iter().filter_map(|name| from_clipboard(name)).collect()
+    }
+
     /// Puts files on this computer's clipboard, to paste. You asked for this here, so it's not a matter of sharing.
     pub fn put_files(&self, paths: &[PathBuf]) -> Outcome<()> {
         let files: Vec<String> = paths.iter().filter_map(|p| for_clipboard(p)).collect();
@@ -126,6 +132,11 @@ fn for_clipboard(path: &Path) -> Option<String> {
     } else {
         path.to_str().map(Into::into)
     }
+}
+
+/// The other way.
+fn from_clipboard(name: &str) -> Option<PathBuf> {
+    if name.starts_with("file:") { url::Url::parse(name.trim()).ok()?.to_file_path().ok() } else { Some(PathBuf::from(name)) }
 }
 
 /// Whether to pass on what's copied on this computer.

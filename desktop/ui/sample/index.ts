@@ -1,4 +1,4 @@
-import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
+import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
 import type { Commands, Guard, Host, HostEvent, Transfer } from '../link/host';
 
@@ -14,7 +14,7 @@ const cards = new Map([...KIT_CARDS, ...CARDS].map((card) => [card.id, card]));
 let order = [...cards.keys()];
 let notifications = NOTIFICATIONS;
 let look = LOOK;
-let may: DeskPermission[] = ['edit', 'notifications', 'clipboard', 'photos', 'files', 'keys'];
+let may: DeskPermission[] = ['edit', 'notifications', 'clipboard', 'photos', 'files', 'organise', 'keys'];
 /** Whether you've said on the phone that files may be used. */
 let filesAllowed = true;
 let paired = !globalThis.location?.search.includes('unpaired');
@@ -23,7 +23,7 @@ let fast = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], links: [] as string[], sharing: false, kept: null as string | null };
+const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], changes: [] as DeskChangeFiles[], links: [] as string[], sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
@@ -83,6 +83,8 @@ function answerTo(asked: Ask): unknown {
       return asked.question.includes('weather') ? { ...SAID, say: 'It’s 31° and mostly clear in Perth.', card: 'sample_weather', cardLabel: 'Open weather' } : asked.question.includes('milk') ? { ...SAID, say: 'Add “milk” to your list?', offers: [{ id: 'milk', label: 'Add it' }] } : null;
     case 'accept':
       return { ...SAID, say: 'Added.' };
+    case 'change':
+      return change(asked);
     case 'folder':
       return { items: FOLDERS[asked.path] ?? [], more: false };
     case 'card':
@@ -90,6 +92,36 @@ function answerTo(asked: Ask): unknown {
     case 'cardPicture':
       return cardPicture;
   }
+}
+
+/** Moves files about in the made-up phone, as DeskFolder.kt does in a real one. */
+function change(asked: DeskChangeFiles): string[] {
+  const split = (path: string) => ({ within: path.split('/').slice(0, -1).join('/'), name: path.split('/').at(-1) ?? '' });
+  const inside = (path: string) => (FOLDERS[path] ??= []);
+  const join = (to: string, name: string) => (to ? `${to}/${name}` : name);
+  const take = (path: string) => inside(split(path).within).find((f) => f.name === split(path).name);
+  const drop = (path: string) => void (FOLDERS[split(path).within] = inside(split(path).within).filter((f) => f.name !== split(path).name));
+  const put = (to: string, name: string, like: DeskFile) => {
+    const [, stem, end] = /^(.+?)(\.[^.]*)?$/.exec(name) ?? ['', name, ''];
+    let free = name;
+    for (let n = 1; inside(to).some((f) => f.name === free); n++) free = `${stem} (${n})${end ?? ''}`;
+    FOLDERS[to] = [...inside(to), { ...like, name: free }];
+    return join(to, free);
+  };
+  done.changes.push(asked);
+  if (asked.do === 'folder' || asked.do === 'rename') {
+    const within = asked.do === 'folder' ? asked.path : split(asked.path).within;
+    if (inside(within).some((f) => f.name === asked.name)) throw new Error('There’s already something with that name');
+    const old = asked.do === 'rename' ? take(asked.path) : undefined;
+    if (old) drop(asked.path);
+    return [put(within, asked.name, old ?? { name: asked.name, folder: true, size: 0, time: Date.now() })];
+  }
+  return asked.paths.flatMap((path) => {
+    const file = take(path);
+    if (!file) throw new Error('That’s no longer on your phone');
+    if (asked.do !== 'copy') drop(path);
+    return asked.do === 'delete' ? [] : [put(asked.to, file.name, file)];
+  });
 }
 
 let transfers = 0;
@@ -250,6 +282,10 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   send_dropped: ({ folder }) => {
     done.files.push({ from: 'dropped', to: folder });
     move({ name: 'Playlist.m3u', size: 9_000, toPhone: true });
+  },
+  send_copied: ({ folder }) => {
+    done.files.push({ from: 'copied', to: folder });
+    move({ name: 'From the computer.docx', size: 40_000, toPhone: true });
   },
   stop_file: () => {},
   show_file: () => {},

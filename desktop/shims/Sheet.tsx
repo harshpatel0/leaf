@@ -5,6 +5,7 @@ import { X } from 'lucide-react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { asks } from '../ui/parts/mouse';
 import { Portal } from './Portal';
 import { SurfaceFill } from '@/ui/Surface';
 
@@ -36,7 +37,7 @@ export function Sheet({ visible, onClose, title, children }: Props) {
     <Portal>
       <View style={styles.over}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim }]} />
-        <View style={[styles.panel, { maxHeight: height * 0.84 }]} aria-modal>
+        <View style={[styles.panel, { maxHeight: height * 0.84 }]} aria-modal {...asks}>
           <SurfaceFill material="sheet" />
           <View style={styles.top}>
             <Text style={[styles.title, { color: colors.text, fontFamily: fonts.bold }]}>{title}</Text>

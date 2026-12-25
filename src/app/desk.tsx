@@ -212,10 +212,12 @@ const PERMISSIONS: { id: DeskPermission; label: string; description: string }[] 
   { id: 'keys', label: 'Keys for services', description: 'Popcorn, Traffic and others use your keys from Connections. They’re kept in the computer’s own password store' },
   { id: 'photos', label: 'Photos', description: 'See and copy them. Your phone asks you each time, unless you always allow it' },
   { id: 'files', label: 'Files', description: 'Look through them, copy them and add more. Your phone asks for this too' },
+  { id: 'organise', label: 'Change files', description: 'Rename, move, copy and delete them, and make folders. What’s deleted can’t be brought back' },
 ];
 
 function Permissions({ may, onChange }: { may: DeskPermission[]; onChange: (may: DeskPermission[]) => void }) {
-  return PERMISSIONS.map(({ id, label, description }) => (
+  // Nothing to change without files.
+  return PERMISSIONS.filter(({ id }) => id !== 'organise' || may.includes('files')).map(({ id, label, description }) => (
     <Row key={id} variant="toggle" label={label} description={description} value={may.includes(id)} onValueChange={(on) => onChange(on ? [...may, id] : may.filter((p) => p !== id))} />
   ));
 }

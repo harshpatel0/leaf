@@ -61,6 +61,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             files::copy_files,
             files::send_files,
             files::send_dropped,
+            files::send_copied,
             files::stop_file,
             files::show_file,
         ])

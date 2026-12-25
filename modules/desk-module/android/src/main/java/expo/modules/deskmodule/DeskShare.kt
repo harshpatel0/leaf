@@ -15,6 +15,7 @@ import java.util.concurrent.Executors
 /** What a computer has to be allowed for each. */
 private const val PHOTOS = "photos"
 private const val FILES = "files"
+private const val ORGANISE = "organise"
 
 /** Of a video at a time. LeafDesk asks for no more (scheme.rs). */
 private const val PART = 1024 * 1024
@@ -30,9 +31,9 @@ private const val SLOW_MOST = 40_000
  */
 class DeskShare(private val context: Context, private val line: DeskLine, private val fast: () -> Boolean, private val may: () -> List<String>, private val sure: () -> Boolean, private val confirm: () -> Unit) : Closeable {
   private val photos = DeskPhotos(context)
-  private val folder = DeskFolder(Environment.getExternalStorageDirectory()) { file ->
-    // So it shows up in galleries and file apps at once.
-    MediaScannerConnection.scanFile(context, arrayOf(file.path), null, null)
+  private val folder = DeskFolder(Environment.getExternalStorageDirectory()) { files ->
+    // So galleries and file apps know at once.
+    MediaScannerConnection.scanFile(context, files.map { it.path }.toTypedArray(), null, null)
   }
   private val worker = Executors.newFixedThreadPool(3)
 
@@ -53,6 +54,7 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
     },
     "folder" to { asked -> allow(FILES); folder.list(asked.optString("path")) },
     "recent" to { _ -> allow(FILES); recent() },
+    "change" to { asked -> allow(ORGANISE); allow(FILES); change(asked) },
     "part" to { asked -> part(asked) },
     // Leaf's own, so not a matter of files: see DeskPictures.
     "image" to { asked -> pictures.read(asked.optString("uri")).also { if (it.optString("data").length > SLOW_MOST) hurry() } },
@@ -64,6 +66,20 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
   private fun recent(): JSONArray {
     val shown = photos.recentFiles().mapNotNull { file -> folder.describe(file) }
     return JSONArray(shown.take(RECENT))
+  }
+
+  /** Moving files about. Gives where they are now. */
+  private fun change(asked: JSONObject): JSONArray {
+    val paths = asked.optJSONArray("paths")?.let { given -> List(given.length()) { given.getString(it) } }.orEmpty()
+    val (path, name, to) = listOf("path", "name", "to").map { asked.optString(it) }
+    return JSONArray(when (asked.optString("do")) {
+      "folder" -> listOf(folder.makeFolder(path, name))
+      "rename" -> listOf(folder.rename(path, name))
+      "move" -> folder.move(paths, to)
+      "copy" -> folder.copy(paths, to)
+      "delete" -> folder.delete(paths).let { emptyList<String>() }
+      else -> throw DeskRefusal("Update Leaf to do that")
+    })
   }
 
   /** Part of a video or sound, for playing it from here. */

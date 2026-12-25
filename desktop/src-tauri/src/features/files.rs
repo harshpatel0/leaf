@@ -1,5 +1,5 @@
-//! Files to and from the phone. The window never names a file on this computer: it's chosen in the system's own dialog, or
-//! dropped on the window, and what comes from the phone goes to a LeafDesk folder in Downloads.
+//! Files to and from the phone. The window never names a file on this computer: it's chosen in the system's own dialog, dropped
+//! on the window or copied, and what comes from the phone goes to a LeafDesk folder in Downloads.
 
 use std::{path::PathBuf, sync::Mutex};
 
@@ -84,6 +84,20 @@ pub async fn send_files(app: AppHandle, state: State<'_, Started>, phone: String
 pub fn send_dropped(state: State<Started>, dropped: State<Dropped>, phone: &str, folder: Option<String>) -> Result<(), String> {
     let paths = std::mem::take(&mut *dropped.0.lock().unwrap_or_else(|e| e.into_inner()));
     send(&state, phone, paths, folder)
+}
+
+/// Sends the files on this computer's clipboard: you pasted them into a folder of the phone's.
+#[tauri::command]
+pub fn send_copied(state: State<Started>, phone: &str, folder: Option<String>) -> Result<(), String> {
+    let copied = running(&state)?.copies.as_ref().map(|copies| copies.files()).unwrap_or_default();
+    if copied.is_empty() {
+        return Err("There’s nothing to paste".into());
+    }
+    let files: Vec<PathBuf> = copied.into_iter().filter(|path| path.is_file()).collect();
+    if files.is_empty() {
+        return Err("LeafDesk can’t send whole folders yet. Copy the files in it instead".into());
+    }
+    send(&state, phone, files, folder)
 }
 
 #[tauri::command]
