@@ -185,6 +185,7 @@ Every paired computer sees cards and phone status. The rest is switched on for e
 | `keys` | Having your keys for services, for cards that need one | Off |
 | `photos` | Seeing and copying photos and videos | Off |
 | `files` | Looking through files, copying them and adding more. Not changing or deleting | Off |
+| `organise` | Renaming, moving, copying and deleting files, and making folders. Only along with `files` | Off |
 
 Photos and files also need a yes on the phone each time LeafDesk is turned on, unless you choose **Always allow** for that computer, on the phone. The first time a computer asks for either, it's refused and the phone shows a notification that leads to the question. Once you've said no, the computer can't ask again; you can change your mind on the LeafDesk screen. Leaf also needs Android's access to all files.
 
