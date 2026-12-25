@@ -2,7 +2,7 @@
 
 A desktop companion for Leaf, modelled on Blloc's BllocDesk.
 
-**Status, 25 December 2026: being built, on the `leafdesk` branch.** This is the plan as it was. What the code does is in [LEAFDESK_PROTOCOL.md](LEAFDESK_PROTOCOL.md), which is right where the two differ.
+**Status, 26 December 2026: built, and part of Leaf 2.0.0.** What's left is in [LEAFDESK_NOTES.md](LEAFDESK_NOTES.md). This is the plan as it was. What the code does is in [LEAFDESK_PROTOCOL.md](LEAFDESK_PROTOCOL.md), which is right where the two differ.
 
 - **Built, over WiFi or a USB cable, and Bluetooth for small things:** pairing, cards, notifications, clipboard, phone status, photos and albums, playing videos, a file explorer, Leaf Assistant, and Leaf's look with its wallpaper.
 - **Bluetooth differs from the plan:** the phone advertises, under a name that keeps changing, and the computer listens. Windows, macOS and Linux can all do that half. Android waking Leaf when a computer is near (CompanionDeviceManager) isn't built.

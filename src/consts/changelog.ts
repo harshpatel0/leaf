@@ -21,6 +21,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '2.0.0',
+    date: '2026-12-26',
+    changes: [
+      { kind: 'new', text: 'LeafDesk: Leaf on your computer. Use your cards and pinned cards, see At a Glance, and answer notifications there. It’s off until you pair a computer in Settings → Backup & advanced → LeafDesk.' },
+      { kind: 'new', text: 'LeafDesk: look through your phone’s photos, videos and files, copy them either way, and share what you copy. You choose what each computer may do.' },
+      { kind: 'new', text: 'LeafDesk: see and use your phone’s screen, open its apps, or have a desktop beside it. This needs USB debugging.' },
+      { kind: 'new', text: 'LeafDesk connects over WiFi or a USB cable, and by Bluetooth for small things. What Leaf sends it is encrypted.' },
+      { kind: 'new', text: 'Once a computer is paired, turn LeafDesk on or off from the Leaf menu.' },
+      { kind: 'new', text: 'Search when adding a card.' },
+      { kind: 'new', text: 'App cards: uninstall an app from where you trust it. Its cards go with it.' },
+      { kind: 'improved', text: 'Converter: many more currencies to choose from, with the popular ones first.' },
+    ],
+  },
+  {
     version: '1.17.1',
     date: '2026-12-25',
     changes: [
