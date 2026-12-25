@@ -20,27 +20,24 @@ Each part below is marked as **decided** (what was asked for) or **suggested** (
 
 ## Where LeafDesk is
 
-What its session says it has, on 25 December 2026. It's on the `leafdesk` branch but not committed, and I haven't seen the code.
+As of `2c23f64` on the local `leafdesk` branch, 25 December 2026. Its own account is in `LEAFDESK_PROTOCOL.md`, under Cards from outside Leaf.
 
 | Part | State |
 |---|---|
-| Drawing custom cards with `RemoteWidget.tsx`, `Parts.tsx`, `answers.ts` and `places.ts` as they are | Working in a browser with a made-up phone |
-| Asking the phone: `ask` with `card` or `cardPicture`, answered in JS, by card id | Built. Only `render`, `page`, `more`, `options` and `event`, and `event` needs `edit` |
-| Asking servers directly, in Rust | Built, tried on small local servers |
-| Falling back to the phone | Built, but its test hasn't passed yet |
-| Access keys on a computer | Not built. Cards with a key go through the phone |
+| Built-in cards as data | As before. An unused XML version of three is on `leafdesk-builtin-xml` |
+| Drawing custom cards with Leaf's own code | Working in a browser with a made-up phone |
+| Asking the phone, by card id | Built (`src/desk/cards/external.ts`) |
+| Asking servers directly, then through the phone, with the same event id | Built, and tried in the browser |
+| Access keys on a computer | **Not built.** Decided since: see below. Until then, cards with a key go through the phone |
 | Any of it on a real phone | Not tried. Android may pause JS timers in the background, so Leaf's own time limits may not run |
 
-**It differs from this plan in two ways.** After a direct tap, the computer sends the phone only the new `state`, and any changed settings as an `edit`, instead of the whole answer. And a server that can't be reached is left for 10 minutes before it's asked directly again.
+**It differs from this plan in one way.** After a direct tap, the computer sends the phone the new `state` and any changed settings, not the whole answer. The phone marks the card outdated and asks again (`adoptState`).
 
-**Built-in cards:** LeafDesk's session was told they'd be XML too, and has written `calendar`, `screentime` and `dictionary` that way, in a commit of their own. This plan has them as data. That needs a yes or no from the user before merging.
+**Merging,** tried with this branch in a throwaway copy. It typechecks and the tests pass, apart from 8 that were skipped there for want of Python packages. `desktop/` wasn't checked.
 
-**When merging:**
-
-- `ask.ts` is split there into `carry.ts`, `question.ts` and itself, and `imageUrl` is in `address.ts`.
-- `images.ts` changed on both sides. Keep the retrying `load` from here, and `pictureFile.ts` from there.
-- A source's `image` has to be added to `DeskSource` in `src/desk/format.ts`.
-- `bun run test` hasn't been run against any of it.
+- `src/external/images.ts` conflicts: keep `Kept`, `TRY_AGAIN_MS` and `load` from here, drop `openFolder` and `download`, and import `download` from `pictureFile.ts`.
+- `docs/EXTERNAL_CARDS_CODE.md` conflicts under What must stay true: point 3 from here, point 4 from there.
+- **Nothing will warn about this one:** add `image` to `DeskSource` (`src/desk/format.ts`) and to `sourceFor` (`src/desk/cards/external.ts`), or servers' own pictures won't show on LeafDesk.
 
 ## What was decided
 
@@ -162,9 +159,9 @@ Two devices can now talk to one server about the same card, so this is where thi
 
 ## Access keys on a computer
 
-**Decided:** LeafDesk gets the key from Leaf when a server needs one.
+**Decided:** LeafDesk gets the key from the phone when a server needs one. Their connection is already encrypted, so the key is safe on the way.
 
-Three things follow from a computer having a key:
+What encryption on the way doesn't cover is the computer having the key afterwards:
 
 1. **Leaf can't take it back.** Unpairing deletes it from a computer that's working properly, but not from one that was copied or tampered with. Only the server's owner can end a key.
 2. **Leaf can't hold that computer to "can only look".** With the key it can ask the server for anything, taps included.
@@ -172,7 +169,7 @@ Three things follow from a computer having a key:
 
 **Suggested:**
 
-- Its own permission for each computer, off by default, needing `edit` as well. Without it, cards with a key still work: they go through the phone, and the key stays there. That makes the phone a good default, and not just a fallback.
+- Its own permission for each computer, chosen when pairing like the others, and needing `edit` as well. Without it, cards with a key still work: they go through the phone, and the key stays there.
 - Send a key only when it's asked for, for one source at a time, over the encrypted session. Never in `cards`, `hello` or `extra`.
 - On the computer, keep it in the system keychain, as LeafDesk does its own keys, and use it only in Rust. The window never sees it: it hands over a question and gets back an answer.
 - Delete it when the computer is unpaired, when the permission is switched off, and when the key or source is removed from Leaf. Say when unpairing that the server's owner can end the key for good.
@@ -202,7 +199,7 @@ A better way later might be a key of its own for each computer, made by the serv
 
 ## Still to decide
 
-1. **Do keys go to a computer by default, or only once switched on?** Suggested: only once switched on.
+1. **Is the switch for keys on or off when you pair a computer?** That LeafDesk can get them is decided. Suggested: off, as for notifications and files.
 2. **With the phone away,** a remote card could still load straight from its server. Should it? Refreshing seems fine. Taps go against "no edits while disconnected", and their `state` would reach the phone late. Suggested: refresh only.
 3. **Which phone-only cards may be shown on a computer at all?** Some show other apps' content.
 4. **Should direct requests appear in Leaf's Connection log?** It can't see them unless LeafDesk reports them.
