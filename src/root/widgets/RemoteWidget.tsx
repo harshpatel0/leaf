@@ -1,13 +1,13 @@
 import { Globe, RefreshCw } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
 import type { RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { hostOf, isHttp } from '@/external/address';
-import { askedFor, askFor, forgetAnswers, loadSlot, newEvent, nextAskAt, setFullOpen, useAnswers, useSlot, type Shape, type Slot } from '@/external/answers';
-import { settingValue, settingValues, type CardInfo, type SettingField, type SettingValue } from '@/external/format';
+import { hostOf } from '@/external/address';
+import { answerFor, askFor, forgetAnswers, newEvent, nextAskAt, useAnswer } from '@/external/answers';
+import { settingValue, settingValues, viewOf, type CardInfo, type SettingField, type SettingValue } from '@/external/format';
 import { CardParts } from '@/external/Parts';
 import { remoteData, sourceIn, sourceOf, useRemoteStore, type CardServer, type RemoteCardData, type RemoteGap } from '@/external/store';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -49,36 +49,30 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
   const servers = useRemoteStore((state) => state.servers);
   const allowHttp = useRemoteStore((state) => state.allowHttp);
   const { server, info, gap } = sourceIn({ servers, allowHttp }, data);
-  const slot: Slot = fullscreen ? 'full' : 'root';
-  const state = useSlot(card.id, slot);
-  const fullOpen = useAnswers((s) => s.full.includes(card.id));
-
-  const view: Shape['view'] = fullscreen ? 'fullscreen' : expanded ? 'expanded' : 'collapsed';
-  const width: Shape['width'] = narrow ? 'half' : 'full';
-  const asked = askedFor({ view, width }, info ? settingValues(info.settings, data.settings ?? {}) : null);
-
-  useEffect(() => {
-    if (!fullscreen) return;
-    setFullOpen(card.id, true);
-    return () => setFullOpen(card.id, false);
-  }, [fullscreen, card.id]);
+  const state = useAnswer(card.id);
+  const asked = JSON.stringify(info ? settingValues(info.settings, data.settings ?? {}) : null);
 
   const onRoot = useUiStore((s) => s.settledPage === PageId.Root);
   const appActive = useAppActive();
-  const live = appActive && (fullscreen || (onRoot && !fullOpen));
+  const live = appActive && (fullscreen || onRoot);
   const askable = live && !gap;
+  const justShown = useRef(false);
+  useEffect(() => {
+    justShown.current = askable;
+  }, [askable]);
   useEffect(() => {
     if (!askable) return;
-    const at = nextAskAt(loadSlot(card.id, slot), asked, Date.now());
+    const at = nextAskAt(answerFor(card.id), asked, Date.now(), justShown.current);
+    justShown.current = false;
     if (at === null) return;
-    const timer = setTimeout(() => void askFor(card.id, slot, { view, width }), Math.max(SETTLE_DELAY.remote, at - Date.now()));
+    const timer = setTimeout(() => void askFor(card.id), Math.max(SETTLE_DELAY.remote, at - Date.now()));
     return () => clearTimeout(timer);
     // `state`: each answer or failure sets the next time.
-  }, [askable, asked, state, card.id, slot, view, width]);
+  }, [askable, asked, state, card.id]);
 
-  // Full screen starts from what Root shows until its own answer is in.
-  const inline = useSlot(card.id, 'root');
-  const answer = state.answer ?? inline.answer;
+  const { answer } = state;
+  // Every view came in the one answer, so opening and closing the card asks for nothing.
+  const body = answer ? viewOf(answer, fullscreen ? 'fullscreen' : expanded ? 'expanded' : narrow ? 'half' : 'collapsed') : null;
   const note = [styles.note, { color: colors.textMuted, fontFamily: fonts.regular }];
 
   if (gap || !server) {
@@ -100,20 +94,20 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
 
   const again = () => {
     haptics.step();
-    void askFor(card.id, slot, { view, width }, state.unsent);
+    void askFor(card.id, state.unsent);
   };
 
   return (
     <View style={styles.gap}>
       {header}
-      {answer?.body ? (
+      {body ? (
         <CardParts
           key={state.done}
-          body={answer.body}
+          body={body}
           server={server.url}
           live={live}
           sending={state.sending}
-          onEvent={(action, value, inputs) => void askFor(card.id, slot, { view, width }, newEvent(action, value, inputs))}
+          onEvent={(action, value, inputs) => void askFor(card.id, newEvent(action, value, inputs))}
         />
       ) : null}
       {answer?.status === 'needs_setup' ? (
@@ -132,7 +126,7 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
       {state.failure ? (
         <View style={styles.failure}>
           <Text style={[...note, styles.fill]}>
-            {`${state.unsent ? 'That didn’t go through. ' : ''}${state.failure.text}${answer && state.at ? ` Updated ${formatAgo(state.at, now)}.` : ''}`}
+            {`${state.unsent ? 'That didn’t go through. ' : ''}${state.failure.text}${answer && state.at ? ` This is from ${formatAgo(state.at, now)}.` : ''}`}
           </Text>
           <SmallButton onPress={again}>
             <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.medium }]}>Try again</Text>
@@ -153,7 +147,7 @@ function From({ url, onRefresh }: { url: string; onRefresh?: () => void }) {
       <Globe size={11} color={colors.textFaint} />
       {/* The end of a long name is what says whose it is ("bank.com.example.net"). */}
       <Text style={[styles.fromText, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1} ellipsizeMode="head">
-        {isHttp(url) ? `${hostOf(url)} · http` : hostOf(url)}
+        {hostOf(url)}
       </Text>
       {onRefresh ? (
         <Pressable onPress={onRefresh} hitSlop={12} accessibilityRole="button" accessibilityLabel="Refresh">
@@ -242,14 +236,14 @@ export const remoteWidget: WidgetDefinition = {
   // A title you typed (when adding it, or in its settings) wins over whatever the server says.
   title: (card: RootCard) => {
     const { server, info } = sourceOf(card);
-    return (info && server?.titles[info.kind]) || loadSlot(card.id, 'root').answer?.title || info?.title || 'Remote card';
+    return (info && server?.titles[info.kind]) || answerFor(card.id).answer?.title || info?.title || 'Remote card';
   },
   Body: RemoteBody,
   Settings: RemoteSettings,
   half: (card: RootCard) => sourceOf(card).info?.half ?? false,
   summary: (card: RootCard) => {
     const { server } = sourceOf(card);
-    return loadSlot(card.id, 'root').answer?.summary ?? (server ? hostOf(server.url) : 'Its server is gone');
+    return answerFor(card.id).answer?.summary ?? (server ? hostOf(server.url) : 'Its server is gone');
   },
   // Its settings are for one server's card: they'd mean nothing to the next remote card added.
   archive: () => null,

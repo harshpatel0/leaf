@@ -982,7 +982,7 @@ export default function SettingsScreen() {
               icon={<Globe size={18} color={colors.textMuted} />}
               label="Remote cards"
               description="Add cards from a server by its address, and choose which ones Leaf offers"
-              keywords="remote cards server url address add external json"
+              keywords="remote cards server url address add external xml"
               value={remoteServers === 0 ? "None" : `${remoteServers} server${remoteServers === 1 ? "" : "s"}`}
               onPress={() => setSheet("remoteCards")}
             />
@@ -1298,7 +1298,7 @@ export default function SettingsScreen() {
             icon={<Globe size={18} color={colors.textMuted} />}
             label="Remote cards"
             description="Let Leaf show cards that come from a server · add them in Cards & data"
-            keywords="remote cards server url external json advanced developer"
+            keywords="remote cards server url external xml advanced developer"
             value={remoteOn}
             onValueChange={(on) => (on ? confirmRemoteCards() : useRemoteStore.getState().setEnabled(false))}
           />

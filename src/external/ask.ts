@@ -138,25 +138,19 @@ async function guardedFetch({ url, method, body, accept, maxBytes, tooBig, purpo
   }
 }
 
-async function ask<T>(url: string, request: DescribeRequest | CardRequest, parse: (raw: unknown) => T): Promise<T> {
+async function ask<T>(url: string, request: DescribeRequest | CardRequest, parse: (xml: string) => T): Promise<T> {
   const { bytes } = await guardedFetch({
     url,
     method: 'POST',
     body: JSON.stringify(request),
-    accept: 'application/json',
+    accept: 'application/xml, text/xml',
     maxBytes: LIMITS.answerBytes,
     tooBig: 'The server’s answer is too big for a card.',
     purpose: request.ask === 'describe' ? 'Card list' : request.ask === 'event' ? 'Card tap' : 'Card',
     polled: request.ask === 'render',
   });
-  let raw: unknown;
   try {
-    raw = JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw new AskError('The server answered, but not with a Leaf card.');
-  }
-  try {
-    return parse(raw);
+    return parse(new TextDecoder().decode(bytes));
   } catch (e) {
     throw new AskError(e instanceof FormatError ? e.message : 'The server’s answer couldn’t be read.');
   }

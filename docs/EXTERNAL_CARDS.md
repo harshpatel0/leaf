@@ -2,7 +2,7 @@
 
 **Status: agreed 2026-12-25. Step 1 (section 9: remote cards, over `https` and local `http`) is written but not yet tried on a phone. Access keys and app cards are not built.** To try it: `tools/remote-cards/server.ts`.
 
-Cards on Root whose content comes from outside Leaf. The outside describes the card in JSON; Leaf draws it with its own parts and styles.
+Cards on Root whose content comes from outside Leaf. The outside describes the card in XML; Leaf draws it with its own parts and styles.
 
 | Term | What it is |
 |---|---|
@@ -16,16 +16,17 @@ Principles:
 1. **Data, never code.** No HTML, scripts or expressions.
 2. **Stateless.** Every request carries everything needed to answer it. A source needn't remember who asked.
 3. **Leaf owns the look.** Sources pick from named parts and styles, never colours, fonts, sizes or positions, so a card works in every theme, at half width and with large text.
-4. **One format, two ways to carry it.** The JSON is the same for servers and apps.
+4. **One format, two ways to carry it.** It is the same for servers and apps.
+5. **XML for what a card looks like, JSON for what Leaf sends.** A layout is a tree, which XML reads well. A request is plain data.
 
 ## 1. The three requests
 
-Every request is a JSON object with `ask`:
+Every request is a JSON object with `ask`. Every answer is XML.
 
 | `ask` | When | Answer |
 |---|---|---|
 | `describe` | Adding the source, and at most once a day after that | A **description** of every card it offers |
-| `render` | The card is shown, its view or settings changed, or a refresh is due | A **card** |
+| `render` | The card is shown for the first time, its settings changed, or a refresh is due | A **card**, with all its views |
 | `event` | Someone used a part that has an `action` | A **card**, already updated |
 
 ### Request
@@ -36,8 +37,6 @@ Every request is a JSON object with `ask`:
   "ask": "event",
   "card": "k3v9x2",
   "kind": "parcels",
-  "view": "expanded",
-  "width": "full",
   "locale": "en-AU",
   "timeZone": "Australia/Perth",
   "settings": { "postcode": "6000", "showDelivered": false },
@@ -51,37 +50,24 @@ Every request is a JSON object with `ask`:
 | `version` | The format version Leaf speaks |
 | `card` | A random id for this one card. Never a device or user id, and different for every card |
 | `kind` | Which of the source's cards this is |
-| `view` | `collapsed`, `expanded` or `fullscreen` |
-| `width` | `full` or `half` (about 150 to 190 dp: one idea, big numbers) |
 | `settings` | Current values of the fields the source defined |
 | `state` | The `state` from the last answer, unchanged; null the first time |
 | `event` | Only with `ask: "event"` |
 
 `describe` sends only `version`, `ask` and `locale`.
 
-There is no `settings` view: Leaf draws settings itself from the fields in section 4, and asks for a new `render` when they close.
+The view isn't sent: one answer holds all of them, so opening or closing a card asks for nothing.
 
 ### Description
 
-```json
-{
-  "version": 1,
-  "name": "Home server",
-  "cards": [
-    {
-      "kind": "parcels",
-      "title": "Parcels",
-      "icon": "package",
-      "about": "What's on its way, from your home server.",
-      "half": true,
-      "settings": [
-        { "key": "postcode", "type": "text", "label": "Postcode", "default": "" },
-        { "key": "showDelivered", "type": "switch", "label": "Show delivered", "default": false }
-      ]
-    },
-    { "kind": "disks", "title": "Disk space", "icon": "hard-drive" }
-  ]
-}
+```xml
+<cards version="1" name="Home server">
+  <card kind="parcels" title="Parcels" icon="package" half="true" about="What's on its way, from your home server.">
+    <setting key="postcode" type="text" label="Postcode"/>
+    <setting key="showDelivered" type="switch" label="Show delivered" default="false"/>
+  </card>
+  <card kind="disks" title="Disk space" icon="hard-drive"/>
+</cards>
 ```
 
 Servers and apps answer the same way, with one card or several (at most 20). `name` is the source's own name. Each card needs only `kind` and `title`; `kind` never changes once published, because saved cards point at it. `icon` is a name from Leaf's icon list; an unknown name gets the default. `half` says whether the card can be half width. Every card can be full screen.
@@ -90,45 +76,75 @@ If a later description no longer lists a `kind`, its cards say so and offer to r
 
 ### Card
 
-```json
-{
-  "version": 1,
-  "status": "ok",
-  "title": "Parcels",
-  "summary": "1 arriving today",
-  "state": "tab=incoming",
-  "refreshAfter": 900,
-  "message": null,
-  "body": { "type": "column", "children": [] }
-}
+```xml
+<card version="1" summary="1 arriving today" refreshAfter="900">
+  <state>tab=incoming</state>
+  <half>
+    <text style="big">1 today</text>
+  </half>
+  <collapsed>
+    <text>1 arriving today</text>
+  </collapsed>
+  <expanded>
+    <row align="spread">
+      <text style="big" grow="true">Arriving today</text>
+      <time at="1798182000000" show="countdown"/>
+    </row>
+    <progress value="0.8"/>
+    <button action="collected" value="12" confirm="Mark it as collected?">Collected</button>
+  </expanded>
+</card>
 ```
 
-| Field | Meaning |
+| On `<card>` | Meaning |
 |---|---|
-| `status` | `ok`; `needs_setup` (Leaf adds a button to the card's settings); `error` (show `message`, keep the last good body) |
+| `version` | Required |
+| `status` | `ok` (default); `needs_setup` (Leaf adds a button to the card's settings); `error` (show `message`, keep the last good card) |
 | `title` | Optional. A title the user typed always wins |
 | `summary` | One line for the pinned strip on Tiles |
-| `state` | Optional text Leaf hands back next time: which tab, which page. Not for secrets |
 | `refreshAfter` | Seconds until Leaf may ask again. Without it, Leaf asks only when Root is next shown (at most once a minute), and by the refresh button |
-| `message` | Optional short toast, such as "Marked as collected" |
-| `body` | One part (section 2) |
+| `message` | Optional short toast after a tap, such as "Marked as collected" |
+
+`<state>` is optional text Leaf hands back next time: which tab, which page. Not for secrets.
+
+### Views
+
+| Element | When it's shown | If it's missing, the first of these there is |
+|---|---|---|
+| `<collapsed>` | The card is folded | expanded, fullscreen, half |
+| `<half>` | Folded, and half a Root row wide (about 150 to 190 dp: one idea, big numbers) | collapsed, expanded, fullscreen |
+| `<expanded>` | The card is open, at either width | fullscreen, collapsed, half |
+| `<fullscreen>` | It has the whole screen | expanded, collapsed, half |
+
+- A view holds parts, drawn top to bottom.
+- An empty view (`<collapsed/>`) means just the title.
+- Parts straight inside `<card>`, with no views, are used for every view.
+- An `input` with the same `id` in two views keeps what's been typed as the card opens.
+
+### XML rules
+
+- UTF-8. Numbers and `true`/`false` are written plainly in attributes. Anything unreadable counts as missing.
+- `&` and `<` in text have to be `&amp;` and `&lt;`. Build it with something that escapes for you (the example server has a few lines that do), never by gluing strings together.
+- Text laid out over several lines is one line; `&#10;` makes a real line break.
+- No DOCTYPE, custom entities or other declarations: an answer with one is refused.
+- A mistake fails the whole answer, and Leaf says what and on which line.
 
 ## 2. Parts
 
-Any part can have `id` (keeps its place and typed text between answers) and `hidden`. An unknown part is skipped; if it has a `fallback` part, that is drawn instead.
+Each part is an element, and its fields are attributes unless it says content. Any part can have `id` (keeps its place and typed text between answers), `hidden` and, in a row, `grow` (takes the spare room). An unknown part is skipped; if it has a `<fallback>` inside, the parts in that are drawn instead.
 
-| `type` | Fields | Notes |
+| Element | Fields | Notes |
 |---|---|---|
-| `column` | `children`, `gap`, `align` | Top to bottom |
-| `row` | `children`, `gap`, `align`, `wrap` | A child with `"grow": true` takes the spare room |
-| `text` | `text`, `style`, `tone`, `lines` | Plain text; no markup |
+| `column` | content: parts; `gap`, `align` | Top to bottom |
+| `row` | content: parts; `gap`, `align`, `wrap` | Side by side |
+| `text` | content: the text; `style`, `tone`, `lines` | Plain text; no markup |
 | `icon` | `name`, `size`, `tone` | From Leaf's icon list |
 | `image` | `src`, `srcDark`, `alt`, `shape`, `ratio` | Rules in section 6. `alt` required |
-| `list` | `items` | Each: `title`, `detail`, `trailing`, `icon`, `action`, `value` |
-| `button` | `text`, `icon`, `kind`, `action`, `value`, `confirm` | `kind`: `main`, `plain`, `danger`. `confirm`: a question Leaf asks first |
-| `link` | `text`, `url` | Rules in section 6 |
+| `list` | content: `<item>`s | Each: content is its title; `detail`, `trailing`, `icon`, `action`, `value` |
+| `button` | content: its label; `icon`, `kind`, `action`, `value`, `confirm` | `kind`: `main`, `plain`, `danger`. `confirm`: a question Leaf asks first |
+| `link` | content: its label; `url` | Rules in section 6 |
 | `input` | `id`, `label`, `placeholder`, `value`, `keyboard`, `action` | `id` required. Typed text stays in Leaf until an `action` is sent, and goes back to `value` once one works. `keyboard`: `text`, `number`, `email`, `url`. No password type |
-| `switch` | `label`, `on`, `action` | Sends `value: true` or `false` |
+| `switch` | content: its label; `on`, `action` | Sends `value: true` or `false` |
 | `progress` | `value` 0 to 1, `tone` | Leaf animates between values |
 | `time` | `at` (epoch ms), `show`, `style` | `show`: `countdown`, `ago`, `clock`. Leaf does the ticking |
 | `divider` | | |
@@ -145,29 +161,13 @@ Named values:
 
 An unknown value falls back to its default. Charts and maps are left out of version 1.
 
-### Example body
-
-```json
-{
-  "type": "column",
-  "children": [
-    { "type": "row", "align": "spread", "children": [
-      { "type": "text", "text": "Arriving today", "style": "big", "grow": true },
-      { "type": "time", "at": 1798182000000, "show": "countdown" }
-    ]},
-    { "type": "progress", "value": 0.8, "tone": "accent" },
-    { "type": "button", "text": "Collected", "action": "collected", "value": "12", "confirm": "Mark it as collected?" }
-  ]
-}
-```
-
 ## 3. Events
 
 - An `action` is a name the source made up. Leaf only sends it back to the same source; it never means anything to Leaf. There is no way for a source to open an app, change a setting or run a Leaf command.
-- `value` is what the part carried (or the switch's new value). `inputs` holds the typed text of every `input` in the card, by `id`.
+- `value` is what the part carried (or the switch's new value). `inputs` holds the typed text of every `input` in the view it was tapped in, by `id`.
 - Each event has a random `event.id`. Leaf never retries one by itself. If someone taps Try again, it goes with the **same** id, so the source can ignore a repeat.
 - While an event is in flight its part shows a spinner and the card's other actions wait. An older `render` answer that arrives after a newer event's is dropped.
-- Leaf handles expand, collapse, full screen, scrolling and typing itself, with no event. A changed view does cause a `render`.
+- Leaf handles expand, collapse, full screen, scrolling and typing itself, with no event.
 
 ## 4. Settings fields
 
@@ -176,7 +176,7 @@ An unknown value falls back to its default. Charts and maps are left out of vers
 | `switch` | | true / false |
 | `text` | `placeholder`, `keyboard` | text |
 | `number` | `min`, `max`, `step` | number |
-| `choice` | `options`: `[{ "value", "label" }]` | one `value` |
+| `choice` | content: `<option value="…">Label</option>` | one `value` |
 
 All have `key`, `label`, `default` and an optional `help` line. Leaf draws them in the card's own settings, below the ones every card has, and saves the values with the card. If a new description drops a field, its value is no longer sent; if a saved value no longer fits, the default is used.
 
@@ -230,19 +230,19 @@ First numbers, to adjust once there are real cards.
 |---|---|
 | Answer size | 256 KB |
 | Time to answer | 10 s for a server, 5 s for an app |
-| Parts in a card | 200, nested at most 8 deep |
+| Parts in a view | 200, nested at most 8 deep |
 | One text | 2,000 characters |
 | `state` | 4 KB |
 | Shortest `refreshAfter` | 60 s for a server, 15 s for an app; anything shorter is raised to it |
-| Images in a card | 20, at most 2 MB each |
+| Images in a view | 20, at most 2 MB each |
 
 An answer over a limit or that doesn't parse is a failed answer. It never crashes the card.
 
-**When Leaf asks.** Only while the app is in front and Root is settled, or the card is full screen (`usePolledRefresh`). Never in the background, and never for a switched-off card. After failures in a row the wait doubles, up to an hour.
+**When Leaf asks.** Only while the app is in front and Root is settled, or the card is full screen (`usePolledRefresh`). Never in the background, and never for a switched-off card. After failures in a row the wait doubles, up to an hour, but opening Root tries again if the last try was over a minute ago.
 
-**When it fails.** Leaf keeps the last good card and adds "Updated 20 min ago", with a reason and Try again. The last good card is saved, so it shows at once on the next start.
+**When it fails or is offline.** Leaf keeps the last good card, with a line under it ("Couldn't reach the server. This is from 20min ago.") and Try again. The last good card is saved, so it shows at once on the next start, offline or not. A tap that doesn't get through says so, and Try again sends it. A card that has never had an answer shows only its title, the reason and Try again.
 
-**Addresses.** `https` anywhere. Plain `http` only with **Allow http** on, and only to your own network: private IPs (`10.*`, `172.16.*` to `172.31.*`, `192.168.*`), Tailscale (`100.64.*` to `100.127.*`, `*.ts.net`), `*.local` and bare names such as `homeserver`. Checked before every request (`address.ts`). An `http` card says so beside its host. An access key is never sent over plain `http`.
+**Addresses.** `https` anywhere. Plain `http` only with **Allow http** on, and only to your own network: private IPs (`10.*`, `172.16.*` to `172.31.*`, `192.168.*`), Tailscale (`100.64.*` to `100.127.*`, `*.ts.net`), `*.local` and bare names such as `homeserver`. Checked before every request (`address.ts`). An access key is never sent over plain `http`.
 
 **Redirects.** Never followed, so nothing reaches a server that wasn't added. One counts as a failure, and Leaf shows the new address so it can be added on purpose.
 
@@ -260,7 +260,7 @@ An answer over a limit or that doesn't parse is a failed answer. It never crashe
 
 ### Servers
 
-One URL per server, for all its cards; `kind` says which one is meant. Every request is a `POST` with `Content-Type: application/json`. The answer is `200` with JSON. `401` means an access key is needed or wrong; `429` and `503` are respected, with `Retry-After`; anything else is a failure.
+One URL per server, for all its cards; `kind` says which one is meant. Every request is a `POST` with `Content-Type: application/json`. The answer is `200` with XML. `401` means an access key is needed or wrong; `429` and `503` are respected, with `Retry-After`; anything else is a failure.
 
 A whole server can be this small (Bun). It answers all three requests:
 
@@ -269,13 +269,10 @@ Bun.serve({
   port: 18080,
   async fetch(request) {
     const { ask } = await request.json();
-    if (ask === 'describe') return Response.json({ version: 1, name: 'My server', cards: [{ kind: 'hello', title: 'Hello', icon: 'smile' }] });
-    return Response.json({
-      version: 1,
-      status: 'ok',
-      summary: 'Hello from my server',
-      body: { type: 'text', text: 'Hello from my server', style: 'big' },
-    });
+    if (ask === 'describe') {
+      return new Response('<cards version="1" name="My server"><card kind="hello" title="Hello" icon="smile"/></cards>');
+    }
+    return new Response('<card version="1" summary="Hello"><text style="big">Hello from my server</text></card>');
   },
 });
 ```
@@ -292,7 +289,7 @@ An exported content provider, the way TransTrack already shares its feed:
 ```
 
 - `leaf_cards` lists each card's `kind`, name and icon, so Leaf can list them without starting the app.
-- Leaf calls `call("leaf", kind, extras)` with the request as text in `extras["json"]`, and reads the answer from `json` in the returned bundle.
+- Leaf calls `call("leaf", kind, extras)` with the request as text in `extras["json"]`, and reads the answer from `xml` in the returned bundle.
 - The app calls `notifyChange` on `content://<authority>/<kind>` when it has something new. Leaf then asks again, within the limits above.
 - An app that wants to answer only Leaf checks the caller's package and signature itself.
 
@@ -305,7 +302,7 @@ Within a version, fields, parts and values are only ever added. Unknown ones are
 - A `WidgetType` for each source: `remote` now, another for apps, so each can be switched off on its own. The card's data holds the server, kind and settings. `registry.ts` stays a fixed list; Add widget adds one entry for each card that is set up.
 - The last answer and its `state` are saved apart from the card (`answers.ts`), because Leaf Assistant searches card data.
 - A new persisted store holds the servers, the cards switched on from each, and trusted apps.
-- `src/external/`: `format.ts` (types and the parser every answer goes through; no imports, like `transtrack/feed.ts`), `ask.ts` (requests within the limits), `answers.ts` (what was last said, and when to ask again), `store.ts` (servers), `Parts.tsx` (draws the parts). The card itself is `src/root/widgets/RemoteWidget.tsx`.
+- `src/external/`: `xml.ts` (a small strict XML reader), `format.ts` (types and the parser every answer goes through), `ask.ts` (requests within the limits), `answers.ts` (what was last said, and when to ask again), `store.ts` (servers), `Parts.tsx` (draws the parts). The card itself is `src/root/widgets/RemoteWidget.tsx`.
 - Every request goes in the Connection log, without bodies or keys.
 - `pruneRemovedCards.ts` must leave `external` cards alone when their source is only missing.
 
@@ -326,3 +323,4 @@ Agreed 2026-12-25.
 1. **Leaf is free.** Advanced is for people who know what they're doing, not a paid tier.
 2. **A URL can offer several cards**, the same as an app.
 3. **Every app gets the trust question**, even one by Leaf's own developer.
+4. **Answers are XML, requests are JSON**, and one answer holds every view.

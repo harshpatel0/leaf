@@ -6,7 +6,7 @@ import { useRootStore } from '@/data/rootStore';
 import { checkAddress, hostOf } from '@/external/address';
 import { refreshDescription } from '@/external/answers';
 import { askCard, askDescription } from '@/external/ask';
-import { settingValues, type CardAnswer, type CardInfo, type Description } from '@/external/format';
+import { settingValues, viewOf, type CardAnswer, type CardInfo, type Description } from '@/external/format';
 import { NamedIcon } from '@/external/NamedIcon';
 import { CardParts } from '@/external/Parts';
 import { remoteData, useRemoteStore, type CardServer } from '@/external/store';
@@ -249,7 +249,7 @@ function FoundCard({ url, info, on, onToggle, title, onTitle }: { url: string; i
     if (preview) return setPreview(null);
     setPreview('loading');
     try {
-      setPreview(await askCard(url, { ask: 'render', card: newId(), kind: info.kind, view: 'expanded', width: 'full', settings: settingValues(info.settings, {}), state: null }));
+      setPreview(await askCard(url, { ask: 'render', card: newId(), kind: info.kind, settings: settingValues(info.settings, {}), state: null }));
     } catch (e) {
       setPreview({ problem: e instanceof Error ? e.message : 'Couldn’t reach the server.' });
     }
@@ -282,8 +282,8 @@ function FoundCard({ url, info, on, onToggle, title, onTitle }: { url: string; i
       {preview && preview !== 'loading' ? (
         'problem' in preview ? (
           <Text style={[styles.note, { color: colors.danger, fontFamily: fonts.regular }]}>{preview.problem}</Text>
-        ) : preview.body ? (
-          <CardParts body={preview.body} server={url} live onEvent={null} />
+        ) : viewOf(preview, 'expanded') ? (
+          <CardParts body={viewOf(preview, 'expanded')!} server={url} live onEvent={null} />
         ) : (
           <Text style={note}>{preview.message ?? 'It has nothing to show yet.'}</Text>
         )
