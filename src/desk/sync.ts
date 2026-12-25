@@ -1,9 +1,9 @@
 import type { Asker, DeskFeature, Send } from '@/desk/feature';
 import { FEATURES } from '@/desk/features';
 import type { DeskPermission, FromDesk } from '@/desk/format';
-import { watchFilesAsking } from '@/desk/filesAsking';
+import { watchAsking } from '@/desk/asking';
 import { useDeskStore } from '@/desk/store';
-import { deskStatus, onDeskMessage, onDeskStatus, sendToDesk, type DeskMessage, type DeskStatus } from '@/native/desk';
+import { checkDeskNearby, deskStatus, onDeskMessage, onDeskStatus, sendToDesk, type DeskMessage, type DeskStatus } from '@/native/desk';
 
 /** Each connected computer, and for each feature it may use, what sends it anything it lacks. */
 const computers = new Map<string, Map<DeskFeature, () => void>>();
@@ -87,6 +87,7 @@ export function startDeskSync(): void {
   started = true;
   onDeskStatus(setStatus);
   onDeskMessage(hear);
-  watchFilesAsking();
+  watchAsking();
   setStatus(deskStatus());
+  if (useDeskStore.getState().nearby) checkDeskNearby();
 }

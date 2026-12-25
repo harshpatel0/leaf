@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-
-import { Plate } from './parts/Plate';
 import { FEATURES } from './features';
 import type { Place } from './link/feature';
-import { connected, useLink } from './link/link';
+import { connected, fast, useLink } from './link/link';
 import { usePages } from './pages';
 import { AddressRow, Pairing } from './Pairing';
+import { NeedsWifi } from './parts/NeedsWifi';
+import { Plate } from './parts/Plate';
 import { NARROW, WIDE } from './parts/widths';
 import { Faint, Problem, Title } from './parts/Words';
 import { TitleBar } from './TitleBar';
@@ -27,7 +27,7 @@ export function Main() {
     if (link.broken) return <Middle><Problem>{link.broken}</Problem></Middle>;
     if (!link.started) return <Middle><Faint>Starting… If your system asks to unlock its keychain, allow it: LeafDesk’s key is kept there.</Faint></Middle>;
     if (adding) return <Middle><Pairing onCancel={phone ? () => setPairing(null) : null} /></Middle>;
-    if (current) return <View style={styles.page}><current.Page /></View>;
+    if (current) return <View style={styles.page}>{current.wifi && !fast(link) ? <NeedsWifi what={current.label} /> : <current.Page />}</View>;
     return <Home here={here} keptAt={link.keptAt} />;
   };
   return (
@@ -52,9 +52,10 @@ function Middle({ children }: { children: React.ReactNode }) {
 function Home({ here, keptAt }: { here: boolean; keptAt: number | null }) {
   const { width } = useWindowDimensions();
   const may = useLink((link) => link.may);
+  const quick = useLink(fast);
   const panels = (...places: Place[]) =>
     FEATURES.flatMap(({ name, home }) =>
-      home && places.includes(home.place) && (home.place === 'middle' || here) && (!home.permission || may.includes(home.permission)) ? [<home.Panel key={name} />] : [],
+      home && places.includes(home.place) && (home.place === 'middle' || here) && (!home.wifi || quick) && (!home.permission || may.includes(home.permission)) ? [<home.Panel key={name} />] : [],
     );
   const away = here ? null : <Away keptAt={keptAt} />;
   if (width < NARROW) {

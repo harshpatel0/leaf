@@ -24,6 +24,9 @@ export const useLink = create<Link>()(() => ({ started: false, phones: [], phone
 
 export const connected = ({ phones, phone }: Link = useLink.getState()): boolean => phones.some((p) => p.id === phone && p.connected);
 
+/** Connected in a way that's up to photos, files and videos. */
+export const fast = ({ phones, phone }: Link = useLink.getState()): boolean => phones.some((p) => p.id === phone && p.connected && p.fast);
+
 export const may = (what: DeskPermission): boolean => useLink.getState().may.includes(what);
 
 export const tell = (notice: string): void => useLink.setState({ notice });

@@ -20,12 +20,15 @@ private const val FILES = "files"
 private const val PART = 1024 * 1024
 private const val RECENT = 40
 
+/** Of a picture over Bluetooth, in base64: an app's icon, not a wallpaper. */
+private const val SLOW_MOST = 40_000
+
 /**
  * One connected computer's use of the phone's photos and files. Done here and not in JS: files are big, and Android rests
- * JS while Leaf is behind another app. `may` is what the computer is allowed right now, asked each time. `confirm` asks you on the
+ * JS while Leaf is behind another app. `fast`: it's connected in a way that's up to it. `may` is what the computer is allowed right now, asked each time. `confirm` asks you on the
  * phone unless you've said yes already, which is what `sure` is for finding out.
  */
-class DeskShare(private val context: Context, private val line: DeskLine, private val may: () -> List<String>, private val sure: () -> Boolean, private val confirm: () -> Unit) : Closeable {
+class DeskShare(private val context: Context, private val line: DeskLine, private val fast: () -> Boolean, private val may: () -> List<String>, private val sure: () -> Boolean, private val confirm: () -> Unit) : Closeable {
   private val photos = DeskPhotos(context)
   private val folder = DeskFolder(Environment.getExternalStorageDirectory()) { file ->
     // So it shows up in galleries and file apps at once.
@@ -52,7 +55,7 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
     "recent" to { _ -> allow(FILES); recent() },
     "part" to { asked -> part(asked) },
     // Leaf's own, so not a matter of files: see DeskPictures.
-    "image" to { asked -> pictures.read(asked.optString("uri")) },
+    "image" to { asked -> pictures.read(asked.optString("uri")).also { if (it.optString("data").length > SLOW_MOST) hurry() } },
   )
 
   private val pictures = DeskPictures(context)
@@ -105,7 +108,12 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
 
   private val transfers = DeskTransfers(store, line)
 
+  private fun hurry() {
+    if (!fast()) throw DeskRefusal("That needs WiFi. Turn on LeafDesk in Leaf’s settings, on the same WiFi as this computer")
+  }
+
   private fun allow(permission: String) {
+    hurry()
     if (permission !in may()) throw DeskRefusal("This computer isn’t allowed to do that. You can change it in Leaf’s settings, under LeafDesk")
     if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
       throw DeskRefusal("Leaf can’t see your files yet. Allow it on your phone, in Leaf’s settings under LeafDesk")

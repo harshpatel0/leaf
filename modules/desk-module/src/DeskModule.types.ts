@@ -25,6 +25,10 @@ export interface DeskComputer {
   /** What you let it do besides see cards. */
   may: DeskPermission[];
   connected: boolean;
+  /** Connected over WiFi. Otherwise it's Bluetooth, which only takes small things. */
+  fast: boolean;
+  /** It's on Bluetooth and has asked for WiFi. */
+  wantsWifi: boolean;
   files: DeskFilesAnswer;
 }
 
@@ -37,6 +41,10 @@ export interface DeskStatus {
   pairing: boolean;
   /** Why it's off although it was asked to be on: no WiFi, or something went wrong. */
   problem: 'wifi' | 'failed' | null;
+  /** Paired computers may call over Bluetooth. */
+  nearby: boolean;
+  /** Why they can't although they may: Bluetooth is off, Leaf isn't allowed to use it, or something went wrong. */
+  nearbyProblem: 'off' | 'permission' | 'failed' | null;
   computers: DeskComputer[];
 }
 

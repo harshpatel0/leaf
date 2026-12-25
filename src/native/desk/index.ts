@@ -1,3 +1,5 @@
+import { PermissionsAndroid, Platform } from 'react-native';
+
 import DeskModule, { type DeskComputer, type DeskMessage, type DeskPermission, type DeskPhoneStatus, type DeskStatus } from 'desk-module';
 
 export type { DeskComputer, DeskMessage, DeskPermission, DeskPhoneStatus, DeskStatus };
@@ -9,6 +11,19 @@ export type { DeskComputer, DeskMessage, DeskPermission, DeskPhoneStatus, DeskSt
 export const deskStatus = (): DeskStatus => DeskModule.status();
 export const startDesk = (): void => DeskModule.start();
 export const stopDesk = (): void => DeskModule.stop();
+/** Whether paired computers may call over Bluetooth. Remembered. */
+export const setDeskNearby = (on: boolean): void => DeskModule.setNearby(on);
+/** Picks Bluetooth up again if it's switched on: as Leaf starts, or after you've allowed it. */
+export const checkDeskNearby = (): void => DeskModule.checkNearby();
+
+/** Asks for what Android calls "Nearby devices". Before Android 12 there's nothing to ask. */
+export async function askDeskNearby(): Promise<boolean> {
+  if (Number(Platform.Version) < 31) return true;
+  const { BLUETOOTH_ADVERTISE, BLUETOOTH_CONNECT } = PermissionsAndroid.PERMISSIONS;
+  const said = await PermissionsAndroid.requestMultiple([BLUETOOTH_ADVERTISE, BLUETOOTH_CONNECT]);
+  return Object.values(said).every((one) => one === PermissionsAndroid.RESULTS.GRANTED);
+}
+
 export const pairDesk = (key: string, secret: string, may: DeskPermission[]): boolean => DeskModule.pair(key, secret, may);
 export const cancelDeskPairing = (): void => DeskModule.cancelPairing();
 export const setDeskMay = (id: string, may: DeskPermission[]): void => DeskModule.setMay(id, may);

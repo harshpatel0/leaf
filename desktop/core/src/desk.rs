@@ -3,7 +3,7 @@ use std::{
     io,
     net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
@@ -15,7 +15,8 @@ use tokio::{sync::{mpsc, Notify}, time::timeout};
 
 use crate::{
     asks::Asks,
-    channel::{bad, Channel, Heard},
+    channel::{bad, Channel, Heard, Mode, Wire},
+    nearby,
     phones::{id_of, Identity, Phone, Phones},
     transfers::{Out, Transfer, Transfers},
     PROTOCOL_VERSION,
@@ -47,6 +48,8 @@ pub struct PhoneState {
     pub id: String,
     pub name: String,
     pub connected: bool,
+    /// Connected over the network. Otherwise it's Bluetooth, which only takes small things.
+    pub fast: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -67,12 +70,21 @@ struct Code {
     until: Instant,
 }
 
-struct Shared {
-    identity: Identity,
+/// The way to a phone that's connected.
+pub(crate) struct Link {
+    /// Tells it from another to the same phone, before or after.
+    number: u64,
+    fast: bool,
+    send: mpsc::UnboundedSender<Out>,
+}
+
+pub(crate) struct Shared {
+    pub identity: Identity,
     name: String,
-    phones: Mutex<Phones>,
+    pub phones: Mutex<Phones>,
     code: Mutex<Option<Code>>,
-    links: Mutex<HashMap<String, mpsc::UnboundedSender<Out>>>,
+    pub links: Mutex<HashMap<String, Link>>,
+    made: AtomicU64,
     transfers: Transfers,
     asks: Asks,
     /// Attempts under way, so nothing is tried twice at once.
@@ -82,6 +94,8 @@ struct Shared {
     /// When each (place, phone) was last tried and didn't work.
     tried: Mutex<HashMap<(SocketAddr, String), Instant>>,
     look: Notify,
+    /// Whether there's a phone to listen for over Bluetooth may have changed.
+    pub nearby: Notify,
     events: mpsc::UnboundedSender<DeskEvent>,
 }
 
@@ -118,18 +132,24 @@ impl Desk {
             trying: Mutex::default(),
             found: Mutex::default(),
             tried: Mutex::default(),
+            made: AtomicU64::default(),
             look: Notify::new(),
+            nearby: Notify::new(),
             events,
         });
         tokio::spawn(browse(shared.clone()));
         tokio::spawn(seek(shared.clone()));
+        tokio::spawn(nearby::listen(shared.clone()));
         Ok((Self { shared }, received))
     }
 
     pub fn phones(&self) -> Vec<PhoneState> {
         let phones = lock(&self.shared.phones).list.clone();
         let links = lock(&self.shared.links);
-        phones.into_iter().map(|p| PhoneState { connected: links.contains_key(&p.id), id: p.id, name: p.name }).collect()
+        phones.into_iter().map(|p| {
+            let link = links.get(&p.id);
+            PhoneState { connected: link.is_some(), fast: link.is_some_and(|l| l.fast), id: p.id, name: p.name }
+        }).collect()
     }
 
     /// Makes a new code. Any earlier one stops working.
@@ -166,7 +186,7 @@ impl Desk {
 
     /// False when that phone isn't connected.
     pub fn send(&self, phone: &str, message: Value) -> bool {
-        lock(&self.shared.links).get(phone).is_some_and(|link| link.send(Out::Message(message)).is_ok())
+        lock(&self.shared.links).get(phone).is_some_and(|link| link.send.send(Out::Message(message)).is_ok())
     }
 
     /// Asks a phone something, as the window can (`DeskQuestions` in src/desk/format.ts): `question` has `what`, and what goes
@@ -192,13 +212,13 @@ impl Desk {
     /// Brings a file from a phone into a folder here. `what` says which, in the phone's own terms. How it goes comes as
     /// events. False when that phone isn't connected.
     pub fn get_file(&self, phone: &str, what: Value, folder: PathBuf) -> bool {
-        let line = lock(&self.shared.links).get(phone).map(|link| link.downgrade());
+        let line = lock(&self.shared.links).get(phone).map(|link| link.send.downgrade());
         line.map(|line| self.shared.transfers.get(phone, line, what, folder)).is_some()
     }
 
     /// Sends a file to a folder on a phone, or without one to where it keeps downloads.
     pub fn send_file(&self, phone: &str, path: PathBuf, to: Option<String>) -> bool {
-        let line = lock(&self.shared.links).get(phone).map(|link| link.downgrade());
+        let line = lock(&self.shared.links).get(phone).map(|link| link.send.downgrade());
         line.map(|line| self.shared.transfers.send(phone, line, path, to)).is_some()
     }
 
@@ -216,7 +236,7 @@ impl Desk {
         lock(&self.shared.phones).remove(phone)?;
         // With its sender gone, the link ends once this has been sent.
         if let Some(link) = lock(&self.shared.links).remove(phone) {
-            let _ = link.send(Out::Message(json!({ "t": "unpair" })));
+            let _ = link.send.send(Out::Message(json!({ "t": "unpair" })));
         }
         let _ = self.shared.events.send(DeskEvent::Unpaired { phone: phone.to_string() });
         Ok(())
@@ -255,7 +275,7 @@ async fn seek(shared: Arc<Shared>) {
         let mut wanted: Vec<String> = {
             let phones = lock(&shared.phones);
             let links = lock(&shared.links);
-            phones.list.iter().map(|p| p.id.clone()).filter(|id| !links.contains_key(id)).collect()
+            phones.list.iter().map(|p| p.id.clone()).filter(|id| !links.get(id).is_some_and(|l| l.fast)).collect()
         };
         if secret(&shared).is_some() {
             wanted.push(NEW_PHONE.into());
@@ -315,13 +335,13 @@ fn tidy_name(message: &Value) -> String {
 async fn pair(shared: &Shared, place: SocketAddr) -> io::Result<(Channel, Phone)> {
     let answer = json!({ "name": shared.name });
     let check = |said: &Value| said["version"] == PROTOCOL_VERSION && use_secret(shared, said["secret"].as_str().unwrap_or_default());
-    let (mut channel, key, said) = Channel::pair(place, &shared.identity.private, check, &answer).await?;
+    let (mut channel, key, said) = Channel::pair(Wire::dial(place, Mode::Pair).await?, &shared.identity.private, check, &answer).await?;
     // Saved only once the phone has shown it finished too, so neither is left paired with a stranger to it.
     match timeout(Duration::from_secs(8), channel.receive()).await?? {
         Heard::Message(message) if message["t"] == "paired" => {}
         _ => return Err(bad("not paired")),
     }
-    let phone = Phone { id: id_of(&key), name: tidy_name(&said), key };
+    let phone = Phone { id: id_of(&key), name: tidy_name(&said), key, nearby: false };
     lock(&shared.phones).put(phone.clone())?;
     let _ = shared.events.send(DeskEvent::Paired { phone: phone.id.clone(), name: phone.name.clone() });
     Ok((channel, phone))
@@ -329,21 +349,27 @@ async fn pair(shared: &Shared, place: SocketAddr) -> io::Result<(Channel, Phone)
 
 async fn reconnect(shared: &Shared, place: SocketAddr, id: &str) -> io::Result<(Channel, Phone)> {
     let phone = lock(&shared.phones).list.iter().find(|p| p.id == id).cloned().ok_or(io::ErrorKind::NotFound)?;
-    let channel = Channel::session(place, &shared.identity.private, &phone.key).await?;
+    let channel = Channel::session(Wire::dial(place, Mode::Session).await?, &shared.identity.private, &phone.key).await?;
     Ok((channel, phone))
 }
 
 /// Until either side hangs up.
-async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
+pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
     let (send, mut outgoing) = mpsc::unbounded_channel::<Out>();
+    let (number, fast) = (shared.made.fetch_add(1, Ordering::Relaxed), channel.is_fast());
     {
         let phones = lock(&shared.phones);
         let mut links = lock(&shared.links);
-        // Unpaired while connecting, or already connected another way (a phone can have two addresses).
-        if !phones.list.iter().any(|p| p.id == phone.id) || links.contains_key(&phone.id) {
+        // Unpaired while connecting, or already connected another way (a phone can have two addresses). WiFi takes over from
+        // Bluetooth, which ends by itself now nobody can send on it.
+        let before = links.get(&phone.id);
+        if !phones.list.iter().any(|p| p.id == phone.id) || before.is_some_and(|before| before.fast || !fast) {
             return;
         }
-        links.insert(phone.id.clone(), send);
+        if before.is_some() {
+            shared.asks.gone(&phone.id);
+        }
+        links.insert(phone.id.clone(), Link { number, fast, send });
         let _ = shared.events.send(DeskEvent::Connected { phone: phone.id.clone(), name: phone.name.clone() });
     }
 
@@ -380,17 +406,45 @@ async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                         let _ = shared.events.send(DeskEvent::Unpaired { phone: phone.id.clone() });
                         break;
                     }
+                    // Whether it can be reached over Bluetooth from now on.
+                    Some("nearby") => {
+                        let _ = lock(&shared.phones).set_nearby(&phone.id, message["on"] == true);
+                        shared.nearby.notify_one();
+                    }
+                    // Where to find it on the network.
+                    Some("wifi") => {
+                        let place = message["address"].as_str().and_then(|a| a.parse().ok());
+                        if let Some(place) = place.filter(is_at_home) {
+                            lock(&shared.found).insert(format!("told by {}", phone.id), vec![place]);
+                            lock(&shared.tried).retain(|(at, _), _| *at != place);
+                            shared.look.notify_one();
+                        }
+                    }
                     Some(_) => { let _ = shared.events.send(DeskEvent::Message { phone: phone.id.clone(), message }); }
                 }
             }
         }
     }
-    shared.transfers.gone(&phone.id);
-    shared.asks.gone(&phone.id);
     channel.close().await;
-    if lock(&shared.links).remove(&phone.id).is_some() {
-        let _ = shared.events.send(DeskEvent::Disconnected { phone: phone.id });
+    let replaced = {
+        let mut links = lock(&shared.links);
+        let replaced = links.get(&phone.id).is_some_and(|now| now.number != number);
+        // Gone already if it was unpaired here.
+        if !replaced && links.remove(&phone.id).is_some() {
+            let _ = shared.events.send(DeskEvent::Disconnected { phone: phone.id.clone() });
+        }
+        replaced
+    };
+    if !replaced {
+        shared.transfers.gone(&phone.id);
+        shared.asks.gone(&phone.id);
     }
     // It may be right back (its WiFi blinked, say).
     shared.look.notify_one();
+    shared.nearby.notify_one();
+}
+
+/// On a network of your own. A phone has no business sending this computer anywhere else.
+fn is_at_home(place: &SocketAddr) -> bool {
+    matches!(place.ip(), IpAddr::V4(ip) if ip.is_private() || ip.is_link_local() || ip.is_loopback())
 }

@@ -236,9 +236,13 @@ export type DeskArrange = { t: 'arrange'; id: string } & (
 /** What to do with a notification. */
 export type DeskAnswer = { t: 'answer'; key: string } & ({ do: 'dismiss' } | { do: 'reply'; text: string } | { do: 'action'; index: number });
 
+/**
+ * What Rust and Kotlin say to each other, and neither passes on: `ping`, `pong`, `paired`, `unpair`, `nearby` (the phone may be called over
+ * Bluetooth), `wifi` with an `address` (where to move over to), and all of moving files. `wifi` from a computer asks you to turn it on.
+ */
 export type DeskAsk = { [Q in keyof DeskQuestions]: { t: 'ask'; id: string; what: Q } & DeskQuestions[Q]['with'] }[keyof DeskQuestions];
 
-export type FromDesk = DeskAsk | DeskEdit | DeskArrange | DeskAct | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' };
+export type FromDesk = DeskAsk | DeskEdit | DeskArrange | DeskAct | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' } | { t: 'wifi' };
 
 /** Whether two saved values are the same to a person. Alarm ids aren't: they're this phone's own, and come and go by themselves. */
 export function sameData(a: unknown, b: unknown): boolean {

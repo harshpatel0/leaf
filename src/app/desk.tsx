@@ -11,7 +11,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useOnReturn } from '@/hooks/useOnReturn';
 import { hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
-import { allowDeskFiles, cancelDeskPairing, pairDesk, setDeskMay, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
+import { allowDeskFiles, askDeskNearby, cancelDeskPairing, checkDeskNearby, pairDesk, setDeskMay, setDeskNearby, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
 import { hasNotificationAccess } from '@/native/notifications';
 import { Row } from '@/ui/Row';
 import { PressableSurface, Surface } from '@/ui/Surface';
@@ -19,6 +19,12 @@ import { PressableSurface, Surface } from '@/ui/Surface';
 const PROBLEM_TEXT = {
   wifi: 'LeafDesk needs WiFi. It turns off when your phone leaves the network it was turned on in.',
   failed: 'LeafDesk couldn’t start. Try again.',
+} as const;
+
+const NEARBY_PROBLEM = {
+  off: 'Your phone’s Bluetooth is off.',
+  permission: 'Android calls this “Nearby devices”, and Leaf isn’t allowed to use it yet. Turn this off and on again, or allow it in Android’s settings for Leaf.',
+  failed: 'Bluetooth didn’t start. Turn this off and on again.',
 } as const;
 
 /**
@@ -29,7 +35,7 @@ export default function DeskScreen() {
   const colors = useColors();
   const fonts = useFontFamily();
   const params = useLocalSearchParams<{ v?: string; k?: string; s?: string }>();
-  const { on, address, pairing, problem, computers } = useDeskStore();
+  const { on, address, pairing, problem, nearby, nearbyProblem, computers } = useDeskStore();
   const [may, setMay] = useState<DeskPermission[]>(['edit', 'keys']);
   const [access, setAccess] = useState(true);
   const [fileAccess, setFileAccess] = useState(hasAllFilesAccess);
@@ -44,9 +50,16 @@ export default function DeskScreen() {
   const checkAccess = () => {
     void hasNotificationAccess().then(setAccess);
     setFileAccess(hasAllFilesAccess());
+    if (useDeskStore.getState().nearby) checkDeskNearby();
   };
   useEffect(checkAccess, []);
   useOnReturn(checkAccess);
+
+  /** It's switched on even if you say no to Android: then this says why it isn't working. */
+  const switchNearby = async (yes: boolean) => {
+    if (yes) await askDeskNearby();
+    setDeskNearby(yes);
+  };
 
   const pair = ({ key, secret }: { key: string; secret: string }) => {
     setBadCode(!pairDesk(key, secret, may));
@@ -108,23 +121,42 @@ export default function DeskScreen() {
           <View style={styles.computer}>
             <Monitor size={20} color={on ? colors.accentText : colors.textMuted} />
             <Text style={[styles.heading, styles.fill, { fontFamily: fonts.bold, color: colors.text }]}>
-              {pairing ? 'Looking for your computer…' : on ? 'LeafDesk is on' : 'LeafDesk is off'}
+              {pairing ? 'Looking for your computer…' : on ? 'WiFi connection is on' : 'WiFi connection is off'}
             </Text>
           </View>
           <Text style={[styles.body, faint]}>
             {on
               ? `Your paired computers can connect on this WiFi. It turns off after 10 minutes with none connected. If LeafDesk can’t find your phone, type ${address} there.`
-              : 'Turn it on to use your cards on a paired computer on the same WiFi. Nothing listens while it’s off.'}
+              : 'Turn it on to use your cards, photos and files on a paired computer on the same WiFi. Nothing listens on WiFi while it’s off.'}
           </Text>
           <View style={styles.buttons}>{on ? button('Turn off', stopDesk, false) : button('Turn on', startDesk, computers.length > 0)}</View>
         </Surface>
         {problem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{PROBLEM_TEXT[problem]}</Text> : null}
         {badCode ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>That isn’t a LeafDesk code.</Text> : null}
 
+        {computers.length > 0 ? (
+          <Surface material="inset" radius={20} style={styles.panel}>
+            <Row
+              variant="toggle"
+              label="Bluetooth"
+              description="Paired computers nearby can connect by themselves, without WiFi. Cards, notifications and copied text work. Photos and files need WiFi"
+              value={nearby}
+              onValueChange={(yes) => void switchNearby(yes)}
+            />
+            {nearby && nearbyProblem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{NEARBY_PROBLEM[nearbyProblem]}</Text> : null}
+          </Surface>
+        ) : null}
+
         {computers.map((computer) => (
           <Surface key={computer.id} material="inset" radius={20} style={styles.panel}>
             <Text style={[styles.heading, { fontFamily: fonts.bold, color: colors.text }]}>{computer.name}</Text>
-            <Text style={[styles.body, faint]}>{computer.connected ? 'Connected' : 'Not connected'}</Text>
+            <Text style={[styles.body, faint]}>{!computer.connected ? 'Not connected' : computer.fast ? 'Connected' : 'Connected over Bluetooth'}</Text>
+            {computer.wantsWifi ? (
+              <>
+                <Text style={[styles.body, { fontFamily: fonts.medium, color: colors.text }]}>It wants to use WiFi, for photos and files. Not in a public place.</Text>
+                <View style={styles.buttons}>{button('Turn on WiFi connection', startDesk, true)}</View>
+              </>
+            ) : null}
             <Permissions may={computer.may} onChange={(next) => setDeskMay(computer.id, next)} />
             {computer.may.includes('notifications') && !access ? (
               <Row variant="nav" label="Leaf needs notification access" onPress={() => void startActivityAsync(ActivityAction.NOTIFICATION_LISTENER_SETTINGS)} />

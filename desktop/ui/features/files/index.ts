@@ -30,6 +30,6 @@ export const files: WindowFeature = {
   allowed: (permissions) => {
     if (!permissions.includes('files')) forget();
   },
-  home: { place: 'right', permission: 'files', Panel: RecentFiles },
-  page: { label: 'Files', Icon: FolderOpen, permission: 'files', Page: Files },
+  home: { place: 'right', wifi: true, permission: 'files', Panel: RecentFiles },
+  page: { label: 'Files', wifi: true, Icon: FolderOpen, permission: 'files', Page: Files },
 };

@@ -10,6 +10,8 @@ export interface Phone {
   id: string;
   name: string;
   connected: boolean;
+  /** Connected over the network. Otherwise it's Bluetooth, which only takes small things. */
+  fast: boolean;
 }
 
 /** How a file is going (`Transfer` in core/src/transfers.rs). */

@@ -23,8 +23,8 @@ private const val EVENT_COPIED = "onCopied"
 private const val IDLE_MINUTES = 10L
 
 /**
- * LeafDesk on the phone: the server while it's on, and which computers may use it. Off unless you turn it on, and off again
- * by itself when idle or when the WiFi goes. Files and photos are dealt with here (DeskShare); what any other message means
+ * LeafDesk on the phone: the ways in, and which computers may use them. WiFi is off unless you turn it on, and off again by
+ * itself when idle or when the WiFi goes. Bluetooth is a switch of its own, and stays as you left it. Files and photos are dealt with here (DeskShare); what any other message means
  * is up to JS (src/desk).
  */
 class DeskModule : Module() {
@@ -43,6 +43,17 @@ class DeskModule : Module() {
 
   @Volatile
   private var address: String? = null
+
+  /** Everyone connected, either way. */
+  private val callers = DeskCallers({ vault.keys() }, { phoneName() }, Owner())
+
+  private val nearbyMade = lazy {
+    DeskNearby(context, callers, { vault.keys().public }, { vault.nearby && vault.computers.isNotEmpty() }) { tell() }
+  }
+  private val nearby by nearbyMade
+
+  /** Computers on Bluetooth that asked for WiFi. */
+  private val wantWifi = ConcurrentHashMap.newKeySet<String>()
 
   /** Why it isn't on, when it was asked to be: `wifi` or `failed`. */
   @Volatile
@@ -75,7 +86,11 @@ class DeskModule : Module() {
         phone.watch(false)
         phone.shareCopies(false, null)
       }
-      worker.execute { stop(null) }
+      if (nearbyMade.isInitialized()) nearby.shutDown()
+      worker.execute {
+        stop(null)
+        callers.shutDown()
+      }
       worker.shutdown()
     }
 
@@ -85,6 +100,18 @@ class DeskModule : Module() {
     Function("start") { worker.execute { start(null) } }
 
     Function("stop") { worker.execute { stop(null) } }
+
+    /** Whether paired computers may call over Bluetooth. Remembered. */
+    Function("setNearby") { on: Boolean ->
+      worker.execute {
+        vault.nearby = on
+        for (computer in vault.computers) sayNearby(computer.key)
+        nearby.refresh()
+      }
+    }
+
+    /** Leaf has started, or something may have changed: picks Bluetooth up again if it's on. */
+    Function("checkNearby") { nearby.refresh() }
 
     /** Turns the server on and lets in the computer with this code, once. False when the code isn't one. */
     Function("pair") { key: String, secret: String, may: List<String> ->
@@ -105,7 +132,7 @@ class DeskModule : Module() {
     /** "Pair a computer" was closed. */
     Function("cancelPairing") {
       worker.execute {
-        server?.code = null
+        callers.code = null
         tell()
       }
     }
@@ -125,20 +152,18 @@ class DeskModule : Module() {
       worker.execute {
         val computer = vault.computers.find { it.id == id }
         vault.remove(id)
-        shares.remove(id)?.close()
-        gate.forget(id)
         computer?.let {
-          server?.send(it.key, """{"t":"unpair"}""")
-          server?.hangUp(it.key)
+          callers.send(it.key, """{"t":"unpair"}""")
+          callers.hangUp(it.key)
         }
-        tell()
+        forgotten(id)
       }
     }
 
     /** To one connected computer. False when it isn't. */
     Function("send") { id: String, json: String ->
       val computer = vault.computers.find { it.id == id }
-      computer != null && server?.send(computer.key, json) == true
+      computer != null && callers.send(computer.key, json)
     }
 
     /** Your answer to whether a computer may use files: `yes` until LeafDesk is turned off, `always`, or `no`. */
@@ -149,7 +174,7 @@ class DeskModule : Module() {
         vault.computers.find { it.id == id }?.let {
           vault.put(it.copy(files = answer == "always"))
           if (!yes && shares.containsKey(id)) share(it)
-          server?.send(it.key, """{"t":"files","allowed":$yes}""")
+          callers.send(it.key, """{"t":"files","allowed":$yes}""")
         }
         tell()
       }
@@ -169,10 +194,20 @@ class DeskModule : Module() {
     return mapOf(
       "on" to (on != null && address != null),
       "address" to address,
-      "pairing" to (on?.code != null),
+      "pairing" to (callers.code != null),
       "problem" to problem,
+      "nearby" to vault.nearby,
+      "nearbyProblem" to if (nearbyMade.isInitialized()) nearby.problem else null,
       "computers" to vault.computers.map {
-        mapOf("id" to it.id, "name" to it.name, "may" to it.may, "connected" to (on?.isConnected(it.key) == true), "files" to gate.of(it.id).text)
+        mapOf(
+          "id" to it.id,
+          "name" to it.name,
+          "may" to it.may,
+          "connected" to callers.isConnected(it.key),
+          "fast" to callers.isFast(it.key),
+          "wantsWifi" to (it.id in wantWifi),
+          "files" to gate.of(it.id).text,
+        )
       },
     )
   }
@@ -184,18 +219,17 @@ class DeskModule : Module() {
 
   private fun start(code: DeskCode?) {
     problem = null
+    if (code != null) callers.code = code
     server?.let {
-      if (code != null) it.code = code
       waitIdle()
       return tell()
     }
     val here = network.join { worker.execute { stop("wifi") } } ?: return stop("wifi")
     val made = try {
-      DeskServer(InetSocketAddress(here, 0), vault.keys(), phoneName(), Owner())
+      DeskServer(InetSocketAddress(here, 0), callers, ::listening) { worker.execute { stop("failed") } }
     } catch (_: Exception) {
       return stop("failed")
     }
-    made.code = code
     made.isDaemon = true
     server = made
     made.start()
@@ -208,6 +242,8 @@ class DeskModule : Module() {
     val ending = server
     server = null
     address = null
+    callers.code = null
+    wantWifi.clear()
     problem = why
     gate.clear()
     network.leave()
@@ -219,7 +255,7 @@ class DeskModule : Module() {
     idle?.cancel(false)
     idle = worker.schedule({
       val on = server
-      if (on != null) if (vault.computers.any { on.isConnected(it.key) }) waitIdle() else stop(null)
+      if (on != null) if (vault.computers.any { callers.isFast(it.key) }) waitIdle() else stop(null)
     }, IDLE_MINUTES, TimeUnit.MINUTES)
   }
 
@@ -228,19 +264,27 @@ class DeskModule : Module() {
   /** Starts a computer's use of files afresh. What was on its way stops. */
   private fun share(computer: PairedComputer) {
     val line = object : DeskLine {
-      override fun say(message: JSONObject) = server?.send(computer.key, message.toString()) == true
-      override fun piece(transfer: Int, bytes: ByteArray, length: Int) = server?.sendPiece(computer.key, transfer, bytes, length) == true
+      override fun say(message: JSONObject) = callers.send(computer.key, message.toString())
+      override fun piece(transfer: Int, bytes: ByteArray, length: Int) = callers.sendPiece(computer.key, transfer, bytes, length)
     }
-    shares.put(computer.id, DeskShare(context, line, { find(computer.key)?.may.orEmpty() }, { gate.isOpen(computer.id) }, { gate.check(computer.id) }))?.close()
+    shares.put(computer.id, DeskShare(context, line, { callers.isFast(computer.key) }, { find(computer.key)?.may.orEmpty() }, { gate.isOpen(computer.id) }, { gate.check(computer.id) }))?.close()
   }
 
-  private inner class Owner : DeskServer.Owner {
+  private inner class Owner : DeskCallers.Owner {
     override fun knows(computer: ByteArray) = vault.computers.any { it.key.contentEquals(computer) }
 
-    override fun paired(computer: ByteArray, name: String) = vault.put(PairedComputer(computer, name, pairMay))
+    override fun paired(computer: ByteArray, name: String) {
+      vault.put(PairedComputer(computer, name, pairMay))
+      nearby.refresh()
+    }
 
     override fun connected(computer: ByteArray) {
-      find(computer)?.let { share(it) }
+      find(computer)?.let {
+        share(it)
+        if (callers.isFast(computer)) wantWifi.remove(it.id)
+      }
+      sayNearby(computer)
+      sayWhere(computer)
       tell()
     }
 
@@ -256,10 +300,12 @@ class DeskModule : Module() {
       val from = find(computer) ?: return
       if (message.optString("t") == "unpair") {
         vault.remove(from.id)
-        shares.remove(from.id)?.close()
-        gate.forget(from.id)
-        server?.hangUp(computer)
-        return tell()
+        callers.hangUp(computer)
+        return forgotten(from.id)
+      }
+      if (message.optString("t") == "wifi") return worker.execute {
+        if (address == null) wantWifi += from.id else sayWhere(computer)
+        tell()
       }
       if (shares[from.id]?.heard(message) == true) return
       sendEvent(EVENT_MESSAGE, mapOf("computer" to from.id, "may" to from.may, "json" to message.toString()))
@@ -269,15 +315,32 @@ class DeskModule : Module() {
       shares[PairedComputer.idOf(computer)]?.piece(transfer, bytes)
     }
 
-    override fun listening(port: Int) {
-      worker.execute {
-        val on = server ?: return@execute
-        address = "${on.address.address.hostAddress}:$port"
-        network.announce(port)
-        tell()
-      }
-    }
+  }
 
-    override fun failed() = worker.execute { stop("failed") }
+  private fun listening(port: Int) = worker.execute {
+    val on = server ?: return@execute
+    address = "${on.address.address.hostAddress}:$port"
+    network.announce(port)
+    wantWifi.clear()
+    for (computer in vault.computers) sayWhere(computer.key)
+    tell()
+  }
+
+  /** Unpaired, from either side. */
+  private fun forgotten(id: String) {
+    shares.remove(id)?.close()
+    gate.forget(id)
+    wantWifi.remove(id)
+    nearby.refresh()
+    tell()
+  }
+
+  /** So a computer only listens for phones that may be there to hear. */
+  private fun sayNearby(computer: ByteArray) = callers.send(computer, """{"t":"nearby","on":${vault.nearby}}""")
+
+  /** Tells a computer on Bluetooth where the WiFi's way in is, to move over to. */
+  private fun sayWhere(computer: ByteArray) {
+    val here = address ?: return
+    if (!callers.isFast(computer)) callers.send(computer, JSONObject().put("t", "wifi").put("address", here).toString())
   }
 }

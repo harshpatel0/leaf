@@ -1,11 +1,11 @@
-import { ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Smartphone, Square, X } from 'lucide-react-native';
+import { Bluetooth, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Smartphone, Square, X } from 'lucide-react-native';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 
 import { FEATURES } from './features';
 import { host } from './link/host';
-import { connected, show, useLink } from './link/link';
+import { connected, fast, show, useLink } from './link/link';
 import { openPage, usePages } from './pages';
 import { askYou } from './parts/Asking';
 import { Chip } from './parts/Chip';
@@ -50,7 +50,7 @@ export function TitleBar({ pairing, onPair }: { pairing: boolean; onPair: () => 
   return (
     <View {...drag} style={[styles.bar, !host.frame && styles.mac]}>
       <View style={styles.side}>
-        {phone ? <PhoneName name={phone.name} here={here} onPress={phoneMenu} /> : <TitleText strong>LeafDesk</TitleText>}
+        {phone ? <PhoneName name={phone.name} here={here} nearby={here && !fast(link)} onPress={phoneMenu} /> : <TitleText strong>LeafDesk</TitleText>}
         {here && width >= WIDE ? FEATURES.map(({ name, Status }) => (Status ? <Status key={name} /> : null)) : null}
         {phone && !here && width >= NARROW ? <TitleText>Not connected</TitleText> : null}
       </View>
@@ -83,12 +83,13 @@ export function TitleBar({ pairing, onPair }: { pairing: boolean; onPair: () => 
   );
 }
 
-function PhoneName({ name, here, onPress }: { name: string; here: boolean; onPress: (event: Mouse) => void }) {
+function PhoneName({ name, here, nearby, onPress }: { name: string; here: boolean; nearby: boolean; onPress: (event: Mouse) => void }) {
   const colors = useColors();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${here ? 'connected' : 'not connected'}`} onPress={pressed(onPress)} style={styles.phone}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${nearby ? 'connected over Bluetooth' : here ? 'connected' : 'not connected'}`} onPress={pressed(onPress)} style={styles.phone}>
       <View style={[styles.dot, { backgroundColor: here ? colors.accent : colors.danger }]} />
       <TitleText strong>{name}</TitleText>
+      {nearby ? <Bluetooth size={14} color={colors.onPageMuted} /> : null}
       <ChevronDown size={15} color={colors.onPageMuted} />
     </Pressable>
   );

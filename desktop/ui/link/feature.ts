@@ -35,8 +35,8 @@ export interface WindowFeature {
   Tool?: ComponentType;
   /** Over whatever page is open, while it's connected. It places itself. */
   Over?: ComponentType;
-  /** On the first page, in the order features are listed. `permission`: only for phones that allow it. */
-  home?: { place: Place; permission?: DeskPermission; Panel: ComponentType };
-  /** A page of its own, for phones that allow it. It fills the window and scrolls itself. */
-  page?: { label: string; Icon: LucideIcon; permission: DeskPermission; Page: ComponentType };
+  /** On the first page, in the order features are listed. `permission`: only for phones that allow it. `wifi`: too much for Bluetooth. */
+  home?: { place: Place; wifi?: boolean; permission?: DeskPermission; Panel: ComponentType };
+  /** A page of its own, for phones that allow it. It fills the window and scrolls itself. `wifi`: as for `home`. */
+  page?: { label: string; wifi?: boolean; Icon: LucideIcon; permission: DeskPermission; Page: ComponentType };
 }

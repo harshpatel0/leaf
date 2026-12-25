@@ -19,6 +19,7 @@ let may: DeskPermission[] = ['edit', 'notifications', 'clipboard', 'photos', 'fi
 let filesAllowed = true;
 let paired = !globalThis.location?.search.includes('unpaired');
 let connected = true;
+let fast = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
@@ -137,6 +138,8 @@ const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) =>
     }
   },
   clip: ({ text }) => void done.copied.push(text),
+  // As if you said yes there.
+  wifi: () => void setTimeout(() => samplePhone.wifi(true), 1500),
   answer: (asked) => {
     done.answers.push(asked);
     if (asked.do !== 'action') notifications = notifications.filter((n) => n.key !== asked.key);
@@ -181,7 +184,7 @@ const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) =>
 
 /** What the Rust side would do. */
 const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => ReturnType<Commands[C]> | Promise<ReturnType<Commands[C]>> } = {
-  phones: () => (paired ? [{ ...PHONE, connected }] : []),
+  phones: () => (paired ? [{ ...PHONE, connected, fast: connected && fast }] : []),
   begin_pairing: () => ({ qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM3 3h1v1H3z"/></svg>', seconds: 300 }),
   cancel_pairing: () => {},
   try_address: () => {
@@ -242,6 +245,11 @@ const samplePhone = {
     void sayAll();
   },
   /** Changes how Leaf looks, as in its settings. */
+  /** Moves over to WiFi, or from it to Bluetooth. */
+  wifi: (on: boolean) => {
+    fast = on;
+    heard({ event: 'connected', phone: PHONE.id, name: PHONE.name });
+  },
   wear: (more: Partial<DeskLook>) => {
     look = { ...look, ...more };
     void sayAll();

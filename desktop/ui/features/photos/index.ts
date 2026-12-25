@@ -19,6 +19,6 @@ export const photos: WindowFeature = {
   allowed: (may) => {
     if (!may.includes('photos')) forget();
   },
-  home: { place: 'right', permission: 'photos', Panel: RecentPhotos },
-  page: { label: 'Photos', Icon: Images, permission: 'photos', Page: Photos },
+  home: { place: 'right', wifi: true, permission: 'photos', Panel: RecentPhotos },
+  page: { label: 'Photos', wifi: true, Icon: Images, permission: 'photos', Page: Photos },
 };

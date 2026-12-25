@@ -95,6 +95,18 @@ The rules for a direct request are Leaf's own (`addressProblem`, `checkStatus`, 
   - `2`: part of a file, as four bytes for which one (big-endian), then up to 65,514 bytes of it. These can come between the frames of a message.
 - The computer sends `{"t":"ping"}` every 20 seconds and the phone answers `{"t":"pong"}`. Either side can send `{"t":"unpair"}`.
 
+### Bluetooth
+
+A second way to carry the same encrypted frames, for when there's no WiFi between you. Off until you switch it on in Leaf, and then it stays on: there's no service, so it works for as long as Android keeps Leaf running.
+
+- **The phone advertises and the computer calls**, at the lowest power. The only thing in the advert is 8 bytes of service data: an HMAC-SHA256 of the quarter of an hour, keyed with the phone's public key (`DeskTag`, `nearby.rs`). Only paired computers have that key, so to anyone else it's noise that keeps changing. It proves nothing: the handshake does.
+- A computer only listens while a paired phone that said `nearby` isn't connected. LeafDesk never turns Bluetooth on, at either end.
+- One GATT service with two characteristics: one written with a response, one that notifies. A frame has its length in front (four bytes, big-endian) and is cut into pieces that fit (`DeskStream`, `stream.rs`).
+- It's a `/session`. Pairing needs WiFi.
+- **Only small things.** Photos, files, videos and pictures over 40 KB are refused, and their pages say they need WiFi.
+- **Moving to WiFi:** the phone sends `{"t":"wifi","address":…}` once its server is on, and the computer connects there; the new connection ends the old one. `{"t":"wifi"}` from the computer asks for that, which shows a notification on the phone. Only you can turn it on.
+- Everything about who's calling is in `DeskCallers.kt`, which both ways in share. Another one (USB) is another `DeskWire` there, and another `Wire` in `channel.rs`.
+
 ## Pairing
 
 1. LeafDesk shows a QR code: `leaf://desk?v=1&k=<its public key>&s=<16 random bytes>`, both base64url. It lasts 5 minutes and works once.

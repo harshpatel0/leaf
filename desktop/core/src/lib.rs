@@ -5,11 +5,13 @@ mod asks;
 mod cache;
 mod channel;
 mod desk;
+mod nearby;
 mod phones;
+mod stream;
 mod transfers;
 
 pub use cache::Cache;
-pub use channel::{Channel, Heard, Mode};
+pub use channel::{Channel, Heard, Mode, Wire};
 pub use desk::{Desk, DeskEvent, Pairing, PhoneState};
 pub use phones::{id_of, Identity, Phone};
 pub use transfers::{Transfer, TransferState};

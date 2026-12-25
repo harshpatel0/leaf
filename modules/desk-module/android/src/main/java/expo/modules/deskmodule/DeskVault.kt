@@ -54,6 +54,11 @@ class DeskVault(context: Context) {
     null
   }
 
+  /** Whether paired computers may call over Bluetooth. Off until you say so. */
+  var nearby: Boolean
+    get() = prefs.getBoolean("nearby", false)
+    set(on) = prefs.edit().putBoolean("nearby", on).apply()
+
   @get:Synchronized
   val computers: List<PairedComputer>
     get() {
