@@ -10,16 +10,19 @@ import { usePagerGesture } from '@/context/PagerGestureContext';
 import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
+import { isExternal } from '@/external/store';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { activateCard, deactivateCard, setViewing, touchCard } from '@/root/cardActivity';
+import { createFullPage, FullPageContext } from '@/root/fullPage';
 import { isNavigating } from '@/root/widgets/gps/nav/navStore';
 import { toast } from '@/ui/toast';
 import { CARD_HOLD_CLAIM_MS, CardGestureContext, CardHoldGuardContext } from '@/root/CardGestureContext';
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
 import { isHalf, usePairStore } from '@/root/halfPairs';
+import { supportsHalf } from '@/root/halfSupport';
 import { WidthRow } from '@/root/WidthRow';
 import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
 import { Chip, ChipRow, SettingRow, SmallButton, useSaveOnClose } from '@/root/settingsParts';
@@ -284,7 +287,8 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
   const onBodyLayout = (e: LayoutChangeEvent) => {
     const h = e.nativeEvent.layout.height;
     if (h <= 0) return;
-    const changed = h !== lastHeight.current;
+    const before = lastHeight.current;
+    const changed = h !== before;
     lastHeight.current = h;
     setBodyHeight(h);
     contentHeight.value = h;
@@ -297,6 +301,12 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
       resizeTo(h, resizeGeneration.current);
     } else if (resizing.current && changed) {
       // Still resizing and the content moved again (data arrived): aim there instead.
+      resizeTo(h, resizeGeneration.current);
+    } else if (changed && measured && before > 0 && isExternal(card)) {
+      // A server's or an app's card can be any height after each answer: ease there, so what's below doesn't jump.
+      resizeGeneration.current += 1;
+      resizing.current = true;
+      animHeight.value = before;
       resizeTo(h, resizeGeneration.current);
     }
   };
@@ -345,7 +355,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
   };
   const title = cardTitle(card);
   // Half a row wide (and not full screen): the widget lays itself out narrow, and the title shrinks to fit.
-  const narrow = !!def.half && isHalf(card);
+  const narrow = supportsHalf(card) && isHalf(card);
   const switchOff = () => {
     close();
     setFullscreen(false);
@@ -534,6 +544,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
                   update={update}
                   toggleExpanded={toggleExpanded}
                   openFullscreen={() => setFullscreen(true)}
+                  openSettings={() => setShowSettings(true)}
                 />
               )}
             </CardHoldGuardContext.Provider>
@@ -748,7 +759,7 @@ function CardSettings({
               {def.polls ? <AutoPauseRow card={card} update={update} /> : null}
             </>
           ) : (
-            <def.Settings card={card} update={update} expanded={expanded} />
+            <def.Settings card={card} update={update} expanded={expanded} onDone={onDone} />
           )}
         </>
       ) : (
@@ -759,7 +770,7 @@ function CardSettings({
           <WidthRow card={card} update={update} />
           {LIVE_CARD_TYPES.has(card.type) ? <LiveNotifyRow card={card} update={update} /> : null}
           {def.polls ? <AutoPauseRow card={card} update={update} /> : null}
-          {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} /> : null}
+          {def.Settings ? <def.Settings card={card} update={update} expanded={expanded} onDone={onDone} /> : null}
         </>
       )}
     </View>
@@ -1006,18 +1017,18 @@ function FullscreenShell({
 
   // Listened for once per opening: the last to listen is asked first, so listening again as the card's data
   // changes would put this ahead of a sheet open on top of it.
-  const latestClose = useRef(onClose);
+  const [page] = useState(createFullPage);
   useEffect(() => {
-    latestClose.current = onClose;
+    page.closeWith(onClose);
   });
   useEffect(() => {
     if (!visible) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      latestClose.current();
+      if (!page.back()) page.close();
       return true;
     });
     return () => sub.remove();
-  }, [visible]);
+  }, [visible, page]);
 
   if (!present) return null;
 
@@ -1067,11 +1078,16 @@ function FullscreenShell({
           </View>
         ) : null}
         <KeyboardAwareScrollView
+          ref={(view) => page.scrollWith(view ? (y) => view.scrollTo({ y, animated: false }) : null)}
+          onScroll={({ nativeEvent: { contentOffset, layoutMeasurement, contentSize } }) => page.scrolled(contentOffset.y, layoutMeasurement.height, contentSize.height)}
+          scrollEventThrottle={100}
           bottomOffset={24}
           contentContainerStyle={[styles.fullContent, !showClose && styles.fullContentTop]}
           keyboardShouldPersistTaps="handled"
         >
-          <OnCardContext.Provider value>{children}</OnCardContext.Provider>
+          <FullPageContext.Provider value={page}>
+            <OnCardContext.Provider value>{children}</OnCardContext.Provider>
+          </FullPageContext.Provider>
         </KeyboardAwareScrollView>
       </SafeAreaView>
       )}

@@ -18,6 +18,7 @@ import { dictionaryLookup, isNeeds, lookupFor, webLookup, youtubeLookup, youtube
 import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { journeysLookup, placeIn, placeLookup, routeLookup } from '@/transtrack/lookups';
 import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
+import { remoteActionFor } from '@/external/assistant';
 import { topicFor, topicsFor } from '@/assistant/topics';
 import { cardSearchQuery, searchCards } from '@/assistant/search';
 import { syncEmbedding, understand, type AssistantMatch } from '@/native/assistant';
@@ -569,6 +570,10 @@ function readCard(card: RootCard, intent: string): Reply {
       const rough = fix.accuracy != null && fix.accuracy > 150;
       return reply(intent, def.summary(card), { lines: fix.accuracy != null ? [`Accurate to about ${Math.round(fix.accuracy)} m${rough ? ' - that’s only approximate' : ''}`] : [], ...base, act: rough ? preciseAct() : null });
     }
+    // What a server or another app writes isn't the assistant's to repeat: it only finds the card.
+    case 'remote':
+    case 'app':
+      return reply(intent, `${title} ${card.type === 'app' ? 'comes from another app' : 'is a remote card'}. Open it to see what it says.`, base);
     default:
       break;
   }
@@ -995,11 +1000,44 @@ function answerFor(question: string): Reply | null {
     const typed = cardCommand(text);
     if (typed) return commandReply(typed, false);
   }
+  // A phrase a server listed, or the same thing in other words: more exact than anything the engine could make of it.
+  const remote = remoteReply(text, false);
+  if (remote) return remote;
   const answer = answerFromModel(text);
   if (answer && answer.understood && !answer.unresolved) return answer;
   // Not something the assistant could place: the command line may still know it.
   const command = cardCommand(text);
-  return command ? commandReply(command, false) : answer;
+  if (command) return commandReply(command, false);
+  // Nor that: something close to a server's phrase is worth asking about.
+  return remoteReply(text, true) ?? answer;
+}
+
+/** An external card's action. `close`: only like one of its phrases, so it asks and never runs by itself. It says whose it is before it runs, and what comes back is shown as its words. */
+function remoteReply(text: string, close: boolean): Reply | null {
+  const found = remoteActionFor(text, close ? ['close'] : ['exact', 'variation']);
+  if (!found) return null;
+  const { action, from, said, run } = found;
+  const waits = close || action.confirm !== null;
+  return reply('remote_action', action.confirm ?? (close ? `Did you mean “${said}”?` : action.label), {
+    lines: close && action.confirm ? [`I took that as “${said}”.`] : [],
+    type: 'remote',
+    source: waits ? `Asks ${from} when you tap` : `Press go · asks ${from}`,
+    act: {
+      label: action.label,
+      doneSay: '',
+      auto: !waits,
+      closes: false,
+      shows: true,
+      run: async () => {
+        try {
+          const { say, lines } = await run();
+          return { say, lines: [...lines, `From ${from}`] };
+        } catch (e) {
+          return { say: 'That didn’t go through.', lines: [e instanceof Error ? e.message : `Couldn’t reach ${from}.`] };
+        }
+      },
+    },
+  });
 }
 
 /** The command line's own forms - things only it spoke until now - that are never a question: a keyword, then what it's about. */

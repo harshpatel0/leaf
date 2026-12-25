@@ -44,6 +44,9 @@
       ],
       "desk-module": [
         "./modules/desk-module"
+      ],
+      "appcards-module": [
+        "./modules/appcards-module"
       ]
     }
   },
@@ -51,8 +54,5 @@
     "**/*.ts",
     "**/*.tsx"
   ],
-  "exclude": [
-    "node_modules",
-    "desktop"
-  ]
+  "exclude": ["node_modules", "tools", "desktop"]
 }

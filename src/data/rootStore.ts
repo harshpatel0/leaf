@@ -49,6 +49,10 @@ export type WidgetType =
   | 'gps'
   /** Offline dictionaries: look a word up in any downloaded language, every sense apart; a word to learn each day. */
   | 'dictionary'
+  /** A card described by a server you've added (docs/EXTERNAL_CARDS.md). */
+  | 'remote'
+  /** A card from another app on the phone, once it's trusted (docs/EXTERNAL_CARDS.md). */
+  | 'app'
   /** A real Android home-screen widget, hosted in a card. */
   | 'android'
   /** Messages queued from the conversations pane to answer later. Added on its own, gone when empty. */

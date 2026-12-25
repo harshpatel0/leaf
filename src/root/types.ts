@@ -20,6 +20,8 @@ export interface WidgetBodyProps {
   toggleExpanded: () => void;
   /** Give the card the whole screen (News opens a story this way). A no-op when already full screen. */
   openFullscreen?: () => void;
+  /** Open the card's settings. Missing where they can't be (full screen). */
+  openSettings?: () => void;
 }
 
 export interface WidgetSettingsProps {
@@ -27,6 +29,8 @@ export interface WidgetSettingsProps {
   update: (patch: Record<string, unknown>) => void;
   /** Settings opened out to the whole screen - room for longer lists. */
   expanded: boolean;
+  /** Closes them. Missing where they stand on their own (Settings → Manage cards). */
+  onDone?: () => void;
 }
 
 export interface WidgetDefinition {
@@ -46,7 +50,7 @@ export interface WidgetDefinition {
    * Has a designed half-width layout (reads `narrow`), so Half is offered in its settings. Leave it off until the
    * widget really has one: a squeezed full-width layout is not a half mode.
    */
-  half?: boolean;
+  half?: boolean | ((card: RootCard) => boolean);
   /**
    * A picture the card can show behind its content when its picture-as-background setting is on
    * (data.backdrop). Drawn by CardFrame under a veil of the card's own colour, so the text keeps its theme colours.

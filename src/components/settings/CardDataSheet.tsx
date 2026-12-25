@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useRootStore, type WidgetType } from '@/data/rootStore';
+import { clearExternal, ExternalDataRow, useExternalSources } from '@/components/settings/ExternalData';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { clearCardData } from '@/root/cardData';
@@ -9,6 +10,7 @@ import { refreshSongCacheStats, useSongCacheStats } from '@/root/live/songInfo';
 import { WIDGET_ORDER, WIDGETS } from '@/root/registry';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
+import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
 
 /** Roughly how much a card's saved data takes, for the list ("12 KB"). */
@@ -46,6 +48,7 @@ export function useCardDataEntries(): Entry[] {
   }, []);
   const entries: Entry[] = [];
   for (const type of WIDGET_ORDER) {
+    if (type === 'remote' || type === 'app') continue;
     const holding = cards.filter((card) => card.type === type && Object.keys(card.data).length > 0);
     const keptSets = archived[type] ?? [];
     const keptData = keptSets.length > 0 ? keptSets : null;
@@ -69,12 +72,14 @@ export function useCardDataCount(): number {
   useEffect(() => {
     refreshSongCacheStats();
   }, []);
+  const external = useExternalSources().length;
   let count = 0;
   for (const type of WIDGET_ORDER) {
+    if (type === 'remote' || type === 'app') continue;
     const onDisk = type === 'media' ? songBytes : 0;
     if (onDisk > 0 || (archived[type]?.length ?? 0) > 0 || cards.some((card) => card.type === type && Object.keys(card.data).length > 0)) count += 1;
   }
-  return count;
+  return count + external;
 }
 
 /**
@@ -85,6 +90,9 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
   const colors = useColors();
   const fonts = useFontFamily();
   const entries = useCardDataEntries();
+  const sources = useExternalSources();
+  // After Clear all, each asks again what it still has.
+  const [round, setRound] = useState(0);
   const song = useSongCacheStats();
 
   const confirmClear = (what: string, detail: string, run: () => void) => {
@@ -105,11 +113,11 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
     <Sheet visible={visible} onClose={onClose} title="Card data">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         <Text style={[styles.intro, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          What your cards have saved on this phone. An archived card’s data (what a card held when you archived it) is kept so it comes back if you add the card again - you choose which, if
-          there’s more than one. Clear it here to delete it for good.
+          What your cards have saved. An archived card’s data (what a card held when you archived it) is kept so it comes back if you add the card again - you choose which, if
+          there’s more than one. Clear it here to delete it for good. Cards from servers and other apps say for themselves what they keep.
         </Text>
 
-        {entries.length === 0 ? (
+        {entries.length === 0 && sources.length === 0 ? (
           <Text style={[styles.empty, { color: colors.textMuted, fontFamily: fonts.regular }]}>No cards are holding any data.</Text>
         ) : (
           <>
@@ -152,6 +160,9 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
               );
             })}
 
+            {/* Only while it's open: each one is asked what it has. */}
+            {visible ? sources.map((source) => <ExternalDataRow key={`${source.key} ${round}`} source={source} formatSize={formatSize} />) : null}
+
             <PressableSurface
               material="inset"
               radius={18}
@@ -159,8 +170,16 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
               onPress={() =>
                 confirmClear(
                   'Clear all card data?',
-                  'Every card starts empty again, and everything kept from deleted cards is erased. Your cards, their positions and your settings stay. This can’t be undone.',
-                  () => entries.forEach((entry) => clearCardData(entry.type)),
+                  `Every card starts empty again, and everything kept from deleted cards is erased. ${
+                    sources.length > 0 ? 'Cards from servers and other apps are told to erase what they keep too. ' : ''
+                  }Your cards, their positions and your settings stay. This can’t be undone.`,
+                  () => {
+                    entries.forEach((entry) => clearCardData(entry.type));
+                    void clearExternal(sources).then((failed) => {
+                      setRound((now) => now + 1);
+                      if (failed.length > 0) toast(`${failed.join(', ')} didn’t clear everything. Try again in a moment.`);
+                    });
+                  },
                 )
               }
             >

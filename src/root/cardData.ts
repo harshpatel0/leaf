@@ -13,7 +13,8 @@ export function clearCardData(type: WidgetType): void {
   root.forgetArchived(type);
   // The Media card's kept lyrics and Genius summaries live on disk too.
   if (type === 'media') clearSongCache();
-  if (type === 'android') return;
+  // An external card's data says whose card it is; what those keep is cleared in ExternalData.tsx.
+  if (type === 'android' || type === 'remote' || type === 'app') return;
 
   const def = WIDGETS[type];
   const holding = root.cards.filter((card) => card.type === type && Object.keys(card.data).length > 0);

@@ -1,7 +1,10 @@
-import { AppWindow, CalendarDays, Car, CloudLightning, CloudRain, Footprints, Hourglass, KeyRound, ListChecks, MessageCircle, Package, Music, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
+import { AppWindow, Globe, CalendarDays, Car, CloudLightning, CloudRain, Footprints, Hourglass, KeyRound, ListChecks, MessageCircle, Package, Music, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 
 import type { RootCard } from '@/data/rootStore';
+import { sourceName } from '@/external/store';
+import type { RemoteGlance } from '@/external/glance';
+import { iconNamed } from '@/external/icons';
 import { specFor } from '@/live/ownLiveUpdates';
 import type { NativeActiveNotification, NativeLiveNotification, NativeMediaSession, NativeMessageNotification, SmsCode } from '@/native/notifications';
 import { openTransTrack } from '@/native/transtrack';
@@ -35,6 +38,7 @@ export const GLANCE_SOURCES = [
   { id: 'live', label: 'Live notifications', description: 'Downloads, timers, rides and other live updates as full cards, with their progress along the bottom. Off: they stay in Root', Icon: Radio },
   { id: 'traffic', label: 'Traffic', description: 'Heavy traffic or a road closure on the route set on your Traffic card', Icon: Car },
   { id: 'media', label: 'Now playing', description: 'What is playing, with its cover: tap for the player, hold to go to the Media card in Root', Icon: Music },
+  { id: 'remote', label: 'External cards', description: 'What cards from servers and other apps have for you', Icon: Globe },
 ] as const;
 
 export type GlanceSourceId = (typeof GLANCE_SOURCES)[number]['id'];
@@ -87,6 +91,8 @@ export interface GlanceInput {
   appInfo: (packageName: string) => { label: string; iconUri: string | null };
   /** Rides in progress in the TransTrack app. */
   rides: Ride[];
+  /** What remote cards have. */
+  remote: RemoteGlance[];
   /** Its leave alerts that are on now. */
   leave: LeaveAlert[];
   /** Copy a code (given by the caller, which owns the clipboard). */
@@ -356,6 +362,20 @@ function messages(i: GlanceInput, skip: Set<string>, hideRedacted: boolean): Gla
     });
 }
 
+/** What a remote card says is worth a glance. Where it's from is always said, and the server can't change that. */
+const remotes = (i: GlanceInput): GlanceItem[] =>
+  i.remote.map(({ cardId, server, entry, open, press }) => ({
+    id: `remote:${cardId}:${entry.id}`,
+    source: 'remote' as const,
+    title: entry.title,
+    text: [entry.text, sourceName(server)].filter(Boolean).join(' · '),
+    Icon: iconNamed(entry.icon),
+    iconUri: server.app ? i.appInfo(server.app.packageName).iconUri : undefined,
+    time: entry.at ?? undefined,
+    onPress: open,
+    done: press && entry.button ? { label: entry.button.label, run: press } : undefined,
+  }));
+
 /** Everything worth a glance now, most pressing first, without the sources switched off. */
 export function buildGlance(i: GlanceInput): GlanceItem[] {
   const on = (id: GlanceSourceId) => !i.off.includes(id);
@@ -377,6 +397,7 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
     ...missed,
     ...msgs,
     ...par,
+    ...(on('remote') ? remotes(i) : []),
     ...(on('apps') ? fromApps(i, shown) : []),
     ...(on('calendar') ? calendar(i) : []),
     ...(on('todos') ? todos(i) : []),
