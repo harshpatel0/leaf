@@ -77,6 +77,19 @@ export interface DeskNotification {
   actions: { index: number; title: string }[];
 }
 
+/** One thing in At a Glance. */
+export interface DeskGlance {
+  id: string;
+  /** Which kind it is (GLANCE_SOURCES in src/glance/sources.ts). Not always one the computer knows. */
+  source: string;
+  title: string;
+  text?: string;
+  /** A verification code, to copy. */
+  code?: string;
+  /** The card on Root it's about. */
+  card: string | null;
+}
+
 export interface DeskPhoto {
   id: string;
   time: number;
@@ -162,6 +175,11 @@ export interface DeskQuestions {
   say: { with: { question: string; now: boolean }; gives: DeskReply | null };
   /** Does what it offered. Needs the `edit` permission. */
   accept: { with: { offer: string }; gives: DeskReply };
+  /**
+   * What's in At a Glance now, apart from what's only a notification: those are sent as they are. Asked while someone's looking.
+   * `dismiss`: takes that one away first, as swiping it does. Needs the `edit` permission.
+   */
+  glance: { with: { dismiss?: string }; gives: DeskGlance[] };
   /** What a `kit` card's source says: XML, for src/external/format.ts to read. A tap needs the `edit` permission. */
   card: { with: { card: string; question: DeskCardQuestion }; gives: string };
   /** A picture from a `kit` card's source, in base64. */

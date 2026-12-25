@@ -4,7 +4,8 @@
   "description": "LeafDesk’s windows may hear events, and move, resize and close themselves, since they draw their own frames. Everything else it can do is a command in src/main.rs.",
   "windows": [
     "main",
-    "screen"
+    "screen",
+    "tray"
   ],
   "permissions": [
     "core:event:allow-listen",

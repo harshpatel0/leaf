@@ -134,6 +134,11 @@ const CAST_HOSTS = ['com.google.android.apps.chromecast.app', 'com.google.androi
 const isMediaNotification = (item: NativeLiveNotification, media: NativeMediaSession[]) =>
   !CAST_HOSTS.includes(item.packageName) && media.some((m) => m.packageName === item.packageName && (item.category === 'transport' || item.title === m.title));
 
+export const visibleLive = (live: NativeLiveNotification[], media: NativeMediaSession[], hidden: string[]): NativeLiveNotification[] =>
+  live.filter((item) => !hidden.includes(item.packageName) && !isMediaNotification(item, media));
+
+export const currentMedia = (media: NativeMediaSession[]): NativeMediaSession | null => media.find((session) => session.state !== 'stopped' && session.state !== 'none') ?? null;
+
 /**
  * Live notifications, minus apps hidden from the Live card - and minus a media app's own notification (Spotify
  * playing on another device): that belongs to the Media card, which shows its Like button and where it's playing.
@@ -142,7 +147,7 @@ export function useVisibleLive(): NativeLiveNotification[] {
   const live = useLiveStore((state) => state.live);
   const media = useLiveStore((state) => state.media);
   const hidden = useUiStore((state) => state.liveHiddenPackages);
-  return useMemo(() => live.filter((item) => !hidden.includes(item.packageName) && !isMediaNotification(item, media)), [live, media, hidden]);
+  return useMemo(() => visibleLive(live, media, hidden), [live, media, hidden]);
 }
 
 /**
@@ -150,7 +155,7 @@ export function useVisibleLive(): NativeLiveNotification[] {
  * has nothing to do with this: hiding an app there never takes it off the Media card.
  */
 export function useCurrentMedia(): NativeMediaSession | null {
-  return useLiveStore((state) => state.media.find((session) => session.state !== 'stopped' && session.state !== 'none') ?? null);
+  return useLiveStore((state) => currentMedia(state.media));
 }
 
 export type MediaActionKind = 'like' | 'shuffle' | 'repeat' | 'other';

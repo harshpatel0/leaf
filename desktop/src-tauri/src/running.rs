@@ -8,6 +8,7 @@ use std::{
 
 use leafdesk_core::{Cache, Desk, DeskEvent};
 use serde::Serialize;
+use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
@@ -17,6 +18,7 @@ use crate::{
     pins,
     secrets,
     service_keys::ServiceKeys,
+    tray, window,
 };
 
 /// Everything the commands work with.
@@ -50,9 +52,16 @@ pub fn running<'a>(started: &'a State<Started>) -> Result<&'a Running, String> {
     started.running.get().ok_or_else(|| "LeafDesk isn’t running yet".into())
 }
 
-/// Tells the window something (`HostEvent` in ui/link/host.ts).
+/// Tells LeafDesk's windows something (`HostEvent` in ui/link/host.ts). Not the one with the phone's screen in it, which has its own way.
 pub fn say(app: &AppHandle, event: impl Serialize + Clone) {
-    let _ = app.emit_to("main", "desk", event);
+    for name in [window::WINDOW, tray::WINDOW] {
+        let _ = app.emit_to(name, "desk", event.clone());
+    }
+}
+
+/// Tells one whether it can be seen: hiding it is something a web page doesn't always notice.
+pub fn shown(app: &AppHandle, name: &str, on: bool) {
+    let _ = app.emit_to(name, "desk", json!({ "event": "shown", "on": on }));
 }
 
 pub fn set_up(app: &AppHandle) -> Result<(), Box<dyn Error>> {

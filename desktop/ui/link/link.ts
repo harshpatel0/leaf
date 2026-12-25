@@ -4,7 +4,7 @@ import type { DeskAsk, DeskPermission, DeskQuestions, FromDesk, ToDesk } from '@
 
 import type { WindowFeature } from './feature';
 import { lookAgain } from './guard';
-import { host, type Begun, type HostEvent, type Phone } from './host';
+import { host, leads, type Begun, type HostEvent, type Phone } from './host';
 
 interface Link {
   /** Null while it's starting. */
@@ -86,6 +86,7 @@ interface Kept {
 
 /** A feature has something new to keep. */
 export function keepSoon(): void {
+  if (!leads) return;
   clearTimeout(keeping);
   const { phone } = useLink.getState();
   keeping = setTimeout(() => {
@@ -171,8 +172,15 @@ export async function start(all: WindowFeature[]): Promise<void> {
   }
 }
 
+let beginning: Promise<void> | null = null;
+
 /** Again, once whatever was in the way has been dealt with. */
-export async function begin(): Promise<void> {
+export function begin(): Promise<void> {
+  beginning ??= beginNow().finally(() => (beginning = null));
+  return beginning;
+}
+
+async function beginNow(): Promise<void> {
   const begun = await host.call('begin');
   // Before anything shows, so nothing locked does.
   await lookAgain();

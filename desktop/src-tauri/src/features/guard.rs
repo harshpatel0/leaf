@@ -11,7 +11,7 @@ use crate::{
     locks::{self, Area, Locks},
     pins,
     running::{self, running, say, Begun, Started},
-    secrets, service_keys,
+    secrets, service_keys, tray,
 };
 
 /// `Guard` in ui/link/host.ts.
@@ -65,6 +65,7 @@ pub async fn guard(app: AppHandle) -> Result<Guard, String> {
 #[tauri::command]
 pub async fn unlock(app: AppHandle, window: WebviewWindow, area: Area) -> Result<bool, String> {
     aside(move || {
+        let _held = tray::hold(&app);
         let yes = hello::is_you(&window, area.why())?;
         if yes {
             app.state::<Locks>().open(area);

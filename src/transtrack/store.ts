@@ -97,8 +97,10 @@ export function useTransTrackWatch(active: boolean): void {
 }
 
 /** Whether Leaf shows TransTrack's rides and alerts by themselves: once its card is on Root, and not switched off or put to sleep. */
-export const useTransTrackOn = (): boolean =>
-  useRootStore((s) => !s.disabledWidgets.includes('transtrack') && s.cards.some((c) => c.type === 'transtrack' && !c.deactivated));
+export const useTransTrackOn = (): boolean => useRootStore(transTrackOn);
+
+export const transTrackOn = (s: Pick<ReturnType<typeof useRootStore.getState>, 'disabledWidgets' | 'cards'>): boolean =>
+  !s.disabledWidgets.includes('transtrack') && s.cards.some((c) => c.type === 'transtrack' && !c.deactivated);
 
 /** Whether TransTrack takes an action (an older one takes none): its button is left out otherwise. */
 export const useCanAct = (action: FeedAction): boolean => useTransTrackStore((s) => s.answer?.actions.includes(action) ?? false);

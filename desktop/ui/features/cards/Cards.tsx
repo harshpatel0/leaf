@@ -18,14 +18,14 @@ import { WIDGETS } from '@/root/registry';
 import { connected, useLink } from '../../link/link';
 import { Button } from '../../parts/Button';
 import { Chip } from '../../parts/Chip';
+import { Guarded } from '../../parts/Guarded';
 import { Plate } from '../../parts/Plate';
 import { TitleText } from '../../parts/TitleText';
 import { Faint, Title } from '../../parts/Words';
 
-import { CardGuard } from './CardGuard';
 import { WithMenu } from './CardMenu';
 import { drawingFor } from './kinds';
-import { archiveHere, settle, useCards } from './sync';
+import { settle, useCards } from './sync';
 
 /** The cards, laid out as Root has them: groups together, and half-width ones side by side. */
 export function Cards() {
@@ -42,7 +42,7 @@ export function Cards() {
   const items = useMemo(() => {
     const drawn = new Map(cards.map((card) => [card.id, card]));
     // Leaf's store has your changes that the phone hasn't got yet. A card it doesn't have takes a full row.
-    const all = list.map((card) => drawn.get(card.id) ?? ({ ...card, data: {} } as RootCard)).filter((card) => !off.includes(card.type));
+    const all = list.map((card) => drawn.get(card.id) ?? ({ ...card, data: {} } as RootCard)).filter((card) => !off.includes(card.type) && drawingFor(known.get(card.id) ?? (card as DeskCard)).by !== 'none');
     const seen = new Set<string>();
     const rows = all.flatMap((card) => {
       if (!card.group) return [card];
@@ -52,18 +52,18 @@ export function Cards() {
       return [{ header: card.group, count: together.length }, ...(folded.includes(card.group) ? [] : together)];
     });
     return layoutRows(rows, (card) => drawn.has(card.id) && supportsHalf(card));
-  }, [list, cards, off, folded]);
+  }, [list, known, cards, off, folded]);
   useEffect(() => publishPairs(items), [items]);
 
   const draw = (card: RootCard, fill = false) => {
     const sent = known.get(card.id);
     if (!sent) return null;
     return (
-      <CardGuard key={card.id} title={sent.title} retry={card.data}>
+      <Guarded key={card.id} retry={card.data}>
         <View nativeID={idOf(card.id)}>
           <Card sent={sent} card={card} fill={fill} />
         </View>
-      </CardGuard>
+      </Guarded>
     );
   };
 
@@ -101,7 +101,7 @@ export function Cards() {
         })}
       </View>
       <RideCards />
-      {list.length === 0 && here ? <Plate style={styles.panel}><Faint>No cards on your phone’s Root yet.</Faint></Plate> : null}
+      {items.length === 0 && here ? <Plate style={styles.panel}><Faint>{list.length === 0 ? 'No cards on your phone’s Root yet.' : 'The cards on your phone’s Root can only be shown there.'}</Faint></Plate> : null}
       <AddWidgetSheet />
       <RestoreArchiveSheet />
     </>
@@ -138,38 +138,7 @@ function Card({ sent, card, fill }: { sent: DeskCard; card: RootCard; fill: bool
     );
   }
   if (drawing.by === 'own') return <drawing.Card card={sent} />;
-  return <PhoneOnly card={sent} />;
-}
-
-/** One from another app on the phone, or of a type this LeafDesk has never heard of. */
-function PhoneOnly({ card }: { card: DeskCard }) {
-  const android = card.type === 'android';
-  const mayEdit = useLink((link) => link.may.includes('edit'));
-  const why = android
-    ? 'This is a widget from another app on your phone, which only the phone can draw.'
-    : Object.hasOwn(WIDGETS, card.type)
-      ? 'Update Leaf on your phone to use this card here.'
-      : 'Update LeafDesk to use this card here.';
-  return (
-    <Plate style={[styles.panel, styles.under]}>
-      <Title>{card.title}</Title>
-      {card.summary ? <Faint>{card.summary}</Faint> : null}
-      <Faint>{why}</Faint>
-      {android && mayEdit ? (
-        <View style={styles.row}>
-          <Button
-            label="Remove it"
-            onPress={() =>
-              Alert.alert(`Remove ${card.title}?`, 'It goes from your phone too. You can add it again there.', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Remove', style: 'destructive', onPress: () => archiveHere(card.id) },
-              ])
-            }
-          />
-        </View>
-      ) : null}
-    </Plate>
-  );
+  return null;
 }
 
 function GroupHeader({ name, count, folded }: { name: string; count: number; folded: boolean }) {
@@ -204,7 +173,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', minHeight: 34, paddingLeft: 8 },
   fill: { flex: 1, minWidth: 0 },
   panel: { padding: 20, gap: 8 },
-  under: { marginBottom: 26 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pair: { flexDirection: 'row', alignItems: 'stretch', gap: PAIR_GAP },
   group: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 10 },

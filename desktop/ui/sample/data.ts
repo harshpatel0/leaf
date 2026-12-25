@@ -1,4 +1,4 @@
-import type { DeskAlbum, DeskCard, DeskFile, DeskLook, DeskNotification, DeskPhoneStatus, DeskPhoto } from '@/desk/format';
+import type { DeskAlbum, DeskCard, DeskFile, DeskGlance, DeskLook, DeskNotification, DeskPhoneStatus, DeskPhoto } from '@/desk/format';
 
 const now = Date.now();
 const day = 86_400_000;
@@ -39,6 +39,12 @@ export const STATUS: DeskPhoneStatus = { battery: 82, charging: true, charger: '
 export const NOTIFICATIONS: DeskNotification[] = [
   { key: 'chat', app: 'Messages', title: 'Sam', text: 'Bring the esky?', time: now - 240_000, canReply: true, actions: [{ index: 1, title: 'Mark as read' }], messages: [{ sender: 'Sam', text: 'Still on for tomorrow?', time: now - 300_000 }, { sender: null, text: 'Yep, 11ish', time: now - 280_000 }, { sender: 'Sam', text: 'Bring the esky?', time: now - 240_000 }] },
   { key: 'mail', app: 'Email', title: 'Your ferry booking', text: 'Rottnest Island, 27 December', time: now - 3_600_000, canReply: false, actions: [] },
+];
+
+export const GLANCE: DeskGlance[] = [
+  { id: 'sms:1', source: 'codes', title: '482 913', code: '482 913', text: 'MyBank', card: null },
+  { id: 'wx:uv', source: 'weather', title: 'UV 11 today in Perth', text: 'Sunscreen and a hat', card: 'sample_weather' },
+  { id: 'new', source: 'something-newer', title: 'From a newer Leaf', card: null },
 ];
 
 export const PHOTOS: DeskPhoto[] = Array.from({ length: 30 }, (_, i) => ({

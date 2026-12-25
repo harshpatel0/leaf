@@ -1,11 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
-import { PageId } from '@/consts/pages';
 import { BlurTargetContext } from '@/context/BlurTargetContext';
 import { useBackgroundUri } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
@@ -15,6 +14,7 @@ import { PortalHost } from '@/ui/Portal';
 import { Surface } from '@/ui/Surface';
 
 import { FEATURES } from './features';
+import type { WindowFeature } from './link/feature';
 import { start, useLink } from './link/link';
 import { Main } from './Main';
 import { Asking } from './parts/Asking';
@@ -24,7 +24,8 @@ import { MenuHost } from './parts/Menu';
 import { PickTime } from './parts/PickTime';
 import { Settings } from './Settings';
 
-export function App() {
+/** What LeafDesk's windows have in common: Leaf's look, what can come up over a page, and the link to the phone for the features given. */
+export function Shell({ features, children }: { features: WindowFeature[]; children: ReactNode }) {
   const colors = useColors();
   const theme = useUiStore((state) => state.theme);
   const family = useUiStore((state) => state.fontFamily);
@@ -33,10 +34,8 @@ export function App() {
   const drawsPicture = THEME_SHOWS_WALLPAPER[theme] && uri !== null;
   useEffect(() => void loadFont(family), [family]);
   useEffect(() => {
-    // Leaf's cards rest unless they're on the page that's showing, which here they always are.
-    useUiStore.setState({ currentPage: PageId.Root, settledPage: PageId.Root, nearPage: PageId.Root });
-    void start(FEATURES);
-  }, []);
+    void start(features);
+  }, [features]);
   return (
     <GestureHandlerRootView style={styles.fill}>
       <KeyboardProvider>
@@ -50,8 +49,7 @@ export function App() {
               </View>
             ) : null}
             <BlurTargetContext.Provider value={drawsPicture ? behind : null}>
-              <Main />
-              <Settings />
+              {children}
               <PortalHost />
               <PickTime />
               <AskName />
@@ -63,6 +61,15 @@ export function App() {
         </SafeAreaProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
+  );
+}
+
+export function App() {
+  return (
+    <Shell features={FEATURES}>
+      <Main />
+      <Settings />
+    </Shell>
   );
 }
 

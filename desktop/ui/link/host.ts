@@ -211,6 +211,12 @@ export interface Commands {
   /** Without a `pin`, the one that's remembered is used. `remember`: once it has worked. */
   unlock_screen: (args: { pin?: string; remember: boolean }) => Unlocked;
   forget_pin: () => void;
+  /** Whether this window can be seen. After that, `shown` events say. */
+  is_shown: () => boolean;
+  /** These are for the tray's window: puts it away, opens the other, or ends LeafDesk altogether. */
+  hide_tray: () => void;
+  open_main: () => void;
+  quit: () => void;
 }
 
 /** What the Rust side says by itself. A feature adds its own here. */
@@ -222,7 +228,9 @@ export type HostEvent =
   | { event: 'locks'; locks: Locks }
   | { event: 'file'; file: Transfer }
   /** Files were dropped on the window. */
-  | { event: 'dropped' };
+  | { event: 'dropped' }
+  /** This window came up, or was put away. */
+  | { event: 'shown'; on: boolean };
 
 export interface Host {
   call<C extends keyof Commands>(command: C, ...args: Parameters<Commands[C]>): Promise<ReturnType<Commands[C]>>;
@@ -231,8 +239,8 @@ export interface Host {
   address<K extends keyof Addresses>(kind: K, what: Addresses[K]): string;
   /** The window's own buttons. Null where the system draws them. */
   frame: { minimise: () => void; maximise: () => void; close: () => void } | null;
-  /** Which this is. */
-  window: 'main' | 'screen';
+  /** Which this is: LeafDesk itself, the phone's screen, or what comes up from the tray. */
+  window: 'main' | 'screen' | 'tray';
   /** Windows, where there's Windows Hello. */
   windows: boolean;
   /** Shows the phone's screen: each piece as it comes (ui/screen/pieces.ts), and in the end why it stopped. */
@@ -244,6 +252,8 @@ export interface Host {
 
 /** A few at a time come as something a text is made of, not as bytes. */
 const bytesOf = (piece: ArrayBuffer | number[]): ArrayBuffer => (Array.isArray(piece) ? new Uint8Array(piece).buffer : piece);
+
+const nameOf = (label: string): Host['window'] => (label === 'screen' || label === 'tray' ? label : 'main');
 
 const mac = navigator.userAgent.includes('Mac OS');
 
@@ -258,7 +268,7 @@ const tauriHost: Host = {
         maximise: () => void getCurrentWindow().toggleMaximize(),
         close: () => void getCurrentWindow().close(),
       },
-  window: isTauri() && getCurrentWindow().label === 'screen' ? 'screen' : 'main',
+  window: isTauri() ? nameOf(getCurrentWindow().label) : 'main',
   windows: navigator.userAgent.includes('Windows'),
   watchScreen: (piece, ended) => {
     const to = new Channel<ArrayBuffer | number[] | { ended: string }>((said) => ('ended' in said ? ended(said.ended) : piece(bytesOf(said))));
@@ -270,3 +280,6 @@ const tauriHost: Host = {
 
 /** In a plain browser there is no Rust side, so a made-up phone answers: for working on the look of things. */
 export const host: Host = isTauri() ? tauriHost : sampleHost;
+
+/** Each window hears everything. What's to happen once, such as showing a notification, is up to the main one, which is always there. */
+export const leads = host.window === 'main';

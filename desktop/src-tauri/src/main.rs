@@ -12,6 +12,7 @@ mod running;
 mod scheme;
 mod secrets;
 mod service_keys;
+mod tray;
 mod window;
 
 use std::error::Error;
@@ -76,6 +77,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             screen::screen_input,
             screen::unlock_screen,
             screen::forget_pin,
+            tray::hide_tray,
+            tray::is_shown,
+            tray::open_main,
+            tray::quit,
         ])
         .build(tauri::generate_context!())?
         .run(|app, event| match event {

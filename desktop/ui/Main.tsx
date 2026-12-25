@@ -3,12 +3,11 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 
 import { FEATURES } from './features';
 import { LeaveKeychain } from './KeyStorage';
-import type { Place } from './link/feature';
 import { isShut, useGuard } from './link/guard';
-import type { Area } from './link/host';
 import { begin, connected, fast, useLink } from './link/link';
 import { usePages } from './pages';
 import { AddressRow, Pairing } from './Pairing';
+import { Column, usePanels } from './Panels';
 import { Button } from './parts/Button';
 import { Locked } from './parts/Locked';
 import { NeedsWifi } from './parts/NeedsWifi';
@@ -75,13 +74,7 @@ function Middle({ children }: { children: React.ReactNode }) {
 /** Notifications, cards, and photos and files: side by side when there's room. */
 function Home({ here, keptAt }: { here: boolean; keptAt: number | null }) {
   const { width } = useWindowDimensions();
-  const may = useLink((link) => link.may);
-  const quick = useLink(fast);
-  const guard = useGuard();
-  const panels = (...places: Place[]) =>
-    FEATURES.flatMap(({ name, home, page }) =>
-      home && places.includes(home.place) && (home.place === 'middle' || here) && (!home.wifi || quick) && (!home.permission || may.includes(home.permission)) ? [home.lock && isShut(home.lock, guard) ? <LockedPanel key={name} area={home.lock} title={page?.label ?? name} /> : <home.Panel key={name} />] : [],
-    );
+  const panels = usePanels(FEATURES);
   const away = here ? null : <Away keptAt={keptAt} />;
   if (width < NARROW) {
     // Photos and files are a press away.
@@ -99,20 +92,12 @@ function Home({ here, keptAt }: { here: boolean; keptAt: number | null }) {
   );
 }
 
-function LockedPanel({ area, title }: { area: Area; title: string }) {
-  return <Plate style={styles.away}><Locked area={area} title={title} /></Plate>;
-}
-
-function Column({ style, children }: { style: object; children: React.ReactNode }) {
-  return <ScrollView style={style} contentContainerStyle={styles.column} showsVerticalScrollIndicator={false}>{children}</ScrollView>;
-}
-
 function Away({ keptAt }: { keptAt: number | null }) {
   const from = keptAt ? new Date(keptAt).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : null;
   return (
     <Plate style={styles.away}>
       <Title>Not connected</Title>
-      <Faint>{`Turn on LeafDesk in Leaf’s settings, and type the address it shows if this doesn’t connect by itself.${from ? ` These cards are from ${from}.` : ''}`}</Faint>
+      <Faint>{`Turn on LeafDesk in Leaf’s settings, and type the address it shows if this doesn’t connect by itself. No WiFi? Switch on Bluetooth there, and on this computer.${from ? ` These cards are from ${from}.` : ''}`}</Faint>
       <AddressRow />
     </Plate>
   );
@@ -127,6 +112,5 @@ const styles = StyleSheet.create({
   columns: { flex: 1, minHeight: 0, flexDirection: 'row', justifyContent: 'center' },
   side: { flex: 1, maxWidth: 380 },
   cards: { flex: 1.5, maxWidth: 620 },
-  column: { paddingHorizontal: 8, paddingTop: 4, paddingBottom: 24, gap: 12 },
   away: { padding: 20, gap: 12 },
 });

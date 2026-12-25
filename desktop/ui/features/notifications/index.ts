@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { DeskAnswer, DeskNotification } from '@/desk/format';
 
 import type { WindowFeature } from '../../link/feature';
-import { host } from '../../link/host';
+import { host, leads } from '../../link/host';
 import { send } from '../../link/link';
 
 import { Notifications } from './Notifications';
@@ -24,7 +24,7 @@ function hear(order: string[], changed: DeskNotification[]) {
   const now = new Map(before);
   for (const n of changed) now.set(n.key, n);
   useNotifications.setState({ list: order.flatMap((key) => now.get(key) ?? []) });
-  if (heard && !document.hasFocus()) changed.filter((n) => isNews(n, before.get(n.key))).forEach(popUp);
+  if (leads && heard && !document.hasFocus()) changed.filter((n) => isNews(n, before.get(n.key))).forEach(popUp);
   heard = true;
 }
 

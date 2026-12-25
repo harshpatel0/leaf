@@ -17,6 +17,8 @@ import { NARROW, WIDE } from './parts/widths';
 import { openSettings } from './Settings';
 
 export const TITLE_HEIGHT = 52;
+/** Below this the settings are only in the phone's menu, or the buttons would run into each other. */
+const TIGHT = 600;
 
 /** Dragging it moves the window (Tauri looks for this by name), apart from the buttons on it. */
 const drag = { dataSet: { tauriDragRegion: 'deep' } } as object;
@@ -71,9 +73,9 @@ export function TitleBar({ running, pairing, onPair }: { /** Started, and not lo
           )}
         </View>
       ) : null}
-      <View style={[styles.side, styles.end]}>
+      <View style={[styles.side, styles.end, width < NARROW && styles.whole]}>
         {here && !pairing ? FEATURES.map(({ name, Tool }) => (Tool ? <Tool key={name} /> : null)) : null}
-        {running ? <IconButton bare Icon={Gear} label="LeafDesk settings" onPress={openSettings} /> : null}
+        {running && !(phone && width < TIGHT) ? <IconButton bare Icon={Gear} label="LeafDesk settings" onPress={openSettings} /> : null}
         {host.frame ? (
           <>
             <IconButton bare Icon={Minus} label="Minimise" onPress={host.frame.minimise} />
@@ -103,6 +105,8 @@ const styles = StyleSheet.create({
   mac: { paddingLeft: 84 },
   side: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   end: { justifyContent: 'flex-end', gap: 2 },
+  /** The phone's name gives way first. */
+  whole: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   pages: { flexDirection: 'row', gap: 6 },
   phone: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 34, paddingHorizontal: 10, borderRadius: 17, flexShrink: 1, minWidth: 0 },
   dot: { width: 8, height: 8, borderRadius: 4 },

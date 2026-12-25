@@ -9,12 +9,12 @@ import { WIDGETS } from '@/root/registry';
  */
 const DRAWN_BY: Record<string, ComponentType<{ card: DeskCard }> | undefined> = {};
 
-export type Drawing = { by: 'leaf' } | { by: 'own'; Card: ComponentType<{ card: DeskCard }> } | { by: 'summary' };
+export type Drawing = { by: 'leaf' } | { by: 'own'; Card: ComponentType<{ card: DeskCard }> } | { by: 'none' };
 
 export function drawingFor(card: DeskCard): Drawing {
   const Card = Object.hasOwn(DRAWN_BY, card.type) ? DRAWN_BY[card.type] : undefined;
   if (Card) return { by: 'own', Card };
   if (card.by === 'kit') return { by: 'leaf' };
-  // Only the phone can draw it, or it's of a type this LeafDesk has never heard of.
-  return card.by === 'data' && Object.hasOwn(WIDGETS, card.type) ? { by: 'leaf' } : { by: 'summary' };
+  // Left out: only the phone can draw it, or it's of a type this LeafDesk has never heard of.
+  return card.by === 'data' && Object.hasOwn(WIDGETS, card.type) ? { by: 'leaf' } : { by: 'none' };
 }

@@ -31,12 +31,21 @@ A window feature can also have a place on the first page (`home`: left, middle o
 - It has its own title bar and borders, so it looks the same on every system.
 - **Its look is Leaf's**: theme, accent, font, surface style (Classic, Glass, Aurora or Pastel) and wallpaper all come in `hello`, and `src/ui/Surface.tsx` paints both apps. Cards of LeafDesk's own are a `Plate` (`desktop/ui/parts/Plate.tsx`), which paints what's on them as Leaf's cards do. Use it and `useInset()` rather than a colour, or it'll be wrong in Glass.
 - `desktop/metro.config.js` lists what stands in for each phone-only library.
+- What can't be drawn is left out, and never takes the rest of the window along (`ui/parts/Guarded.tsx`).
+
+### The windows
+
+Every window opens the same page, and `host.window` says which it is: LeafDesk itself (`main`), the phone's screen (`screen`), or what a click on the tray icon brings up (`tray`, `src-tauri/src/tray.rs` and `ui/tray/`). That last one has At a Glance, copied text, notifications and cards, from the same features (`IN_TRAY` in `ui/features/index.ts`). It opens by the icon and goes when you click elsewhere or press Esc. Linux doesn't say when the icon is clicked, so there it's in the icon's menu.
+
+- Each has its own copy of everything in memory. The main and tray windows both hear all the phone says, so a change in one reaches the other by way of the phone. `share` (`ui/link/shared.ts`) is for the little that doesn't.
+- **What must happen once is up to the main one** (`leads`): keeping things for next time, showing notifications, and the clipboard. It's always there, even when it can't be seen.
+- `shown` says whether a window can be seen. While it can't, its cards rest and it asks for nothing.
 
 ## Cards
 
 Neither side has to know every type of card.
 
-- **On the phone**, `src/desk/cards/kinds.ts` lists the types a computer may draw in full: all of them but `android`, as Android draws widgets itself. A type that isn't listed is sent as `by: 'words'`, with no data, and only its title and summary. New types are private until someone adds them.
+- **On the phone**, `src/desk/cards/kinds.ts` lists the types a computer may draw in full: all of them but `android`, as Android draws widgets itself. A type that isn't listed is sent as `by: 'words'`, with no data, and only its title and summary; LeafDesk leaves those out. New types are private until someone adds them.
 - **On the computer**, `desktop/ui/features/cards/kinds.ts` picks how to draw a card: its own renderer in `DRAWN_BY`, Leaf's own card code, or else the title and summary. A card of a type this LeafDesk has never heard of ends up as the last.
 
 An entry in the phone's list (`DeskCardKind`, `src/desk/cards/kind.ts`) can be empty, or have:
@@ -100,7 +109,7 @@ The rules for a direct request are Leaf's own (`addressProblem`, `checkStatus`, 
 A second way to carry the same encrypted frames, for when there's no WiFi between you. Off until you switch it on in Leaf, and then it stays on: there's no service, so it works for as long as Android keeps Leaf running.
 
 - **The phone advertises and the computer calls**, at the lowest power. The only thing in the advert is 8 bytes of service data: an HMAC-SHA256 of the quarter of an hour, keyed with the phone's public key (`DeskTag`, `nearby.rs`). Only paired computers have that key, so to anyone else it's noise that keeps changing. It proves nothing: the handshake does.
-- A computer only listens while a paired phone that said `nearby` isn't connected. LeafDesk never turns Bluetooth on, at either end.
+- A computer listens while a paired phone isn't connected, whether or not it has said `nearby`: you may only switch it on once the WiFi has gone. A lost WiFi connection is noticed after 20 to 40 seconds. LeafDesk never turns Bluetooth on, at either end.
 - One GATT service with two characteristics: one written with a response, one that notifies. A frame has its length in front (four bytes, big-endian) and is cut into pieces that fit (`DeskStream`, `stream.rs`).
 - It's a `/session`. Pairing needs WiFi.
 - **Only small things.** Photos, files, videos and pictures over 40 KB are refused, and their pages say they need WiFi.
@@ -136,12 +145,16 @@ From the phone:
 From the computer:
 
 - `refresh`: send everything again.
-- `ask`: a question with one answer (`DeskQuestions` in `format.ts`): photos, albums, what's in a folder, part of a video, a picture, something for a card, or something for Leaf Assistant. `ready` asks whether photos and files are already allowed, without the phone asking you.
+- `ask`: a question with one answer (`DeskQuestions` in `format.ts`): photos, albums, what's in a folder, part of a video, a picture, something for a card, At a Glance, or something for Leaf Assistant. `ready` asks whether photos and files are already allowed, without the phone asking you.
 - `edit`: `set` and `unset` for one card's data, with the stamp it was made on top of (`base`) and what those fields held then (`was`).
 - `arrange`: a change to which cards there are, or where.
 - `act`: something done on a card that isn't a change to its data.
 - `answer`: dismiss a notification, reply to it, or press one of its buttons.
 - `clip`: text copied on the computer.
+
+### At a Glance
+
+LeafDesk asks for it (`glance`) once a minute, and when something changes, but only while a window that shows it can be seen. The phone puts it together then, from the same sources as on Tiles and with what you've switched off left out (`src/desk/features/readGlance.ts`). It asks nothing of the internet for this. Messages, missed calls, parcels and other apps aren't in it, since LeafDesk has those as notifications. Codes, live notifications and what's playing need the `notifications` permission. Dismissing one, which needs `edit`, takes it off the phone's too.
 
 ## Files
 
@@ -224,7 +237,7 @@ This hasn't had an independent security review.
 
 ## Locks
 
-What you choose in LeafDesk's settings needs Windows Hello: opening LeafDesk, photos, files. `locks.rs` holds them and refuses what's locked, so nothing locked is even asked of the phone; the window only shows it. With LeafDesk itself locked, its keys aren't read and nothing connects until you've unlocked it. Photos and files lock after 10 minutes without use, everything when the window closes. Changing a lock asks Windows Hello too. `hello.rs` is the only part that's about Windows: another system's way goes there. It keeps out people at the computer, not programs that run as you.
+What you choose in LeafDesk's settings needs Windows Hello: opening LeafDesk, photos, files. `locks.rs` holds them and refuses what's locked, so nothing locked is even asked of the phone; the window only shows it. With LeafDesk itself locked, its keys aren't read and nothing connects until you've unlocked it. Photos and files lock after 10 minutes without use, everything once neither LeafDesk nor its tray window can be seen. Changing a lock asks Windows Hello too. `hello.rs` is the only part that's about Windows: another system's way goes there. It keeps out people at the computer, not programs that run as you.
 
 ## Working on it
 

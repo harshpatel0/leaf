@@ -5,6 +5,8 @@ import { adoptState, answerFor, askFor, forgetAnswers, markOutdated, savedName, 
 import { pageOf, placeOf } from '@/external/places';
 import { isExternal, sourceOf, thisPhone, useRemoteStore, type CardServer } from '@/external/store';
 
+import { isShown } from '../shown';
+
 import { setDirect } from './direct';
 import { act } from './sync';
 
@@ -47,7 +49,7 @@ export function refreshKit(card: DeskCard, before: DeskCard | undefined): void {
 }
 
 function lookAgain(id: string): void {
-  if (document.visibilityState === 'visible') void askFor(id, pageOf(placeOf(id)));
+  if (isShown()) void askFor(id, pageOf(placeOf(id)));
   else markOutdated(id);
 }
 

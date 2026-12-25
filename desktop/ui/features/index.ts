@@ -4,6 +4,7 @@ import { assistant } from './assistant';
 import { cards } from './cards';
 import { clipboard } from './clipboard';
 import { files } from './files';
+import { glance } from './glance';
 import { guard } from './guard';
 import { look } from './look';
 import { notifications } from './notifications';
@@ -12,7 +13,11 @@ import { photos } from './photos';
 import { ready } from './ready';
 import { screen } from './screen';
 import { serviceKeys } from './serviceKeys';
+import { shown } from './shown';
 import { status } from './status';
 import { transfers } from './transfers';
 
-export const FEATURES: WindowFeature[] = [look, status, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, photos, files, screen, assistant, transfers, guard];
+export const FEATURES: WindowFeature[] = [shown, look, status, glance, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, photos, files, screen, assistant, transfers, guard];
+
+/** Those in the window that comes up from the tray, which shows their panels in this order. */
+export const IN_TRAY: WindowFeature[] = [shown, look, status, glance, clipboard, notifications, serviceKeys, phoneCalls, cards, guard];

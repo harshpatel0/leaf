@@ -2,7 +2,7 @@ import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct
 
 import type { Commands, Guard, Host, HostEvent, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
 
-import { ALBUMS, CARDS, FOLDERS, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
+import { ALBUMS, CARDS, FOLDERS, GLANCE, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
 import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, throughPhone } from './sources';
 
 /**
@@ -14,6 +14,7 @@ const cards = new Map([...KIT_CARDS, ...CARDS].map((card) => [card.id, card]));
 let order = [...cards.keys()];
 let notifications = NOTIFICATIONS;
 let look = LOOK;
+let glance = GLANCE;
 let may: DeskPermission[] = ['edit', 'notifications', 'clipboard', 'photos', 'files', 'organise', 'keys'];
 /** Whether you've said on the phone that files may be used. */
 let filesAllowed = true;
@@ -23,7 +24,7 @@ let fast = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], changes: [] as DeskChangeFiles[], links: [] as string[], sharing: false, kept: null as string | null };
+const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], glances: 0, sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
@@ -81,6 +82,10 @@ function answerTo(asked: Ask): unknown {
       return { on: true, try: ['What’s the weather?', 'Add milk to my list'] };
     case 'say':
       return asked.question.includes('weather') ? { ...SAID, say: 'It’s 31° and mostly clear in Perth.', card: 'sample_weather', cardLabel: 'Open weather' } : asked.question.includes('milk') ? { ...SAID, say: 'Add “milk” to your list?', offers: [{ id: 'milk', label: 'Add it' }] } : null;
+    case 'glance':
+      done.glances++;
+      glance = glance.filter((item) => item.id !== asked.dismiss);
+      return glance;
     case 'accept':
       return { ...SAID, say: 'Added.' };
     case 'change':
@@ -306,6 +311,10 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     return 'openWithPin';
   },
   forget_pin: () => void (screen.remembered = false),
+  is_shown: () => true,
+  hide_tray: () => void done.windows.push('tray away'),
+  open_main: () => void done.windows.push('main'),
+  quit: () => void done.windows.push('quit'),
 };
 
 const SCREEN: ScreenPhone = { serial: 'SERIAL1', hardware: 'SERIAL1', name: PHONE.name, wireless: true, state: 'ready' };
@@ -348,6 +357,8 @@ const samplePhone = {
   },
   askForFiles: () => void (filesAllowed = false),
   drop: () => heard({ event: 'dropped' }),
+  /** As if this window was put away, or came back. */
+  show: (on: boolean) => heard({ event: 'shown', on }),
   file: (file: Transfer) => heard({ event: 'file', file }),
   post: (n: DeskNotification) => {
     notifications = [n, ...notifications.filter((o) => o.key !== n.key)];
@@ -366,8 +377,8 @@ export const sampleHost: Host = {
   },
   address: (kind) => (kind === 'video' ? 'data:video/mp4,none' : `data:image/jpeg;base64,${picture('p2', 300)}`),
   frame: { minimise: () => {}, maximise: () => {}, close: () => {} },
-  // `?screen` in the address: the other window.
-  window: globalThis.location?.search.includes('screen') ? 'screen' : 'main',
+  // `?screen` or `?tray` in the address: the other windows.
+  window: (['screen', 'tray'] as const).find((name) => globalThis.location?.search.includes(name)) ?? 'main',
   windows: true,
   watchScreen: async (piece, end) => {
     Object.assign(globalThis, { samplePhone });

@@ -346,14 +346,6 @@ const canArrange = (): boolean => {
   return connected();
 };
 
-/** For a card only the phone can draw, which Leaf's store here doesn't have. */
-export function archiveHere(id: string): void {
-  if (!canArrange()) return;
-  archive(id);
-  draw();
-  keepSoon();
-}
-
 /** Your changes to the cards, from Leaf's own store, which the card code writes to as it does on the phone. */
 function onChange(now: RootCard[], before: RootCard[]) {
   const old = new Map(before.map((card) => [card.id, card]));

@@ -100,6 +100,39 @@ const openCard = (card: RootCard, page: string | null) => {
   useUiStore.getState().setCurrentPage(PageId.Root);
 };
 
+type Sources = Pick<ReturnType<typeof useRemoteStore.getState>, 'enabled' | 'servers' | 'allowHttp'>;
+type Known = Record<string, CardGlance>;
+
+/** The cards that may say something in At a Glance, and where each is from. */
+const glanceCards = (cards: RootCard[], { enabled, servers, allowHttp }: Sources) =>
+  cards.flatMap((card) => {
+    if (!isExternal(card) || card.deactivated || remoteData(card).glance === false) return [];
+    const { server, info, gap } = sourceIn({ servers, allowHttp }, remoteData(card));
+    return server && info?.glance && !gap && isAllowed(server, enabled) ? [{ card, server, info }] : [];
+  });
+
+/** What they last said that still holds. */
+const itemsOf = (sources: ReturnType<typeof glanceCards>, known: Known, now: number): RemoteGlance[] =>
+  sources.flatMap(({ card, server }) => {
+    const { answer, at = 0, keyId } = known[card.id] ?? {};
+    if (!answer || keyId !== (server.keyId ?? null) || now > at + answer.refreshAfter * 1000 + STALE_MS) return [];
+    return answer.items
+      .filter((entry) => entry.until === null || entry.until > now)
+      .map((entry): RemoteGlance => {
+        const { button } = entry;
+        return {
+          cardId: card.id,
+          server,
+          entry,
+          open: () => openCard(card, entry.open),
+          press: button ? () => void ask(card.id, { id: `${newId()}${newId()}`, item: entry.id, action: button.tap.action, value: button.tap.value, inputs: {} }) : undefined,
+        };
+      });
+  });
+
+/** What external cards last had for a glance. Asks nobody. */
+export const knownGlance = (cards: RootCard[], now: number): RemoteGlance[] => itemsOf(glanceCards(cards, useRemoteStore.getState()), useGlanceStore.getState().cards, now);
+
 /** Everything remote cards have for a glance now; asks the ones that are due while `live`. `now`: the minute clock. */
 export function useRemoteGlance(live: boolean, wanted: boolean, now: number): RemoteGlance[] {
   const enabled = useRemoteStore((state) => state.enabled);
@@ -108,17 +141,7 @@ export function useRemoteGlance(live: boolean, wanted: boolean, now: number): Re
   const known = useGlanceStore((state) => state.cards);
   const cards = useRootStore((state) => state.cards);
 
-  const sources = useMemo(
-    () =>
-      !wanted
-        ? []
-        : cards.flatMap((card) => {
-            if (!isExternal(card) || card.deactivated || remoteData(card).glance === false) return [];
-            const { server, info, gap } = sourceIn({ servers, allowHttp }, remoteData(card));
-            return server && info?.glance && !gap && isAllowed(server, enabled) ? [{ card, server, info }] : [];
-          }),
-    [wanted, enabled, cards, servers, allowHttp],
-  );
+  const sources = useMemo(() => (wanted ? glanceCards(cards, { enabled, servers, allowHttp }) : []), [wanted, enabled, cards, servers, allowHttp]);
 
   useEffect(() => {
     if (!live) return;
@@ -131,22 +154,7 @@ export function useRemoteGlance(live: boolean, wanted: boolean, now: number): Re
   }, [live, sources, now, known]);
 
   return useMemo(() => {
-    const out = sources.flatMap(({ card, server }) => {
-      const { answer, at = 0, keyId } = known[card.id] ?? {};
-      if (!answer || keyId !== (server.keyId ?? null) || now > at + answer.refreshAfter * 1000 + STALE_MS) return [];
-      return answer.items
-        .filter((entry) => entry.until === null || entry.until > now)
-        .map((entry): RemoteGlance => {
-          const { button } = entry;
-          return {
-            cardId: card.id,
-            server,
-            entry,
-            open: () => openCard(card, entry.open),
-            press: button ? () => void ask(card.id, { id: `${newId()}${newId()}`, item: entry.id, action: button.tap.action, value: button.tap.value, inputs: {} }) : undefined,
-          };
-        });
-    });
+    const out = itemsOf(sources, known, now);
     return out.length > 0 ? out : NOTHING;
   }, [sources, known, now]);
 }
