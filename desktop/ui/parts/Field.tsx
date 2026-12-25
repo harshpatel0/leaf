@@ -12,9 +12,11 @@ interface Props {
   width?: number;
   /** Starts with the keys, and with this much of it selected. */
   select?: [number, number];
+  /** Not shown as it's typed. */
+  secret?: boolean;
 }
 
-export function Field({ value, onChange, onEnter, placeholder, label, width, select }: Props) {
+export function Field({ value, onChange, onEnter, placeholder, label, width, select, secret = false }: Props) {
   const colors = useColors();
   const fonts = useFontFamily();
   return (
@@ -22,6 +24,8 @@ export function Field({ value, onChange, onEnter, placeholder, label, width, sel
       autoFocus={select !== undefined}
       onFocus={select && ((event) => (event.target as unknown as HTMLInputElement).setSelectionRange(...select))}
       value={value}
+      secureTextEntry={secret}
+      autoComplete={secret ? 'off' : undefined}
       onChangeText={onChange}
       onSubmitEditing={onEnter}
       placeholder={placeholder}

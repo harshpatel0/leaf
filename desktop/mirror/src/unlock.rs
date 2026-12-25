@@ -23,7 +23,10 @@ pub struct Lock {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Unlocked {
+    /// It was open already, or only needed a swipe.
     Open,
+    /// So the PIN is right.
+    OpenWithPin,
     NeedsPin,
     Wrong,
 }
@@ -82,7 +85,7 @@ pub async fn unlock(adb: &Adb, serial: &str, control: &Control, pin: Option<&str
     }
     for _ in 0..8 {
         if !is_locked(adb, serial).await?.showing {
-            return Ok(Unlocked::Open);
+            return Ok(if lock.secret { Unlocked::OpenWithPin } else { Unlocked::Open });
         }
         sleep(Duration::from_millis(300)).await;
     }

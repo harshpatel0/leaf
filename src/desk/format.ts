@@ -152,6 +152,8 @@ export interface DeskQuestions {
   part: { with: DeskFileRef & { from: number; length: number }; gives: DeskBytes & { size: number } };
   /** A picture Leaf made or saved itself, by the `file://` address in something it sent: an app's icon, a song's cover. */
   image: { with: { uri: string }; gives: DeskBytes };
+  /** Opens one of the phone's own settings on it, to help set up seeing its screen. Android allows that while Leaf is in front. */
+  setting: { with: { which: 'about' | 'developer' }; gives: boolean };
   /** Something only the phone knows, for a card on Root that shows it: `name` is one of CALLS in src/desk/calls.ts. */
   call: { with: { name: string; args: unknown[] }; gives: unknown };
   /** Whether Leaf Assistant is on, and a few things to ask it. */

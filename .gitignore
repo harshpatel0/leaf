@@ -75,3 +75,8 @@ __pycache__/
 
 # Card tests
 tools/card-tests/.venv/
+
+# adb and scrcpy's server, which desktop/tools/get-adb.mjs gets.
+desktop/tools/.kept/
+desktop/src-tauri/tools/*
+!desktop/src-tauri/tools/NOTICE.txt

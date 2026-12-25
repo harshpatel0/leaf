@@ -6,6 +6,7 @@
   "scripts": {
     "ui": "expo start --web",
     "build:ui": "expo export --platform web --output-dir dist",
+    "get-adb": "node tools/get-adb.mjs",
     "app": "tauri dev",
     "build:app": "tauri build",
     "typecheck": "tsc --noEmit"

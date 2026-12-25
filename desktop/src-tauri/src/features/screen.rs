@@ -1,0 +1,259 @@
+//! The phone's screen, in a window of its own. mirror/ does the talking to it, through adb; here is which phone, the window, and your PIN.
+
+use std::{
+    path::PathBuf,
+    sync::{Mutex, MutexGuard},
+    time::Duration,
+};
+
+use leafdesk_mirror::{pair_by_code, pair_by_qr, unlock, Adb, Control, Found, Input, Options, PairingCode, Screen, State as PhoneState, Unlocked};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::{
+    ipc::{Channel, InvokeResponseBody},
+    path::BaseDirectory,
+    AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
+use tokio::{sync::watch, task::JoinHandle};
+
+use crate::{
+    locks::{Area, Locks},
+    pins,
+};
+
+const WINDOW: &str = "screen";
+/// How long a code to scan is good for.
+const SCAN: Duration = Duration::from_secs(300);
+
+/// `ScreenTarget` in ui/link/host.ts: which phone, and how you want it.
+#[derive(Clone, Deserialize)]
+pub struct Target {
+    /// The paired phone this was opened beside.
+    phone: String,
+    /// The serial number of the one whose screen it is.
+    hardware: String,
+    name: String,
+    size: u16,
+    /// Millions of bits a second.
+    rate: u32,
+    sound: bool,
+    /// The phone's own screen goes dark meanwhile.
+    dark: bool,
+    /// How Leaf looks, for the window to pass to the new one.
+    look: Value,
+}
+
+/// `ScreenAbout` in ui/link/host.ts.
+#[derive(Serialize)]
+pub struct About {
+    name: String,
+    look: Value,
+    sound: bool,
+    dark: bool,
+    /// Its PIN is.
+    remembered: bool,
+    /// Why its PIN can't be. None: it can.
+    unable: Option<&'static str>,
+}
+
+struct Live {
+    /// What adb calls it for now.
+    serial: String,
+    control: Control,
+    playing: JoinHandle<()>,
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        // It lets go of its connections, and the phone stops.
+        self.playing.abort();
+    }
+}
+
+#[derive(Default)]
+struct Inner {
+    target: Option<Target>,
+    live: Option<Live>,
+}
+
+pub struct Screens {
+    adb: Adb,
+    server: PathBuf,
+    inner: Mutex<Inner>,
+    /// The code that's shown now. Another, or none, and waiting for it to be scanned ends.
+    code: watch::Sender<u32>,
+    shown: Mutex<Option<PairingCode>>,
+    /// Held while unlocking: pressing it twice mustn't use up two tries.
+    unlocking: tokio::sync::Mutex<()>,
+}
+
+fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
+    let tool = |name: &str| app.path().resolve(format!("tools/{name}"), BaseDirectory::Resource);
+    let adb = tool(if cfg!(windows) { "adb.exe" } else { "adb" })?;
+    app.manage(Screens { adb: Adb::new(adb), server: tool("scrcpy-server")?, inner: Mutex::default(), code: watch::channel(0).0, shown: Mutex::default(), unlocking: tokio::sync::Mutex::default() });
+    Ok(())
+}
+
+/// Phones whose screen can be had, or soon.
+#[tauri::command]
+pub async fn screen_phones(screens: State<'_, Screens>, locks: State<'_, Locks>) -> Result<Vec<Found>, String> {
+    locks.check(Area::Screen)?;
+    screens.adb.phones().await
+}
+
+/// A code for the phone to scan in its wireless debugging settings: an SVG. The one before no longer works.
+#[tauri::command]
+pub fn screen_code(screens: State<Screens>, locks: State<Locks>) -> Result<String, String> {
+    locks.check(Area::Screen)?;
+    let code = PairingCode::new()?;
+    let qr = code.qr()?;
+    *lock(&screens.shown) = Some(code);
+    screens.code.send_modify(|number| *number += 1);
+    Ok(qr)
+}
+
+/// Waits for the code to be scanned. False: another one's shown by now.
+#[tauri::command]
+pub async fn screen_scanned(screens: State<'_, Screens>) -> Result<bool, String> {
+    let Some(code) = lock(&screens.shown).take() else { return Ok(false) };
+    let mut other = screens.code.subscribe();
+    tokio::select! {
+        paired = pair_by_qr(&screens.adb, &code, SCAN) => paired.map(|()| true),
+        _ = other.changed() => Ok(false),
+    }
+}
+
+/// With the numbers the phone shows instead, and its address if it can't be found.
+#[tauri::command]
+pub async fn screen_pair(screens: State<'_, Screens>, locks: State<'_, Locks>, code: String, address: Option<String>) -> Result<(), String> {
+    locks.check(Area::Screen)?;
+    pair_by_code(&screens.adb, &code, address.as_deref()).await
+}
+
+/// Not a plain command: on Windows, a window made in one of those never shows.
+#[tauri::command]
+pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: State<'_, Locks>, target: Target) -> Result<(), String> {
+    locks.check(Area::Screen)?;
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let same = lock(&screens.inner).target.as_ref().is_some_and(|before| before.hardware == target.hardware);
+        if same {
+            let _ = window.unminimize();
+            return window.set_focus().map_err(|e| e.to_string());
+        }
+        window.destroy().map_err(|e| e.to_string())?;
+    }
+    let title = target.name.clone();
+    *lock(&screens.inner) = Inner { target: Some(target), live: None };
+    let window = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::default()).title(title).inner_size(420.0, 860.0).min_inner_size(340.0, 340.0).center();
+    #[cfg(not(target_os = "macos"))]
+    let window = window.decorations(false).shadow(true);
+    #[cfg(target_os = "macos")]
+    let window = window.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    let window = window.build().map_err(|e| e.to_string())?;
+    let app = app.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::Destroyed = event {
+            // Unless there's another by now.
+            if app.get_webview_window(WINDOW).is_none() {
+                lock(&app.state::<Screens>().inner).live = None;
+            }
+        }
+    });
+    Ok(())
+}
+
+fn target(screens: &Screens) -> Result<Target, String> {
+    lock(&screens.inner).target.clone().ok_or_else(|| "No phone was chosen".into())
+}
+
+#[tauri::command]
+pub async fn screen_about(screens: State<'_, Screens>) -> Result<About, String> {
+    let Target { name, look, sound, dark, hardware, .. } = target(&screens)?;
+    // The keychain can take its time.
+    let remembered = tauri::async_runtime::spawn_blocking(move || pins::get(&hardware).is_some()).await.unwrap_or(false);
+    Ok(About { name, look, sound, dark, remembered, unable: pins::unable() })
+}
+
+/// Shows it: each piece of the picture and the sound goes to `to` as it comes, and in the end why it stopped.
+#[tauri::command]
+pub async fn start_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, to: Channel<InvokeResponseBody>) -> Result<(), String> {
+    locks.check(Area::Screen)?;
+    let Target { hardware, size, rate, sound, dark, name, .. } = target(&screens)?;
+    lock(&screens.inner).live = None;
+    let found = screens.adb.phones().await?.into_iter().find(|phone| phone.hardware == hardware && phone.state == PhoneState::Ready);
+    let serial = found.ok_or_else(|| format!("{name} isn’t connected. Is it on, and near?"))?.serial;
+    let server = std::fs::read(&screens.server).map_err(|_| "This LeafDesk has no scrcpy in it. Install it again".to_string())?;
+    let options = Options { size, rate: rate.clamp(1, 50) * 1_000_000, sound };
+    let screen = Screen::open(&screens.adb, &serial, &server, &options).await?;
+    let control = screen.control.clone();
+    if dark {
+        control.send(&[Input::Light { on: false }]).await?;
+    }
+    let playing = tokio::spawn(async move {
+        let pieces = to.clone();
+        let why = screen.play(move |piece| pieces.send(InvokeResponseBody::Raw(piece)).is_ok()).await;
+        let _ = to.send(InvokeResponseBody::Json(serde_json::json!({ "ended": why }).to_string()));
+    });
+    lock(&screens.inner).live = Some(Live { serial, control, playing });
+    Ok(())
+}
+
+fn live(screens: &Screens) -> Result<(String, Control), String> {
+    lock(&screens.inner).live.as_ref().map(|live| (live.serial.clone(), live.control.clone())).ok_or_else(|| "Your phone’s screen isn’t connected".into())
+}
+
+#[tauri::command]
+pub async fn screen_input(screens: State<'_, Screens>, inputs: Vec<Input>) -> Result<(), String> {
+    live(&screens)?.1.send(&inputs).await
+}
+
+/// Without a PIN, the one that's remembered is used, if there is one.
+#[tauri::command]
+pub async fn unlock_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, pin: Option<String>, remember: bool) -> Result<Unlocked, String> {
+    locks.check(Area::Screen)?;
+    let _one = screens.unlocking.try_lock().map_err(|_| "Still unlocking")?;
+    let (serial, control) = live(&screens)?;
+    let Target { hardware, phone, .. } = target(&screens)?;
+    let typed = pin.is_some();
+    let of = hardware.clone();
+    let pin = match pin {
+        Some(pin) => Some(pin),
+        None => tauri::async_runtime::spawn_blocking(move || pins::get(&of)).await.map_err(|e| e.to_string())?,
+    };
+    let how = unlock(&screens.adb, &serial, &control, pin.as_deref()).await?;
+    let after = move || match (how, pin) {
+        (Unlocked::OpenWithPin, Some(pin)) if typed && remember => pins::remember(&hardware, &phone, &pin).map_err(|why| format!("Your phone’s unlocked, but its PIN wasn’t remembered: {why}")),
+        // It's been changed. Trying it again would only use up your tries.
+        (Unlocked::Wrong, Some(_)) if !typed => pins::forget(&hardware),
+        _ => Ok(()),
+    };
+    tauri::async_runtime::spawn_blocking(after).await.map_err(|e| e.to_string())??;
+    Ok(how)
+}
+
+#[tauri::command]
+pub async fn forget_pin(screens: State<'_, Screens>) -> Result<(), String> {
+    let hardware = target(&screens)?.hardware;
+    tauri::async_runtime::spawn_blocking(move || pins::forget(&hardware)).await.map_err(|e| e.to_string())?
+}
+
+/// After everything's been locked: a screen that's locked too doesn't stay open.
+pub fn shut(app: &AppHandle) {
+    let locks = app.state::<Locks>();
+    if locks.is_shut(Area::Screen) || locks.is_shut(Area::App) {
+        if let Some(window) = app.get_webview_window(WINDOW) {
+            let _ = window.destroy();
+        }
+    }
+}
+
+/// As LeafDesk closes.
+pub fn stop(app: &AppHandle) {
+    let screens = app.state::<Screens>();
+    lock(&screens.inner).live = None;
+    tauri::async_runtime::block_on(screens.adb.stop());
+}

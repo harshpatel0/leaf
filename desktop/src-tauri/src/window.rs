@@ -4,7 +4,10 @@ use tauri::{
     AppHandle, Manager, WindowEvent,
 };
 
-use crate::{features::guard, locks::Locks};
+use crate::{
+    features::{guard, screen},
+    locks::Locks,
+};
 
 pub fn open(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -24,6 +27,7 @@ pub fn set_up(app: &AppHandle) {
             let _ = hiding.hide();
             hiding.state::<Locks>().shut_all();
             guard::tell(hiding.app_handle());
+            screen::shut(hiding.app_handle());
         }
     });
 }

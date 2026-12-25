@@ -1,0 +1,38 @@
+import { StyleSheet, View } from 'react-native';
+
+import { Row } from '@/ui/Row';
+
+import { usePrefs, type Prefs } from '../../link/prefs';
+import { Choices } from '../../parts/Choices';
+
+/** `size`: the picture's longer side, 0 for the phone's own. `rate`: millions of bits a second. */
+export const QUALITY: Record<Prefs['screen']['quality'], { size: number; rate: number }> = {
+  sharp: { size: 0, rate: 16 },
+  balanced: { size: 1600, rate: 8 },
+  light: { size: 1024, rate: 3 },
+};
+
+/** In LeafDesk's settings. */
+export function ScreenChoices() {
+  const { screen } = usePrefs();
+  const set = (more: Partial<Prefs['screen']>) => usePrefs.setState({ screen: { ...screen, ...more } });
+  return (
+    <View style={styles.all}>
+      <Choices
+        title="Your phone’s screen"
+        about="For the next time you open it."
+        choices={[
+          { id: 'sharp', label: 'Sharp', about: 'As your phone shows it. Best by cable, or on fast WiFi' },
+          { id: 'balanced', label: 'Balanced', about: 'Clear enough to read, and quick to respond' },
+          { id: 'light', label: 'Light', about: 'For slow WiFi' },
+        ]}
+        chosen={screen.quality}
+        onChoose={(quality) => set({ quality })}
+      />
+      <Row variant="toggle" label="Play its sound here" description="Instead of on your phone. Android 11 or later" value={screen.sound} onValueChange={(sound) => set({ sound })} />
+      <Row variant="toggle" label="Turn off its own screen" description="Your phone stays dark while you use it from here" value={screen.dark} onValueChange={(dark) => set({ dark })} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ all: { gap: 10 } });

@@ -58,7 +58,7 @@ fn write(path: &Path, kept: &Kept) -> io::Result<()> {
     fs::rename(new, path)
 }
 
-fn from_keychain(name: &str) -> Result<Option<Vec<u8>>, String> {
+pub fn from_keychain(name: &str) -> Result<Option<Vec<u8>>, String> {
     match keyring::Entry::new(SERVICE, name).and_then(|entry| entry.get_secret()) {
         Ok(secret) => Ok(Some(secret)),
         Err(keyring::Error::NoEntry) => Ok(None),
@@ -66,11 +66,11 @@ fn from_keychain(name: &str) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-fn to_keychain(name: &str, secret: &[u8]) -> Result<(), String> {
+pub fn to_keychain(name: &str, secret: &[u8]) -> Result<(), String> {
     keyring::Entry::new(SERVICE, name).and_then(|entry| entry.set_secret(secret)).map_err(|e| e.to_string())
 }
 
-fn out_of_keychain(name: &str) -> Result<(), String> {
+pub fn out_of_keychain(name: &str) -> Result<(), String> {
     match keyring::Entry::new(SERVICE, name).and_then(|entry| entry.delete_credential()) {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(e.to_string()),

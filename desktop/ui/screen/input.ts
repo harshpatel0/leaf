@@ -1,0 +1,139 @@
+import { host, type ScreenAt, type ScreenInput } from '../link/host';
+
+/** Android's numbers for keys (KeyEvent). */
+export const KEYS = { home: 3, louder: 24, quieter: 25, power: 26, recents: 187 } as const;
+
+const SPECIAL: Record<string, number> = {
+  ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Tab: 61, Enter: 66, Backspace: 67, PageUp: 92, PageDown: 93, Delete: 112, Home: 122, End: 123,
+};
+const FIRST_LETTER = 29;
+const SHIFT = 0x1;
+const CTRL = 0x1000;
+
+let waiting: ScreenInput[] = [];
+let sending = false;
+
+/** One lot at a time, in order. Where the mouse went meanwhile only matters for its last place. */
+export function send(...inputs: ScreenInput[]): void {
+  for (const input of inputs) {
+    const last = waiting.at(-1);
+    if (input.do === 'touch' && input.press === 'move' && last?.do === 'touch' && last.press === 'move' && last.finger === input.finger) waiting.pop();
+    waiting.push(input);
+  }
+  void flush();
+}
+
+async function flush() {
+  if (sending) return;
+  sending = true;
+  while (waiting.length > 0) {
+    const now = waiting;
+    waiting = [];
+    // Not connected? The window says so itself.
+    await host.call('screen_input', { inputs: now }).catch(() => {});
+  }
+  sending = false;
+}
+
+export const press = (code: number, meta = 0): void => send({ do: 'key', press: 'down', code, repeat: 0, meta }, { do: 'key', press: 'up', code, repeat: 0, meta });
+export const back = (): void => send({ do: 'back', press: 'down' }, { do: 'back', press: 'up' });
+
+/** Its size as it was sent, not as it's shown. */
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/** The mouse is a finger. A right click is Back, and the middle button Home. Returns how to stop. */
+export function followMouse(canvas: HTMLCanvasElement, size: () => Size | null): () => void {
+  const place = (event: MouseEvent): ScreenAt | null => {
+    const shown = canvas.getBoundingClientRect();
+    const real = size();
+    if (!real || shown.width === 0) return null;
+    const along = (from: number, length: number, most: number) => Math.min(most - 1, Math.max(0, Math.round((from / length) * most)));
+    return { x: along(event.clientX - shown.left, shown.width, real.width), y: along(event.clientY - shown.top, shown.height, real.height), ...real };
+  };
+  let held = false;
+  const touch = (press: 'down' | 'up' | 'move', event: PointerEvent) => {
+    const at = place(event);
+    if (at) send({ do: 'touch', press, finger: 0, at });
+  };
+  const lift = (event: PointerEvent) => {
+    if (!held) return;
+    held = false;
+    touch('up', event);
+  };
+  const handlers: { [E in keyof HTMLElementEventMap]?: (event: HTMLElementEventMap[E]) => void } = {
+    pointerdown: (event) => {
+      if (event.button === 2) return back();
+      if (event.button === 1) {
+        event.preventDefault();
+        return press(KEYS.home);
+      }
+      if (event.button !== 0 || held) return;
+      held = true;
+      canvas.setPointerCapture(event.pointerId);
+      touch('down', event);
+    },
+    pointermove: (event) => {
+      if (held) touch('move', event);
+    },
+    pointerup: (event) => {
+      if (event.button === 0) lift(event);
+    },
+    pointercancel: lift,
+    contextmenu: (event) => event.preventDefault(),
+    wheel: (event) => {
+      event.preventDefault();
+      const at = place(event);
+      const notch = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 100 : 3;
+      if (at) send({ do: 'scroll', at, across: -event.deltaX / notch, down: -event.deltaY / notch });
+    },
+  };
+  const all = Object.entries(handlers) as [string, EventListener][];
+  for (const [name, handler] of all) canvas.addEventListener(name, handler, { passive: false });
+  return () => {
+    for (const [name, handler] of all) canvas.removeEventListener(name, handler);
+  };
+}
+
+/** Typing goes to the phone, unless it's for something of this window's own. */
+export function followKeys(): () => void {
+  const mine = ({ target }: Event) => document.querySelector('[data-asks]') !== null || (target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(target.tagName));
+  const key = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || mine(event) || event.altKey) return;
+    const down = event.type === 'keydown';
+    const ctrl = event.ctrlKey || event.metaKey;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (!event.repeat) send({ do: 'back', press: down ? 'down' : 'up' });
+      return;
+    }
+    const letter = ctrl && /^Key[A-Z]$/.test(event.code) ? event.code.charCodeAt(3) - 65 : -1;
+    // That one comes as a `paste`, with what's on this computer's clipboard.
+    if (event.code === 'KeyV' && ctrl) return;
+    const code = letter >= 0 ? FIRST_LETTER + letter : SPECIAL[event.key];
+    if (code !== undefined) {
+      event.preventDefault();
+      send({ do: 'key', press: down ? 'down' : 'up', code, repeat: event.repeat ? 1 : 0, meta: (event.shiftKey ? SHIFT : 0) | (ctrl ? CTRL : 0) });
+    } else if (down && !ctrl && [...event.key].length === 1) {
+      event.preventDefault();
+      // Android has keys for these letters only. Anything else has to be pasted.
+      send(/^[ -~]$/.test(event.key) ? { do: 'text', text: event.key } : { do: 'paste', text: event.key });
+    }
+  };
+  const paste = (event: ClipboardEvent) => {
+    const text = event.clipboardData?.getData('text/plain');
+    if (mine(event) || !text) return;
+    event.preventDefault();
+    send({ do: 'paste', text });
+  };
+  window.addEventListener('keydown', key);
+  window.addEventListener('keyup', key);
+  window.addEventListener('paste', paste);
+  return () => {
+    window.removeEventListener('keydown', key);
+    window.removeEventListener('keyup', key);
+    window.removeEventListener('paste', paste);
+  };
+}

@@ -6,5 +6,6 @@ pub mod files;
 pub mod guard;
 pub mod notify;
 pub mod phones;
+pub mod screen;
 pub mod servers;
 pub mod web;

@@ -1,8 +1,9 @@
-import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
+import { Channel, convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
+import { LogicalSize } from '@tauri-apps/api/dpi';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
-import type { DeskFileRef, FromDesk, ToDesk } from '@/desk/format';
+import type { DeskFileRef, DeskLook, FromDesk, ToDesk } from '@/desk/format';
 
 import { sampleHost } from '../sample';
 
@@ -45,6 +46,65 @@ export interface Guard {
   /** LeafDesk's keys are in a plain file, which you accepted. */
   unprotected: boolean;
 }
+
+/** A phone whose screen can be had, or soon (`Found` in mirror/src/adb.rs). */
+export interface ScreenPhone {
+  serial: string;
+  /** Its serial number, whichever way it's connected. */
+  hardware: string;
+  name: string;
+  wireless: boolean;
+  /** `asking`: it's asking whether to allow this computer. */
+  state: 'ready' | 'asking' | 'away';
+}
+
+/** `Target` in src-tauri/src/features/screen.rs. */
+export interface ScreenTarget {
+  /** The paired phone it's opened beside. */
+  phone: string;
+  hardware: string;
+  name: string;
+  /** The picture's longer side. 0: as it is on the phone. */
+  size: number;
+  /** Millions of bits a second. */
+  rate: number;
+  sound: boolean;
+  dark: boolean;
+  look: DeskLook | null;
+}
+
+/** `About` in the same file. */
+export interface ScreenAbout {
+  name: string;
+  look: DeskLook | null;
+  sound: boolean;
+  dark: boolean;
+  /** Its PIN is. */
+  remembered: boolean;
+  /** Why its PIN can't be. Null: it can. */
+  unable: string | null;
+}
+
+/** On the picture, and how big the picture is. */
+export interface ScreenAt {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** `Input` in mirror/src/control.rs. */
+export type ScreenInput =
+  | { do: 'touch'; press: 'down' | 'up' | 'move'; at: ScreenAt; finger: 0 | 1 }
+  | { do: 'scroll'; at: ScreenAt; across: number; down: number }
+  | { do: 'key'; press: 'down' | 'up'; code: number; repeat: number; meta: number }
+  | { do: 'text' | 'paste'; text: string }
+  | { do: 'back'; press: 'down' | 'up' }
+  | { do: 'light'; on: boolean }
+  | { do: 'notifications' | 'quickSettings' | 'rotate' };
+
+/** `Unlocked` in mirror/src/unlock.rs. */
+export type Unlocked = 'open' | 'openWithPin' | 'needsPin' | 'wrong';
 
 /** `Begun` in src-tauri/src/running.rs. `noKeys`: the system's keychain can't be used. */
 export type Begun = { state: 'ready' } | { state: 'locked' } | { state: 'noKeys' | 'broken'; why: string };
@@ -136,6 +196,21 @@ export interface Commands {
   stop_file: (args: { id: number }) => void;
   /** Shows a file that came from the phone, in the file manager. */
   show_file: (args: { id: number }) => void;
+  /** Starts adb if it isn't running. */
+  screen_phones: () => ScreenPhone[];
+  /** For the phone to scan in its wireless debugging settings: an SVG. It holds a secret. */
+  screen_code: () => string;
+  /** Waits until that code is scanned. False: there's another by now. */
+  screen_scanned: () => boolean;
+  /** With the numbers the phone shows, and its address if it can't be found. */
+  screen_pair: (args: { code: string; address?: string }) => void;
+  open_screen: (args: { target: ScreenTarget }) => void;
+  /** These are for the window with the screen in it, along with `watchScreen`. */
+  screen_about: () => ScreenAbout;
+  screen_input: (args: { inputs: ScreenInput[] }) => void;
+  /** Without a `pin`, the one that's remembered is used. `remember`: once it has worked. */
+  unlock_screen: (args: { pin?: string; remember: boolean }) => Unlocked;
+  forget_pin: () => void;
 }
 
 /** What the Rust side says by itself. A feature adds its own here. */
@@ -156,7 +231,19 @@ export interface Host {
   address<K extends keyof Addresses>(kind: K, what: Addresses[K]): string;
   /** The window's own buttons. Null where the system draws them. */
   frame: { minimise: () => void; maximise: () => void; close: () => void } | null;
+  /** Which this is. */
+  window: 'main' | 'screen';
+  /** Windows, where there's Windows Hello. */
+  windows: boolean;
+  /** Shows the phone's screen: each piece as it comes (ui/screen/pieces.ts), and in the end why it stopped. */
+  watchScreen(piece: (bytes: ArrayBuffer) => void, ended: (why: string) => void): Promise<void>;
+  /** Makes this window that big. */
+  fit(width: number, height: number): void;
+  fullScreen(on: boolean): void;
 }
+
+/** A few at a time come as something a text is made of, not as bytes. */
+const bytesOf = (piece: ArrayBuffer | number[]): ArrayBuffer => (Array.isArray(piece) ? new Uint8Array(piece).buffer : piece);
 
 const mac = navigator.userAgent.includes('Mac OS');
 
@@ -171,6 +258,14 @@ const tauriHost: Host = {
         maximise: () => void getCurrentWindow().toggleMaximize(),
         close: () => void getCurrentWindow().close(),
       },
+  window: isTauri() && getCurrentWindow().label === 'screen' ? 'screen' : 'main',
+  windows: navigator.userAgent.includes('Windows'),
+  watchScreen: (piece, ended) => {
+    const to = new Channel<ArrayBuffer | number[] | { ended: string }>((said) => ('ended' in said ? ended(said.ended) : piece(bytesOf(said))));
+    return invoke('start_screen', { to });
+  },
+  fit: (width, height) => void getCurrentWindow().setSize(new LogicalSize(width, height)),
+  fullScreen: (on) => void getCurrentWindow().setFullscreen(on),
 };
 
 /** In a plain browser there is no Rust side, so a made-up phone answers: for working on the look of things. */

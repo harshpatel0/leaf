@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 use crate::{
     hello, keys,
     locks::{self, Area, Locks},
+    pins,
     running::{self, running, say, Begun, Started},
     secrets, service_keys,
 };
@@ -101,7 +102,9 @@ pub async fn leave_keychain(app: AppHandle, window: WebviewWindow, accepted: Str
         }
         let mut names = vec![keys::NAME.to_string(), locks::NAME.to_string()];
         names.extend(running.desk.phones().iter().map(|phone| service_keys::name(&phone.id)));
-        secrets::move_to_file(&accepted, &names)
+        secrets::move_to_file(&accepted, &names)?;
+        // The risks that were accepted weren't about your phone's PIN.
+        pins::forget_all()
     })
     .await?
 }

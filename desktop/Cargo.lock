@@ -2562,6 +2562,7 @@ dependencies = [
  "gethostname",
  "keyring",
  "leafdesk-core",
+ "leafdesk-mirror",
  "reqwest",
  "rfd",
  "serde",

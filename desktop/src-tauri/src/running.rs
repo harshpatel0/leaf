@@ -14,6 +14,7 @@ use crate::{
     features::copies::Copies,
     keys,
     locks::{Area, Locks},
+    pins,
     secrets,
     service_keys::ServiceKeys,
 };
@@ -113,6 +114,7 @@ fn run(app: &AppHandle) -> Result<Running, Begun> {
                 DeskEvent::Unpaired { phone } => {
                     let _ = kept.remove(phone);
                     service_keys.forget(phone);
+                    let _ = pins::forget_of(phone);
                 }
                 DeskEvent::Message { phone, message } => service_keys.heard(phone, message),
                 _ => {}

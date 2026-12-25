@@ -1,6 +1,6 @@
 import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskPhoneStatus, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
-import type { Commands, Guard, Host, HostEvent, Transfer } from '../link/host';
+import type { Commands, Guard, Host, HostEvent, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
 
 import { ALBUMS, CARDS, FOLDERS, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
 import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, throughPhone } from './sources';
@@ -289,9 +289,32 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   },
   stop_file: () => {},
   show_file: () => {},
+  screen_phones: () => screen.phones,
+  screen_code: () => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM3 3h1v1H3z"/></svg>',
+  screen_scanned: () => new Promise((done) => (screen.scanned = done)),
+  screen_pair: ({ code }) => {
+    if (code !== '123456') throw new Error('That didn’t pair. Check the code, which changes each time, and that the phone still shows it');
+    screen.phones = [SCREEN];
+  },
+  open_screen: ({ target }) => void screen.opened.push(target),
+  screen_about: () => ({ name: SCREEN.name, look: LOOK, sound: false, dark: false, remembered: screen.remembered, unable: guard.unprotected ? 'LeafDesk’s keys are in a plain file here, so it won’t remember your PIN' : null }),
+  screen_input: ({ inputs }) => void screen.inputs.push(...inputs),
+  unlock_screen: ({ pin, remember }) => {
+    if (!pin && !screen.remembered) return 'needsPin';
+    if (pin && pin !== '2580') return 'wrong';
+    screen.remembered ||= remember;
+    return 'openWithPin';
+  },
+  forget_pin: () => void (screen.remembered = false),
 };
 
+const SCREEN: ScreenPhone = { serial: 'SERIAL1', hardware: 'SERIAL1', name: PHONE.name, wireless: true, state: 'ready' };
+/** Its screen, as adb would have it. */
+const screen = { phones: [] as ScreenPhone[], scanned: (_: boolean) => {}, opened: [] as ScreenTarget[], inputs: [] as ScreenInput[], remembered: false, piece: (_: ArrayBuffer) => {}, end: (_: string) => {} };
+
 const samplePhone = {
+  screen,
+  ready: SCREEN,
   /** As if the window was closed. */
   shut: () => lock({ shut: guard.locks.on }),
   reach,
@@ -343,4 +366,13 @@ export const sampleHost: Host = {
   },
   address: (kind) => (kind === 'video' ? 'data:video/mp4,none' : `data:image/jpeg;base64,${picture('p2', 300)}`),
   frame: { minimise: () => {}, maximise: () => {}, close: () => {} },
+  // `?screen` in the address: the other window.
+  window: globalThis.location?.search.includes('screen') ? 'screen' : 'main',
+  windows: true,
+  watchScreen: async (piece, end) => {
+    Object.assign(globalThis, { samplePhone });
+    Object.assign(screen, { piece, end });
+  },
+  fit: () => {},
+  fullScreen: () => {},
 };

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 
 import { useInset } from './Plate';
-import { pressed, type Mouse } from './mouse';
+import { hint, pressed, type Mouse } from './mouse';
 
 interface Props {
   Icon: LucideIcon;
@@ -16,13 +16,16 @@ interface Props {
   /** Straight on the page, not on a card. */
   bare?: boolean;
   size?: number;
+  /** Says what it is when pointed at, where its picture might not. */
+  hinted?: boolean;
 }
 
-export function IconButton({ Icon, label, onPress, disabled = false, on = false, bare = false, size = 18 }: Props) {
+export function IconButton({ Icon, label, onPress, disabled = false, on = false, bare = false, size = 18, hinted = false }: Props) {
   const colors = useColors();
   const inset = useInset();
   return (
     <Pressable
+      {...(hinted ? hint(label) : null)}
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}

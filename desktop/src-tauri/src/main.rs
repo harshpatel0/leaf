@@ -7,6 +7,7 @@ mod features;
 mod hello;
 mod keys;
 mod locks;
+mod pins;
 mod running;
 mod scheme;
 mod secrets;
@@ -15,7 +16,7 @@ mod window;
 
 use std::error::Error;
 
-use features::{copies, files, guard, notify, phones, servers, web};
+use features::{copies, files, guard, notify, phones, screen, servers, web};
 
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
@@ -34,6 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             servers::set_up(app.handle())?;
             window::set_up(app.handle());
             files::set_up(app.handle());
+            screen::set_up(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -64,14 +66,24 @@ fn main() -> Result<(), Box<dyn Error>> {
             files::send_copied,
             files::stop_file,
             files::show_file,
+            screen::screen_phones,
+            screen::screen_code,
+            screen::screen_scanned,
+            screen::screen_pair,
+            screen::open_screen,
+            screen::screen_about,
+            screen::start_screen,
+            screen::screen_input,
+            screen::unlock_screen,
+            screen::forget_pin,
         ])
         .build(tauri::generate_context!())?
-        .run(|_app, _event| {
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => screen::stop(app),
             // Its icon in the Dock was clicked.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = _event {
-                window::open(_app);
-            }
+            tauri::RunEvent::Reopen { .. } => window::open(app),
+            _ => {}
         });
     Ok(())
 }

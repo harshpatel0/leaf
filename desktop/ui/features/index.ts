@@ -10,8 +10,9 @@ import { notifications } from './notifications';
 import { phoneCalls } from './phoneCalls';
 import { photos } from './photos';
 import { ready } from './ready';
+import { screen } from './screen';
 import { serviceKeys } from './serviceKeys';
 import { status } from './status';
 import { transfers } from './transfers';
 
-export const FEATURES: WindowFeature[] = [look, status, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, photos, files, assistant, transfers, guard];
+export const FEATURES: WindowFeature[] = [look, status, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, photos, files, screen, assistant, transfers, guard];

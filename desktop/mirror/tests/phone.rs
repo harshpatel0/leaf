@@ -84,13 +84,13 @@ async fn unlocks_with_a_pin() {
     assert_eq!(unlocking(locked(), None).await.0, Unlocked::NeedsPin);
 
     let (how, phone) = unlocking(locked(), Some("2580")).await;
-    assert_eq!(how, Unlocked::Open);
+    assert_eq!(how, Unlocked::OpenWithPin);
     // Never where others on the phone could read it.
     assert!(!phone.lock().unwrap().commands.iter().any(|command| command.contains("2580")));
 
     // It opened by itself, so Enter isn't sent too: that would press whatever's open.
     let (how, phone) = unlocking(Phone { eager: true, ..locked() }, Some("2580")).await;
-    assert_eq!((how, phone.lock().unwrap().tries), (Unlocked::Open, 1));
+    assert_eq!((how, phone.lock().unwrap().tries), (Unlocked::OpenWithPin, 1));
     assert!(!phone.lock().unwrap().heard.windows(5).any(|part| part == [0, 0, 0, 0, 66]));
 
     let (how, phone) = unlocking(locked(), Some("1111")).await;

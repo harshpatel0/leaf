@@ -30,6 +30,12 @@ async function fetchPicture(of: string) {
   keepSoon();
 }
 
+/** How Leaf looks, for another window. */
+export const lookNow = (): DeskLook | null => worn?.look ?? null;
+
+/** In a window with nothing behind it. */
+export const wearPlain = (as: DeskLook): void => wear({ look: { ...as, wallpaper: null }, picture: null });
+
 /** Leaf's theme, accent, font and the picture behind it all. */
 export const look: WindowFeature = {
   name: 'look',
