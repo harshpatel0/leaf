@@ -41,8 +41,28 @@ mock.module('@/data/storage', () => ({ mmkvStorage: storage, persistStorage: () 
 mock.module('@/data/rootStore', () => ({ useRootStore: { getState: () => root } }));
 mock.module('@/ui/toast', () => ({ toast: (text: string) => toasts.push(text) }));
 mock.module('@/external/keys', () => ({ saveKey() {}, tryKey() {} }));
+/** Pictures that can't be had right now. */
+export const missing = new Set<string>();
+mock.module('expo-file-system', () => {
+  class Fake {
+    uri: string;
+    exists = false;
+    constructor(_in: unknown, name: string) {
+      this.uri = `file:///${name}`;
+    }
+    create() {}
+    write() {}
+  }
+  return { Directory: Fake, File: Fake, Paths: { cache: '' } };
+});
 mock.module('@/external/ask', () => ({
   AskError,
+  copyPicture: async () => false,
+  askImage: async (_server: string, src: string) => {
+    asked.push(`picture ${src}`);
+    if (missing.has(src)) throw new AskError('Couldn’t reach the server.');
+    return { bytes: new Uint8Array(1), extension: 'png' };
+  },
   askActions: async () => [],
   askDescription: async () => null,
   askCard: (_source: string, _kind: string, _context: object, event?: any) => ask(`card${tap(event)}`, parseCard),
@@ -53,6 +73,7 @@ mock.module('@/external/ask', () => ({
 export const answers = await import('../../src/external/answers');
 export const places = await import('../../src/external/places');
 export const store = await import('../../src/external/store');
+export const images = await import('../../src/external/images');
 
 export const describeCard = (settings = '', kit = 3): CardInfo => parseDescription(`<cards version="${kit}"><card kind="k" title="T">${settings}</card></cards>`).cards[0];
 

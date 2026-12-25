@@ -1,8 +1,8 @@
 /** What Leaf does with answers: when it asks, taps, pages, lists that go on, and settings a tap changes. */
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import { parseCard } from '../../src/external/format';
-import { answers, answerWith, asked, CARD, describeCard, places, reset, root, saved, store, toasts } from './fakes';
+import { answers, answerWith, asked, CARD, describeCard, images, missing, places, reset, root, saved, store, toasts } from './fakes';
 
 const { answerFor, askFor, contextOf, loadMore, longerList, newEvent, nextAskAt, pageKey } = answers;
 const card = (inside: string, attributes = '') => `<card version="3" ${attributes}>${inside}</card>`;
@@ -227,6 +227,42 @@ describe('settings a tap changes', () => {
     await tap();
     expect(data().settings).toMatchObject({ note: 'newer', league: 'nrl' });
     expect(due()).not.toBeNull();
+  });
+});
+
+describe('pictures', () => {
+  const real = Date.now;
+  let now = 0;
+  beforeEach(() => {
+    now = real();
+    Date.now = () => now;
+  });
+  afterEach(() => void (Date.now = real));
+  const get = (src: string) => images.load('http://x/', src).file;
+
+  test('one that’s here is kept', async () => {
+    const first = await get('/a');
+    expect(first).toEndWith('.png');
+    now += 30 * 60_000;
+    expect(await get('/a')).toBe(first);
+    expect(asked).toEqual(['picture /a']);
+  });
+
+  test('one that didn’t come is tried again soon, then less often', async () => {
+    missing.add('/b');
+    const waits: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const entry = images.load('http://x/', '/b');
+      expect(await entry.file).toBeNull();
+      // Shown somewhere else meanwhile: not asked for again yet.
+      expect(images.load('http://x/', '/b')).toBe(entry);
+      waits.push((entry.againAt! - now) / 1000);
+      now = entry.againAt!;
+    }
+    expect(waits).toEqual([10, 60, 300, 3600]);
+    expect(asked).toHaveLength(4);
+    missing.clear();
+    expect(await get('/b')).toEndWith('.png');
   });
 });
 
