@@ -1,13 +1,13 @@
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Search } from 'lucide-react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useRootSheetStore, useRootStore } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { addAndroidWidget, listWidgetProviders, type AndroidWidgetProvider } from '@/native/widgets';
 import type { AndroidWidgetData } from '@/root/widgets/AndroidWidget';
+import { SearchField } from '@/ui/SearchField';
 import { Sheet } from '@/ui/Sheet';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
@@ -72,16 +72,7 @@ export function AndroidWidgetPicker() {
   return (
     <Sheet visible={open} onClose={() => setOpen(false)} title="Android widgets">
       <View style={styles.body}>
-        <Surface material="card" radius={22} style={styles.search}>
-          <Search size={16} color={colors.textFaint} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search widgets"
-            placeholderTextColor={colors.textFaint}
-            style={[styles.searchInput, { color: colors.text, fontFamily: fonts.regular }]}
-          />
-        </Surface>
+        <SearchField value={query} onChange={setQuery} placeholder="Search widgets" />
         {providers === null ? <ActivityIndicator color={colors.textFaint} style={styles.loading} /> : null}
         <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
           {groups.map(([app, list]) => (
@@ -118,18 +109,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     gap: 10,
     flexShrink: 1,
-  },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    height: 44,
-    paddingHorizontal: 16,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    paddingVertical: 0,
   },
   loading: {
     paddingVertical: 24,

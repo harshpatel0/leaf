@@ -285,7 +285,7 @@ mod tests {
             "https://feeds.bbci.co.uk/news/rss.xml",
             "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=1d&interval=5m",
             "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard",
-            "https://api.frankfurter.dev/v1/latest?base=AUD",
+            "https://api.frankfurter.dev/v2/rates?base=AUD",
             "https://naas.isalman.dev/no",
         ] {
             let question = Question { url: url.into(), method: "GET".into(), headers: vec![], body: None };

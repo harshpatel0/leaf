@@ -7,7 +7,8 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
-import { fetchCurrencies, fetchRates, RATES_STALE_MS, type RateTable } from '@/root/widgets/converter/rates';
+import { CurrencySheet } from '@/root/widgets/converter/CurrencySheet';
+import { fetchRates, RATES_STALE_MS, type RateTable } from '@/root/widgets/converter/rates';
 import {
   CATEGORY_LABEL,
   CATEGORY_ORDER,
@@ -29,7 +30,6 @@ interface ConverterData {
   units?: Partial<Record<ConverterCategory, [string, string]>>;
   amount?: string;
   rates?: RateTable;
-  currencies?: Record<string, string>;
 }
 
 /** The amount typed: one comma is a decimal comma ("1,5"), but beside a point, or more than one, they group digits ("1,234.50"). */
@@ -39,7 +39,7 @@ function parseAmount(text: string): number {
 }
 
 /**
- * Converter: currency (live ECB rates via Frankfurter) plus length, weight,
+ * Converter: currency (daily rates via Frankfurter) plus length, weight,
  * temperature, volume, speed and area. Type an amount, pick the two units,
  * swap with one tap.
  */
@@ -62,14 +62,15 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
   // Currency: keep rates for the "from" currency fresh.
   useEffect(() => {
     if (category !== 'currency' || inflight.current === from) return;
-    const fresh = data.rates && data.rates.base === from && now - data.rates.fetchedAt < RATES_STALE_MS;
-    if (fresh && data.currencies) return;
+    const fresh = data.rates?.older && data.rates.base === from && now - data.rates.fetchedAt < RATES_STALE_MS;
+    if (fresh) return;
     inflight.current = from;
-    Promise.all([fresh ? Promise.resolve(data.rates) : fetchRates(from), data.currencies ? Promise.resolve(data.currencies) : fetchCurrencies()])
-      .then(([rates, currencies]) => {
+    fetchRates(from)
+      .then((rates) => {
         if (inflight.current !== from) return;
         setFailedFor(null);
-        update({ rates, currencies });
+        // `currencies`: names it used to keep, which Leaf has itself now.
+        update({ rates, currencies: undefined });
       })
       .catch(() => inflight.current === from && setFailedFor(from))
       .finally(() => {
@@ -90,13 +91,21 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
 
   const setUnits = (next: [string, string]) => update({ units: { ...data.units, [category]: next } });
 
-  const options: SheetOption<string>[] = useMemo(() => {
-    if (category === 'currency') {
-      const list = data.currencies ?? {};
-      return Object.keys(list).map((code) => ({ value: code, label: code, description: list[code] }));
-    }
-    return UNITS[category].map((unit) => ({ value: unit.id, label: unit.label }));
-  }, [category, data.currencies]);
+  const options: SheetOption<string>[] = useMemo(
+    () => (category === 'currency' ? [] : UNITS[category].map((unit) => ({ value: unit.id, label: unit.label }))),
+    [category],
+  );
+  const known = useMemo(() => Object.keys(data.rates?.rates ?? {}), [data.rates]);
+  /** Both sides count: one's rate may be a day behind the other's. */
+  const ratesDate = data.rates ? [from, to].map((code) => data.rates?.older?.[code] ?? data.rates?.date ?? '').sort()[0] : null;
+
+  const picker = {
+    visible: picking !== null,
+    onClose: () => setPicking(null),
+    title: picking === 'from' ? 'Convert from' : 'Convert to',
+    selected: picking === 'from' ? from : to,
+    onSelect: (value: string) => setUnits(picking === 'from' ? [value, to] : [from, value]),
+  };
 
   const resultText = result === null ? '-' : formatNumber(result);
 
@@ -172,18 +181,11 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
 
       {category === 'currency' ? (
         <Text style={[styles.note, { color: error ? colors.danger : colors.textFaint, fontFamily: fonts.regular }]}>
-          {error ?? (data.rates ? `ECB reference rates · ${data.rates.date} · via Frankfurter` : 'Loading rates…')}
+          {error ?? (ratesDate ? `Daily rates · ${ratesDate} · via Frankfurter` : 'Loading rates…')}
         </Text>
       ) : null}
 
-      <OptionSheet
-        visible={picking !== null}
-        onClose={() => setPicking(null)}
-        title={picking === 'from' ? 'Convert from' : 'Convert to'}
-        options={options}
-        selected={picking === 'from' ? from : to}
-        onSelect={(value) => setUnits(picking === 'from' ? [value, to] : [from, value])}
-      />
+      {category === 'currency' ? <CurrencySheet known={known} {...picker} /> : <OptionSheet options={options} {...picker} />}
     </View>
   );
 }

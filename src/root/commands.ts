@@ -22,6 +22,7 @@ import { sendReminder, withPocketItem } from '@/root/widgets/pocket/model';
 import { whenLabel, withNewTask } from '@/root/widgets/TodoWidget';
 import { trafficCommand } from '@/root/widgets/traffic/command';
 import { parseQuery } from '@/root/widgets/flight/api';
+import { CURRENCIES } from '@/root/widgets/converter/currencies';
 import { convertUnits, UNITS, unitLabel, type ConverterCategory } from '@/root/widgets/converter/units';
 import { PRESET_FEEDS, type FeedSource } from '@/root/widgets/news/feed';
 import { searchTitles } from '@/root/widgets/popcorn/tmdb';
@@ -189,7 +190,8 @@ const CURRENCY_ALIASES: Record<string, string> = { $: 'USD', '€': 'EUR', '£':
 
 function findCurrency(word: string): string | null {
   if (CURRENCY_ALIASES[word.toLowerCase()]) return CURRENCY_ALIASES[word.toLowerCase()];
-  return /^[a-z]{3}$/i.test(word) ? word.toUpperCase() : null;
+  const code = word.toUpperCase();
+  return CURRENCIES[code] ? code : null;
 }
 
 /** City names → IANA zones from the built-in list ("new york" works; "ny" doesn't). */
