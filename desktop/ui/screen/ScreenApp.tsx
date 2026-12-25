@@ -88,6 +88,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
   const [asking, setAsking] = useState<Asking | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [seen, setSeen] = useState(false);
   const [empty, setEmpty] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -156,6 +157,30 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
     return true;
   });
 
+  // Asks by itself when the window opens on a locked phone. After that a button says so, as it locks again on its own.
+  const { remembered } = about;
+  useEffect(() => {
+    if (!on) return;
+    let here = true;
+    const check = async (first: boolean) => {
+      const is = await host.call('screen_locked').catch(() => false);
+      if (!here) return;
+      setLocked(is);
+      if (is && first && !remembered) setAsking({ wrong: false });
+    };
+    // It's only just been woken.
+    const soon = setTimeout(() => void check(true), 800);
+    const again = () => void check(false);
+    window.addEventListener('focus', again);
+    return () => {
+      here = false;
+      clearTimeout(soon);
+      window.removeEventListener('focus', again);
+    };
+    // Remembering a PIN doesn't make it ask again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+
   const unlock = async (pin?: string, remember = false) => {
     if (unlocking) return;
     setAsking(null);
@@ -165,7 +190,10 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
       // The one it remembered is wrong by now, and forgotten.
       if (went === 'wrong') onAbout({ ...about, remembered: false });
       if (went === 'openWithPin' && remember) onAbout({ ...about, remembered: true });
-      if (went === 'needsPin' || went === 'wrong') setAsking({ wrong: went === 'wrong' });
+      const shut = went === 'needsPin' || went === 'wrong';
+      setLocked(shut);
+      if (shut) setAsking({ wrong: went === 'wrong' });
+      else if (went === 'open' && !locked) setSaid('Your phone is already unlocked.');
     } catch (e) {
       setSaid(String(e));
     }
@@ -222,6 +250,12 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
             <OpenApp />
           </View>
         ) : null}
+        {on && locked && !asking ? (
+          <View style={[styles.said, styles.locked, { backgroundColor: colorsOver }]}>
+            <TitleText strong>Your phone is locked</TitleText>
+            <Button main label={unlocking ? 'Unlocking…' : 'Unlock'} onPress={() => void unlock()} />
+          </View>
+        ) : null}
         {said ? <View style={[styles.said, { backgroundColor: colorsOver }]}><TitleText strong>{said}</TitleText></View> : null}
       </View>
       <View style={styles.bottom}>
@@ -229,14 +263,9 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
         <Do Icon={Circle} label={desktop ? 'Home' : 'Home (middle click)'} on={on} go={() => press(KEYS.home)} size={15} />
         <Do Icon={Square} label="Recent apps" on={on} go={() => press(KEYS.recents)} size={14} />
         <View style={styles.gap} />
-        {desktop ? (
-          <Do Icon={AppWindow} label="Open an app" on={on} go={() => setChoosing(true)} />
-        ) : (
-          <>
-            <Do Icon={LockOpen} label={unlocking ? 'Unlocking…' : 'Unlock your phone'} on={on && !unlocking} go={() => void unlock()} />
-            <Do Icon={Power} label="Lock or wake your phone" on={on} go={() => press(KEYS.power)} />
-          </>
-        )}
+        {desktop ? <Do Icon={AppWindow} label="Open an app" on={on} go={() => setChoosing(true)} /> : null}
+        <Do Icon={LockOpen} label={unlocking ? 'Unlocking…' : 'Unlock your phone'} on={on && !unlocking} go={() => void unlock()} />
+        {desktop ? null : <Do Icon={Power} label="Lock or wake your phone" on={on} go={() => press(KEYS.power)} />}
         <Do Icon={Volume1} label="Quieter" on={on} go={() => press(KEYS.quieter)} />
         <Do Icon={Volume2} label="Louder" on={on} go={() => press(KEYS.louder)} />
         {desktop ? null : <Do Icon={RotateCw} label="Turn it" on={on} go={() => send({ do: 'rotate' })} />}
@@ -300,6 +329,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
   over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28 },
   said: { position: 'absolute', bottom: 14, maxWidth: '90%', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10 },
+  locked: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingLeft: 20 },
   bottom: { height: BOTTOM, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   gap: { flex: 1 },
 });

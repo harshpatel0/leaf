@@ -7,6 +7,8 @@ const SPECIAL: Record<string, number> = {
   ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Tab: 61, Enter: 66, Backspace: 67, PageUp: 92, PageDown: 93, Delete: 112, Home: 122, End: 123,
 };
 const FIRST_LETTER = 29;
+/** Sent as Back, so it only has to be unlike the rest. */
+const ESCAPE = 111;
 const SHIFT = 0x1;
 const CTRL = 0x1000;
 
@@ -157,7 +159,10 @@ export function followKeys(): () => void {
     const ctrl = event.ctrlKey || event.metaKey;
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (!event.repeat) send({ do: 'back', press: pressed ? 'down' : 'up' });
+      if (event.repeat) return;
+      if (pressed) down.add(ESCAPE);
+      else if (!down.delete(ESCAPE)) return;
+      send({ do: 'back', press: pressed ? 'down' : 'up' });
       return;
     }
     const letter = ctrl && /^Key[A-Z]$/.test(event.code) ? event.code.charCodeAt(3) - 65 : -1;

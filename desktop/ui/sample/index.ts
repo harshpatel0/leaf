@@ -314,10 +314,13 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   screen_app: ({ name }) => {
     if (name !== 'Clock') throw `Your phone has no app called “${name}”`;
   },
+  screen_locked: () => screen.locked,
   unlock_screen: ({ pin, remember }) => {
+    if (!screen.locked) return 'open';
     if (!pin && !screen.remembered) return 'needsPin';
     if (pin && pin !== '2580') return 'wrong';
     screen.remembered ||= remember;
+    screen.locked = false;
     return 'openWithPin';
   },
   forget_pin: () => void (screen.remembered = false),
@@ -329,7 +332,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
 
 const SCREEN: ScreenPhone = { serial: 'SERIAL1', hardware: 'SERIAL1', name: PHONE.name, wireless: true, state: 'ready' };
 /** Its screen, as adb would have it. */
-const screen = { phones: [] as ScreenPhone[], scanned: (_: boolean) => {}, opened: [] as ScreenTarget[], inputs: [] as ScreenInput[], remembered: false, piece: (_: ArrayBuffer) => {}, end: (_: string) => {} };
+const screen = { phones: [] as ScreenPhone[], scanned: (_: boolean) => {}, opened: [] as ScreenTarget[], inputs: [] as ScreenInput[], remembered: false, locked: globalThis.location?.search.includes('locked') ?? false, piece: (_: ArrayBuffer) => {}, end: (_: string) => {} };
 
 const samplePhone = {
   screen,

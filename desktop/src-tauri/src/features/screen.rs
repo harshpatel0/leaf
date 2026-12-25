@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use leafdesk_mirror::{pair_by_code, pair_by_qr, unlock, Adb, Control, Desktop, Found, Input, Options, PairingCode, Screen, State as PhoneState, Unlocked};
+use leafdesk_mirror::{is_locked, pair_by_code, pair_by_qr, unlock, Adb, Control, Desktop, Found, Input, Options, PairingCode, Screen, State as PhoneState, Unlocked};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{
@@ -232,7 +232,7 @@ pub async fn start_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, 
     lock(&screens.inner).live = None;
     let found = screens.adb.phones().await?.into_iter().find(|phone| phone.hardware == hardware && phone.state == PhoneState::Ready);
     let serial = found.ok_or_else(|| format!("{name} isn’t connected. Is it on, and near?"))?.serial;
-    let server = std::fs::read(&screens.server).map_err(|_| "This LeafDesk has no scrcpy in it. Install it again".to_string())?;
+    let server = scrcpy(&screens)?;
     // scrcpy cuts each side of a desktop to this by itself, which would squash it. The window asks for one that's small enough (desktop.ts).
     let size = if desktop.is_some() { 0 } else { size };
     let options = Options { size, rate: rate.clamp(1, 50) * 1_000_000, sound, desktop };
@@ -273,20 +273,39 @@ pub async fn screen_app(screens: State<'_, Screens>, name: String) -> Result<(),
     control.open_app(&name).await
 }
 
+/// Its server, which runs on the phone.
+fn scrcpy(screens: &Screens) -> Result<Vec<u8>, String> {
+    std::fs::read(&screens.server).map_err(|_| "This LeafDesk has no scrcpy in it. Install it again".into())
+}
+
+/// Whether the phone's lock screen is in the way.
+#[tauri::command]
+pub async fn screen_locked(screens: State<'_, Screens>) -> Result<bool, String> {
+    let serial = live(&screens)?.0;
+    Ok(is_locked(&screens.adb, &serial).await?.showing)
+}
+
 /// Without a PIN, the one that's remembered is used, if there is one.
 #[tauri::command]
 pub async fn unlock_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, pin: Option<String>, remember: bool) -> Result<Unlocked, String> {
     locks.check(Area::Screen)?;
     let _one = screens.unlocking.try_lock().map_err(|_| "Still unlocking")?;
     let (serial, control) = live(&screens)?;
-    let Target { hardware, phone, .. } = target(&screens)?;
+    let Target { hardware, phone, desktop, .. } = target(&screens)?;
     let typed = pin.is_some();
     let of = hardware.clone();
     let pin = match pin {
         Some(pin) => Some(pin),
         None => tauri::async_runtime::spawn_blocking(move || pins::get(&of)).await.map_err(|e| e.to_string())?,
     };
-    let how = unlock(&screens.adb, &serial, &control, pin.as_deref()).await?;
+    // What's typed on a desktop goes to what's open there, never to the lock screen. For that, the phone's own screen is needed for a moment.
+    let own = if desktop && pin.is_some() && is_locked(&screens.adb, &serial).await?.showing {
+        Some(Screen::open(&screens.adb, &serial, &scrcpy(&screens)?, &Options { size: 320, rate: 1_000_000, sound: false, desktop: None }).await?)
+    } else {
+        None
+    };
+    let how = unlock(&screens.adb, &serial, own.as_ref().map_or(&control, |own| &own.control), pin.as_deref()).await?;
+    drop(own);
     let after = move || match (how, pin) {
         (Unlocked::OpenWithPin, Some(pin)) if typed && remember => pins::remember(&hardware, &phone, &pin).map_err(|why| format!("Your phone’s unlocked, but its PIN wasn’t remembered: {why}")),
         // It's been changed. Trying it again would only use up your tries.

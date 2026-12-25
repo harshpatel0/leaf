@@ -228,6 +228,8 @@ export interface Commands {
   screen_input: (args: { inputs: ScreenInput[] }) => void;
   /** Opens an app on the desktop, by its name. */
   screen_app: (args: { name: string }) => void;
+  /** Whether the phone's lock screen is in the way. */
+  screen_locked: () => boolean;
   /** Without a `pin`, the one that's remembered is used. `remember`: once it has worked. */
   unlock_screen: (args: { pin?: string; remember: boolean }) => Unlocked;
   forget_pin: () => void;

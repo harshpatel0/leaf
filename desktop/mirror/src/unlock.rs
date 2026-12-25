@@ -35,8 +35,8 @@ fn read(said: &str) -> Lock {
     let says = |name: &str| said.lines().find_map(|line| line.split(|c: char| c.is_whitespace() || c == ',').find_map(|word| word.strip_prefix(name)));
     let yes = |value: &str| value == "1" || value == "true";
     let secret = says("deviceLocked=").map(yes);
-    // One that doesn't say whether it's showing is taken to be, if it's locked.
-    let showing = says("showing=").or_else(|| says("mIsShowing=")).map_or(secret == Some(true), yes);
+    // Phones differ in how they say it's showing, and some don't. One that's locked has it in the way whatever they say.
+    let showing = secret == Some(true) || says("showing=").or_else(|| says("mIsShowing=")).is_some_and(yes);
     Lock { awake: says("mWakefulness=").is_none_or(|how| how == "Awake"), showing, secret: secret.unwrap_or(showing) }
 }
 
@@ -105,6 +105,7 @@ mod tests {
         assert_eq!(read(trusted), Lock { awake: true, showing: true, secret: false });
         assert_eq!(read("mWakefulness=Awake\nshowing=false\n (current): deviceLocked=0,"), Lock { awake: true, showing: false, secret: false });
         assert!(read("mWakefulness=Awake\n(current): deviceLocked=1").showing);
+        assert!(read("mWakefulness=Awake\nshowing=false\n(current): deviceLocked=1").showing);
         assert!(!read("").showing);
     }
 
