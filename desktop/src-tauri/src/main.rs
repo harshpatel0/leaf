@@ -57,6 +57,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             phones::keep,
             notify::notify,
             cable::use_cable,
+            cable::cable_state,
             copies::share_copies,
             copies::copy,
             servers::ask_server,

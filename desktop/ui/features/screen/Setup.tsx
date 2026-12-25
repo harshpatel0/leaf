@@ -81,7 +81,7 @@ function Guide() {
         <Title>3. Let this computer in</Title>
         <Pair />
       </View>
-      <Faint>Or by cable: turn on USB debugging in Developer options instead, and plug your phone in.</Faint>
+      <Faint>Or by cable: turn on USB debugging in Developer options instead (it’s a switch of its own), plug your phone in, and tap Allow on it. On a Samsung, Auto Blocker has to be off first.</Faint>
     </>
   );
 }

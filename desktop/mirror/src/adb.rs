@@ -231,10 +231,10 @@ impl Adb {
         Ok(phones)
     }
 
-    /// What adb calls each phone that's on a cable and allows this computer.
-    pub async fn on_cable(&self) -> Outcome<Vec<String>> {
+    /// What adb calls each phone that's on a cable, and whether it can be used.
+    pub async fn on_cable(&self) -> Outcome<Vec<(String, State)>> {
         let said = self.ask("host:devices-l", QUICK).await?;
-        Ok(read_devices(&said).into_iter().filter(|(serial, state, _)| *state == State::Ready && !is_wireless(serial)).map(|(serial, ..)| serial).collect())
+        Ok(read_devices(&said).into_iter().filter(|(serial, ..)| !is_wireless(serial)).map(|(serial, state, _)| (serial, state)).collect())
     }
 
     /// Phones with wireless debugging on, and those waiting to be paired.

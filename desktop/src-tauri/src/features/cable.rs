@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use leafdesk_mirror::Adb;
+use leafdesk_mirror::{Adb, State as PhoneState};
 use tauri::{AppHandle, Manager, State};
 use tokio::{sync::watch, time::sleep};
 
@@ -37,6 +37,13 @@ pub async fn use_cable(cable: State<'_, Cable>, screens: State<'_, Screens>, on:
     Ok(())
 }
 
+/// How the phone on a cable is, for you to see what's in the way. None: this computer sees no phone, or none with debugging on.
+#[tauri::command]
+pub async fn cable_state(screens: State<'_, Screens>) -> Result<Option<PhoneState>, String> {
+    let states: Vec<PhoneState> = screens.adb().on_cable().await?.into_iter().map(|(_, state)| state).collect();
+    Ok([PhoneState::Ready, PhoneState::Asking, PhoneState::Away].into_iter().find(|state| states.contains(state)))
+}
+
 async fn look(app: AppHandle, mut wanted: watch::Receiver<bool>) {
     let adb = app.state::<Screens>().adb();
     let mut tried = HashMap::new();
@@ -56,7 +63,7 @@ async fn once(app: &AppHandle, adb: &Adb, tried: &mut HashMap<(String, String), 
     if phones.is_empty() {
         return Ok(());
     }
-    let cables = adb.on_cable().await?;
+    let cables: Vec<String> = adb.on_cable().await?.into_iter().filter(|(_, state)| *state == PhoneState::Ready).map(|(serial, _)| serial).collect();
     // Unplugged since: plugged in again, it's worth trying at once.
     tried.retain(|(serial, _), at| at.elapsed() < TRY_AGAIN && cables.contains(serial));
     for serial in cables {

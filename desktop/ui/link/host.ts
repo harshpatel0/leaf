@@ -187,6 +187,8 @@ export interface Commands {
   /** Whether to say what's copied here, as `copied` events. */
   /** Whether to look for phones on a cable. Fails when it can't. */
   use_cable: (args: { on: boolean }) => void;
+  /** How the phone on a cable is. Null: this computer sees none. */
+  cable_state: () => ScreenPhone['state'] | null;
   share_copies: (args: { on: boolean }) => void;
   /** Puts text on this computer's clipboard. */
   copy: (args: { text: string }) => void;
