@@ -25,6 +25,11 @@ impl PairingCode {
         Ok(Self { name: format!("leafdesk-{}", letters.by_ref().take(4).collect::<String>()), password: letters.collect() })
     }
 
+    /// What the phone calls itself once it's scanned this.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// An SVG, of what Android Studio shows for the same thing.
     pub fn qr(&self) -> Outcome<String> {
         let text = format!("WIFI:T:ADB;S:{};P:{};;", self.name, self.password);
