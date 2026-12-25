@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BOTTOM_BAR_SPACE } from '@/consts/layout';
 import { useDeskStore } from '@/desk/store';
+import { DESK_PROBLEM } from '@/desk/turnOn';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useOnReturn } from '@/hooks/useOnReturn';
@@ -15,11 +16,6 @@ import { allowDeskFiles, askDeskNearby, cancelDeskPairing, checkDeskNearby, pair
 import { hasNotificationAccess } from '@/native/notifications';
 import { Row } from '@/ui/Row';
 import { PressableSurface, Surface } from '@/ui/Surface';
-
-const PROBLEM_TEXT = {
-  wifi: 'LeafDesk needs WiFi. It turns off when your phone leaves the network it was turned on in.',
-  failed: 'LeafDesk couldn’t start. Try again.',
-} as const;
 
 const NEARBY_PROBLEM = {
   off: 'Your phone’s Bluetooth is off.',
@@ -131,7 +127,7 @@ export default function DeskScreen() {
           </Text>
           <View style={styles.buttons}>{on ? button('Turn off', stopDesk, false) : button('Turn on', startDesk, computers.length > 0)}</View>
         </Surface>
-        {problem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{PROBLEM_TEXT[problem]}</Text> : null}
+        {problem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{DESK_PROBLEM[problem]}</Text> : null}
         {badCode ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>That isn’t a LeafDesk code.</Text> : null}
 
         {computers.length > 0 ? (

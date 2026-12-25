@@ -1,5 +1,5 @@
 import { router, usePathname } from 'expo-router';
-import { ChevronsDownUp, ChevronsUpDown, Leaf as LeafGlyph, ListChecks, Plus, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react-native';
+import { ChevronsDownUp, ChevronsUpDown, Leaf as LeafGlyph, ListChecks, Monitor, MonitorOff, Plus, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, AppState, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -26,6 +26,8 @@ import { useRootSheetStore, useRootStore } from '@/data/rootStore';
 import { useTilesStore } from '@/data/tilesStore';
 import { useTilesSheetStore } from '@/data/tilesSheetStore';
 import { useUiStore } from '@/data/uiStore';
+import { useDeskStore } from '@/desk/store';
+import { toggleDesk } from '@/desk/turnOn';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Appear } from '@/ui/micro';
@@ -39,6 +41,7 @@ const LEAF_SIZE = 40;
 const LEAF_INSET = (BAR_HEIGHT - LEAF_SIZE) / 2;
 
 const ITEM_SIZE = 50;
+/** Less when a long menu wouldn't fit. */
 const ITEM_GAP = 14;
 const MENU_GAP = 22;
 
@@ -106,6 +109,8 @@ export function BottomBar() {
   const anyClosed = useRootStore((state) => state.cards.some((card) => card.collapsed));
   const assistantOn = useAssistantStore((state) => state.enabled);
   const assistantSearch = useAssistantStore((state) => state.enabled && state.replaceSearch);
+  const deskOn = useDeskStore((state) => state.on);
+  const deskPaired = useDeskStore((state) => state.computers.length > 0);
   const items: LeafMenuItem[] = useMemo(() => {
     const list: LeafMenuItem[] = [];
 
@@ -143,13 +148,18 @@ export function BottomBar() {
       list.unshift({ key: 'assistant', label: 'Leaf Assistant', Icon: Sparkles, onSelect: () => useAssistantSheet.getState().show() });
     }
 
+    // Once a computer is paired: pairing itself is in Settings.
+    if (deskPaired && !isSettings) {
+      list.push({ key: 'leafdesk', label: deskOn ? 'Turn off LeafDesk' : 'Turn on LeafDesk', Icon: deskOn ? MonitorOff : Monitor, onSelect: toggleDesk });
+    }
+
     // Every theme except the one already active, like Ratio.
     for (const themeId of [...THEME_ORDER].reverse()) {
       if (themeId === theme) continue;
       list.push({ key: `theme-${themeId}`, label: THEME_LABEL[themeId], Icon: THEME_ICON[themeId], onSelect: () => setTheme(themeId) });
     }
     return list;
-  }, [isSettings, currentPage, theme, setTheme, hasCards, anyOpen, anyClosed, assistantOn]);
+  }, [isSettings, currentPage, theme, setTheme, hasCards, anyOpen, anyClosed, assistantOn, deskOn, deskPaired]);
 
   const openProgress = useSharedValue(0);
   const activeIndex = useSharedValue(-1);
@@ -172,6 +182,7 @@ export function BottomBar() {
   // Distance from the root's bottom edge to the bottom of the menu's first item.
   const menuBottom = insets.bottom + BAR_BOTTOM_GAP + BAR_HEIGHT + MENU_GAP;
   const itemCount = items.length;
+  const itemGap = rootHeight > 0 ? Math.max(2, Math.min(ITEM_GAP, (rootHeight - insets.top - menuBottom) / itemCount - ITEM_SIZE)) : ITEM_GAP;
 
   const gesture = useMemo(() => {
     const hold = Gesture.Pan()
@@ -185,7 +196,7 @@ export function BottomBar() {
         const yFromMenuBottom = rootHeight - event.absoluteY - menuBottom;
         let found = -1;
         if (yFromMenuBottom >= -MENU_GAP / 2) {
-          const slot = Math.floor((yFromMenuBottom + ITEM_GAP / 2) / (ITEM_SIZE + ITEM_GAP));
+          const slot = Math.floor((yFromMenuBottom + itemGap / 2) / (ITEM_SIZE + itemGap));
           if (slot >= 0 && slot < itemCount) found = slot;
         }
         if (found !== activeIndex.value) {
@@ -207,7 +218,7 @@ export function BottomBar() {
     });
 
     return Gesture.Exclusive(hold, tap);
-  }, [activeIndex, openProgress, rootHeight, menuBottom, itemCount, isSettings, openSearch, thud, tick, triggerItem]);
+  }, [activeIndex, openProgress, rootHeight, menuBottom, itemCount, itemGap, isSettings, openSearch, thud, tick, triggerItem]);
 
   const scrimStyle = useAnimatedStyle(() => ({ opacity: openProgress.value }));
   const menuStyle = useAnimatedStyle(() => ({
@@ -265,7 +276,7 @@ export function BottomBar() {
         ]}
       />
 
-      <Animated.View pointerEvents="none" style={[styles.menu, { bottom: menuBottom, right: BAR_SIDE + LEAF_INSET + (LEAF_SIZE - ITEM_SIZE) / 2 }, menuStyle]}>
+      <Animated.View pointerEvents="none" style={[styles.menu, { gap: itemGap, bottom: menuBottom, right: BAR_SIDE + LEAF_INSET + (LEAF_SIZE - ITEM_SIZE) / 2 }, menuStyle]}>
         {items.map((item, index) => (
           <LeafMenuRow key={item.key} item={item} index={index} activeIndex={activeIndex} openProgress={openProgress} isLightTheme={isLightTheme} />
         ))}
@@ -397,7 +408,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     // column-reverse so items[0] renders nearest the bar, matching the hit-test math.
     flexDirection: 'column-reverse',
-    gap: ITEM_GAP,
   },
   menuRow: {
     flexDirection: 'row',
