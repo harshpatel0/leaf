@@ -59,18 +59,21 @@ function Pin({ card }: { card: RootCard }) {
 }
 
 /** The cards you've pinned to Tiles, across the top, each as the line it is there. */
-export function Pins() {
+export function Pins({ packed = false }: { packed?: boolean }) {
   const items = usePinnedStore((state) => state.items);
   const cards = useRootStore((state) => state.cards);
   const off = useRootStore((state) => state.disabledWidgets);
   const pinned = items.flatMap((item) => (item.kind === 'card' ? (cards.find(({ id, type, deactivated }) => id === item.cardId && !deactivated && !off.includes(type)) ?? []) : []));
   if (pinned.length === 0) return null;
   return (
-    <ScrollView style={styles.all} contentContainerStyle={styles.pins} showsVerticalScrollIndicator={false}>
+    <ScrollView style={[styles.all, packed && styles.allPacked]} contentContainerStyle={[styles.pins, packed && styles.packed]} showsVerticalScrollIndicator={false}>
       {pinned.map((card) => <Pin key={card.id} card={card} />)}
     </ScrollView>
   );
 }
+
+/** The same in the tray's window, which has less room: hardly a gap between them. */
+export const PackedPins = () => <Pins packed />;
 
 /** The card that's open by itself. */
 export function CardPane() {
@@ -83,5 +86,8 @@ const styles = StyleSheet.create({
   // Three rows, and a bit of the next to show there's more.
   all: { flexGrow: 0, maxHeight: 208 },
   pins: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 270px), 1fr))', gap: 8 } as object,
+  // Four, and a bit of the next.
+  allPacked: { maxHeight: 240 },
+  packed: { gap: 2 },
   pin: { minWidth: 0 },
 });

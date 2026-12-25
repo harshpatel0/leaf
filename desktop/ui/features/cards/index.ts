@@ -2,7 +2,7 @@ import type { WindowFeature } from '../../link/feature';
 
 import { Cards } from './Cards';
 import { OrderChoice } from './OrderChoice';
-import { Pins } from './Pins';
+import { PackedPins, Pins } from './Pins';
 import { hearSources, watchTaps } from './sources';
 import { clear, hearCards, hearResult, keep, lost, restore, watchEdits } from './sync';
 
@@ -24,3 +24,4 @@ export const cards: WindowFeature = {
 
 /** The ones pinned to Tiles, above everything. They come with the cards. */
 export const pins: WindowFeature = { name: 'pins', home: { place: 'top', Panel: Pins } };
+export const packedPins: WindowFeature = { name: 'pins', home: { place: 'top', Panel: PackedPins } };
