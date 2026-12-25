@@ -32,6 +32,18 @@ export function confirmRemoteCards(): void {
   );
 }
 
+/** Settings → Backup & advanced → Allow http: what plain http gives up, before it's switched on. */
+export function confirmRemoteHttp(): void {
+  Alert.alert(
+    'Allow http for remote cards?',
+    'http isn’t encrypted. On your home network, someone else on the same Wi-Fi could read or change what a card shows and what you type in it. Over Tailscale, Tailscale encrypts it for you.\n\nIt only works for addresses on your home network or Tailscale.',
+    [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Allow', onPress: () => useRemoteStore.getState().setAllowHttp(true) },
+    ],
+  );
+}
+
 /** Settings → Cards & data → Remote cards: the servers you've added, which of their cards are on, and adding another. */
 export function RemoteCardsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const servers = useRemoteStore((state) => state.servers);
@@ -114,6 +126,7 @@ interface Found {
 function AddServer() {
   const colors = useColors();
   const fonts = useFontFamily();
+  const allowHttp = useRemoteStore((state) => state.allowHttp);
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -130,7 +143,7 @@ function AddServer() {
   };
 
   const find = async () => {
-    const checked = checkAddress(address);
+    const checked = checkAddress(address, useRemoteStore.getState().allowHttp);
     if (checked.url === null) return setProblem(checked.problem);
     const { url } = checked;
     if (useRemoteStore.getState().servers.some((server) => server.url === url)) return setProblem('You’ve already added that server.');
@@ -158,7 +171,7 @@ function AddServer() {
             value={address}
             onChangeText={change}
             onSubmitEditing={() => void find()}
-            placeholder="https://cards.example.com"
+            placeholder={allowHttp ? '192.168.1.20:18080' : 'https://cards.example.com'}
             placeholderTextColor={colors.textFaint}
             keyboardType="url"
             autoCapitalize="none"

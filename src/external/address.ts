@@ -1,21 +1,69 @@
-/** The address of a server of cards, checked: what to ask, or why it can't be. */
-export function checkAddress(typed: string): { url: string; problem: null } | { url: null; problem: string } {
-  const text = typed.trim();
-  const no = (problem: string) => ({ url: null, problem });
-  if (!text) return no('Type the address of a server.');
-  let url: URL;
-  try {
-    url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
-  } catch {
-    return no('That isn’t an address.');
+/** IPv4 ranges that never leave a home network or a tailnet: first address, and how many leading bits count. */
+const PRIVATE: [number[], number][] = [
+  [[10, 0, 0, 0], 8],
+  [[172, 16, 0, 0], 12],
+  [[192, 168, 0, 0], 16],
+  // Tailscale's own (100.64.0.0/10).
+  [[100, 64, 0, 0], 10],
+];
+
+const toNumber = (parts: number[]) => parts.reduce((sum, part) => sum * 256 + part, 0);
+
+/** An address like 192.168.1.20 or 100.x.y.z: a plain IP on the home network or Tailscale. */
+function isPrivateIp(host: string): boolean {
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+    const parts = host.split('.').map(Number);
+    if (parts.some((part) => part > 255)) return false;
+    const ip = toNumber(parts);
+    return PRIVATE.some(([start, bits]) => Math.floor(ip / 2 ** (32 - bits)) === Math.floor(toNumber(start) / 2 ** (32 - bits)));
   }
-  // Release builds of Leaf can't make plain http requests at all, so there's no point trying one.
-  if (url.protocol === 'http:') return no('Only https addresses work for now.');
-  if (url.protocol !== 'https:' || !url.hostname) return no('That isn’t a web address.');
-  if (url.username || url.password) return no('An address can’t have a name or password in it.');
-  url.hash = '';
-  return { url: url.href, problem: null };
+  // IPv6: unique local addresses (fc00::/7), which Tailscale's are too.
+  return /^\[f[cd][0-9a-f]{2}:[0-9a-f:]*\]$/i.test(host);
 }
+
+/**
+ * Whether a host is on your own network, the only place plain http is allowed: a private IP, a `.local` name, a Tailscale name,
+ * or a bare name ("homeserver"), which only a home router or Tailscale can answer for.
+ */
+export function isLocalHost(host: string): boolean {
+  const name = host.toLowerCase().replace(/\.$/, '');
+  return isPrivateIp(name) || name.endsWith('.local') || name.endsWith('.ts.net') || /^[a-z][a-z0-9-]*$/.test(name);
+}
+
+const HTTP_OFF = 'That’s an http address. To use one, switch on Allow http in Settings → Backup & advanced.';
+
+/** Why a server can't be asked, or null when it can. Checked again before every request, not only when it's added. */
+export function addressProblem(url: URL, allowHttp: boolean): string | null {
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return 'That isn’t a web address.';
+  if (!url.hostname) return 'That isn’t an address.';
+  if (url.username || url.password) return 'An address can’t have a name or password in it.';
+  if (url.protocol === 'https:') return null;
+  if (!isLocalHost(url.hostname)) return 'http only works on your home network or Tailscale. Anywhere else has to be https.';
+  return allowHttp ? null : HTTP_OFF;
+}
+
+/** The address of a server of cards, checked: what to ask, or why it can't be. */
+export function checkAddress(typed: string, allowHttp: boolean): { url: string; problem: null } | { url: null; problem: string } {
+  const text = typed.trim();
+  if (!text) return { url: null, problem: 'Type the address of a server.' };
+  try {
+    let url: URL;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) url = new URL(text);
+    else {
+      url = new URL(`https://${text}`);
+      // Typed without either: almost nothing on a home network has https, but Tailscale's full names can.
+      if (isLocalHost(url.hostname) && !url.hostname.endsWith('.ts.net')) url = new URL(`http://${text}`);
+    }
+    const problem = addressProblem(url, allowHttp);
+    if (problem) return { url: null, problem };
+    url.hash = '';
+    return { url: url.href, problem: null };
+  } catch {
+    return { url: null, problem: 'That isn’t an address.' };
+  }
+}
+
+export const isHttp = (url: string) => /^http:/i.test(url);
 
 /** The server's name as it's always shown on its cards, port included when it's an unusual one. */
 export function hostOf(url: string): string {

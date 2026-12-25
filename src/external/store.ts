@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { persistStorage } from '@/data/storage';
+import { isHttp } from '@/external/address';
 import type { CardInfo, Description, SettingValue } from '@/external/format';
 import { newId } from '@/utils/newId';
 
@@ -36,8 +37,11 @@ export const remoteData = (card: RootCard): RemoteCardData => card.data as Remot
 interface RemoteState {
   /** Settings → Backup & advanced → Remote cards. */
   enabled: boolean;
+  /** Plain http too, for servers on the home network or Tailscale. */
+  allowHttp: boolean;
   servers: CardServer[];
   setEnabled: (enabled: boolean) => void;
+  setAllowHttp: (allowHttp: boolean) => void;
   addServer: (url: string, description: Description, on: string[], titles: Record<string, string>) => void;
   /** What it offers now; kinds that are gone stay switched on, in case they come back. */
   redescribe: (id: string, description: Description) => void;
@@ -52,6 +56,8 @@ export const useRemoteStore = create<RemoteState>()(
   persist(
     (set) => ({
       enabled: false,
+      allowHttp: false,
+      setAllowHttp: (allowHttp) => set({ allowHttp }),
       servers: [],
       setEnabled: (enabled) => {
         set({ enabled });
@@ -71,13 +77,13 @@ export const useRemoteStore = create<RemoteState>()(
     {
       name: 'canopy.remoteCards.v1',
       storage: persistStorage(),
-      partialize: (state) => ({ enabled: state.enabled, servers: state.servers }),
+      partialize: (state) => ({ enabled: state.enabled, allowHttp: state.allowHttp, servers: state.servers }),
     },
   ),
 );
 
 /** Why a remote card can't be asked for, whatever its server says. */
-export type RemoteGap = 'no-server' | 'no-kind' | 'off';
+export type RemoteGap = 'no-server' | 'no-kind' | 'off' | 'http';
 
 export interface RemoteSource {
   server: CardServer | null;
@@ -85,11 +91,11 @@ export interface RemoteSource {
   gap: RemoteGap | null;
 }
 
-export function sourceIn(servers: CardServer[], data: RemoteCardData): RemoteSource {
+export function sourceIn({ servers, allowHttp }: Pick<RemoteState, 'servers' | 'allowHttp'>, data: RemoteCardData): RemoteSource {
   const server = servers.find((s) => s.id === data.server) ?? null;
   const info = server?.cards.find((c) => c.kind === data.kind) ?? null;
-  const gap = !server ? 'no-server' : !info ? 'no-kind' : !server.on.includes(info.kind) ? 'off' : null;
+  const gap = !server ? 'no-server' : !info ? 'no-kind' : !server.on.includes(info.kind) ? 'off' : isHttp(server.url) && !allowHttp ? 'http' : null;
   return { server, info, gap };
 }
 
-export const sourceOf = (card: RootCard): RemoteSource => sourceIn(useRemoteStore.getState().servers, remoteData(card));
+export const sourceOf = (card: RootCard): RemoteSource => sourceIn(useRemoteStore.getState(), remoteData(card));

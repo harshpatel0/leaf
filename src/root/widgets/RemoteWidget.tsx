@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { PageId } from '@/consts/pages';
 import type { RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { hostOf } from '@/external/address';
+import { hostOf, isHttp } from '@/external/address';
 import { askedFor, askFor, forgetAnswers, loadSlot, newEvent, nextAskAt, setFullOpen, useAnswers, useSlot, type Shape, type Slot } from '@/external/answers';
 import { settingValue, settingValues, type CardInfo, type SettingField, type SettingValue } from '@/external/format';
 import { CardParts } from '@/external/Parts';
@@ -33,6 +33,7 @@ export const newRemoteCard = (server: CardServer, info: CardInfo): RemoteCardDat
 const GAP_TEXT: Record<RemoteGap, string> = {
   'no-server': 'The server this card came from has been removed from Leaf.',
   'no-kind': 'The server doesn’t offer this card any more.',
+  http: 'This card uses http, which is switched off in Settings → Backup & advanced.',
   off: 'This card is switched off in Settings → Cards & data → Remote cards.',
 };
 
@@ -46,7 +47,8 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
   const now = useNow();
   const data = remoteData(card);
   const servers = useRemoteStore((state) => state.servers);
-  const { server, info, gap } = sourceIn(servers, data);
+  const allowHttp = useRemoteStore((state) => state.allowHttp);
+  const { server, info, gap } = sourceIn({ servers, allowHttp }, data);
   const slot: Slot = fullscreen ? 'full' : 'root';
   const state = useSlot(card.id, slot);
   const fullOpen = useAnswers((s) => s.full.includes(card.id));
@@ -84,7 +86,7 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
       <View style={styles.gap}>
         {header}
         <Text style={note}>{GAP_TEXT[gap ?? 'no-server']}</Text>
-        {gap === 'off' ? null : (
+        {gap === 'off' || gap === 'http' ? null : (
           <View style={styles.start}>
             <SmallButton onPress={() => retireRemote(card)}>
               <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.medium }]}>Remove this card</Text>
@@ -151,7 +153,7 @@ function From({ url, onRefresh }: { url: string; onRefresh?: () => void }) {
       <Globe size={11} color={colors.textFaint} />
       {/* The end of a long name is what says whose it is ("bank.com.example.net"). */}
       <Text style={[styles.fromText, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1} ellipsizeMode="head">
-        {hostOf(url)}
+        {isHttp(url) ? `${hostOf(url)} · http` : hostOf(url)}
       </Text>
       {onRefresh ? (
         <Pressable onPress={onRefresh} hitSlop={12} accessibilityRole="button" accessibilityLabel="Refresh">
@@ -167,7 +169,8 @@ function RemoteSettings({ card, update }: WidgetSettingsProps) {
   const fonts = useFontFamily();
   const data = remoteData(card);
   const servers = useRemoteStore((state) => state.servers);
-  const { server, info } = sourceIn(servers, data);
+  const allowHttp = useRemoteStore((state) => state.allowHttp);
+  const { server, info } = sourceIn({ servers, allowHttp }, data);
   const saved = data.settings ?? {};
   const set = (key: string, value: SettingValue) => update({ settings: { ...saved, [key]: value } });
   return (

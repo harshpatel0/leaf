@@ -31,6 +31,7 @@ import {
   Shrink,
   Compass,
   Globe,
+  LockOpen,
   History,
   Database,
   Power,
@@ -72,7 +73,7 @@ import {
 } from "@/components/settings/DrawerPositionSheet";
 import { HapticsSheet } from "@/components/settings/HapticsSheet";
 import { ConnectionLogSheet } from "@/components/settings/ConnectionLogSheet";
-import { confirmRemoteCards, RemoteCardsSheet } from "@/components/settings/RemoteCardsSheet";
+import { confirmRemoteCards, confirmRemoteHttp, RemoteCardsSheet } from "@/components/settings/RemoteCardsSheet";
 import { SleepCardsSheet } from "@/components/settings/SleepCardsSheet";
 import { HiddenAppsSheet } from "@/components/settings/HiddenAppsSheet";
 import { LiveHiddenSheet } from "@/components/settings/LiveHiddenSheet";
@@ -423,6 +424,7 @@ export default function SettingsScreen() {
   );
   const disabledCards = useRootStore((state) => state.disabledWidgets.filter((type) => type !== "remote").length);
   const remoteOn = useRemoteStore((state) => state.enabled);
+  const remoteHttp = useRemoteStore((state) => state.allowHttp);
   const remoteServers = useRemoteStore((state) => state.servers.length);
   const assistantOn = useAssistantStore((state) => state.enabled);
   const naasChosen = useAssistantStore((state) => state.naas);
@@ -1300,6 +1302,17 @@ export default function SettingsScreen() {
             value={remoteOn}
             onValueChange={(on) => (on ? confirmRemoteCards() : useRemoteStore.getState().setEnabled(false))}
           />
+          {remoteOn ? (
+            <Row
+              variant="toggle"
+              icon={<LockOpen size={18} color={colors.textMuted} />}
+              label="Allow http"
+              description="Remote cards from an http address on your home network or Tailscale"
+              keywords="remote cards http insecure local ip lan tailscale server advanced"
+              value={remoteHttp}
+              onValueChange={(on) => (on ? confirmRemoteHttp() : useRemoteStore.getState().setAllowHttp(false))}
+            />
+          ) : null}
 
             </>
           ) : null}

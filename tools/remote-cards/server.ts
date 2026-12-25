@@ -1,13 +1,14 @@
 /**
  * An example server of remote cards (docs/EXTERNAL_CARDS.md): disk space on the machine it runs on, and one of every part.
  *
- *   bun tools/remote-cards/server.ts        (PORT=18080)
+ *   HOST=0.0.0.0 PORT=18080 bun tools/remote-cards/server.ts
  *
- * It listens on this machine only and speaks plain http. Leaf needs https, so put it behind something that adds it,
- * such as `tailscale serve`.
+ * Without HOST it listens on this machine only. It speaks plain http, so switch on Allow http in Leaf (Settings → Backup &
+ * advanced) and add its home network or Tailscale address.
  */
 import { statfs } from 'node:fs/promises';
 
+const HOST = process.env.HOST ?? '127.0.0.1';
 const PORT = Number(process.env.PORT ?? 18080);
 
 const description = {
@@ -124,7 +125,7 @@ export async function answer(ask: Ask): Promise<object> {
 if (import.meta.main) {
   Bun.serve({
     port: PORT,
-    hostname: '127.0.0.1',
+    hostname: HOST,
     async fetch(request) {
       if (request.method !== 'POST') return new Response('A server of Leaf cards. Add its address in Leaf.\n');
       try {
@@ -134,5 +135,5 @@ if (import.meta.main) {
       }
     },
   });
-  console.log(`Cards on http://127.0.0.1:${PORT}`);
+  console.log(`Cards on http://${HOST}:${PORT}`);
 }

@@ -2,7 +2,8 @@ import { fetch } from 'expo/fetch';
 
 import { recordRequest, snapshotContext } from '@/data/requestLog';
 import { FORMAT_VERSION, FormatError, LIMITS, parseCard, parseDescription, type CardAnswer, type CardRequest, type Description, type DescribeRequest } from '@/external/format';
-import { hostOf } from '@/external/address';
+import { addressProblem, hostOf } from '@/external/address';
+import { useRemoteStore } from '@/external/store';
 import { withTimeout } from '@/utils/withTimeout';
 
 /**
@@ -85,6 +86,9 @@ interface Guarded {
 
 /** One request within the limits. Throws an AskError that says what happened. */
 async function guardedFetch({ url, method, body, accept, maxBytes, tooBig, purpose, polled }: Guarded): Promise<{ bytes: Uint8Array; type: string }> {
+  // The build allows http to anywhere, so this is what holds it to your own network, and to being switched on.
+  const problem = addressProblem(new URL(url), useRemoteStore.getState().allowHttp);
+  if (problem) throw new AskError(problem);
   const startedAt = Date.now();
   const context = snapshotContext();
   let status: number | null = null;
@@ -195,7 +199,7 @@ export function imageUrl(server: string, src: string): string | null {
   try {
     const home = new URL(server);
     const url = new URL(src, home);
-    return url.protocol === 'https:' && url.host === home.host && !url.username && !url.password ? url.href : null;
+    return url.protocol === home.protocol && url.host === home.host && !url.username && !url.password ? url.href : null;
   } catch {
     return null;
   }

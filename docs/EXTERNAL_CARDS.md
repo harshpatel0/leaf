@@ -1,6 +1,6 @@
 # External cards
 
-**Status: agreed 2026-12-25. Step 1 (section 9: remote cards over `https`) is written but not yet tried on a phone. Access keys, plain `http` and app cards are not built.** To try it: `tools/remote-cards/server.ts`.
+**Status: agreed 2026-12-25. Step 1 (section 9: remote cards, over `https` and local `http`) is written but not yet tried on a phone. Access keys and app cards are not built.** To try it: `tools/remote-cards/server.ts`.
 
 Cards on Root whose content comes from outside Leaf. The outside describes the card in JSON; Leaf draws it with its own parts and styles.
 
@@ -201,6 +201,7 @@ Adding makes a card available in Add widget. Putting it on Root is a separate st
 - If the server answers 401, Leaf shows an **Access key** field and tries again. The key is sent as `Authorization: Bearer …`. (Step 2. Until then Leaf says it can't send one.)
 - If there is no answer, or it isn't a Leaf card, Leaf says which, and nothing is added.
 - The server's host name always shows in small text on the card, its settings, its preview and in full screen. A source can't change or hide it.
+- **Allow http** is a second switch under Remote cards, off by default, with its own warning. With it off, cards from an `http` server stay on Root, say why, and ask for nothing.
 - Turning Remote cards off stops every request and hides the cards. They come back, with their settings, when it is turned on again.
 - One access key covers every card from that URL.
 - Removing a server in Settings removes all its cards from Root and deletes its access key.
@@ -241,7 +242,7 @@ An answer over a limit or that doesn't parse is a failed answer. It never crashe
 
 **When it fails.** Leaf keeps the last good card and adds "Updated 20 min ago", with a reason and Try again. The last good card is saved, so it shows at once on the next start.
 
-**Addresses.** `https` only. Plain `http` is allowed only for a home network address (`10.*`, `172.16.*` to `172.31.*`, `192.168.*`, `*.local`), only after a switch for that server saying others on the network could read or change it. An access key is never sent over plain `http`.
+**Addresses.** `https` anywhere. Plain `http` only with **Allow http** on, and only to your own network: private IPs (`10.*`, `172.16.*` to `172.31.*`, `192.168.*`), Tailscale (`100.64.*` to `100.127.*`, `*.ts.net`), `*.local` and bare names such as `homeserver`. Checked before every request (`address.ts`). An `http` card says so beside its host. An access key is never sent over plain `http`.
 
 **Redirects.** Never followed, so nothing reaches a server that wasn't added. One counts as a failure, and Leaf shows the new address so it can be added on purpose.
 
@@ -310,8 +311,8 @@ Within a version, fields, parts and values are only ever added. Unknown ones are
 
 ### Order of work
 
-1. **Format and remote cards over `https`:** the parser, parts, settings fields, Advanced switch and add flow. Meant to need no native code.
-2. **Access keys and home network `http`.** Both need a new build: keys need encrypted storage (Leaf's normal storage is neither encrypted nor left out of backups), and release builds block plain `http` altogether, so it has to be allowed in the manifest and then limited by Leaf's own check.
+1. **Format and remote cards:** the parser, parts, settings fields, Advanced switches and add flow. `http` needs a new build, because release builds block it (`plugins/withHttp.js`).
+2. **Access keys.** They need encrypted storage, so a new build: Leaf's normal storage is neither encrypted nor left out of backups.
 3. **App cards:** a new native module, the trust flow, and a simple TransTrack card as the test. TransTrack's own card stays.
 
 ### Checked for step 1

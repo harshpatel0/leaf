@@ -120,6 +120,7 @@
         }
       ],
       "./plugins/withLauncherWindow",
+      "./plugins/withHttp",
       "expo-asset",
       "@react-native-community/datetimepicker",
       "expo-video"
