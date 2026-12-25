@@ -12,6 +12,8 @@ export interface XmlElement {
   children: XmlElement[];
   /** The text directly inside it. A line break in the file counts as a space; `&#10;` is a real one. */
   text: string;
+  /** The line it starts on. */
+  line: number;
 }
 
 const MAX_DEPTH = 24;
@@ -70,6 +72,9 @@ export function parseXml(input: string): XmlElement {
   const open: XmlElement[] = [];
   let root: XmlElement | null = null;
   let count = 0;
+  // Counted along the way: from the top for each element would take too long in a big answer.
+  let line = 1;
+  let counted = 0;
 
   const addText = (text: string) => {
     if (open.length > 0) open[open.length - 1].text += text;
@@ -116,7 +121,8 @@ export function parseXml(input: string): XmlElement {
       count += 1;
       if (count > MAX_ELEMENTS) fail('It has too many elements', start);
       if (open.length >= MAX_DEPTH) fail('Its elements are nested too deep', start);
-      const element: XmlElement = { name, attributes: new Map(), children: [], text: '' };
+      for (; counted < start; counted++) if (source[counted] === '\n') line += 1;
+      const element: XmlElement = { name, attributes: new Map(), children: [], text: '', line };
       for (;;) {
         const space = match(SPACE);
         if (source[at] === '>' || source.startsWith('/>', at)) break;

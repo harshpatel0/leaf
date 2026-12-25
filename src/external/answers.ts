@@ -15,6 +15,8 @@ import { newId } from '@/utils/newId';
  * read. The names don't start with `canopy.`, which also keeps them out of backups.
  */
 const SAVED = 'remote.answer.';
+/** Goes up when a saved answer from before would no longer draw: it's asked for again instead. */
+const SAVED_SHAPE = 2;
 const DESCRIBE_EVERY_MS = 24 * 60 * 60_000;
 const FIRST_WAIT_MS = 60_000;
 const LONGEST_WAIT_MS = 60 * 60_000;
@@ -59,9 +61,8 @@ function readSaved(cardId: string): AnswerState {
   let state = EMPTY;
   try {
     const raw = mmkvStorage.getItem(SAVED + cardId) as string | null;
-    const saved = raw ? (JSON.parse(raw) as { answer: CardAnswer; at: number; asked: string }) : null;
-    // Without views it's from before there were any.
-    if (saved?.answer?.views) state = { ...EMPTY, ...saved, answer: { ...saved.answer, pinned: saved.answer.pinned ?? null } };
+    const saved = raw ? (JSON.parse(raw) as { answer: CardAnswer; at: number; asked: string; shape?: number }) : null;
+    if (saved?.answer && saved.shape === SAVED_SHAPE) state = { ...EMPTY, answer: saved.answer, at: saved.at, asked: saved.asked };
   } catch {
     // Asked for again instead.
   }
@@ -77,7 +78,7 @@ export const useAnswer = (cardId: string): AnswerState => useAnswers((state) => 
 function change(cardId: string, changes: Partial<AnswerState>): void {
   const next = { ...answerFor(cardId), ...changes };
   useAnswers.setState((state) => ({ cards: { ...state.cards, [cardId]: next } }));
-  if (changes.answer) void mmkvStorage.setItem(SAVED + cardId, JSON.stringify({ answer: next.answer, at: next.at, asked: next.asked }));
+  if (changes.answer) void mmkvStorage.setItem(SAVED + cardId, JSON.stringify({ answer: next.answer, at: next.at, asked: next.asked, shape: SAVED_SHAPE }));
 }
 
 /** An app says a card has something new: asked for again as soon as it can be seen. */

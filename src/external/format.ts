@@ -21,6 +21,8 @@ export const LIMITS = {
   state: 4_096,
   cards: 20,
   settings: 30,
+  chartValues: 200,
+  options: 12,
   glanceItems: 5,
   actions: 30,
   phrases: 10,
@@ -165,13 +167,15 @@ export interface AssistantReply {
   lines: string[];
 }
 
-const STYLES = ['body', 'big', 'title', 'small'] as const;
+const STYLES = ['body', 'big', 'title', 'small', 'mono'] as const;
 const TONES = ['normal', 'muted', 'accent', 'good', 'warning', 'bad'] as const;
 const GAPS = ['small', 'none', 'medium', 'large'] as const;
 const ALIGNS = ['start', 'centre', 'end', 'spread'] as const;
 const SIZES = ['medium', 'small', 'large'] as const;
 const SHAPES = ['card', 'round', 'plain'] as const;
 const KINDS = ['plain', 'main', 'danger'] as const;
+const TEXT_ALIGNS = ['start', 'centre', 'end'] as const;
+const CHARTS = ['line', 'bars'] as const;
 const SHOWS = ['countdown', 'ago', 'clock'] as const;
 
 export type TextStyleName = (typeof STYLES)[number];
@@ -191,6 +195,14 @@ export interface ListItem {
   detail: string | null;
   trailing: string | null;
   icon: string | null;
+  /** Its picture's address, shown small in place of the icon. */
+  image: string | null;
+  /** A tick box, ticked or not; null: none. */
+  checked: boolean | null;
+  /** 0 to 1. */
+  progress: number | null;
+  badge: string | null;
+  tone: Tone;
   tap: Tap | null;
 }
 
@@ -202,16 +214,24 @@ interface PartBase {
 
 export type Part = PartBase &
   (
-    | { type: 'column'; children: Part[]; gap: Gap; align: Align }
-    | { type: 'row'; children: Part[]; gap: Gap; align: Align; wrap: boolean }
-    | { type: 'text'; text: string; style: TextStyleName; tone: Tone; lines: number | null }
+    | { type: 'column'; children: Part[]; gap: Gap; align: Align; tap: Tap | null }
+    | { type: 'row'; children: Part[]; gap: Gap; align: Align; wrap: boolean; tap: Tap | null }
+    | { type: 'grid'; children: Part[]; gap: Gap; columns: number }
+    | { type: 'box'; children: Part[]; tone: Tone; tap: Tap | null }
+    | { type: 'text'; text: string; style: TextStyleName; tone: Tone; lines: number | null; bold: boolean; strike: boolean; align: (typeof TEXT_ALIGNS)[number] }
+    | { type: 'badge'; text: string; tone: Tone }
+    | { type: 'stat'; label: string; value: string; change: string | null; icon: string | null; tone: Tone }
+    | { type: 'chart'; chart: (typeof CHARTS)[number]; values: number[]; labels: string[]; min: number; max: number; size: Size; tone: Tone; alt: string | null }
+    | { type: 'ring'; value: number; text: string | null; label: string | null; size: Size; tone: Tone }
     | { type: 'icon'; name: string; size: Size; tone: Tone }
-    | { type: 'image'; src: string; srcDark: string | null; alt: string; shape: (typeof SHAPES)[number]; ratio: number }
+    | { type: 'image'; src: string; srcDark: string | null; alt: string; shape: (typeof SHAPES)[number]; ratio: number; tap: Tap | null }
     | { type: 'list'; items: ListItem[] }
     | { type: 'button'; text: string; icon: string | null; kind: (typeof KINDS)[number]; tap: Tap; confirm: string | null }
     | { type: 'link'; text: string; url: string }
-    | { type: 'input'; id: string; label: string | null; placeholder: string; value: string; keyboard: Keyboard; tap: Tap | null }
+    | { type: 'input'; id: string; label: string | null; placeholder: string; value: string; keyboard: Keyboard; lines: number; tap: Tap | null }
     | { type: 'switch'; label: string; on: boolean; tap: Tap }
+    | { type: 'choice'; label: string | null; options: { value: string; label: string }[]; chosen: string | null; action: string }
+    | { type: 'slider' | 'stepper'; label: string | null; value: number; min: number; max: number; step: number; unit: string; action: string }
     | { type: 'progress'; value: number; tone: Tone }
     | { type: 'time'; at: number; show: (typeof SHOWS)[number]; style: TextStyleName; tone: Tone }
     | { type: 'divider' }
@@ -251,34 +271,96 @@ export function viewOf(answer: CardAnswer, view: ViewName): Part | null {
 
 // ------------------------------------------------------------------ reading values
 
+/** Something Leaf left out or didn't follow, for whoever is making the card. */
+export interface Note {
+  line: number;
+  text: string;
+}
+
+/** Only while `withNotes` runs: what was looked at in each element, and what was said about it. */
+let watching: { read: Map<XmlElement, Set<string>>; root: XmlElement | null; notes: Note[] } | null = null;
+
+const note = (el: XmlElement, text: string) => void watching?.notes.push({ line: el.line, text });
+
+/** Marks an element as used, and which of its attributes. */
+function look(el: XmlElement, name?: string): void {
+  if (!watching) return;
+  const read = watching.read.get(el) ?? new Set<string>();
+  if (name) read.add(name);
+  watching.read.set(el, read);
+}
+
+/** Reads an answer as Leaf does, and says what Leaf would have ignored without a word. Throws what `parse` throws. */
+export function withNotes<T>(parse: () => T): { value: T; notes: Note[] } {
+  const mine = (watching = { read: new Map(), root: null, notes: [] } as NonNullable<typeof watching>);
+  try {
+    const value = parse();
+    const walk = (el: XmlElement) => {
+      const read = mine.read.get(el);
+      // What's inside it wasn't looked at either: said once.
+      if (!read) return void note(el, `<${el.name}> isn’t used here`);
+      for (const name of el.attributes.keys()) if (!read.has(name)) note(el, `<${el.name}> doesn’t use “${name}”`);
+      el.children.forEach(walk);
+    };
+    if (mine.root) walk(mine.root);
+    return { value, notes: mine.notes.sort((a, b) => a.line - b.line) };
+  } finally {
+    watching = null;
+  }
+}
+
 function checked(value: string | undefined, max: number): string | null {
   if (!value) return null;
   if (value.length > max) throw new FormatError(`A text in the answer is over ${max} characters.`);
   return value;
 }
 
+function raw(el: XmlElement, name: string): string | undefined {
+  look(el, name);
+  return el.attributes.get(name);
+}
+
 /** An attribute's text, or null when it's missing or empty. */
-const attr = (el: XmlElement, name: string, max: number = LIMITS.text) => checked(el.attributes.get(name), max);
+const attr = (el: XmlElement, name: string, max: number = LIMITS.text) => checked(raw(el, name), max);
 /** The text inside an element, or null when there's none. */
-const inside = (el: XmlElement, max: number = LIMITS.text) => checked(el.text, max);
-const flag = (el: XmlElement, name: string) => el.attributes.get(name)?.trim() === 'true';
+function inside(el: XmlElement, max: number = LIMITS.text): string | null {
+  look(el);
+  return checked(el.text, max);
+}
+
+function flag(el: XmlElement, name: string): boolean {
+  const value = raw(el, name)?.trim();
+  if (value && value !== 'true' && value !== 'false') note(el, `“${name}” has to be true or false, not “${value}”`);
+  return value === 'true';
+}
 
 function number(el: XmlElement, name: string): number | null {
-  const raw = el.attributes.get(name)?.trim();
-  if (!raw || raw.length > 40 || !/^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(raw)) return null;
-  const value = Number(raw);
+  const text = raw(el, name)?.trim();
+  if (!text) return null;
+  const value = toNumber(text);
+  if (value === null) note(el, `“${name}” has to be a number, not “${text.slice(0, 40)}”`);
+  return value;
+}
+
+function toNumber(text: string): number | null {
+  if (text.length > 40 || !/^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text)) return null;
+  const value = Number(text);
   return Number.isFinite(value) ? value : null;
 }
 
+const between = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
 /** One of `names`; the first is the default. */
 function oneOf<T extends string>(names: readonly T[], el: XmlElement, name: string, fallback: T = names[0]): T {
-  const value = el.attributes.get(name) as T;
-  return names.includes(value) ? value : fallback;
+  const value = raw(el, name) as T | undefined;
+  if (value !== undefined && names.includes(value)) return value;
+  if (value) note(el, `“${name}” can’t be “${value.slice(0, 40)}”: use ${names.join(', ')}`);
+  return fallback;
 }
 
 function tapOf(el: XmlElement): Tap | null {
   const action = attr(el, 'action', 100);
-  return action ? { action, value: el.attributes.has('value') ? (attr(el, 'value') ?? '') : null } : null;
+  return action ? { action, value: raw(el, 'value') !== undefined ? (attr(el, 'value') ?? '') : null } : null;
 }
 
 /** An https address, or null: any other kind (intent:, tel:, http:) is never offered. */
@@ -297,6 +379,7 @@ function open(xml: string, name: string): XmlElement {
   const version = number(root, 'version');
   if (root.name !== name || version === null) throw new FormatError('That isn’t a Leaf card.');
   if (version > FORMAT_VERSION) throw new FormatError('This card needs a newer Leaf.');
+  if (watching) watching.root = root;
   return root;
 }
 
@@ -307,7 +390,7 @@ function parseField(el: XmlElement): SettingField | null {
   const label = attr(el, 'label', 100);
   if (el.name !== 'setting' || !key || !label) return null;
   const base = { key, label, help: attr(el, 'help', 300) };
-  switch (el.attributes.get('type')) {
+  switch (raw(el, 'type')) {
     case 'switch':
       return { ...base, type: 'switch', default: flag(el, 'default') };
     case 'text':
@@ -319,12 +402,9 @@ function parseField(el: XmlElement): SettingField | null {
       return { ...base, type: 'number', default: number(el, 'default') ?? min ?? 0, min, max, step: step !== null && step > 0 ? step : 1 };
     }
     case 'choice': {
-      const options = el.children.slice(0, 50).flatMap((option) => {
-        const value = option.name === 'option' ? (attr(option, 'value', 100) ?? inside(option, 100)) : null;
-        return value ? [{ value, label: inside(option, 100) ?? value }] : [];
-      });
+      const options = optionsIn(el, 50);
       if (options.length === 0) return null;
-      const chosen = options.find((option) => option.value === el.attributes.get('default')) ?? options[0];
+      const chosen = options.find((option) => option.value === raw(el, 'default')) ?? options[0];
       return { ...base, type: 'choice', default: chosen.value, options };
     }
     default:
@@ -343,12 +423,18 @@ export function parseDescription(xml: string): Description {
   const cards = list.flatMap((el): CardInfo[] => {
     const kind = attr(el, 'kind', 60);
     const title = attr(el, 'title', 80);
-    if (!kind || !KIND.test(kind) || !title || seen.has(kind)) return [];
+    if (!kind || !KIND.test(kind) || !title || seen.has(kind)) {
+      note(el, 'This card is left out: it needs a title, and a kind of its own made of letters, digits, - and _');
+      return [];
+    }
     seen.add(kind);
     const keys = new Set<string>();
     const settings = el.children.slice(0, LIMITS.settings).flatMap((child) => {
       const field = parseField(child);
-      if (!field || keys.has(field.key)) return [];
+      if (!field || keys.has(field.key)) {
+        note(child, 'This setting is left out: it needs a key of its own, a label and a type (switch, text, number, or choice with options)');
+        return [];
+      }
       keys.add(field.key);
       return [field];
     });
@@ -384,13 +470,43 @@ interface Count {
   ids: Set<string>;
 }
 
+function countImage(count: Count): void {
+  count.images += 1;
+  if (count.images > LIMITS.images) throw new FormatError(`One of its views has more than ${LIMITS.images} images.`);
+}
+
 function countPart(count: Count): void {
   count.parts += 1;
   if (count.parts > LIMITS.parts) throw new FormatError(`One of its views has more than ${LIMITS.parts} parts.`);
 }
 
 const parseParts = (elements: XmlElement[], place: string, depth: number, count: Count): Part[] =>
-  elements.flatMap((child, i) => parsePart(child, `${place}.${i}`, depth, count) ?? []);
+  elements.flatMap((child, i) => {
+    const part = parsePart(child, `${place}.${i}`, depth, count);
+    if (!part && !flag(child, 'hidden')) note(child, child.name in NEEDS ? `<${child.name}> is left out: it needs ${NEEDS[child.name]}` : `Leaf doesn’t know <${child.name}>`);
+    return part ?? [];
+  });
+
+/** What a part can't be drawn without. */
+const NEEDS: Record<string, string> = {
+  text: 'some text inside',
+  badge: 'some text inside',
+  icon: 'a name',
+  image: 'a src',
+  list: 'an <item> with some text inside',
+  button: 'an action, and a label inside or an icon',
+  link: 'a url that starts with https://',
+  input: 'an id no other part of the view has',
+  switch: 'an action and a label inside',
+  progress: 'a value from 0 to 1',
+  ring: 'a value from 0 to 1',
+  stat: 'a label and a value',
+  chart: 'values: numbers with commas between them',
+  choice: 'an action, and an <option>',
+  slider: 'an action, a value, and a max over its min',
+  stepper: 'an action and a value',
+  time: 'an “at” in milliseconds',
+};
 
 function parsePart(el: XmlElement, place: string, depth: number, count: Count): Part | null {
   if (flag(el, 'hidden')) return null;
@@ -406,13 +522,49 @@ function parsePart(el: XmlElement, place: string, depth: number, count: Count): 
 
   switch (el.name) {
     case 'column':
-      return { ...base, type: 'column', children: parseParts(el.children, place, depth + 1, count), gap: oneOf(GAPS, el, 'gap'), align: oneOf(ALIGNS, el, 'align') };
+      return { ...base, type: 'column', children: parseParts(el.children, place, depth + 1, count), gap: oneOf(GAPS, el, 'gap'), align: oneOf(ALIGNS, el, 'align'), tap: tapOf(el) };
     case 'row':
-      return { ...base, type: 'row', children: parseParts(el.children, place, depth + 1, count), gap: oneOf(GAPS, el, 'gap'), align: oneOf(ALIGNS, el, 'align'), wrap: flag(el, 'wrap') };
+      return { ...base, type: 'row', children: parseParts(el.children, place, depth + 1, count), gap: oneOf(GAPS, el, 'gap'), align: oneOf(ALIGNS, el, 'align'), wrap: flag(el, 'wrap'), tap: tapOf(el) };
+    case 'grid':
+      return { ...base, type: 'grid', children: parseParts(el.children, place, depth + 1, count), gap: oneOf(GAPS, el, 'gap'), columns: between(Math.floor(number(el, 'columns') ?? 2), 1, 4) };
+    case 'box':
+      return { ...base, type: 'box', children: parseParts(el.children, place, depth + 1, count), tone, tap: tapOf(el) };
+    case 'badge': {
+      const text = inside(el, 40);
+      return text ? { ...base, type: 'badge', text, tone } : null;
+    }
+    case 'stat': {
+      const label = attr(el, 'label', 60);
+      const value = attr(el, 'value', 40);
+      return label && value ? { ...base, type: 'stat', label, value, change: attr(el, 'change', 40), icon: attr(el, 'icon', 60), tone } : null;
+    }
+    case 'ring': {
+      const value = number(el, 'value');
+      return value !== null
+        ? { ...base, type: 'ring', value: between(value, 0, 1), text: inside(el, 20), label: attr(el, 'label', 60), size: oneOf(SIZES, el, 'size'), tone: oneOf(TONES, el, 'tone', 'accent') }
+        : null;
+    }
+    case 'chart':
+      return parseChart(el, base);
+    case 'choice': {
+      const action = attr(el, 'action', 100);
+      const options = optionsIn(el, LIMITS.options);
+      return action && options.length > 0 ? { ...base, type: 'choice', label: attr(el, 'label', 100), options, chosen: attr(el, 'value', 100), action } : null;
+    }
+    case 'slider':
+    case 'stepper': {
+      const action = attr(el, 'action', 100);
+      const value = number(el, 'value');
+      const min = number(el, 'min') ?? 0;
+      const max = number(el, 'max') ?? (el.name === 'slider' ? 100 : 1e9);
+      const step = number(el, 'step') ?? 1;
+      if (!action || value === null || max <= min) return null;
+      return { ...base, type: el.name, label: inside(el, 100), value: between(value, min, max), min, max, step: step > 0 ? step : 1, unit: attr(el, 'unit', 20) ?? '', action };
+    }
     case 'text': {
       const text = inside(el);
       const lines = number(el, 'lines');
-      return text ? { ...base, type: 'text', text, style: oneOf(STYLES, el, 'style'), tone, lines: lines !== null && lines >= 1 ? Math.floor(lines) : null } : null;
+      return text ? { ...base, type: 'text', text, style: oneOf(STYLES, el, 'style'), tone, lines: lines !== null && lines >= 1 ? Math.floor(lines) : null, bold: flag(el, 'bold'), strike: flag(el, 'strike'), align: oneOf(TEXT_ALIGNS, el, 'align') } : null;
     }
     case 'icon': {
       const name = attr(el, 'name', 60);
@@ -421,18 +573,33 @@ function parsePart(el: XmlElement, place: string, depth: number, count: Count): 
     case 'image': {
       const src = attr(el, 'src');
       if (!src) return null;
-      count.images += 1;
-      if (count.images > LIMITS.images) throw new FormatError(`One of its views has more than ${LIMITS.images} images.`);
+      countImage(count);
       const shape = oneOf(SHAPES, el, 'shape');
       const ratio = number(el, 'ratio') ?? (shape === 'round' ? 1 : 16 / 9);
-      return { ...base, type: 'image', src, srcDark: attr(el, 'srcDark'), alt: attr(el, 'alt', 300) ?? '', shape, ratio: Math.min(5, Math.max(0.2, ratio)) };
+      return { ...base, type: 'image', src, srcDark: attr(el, 'srcDark'), alt: attr(el, 'alt', 300) ?? '', shape, ratio: between(ratio, 0.2, 5), tap: tapOf(el) };
     }
     case 'list': {
       const items = el.children.flatMap((item): ListItem[] => {
         const title = item.name === 'item' && !flag(item, 'hidden') ? inside(item) : null;
         if (!title) return [];
         countPart(count);
-        return [{ title, detail: attr(item, 'detail'), trailing: attr(item, 'trailing', 100), icon: attr(item, 'icon', 60), tap: tapOf(item) }];
+        const image = attr(item, 'image');
+        if (image) countImage(count);
+        const progress = number(item, 'progress');
+        return [
+          {
+            title,
+            detail: attr(item, 'detail'),
+            trailing: attr(item, 'trailing', 100),
+            icon: attr(item, 'icon', 60),
+            image,
+            checked: item.attributes.has('checked') ? flag(item, 'checked') : null,
+            progress: progress === null ? null : between(progress, 0, 1),
+            badge: attr(item, 'badge', 40),
+            tone: oneOf(TONES, item, 'tone'),
+            tap: tapOf(item),
+          },
+        ];
       });
       return items.length > 0 ? { ...base, type: 'list', items } : null;
     }
@@ -448,7 +615,7 @@ function parsePart(el: XmlElement, place: string, depth: number, count: Count): 
     }
     case 'input':
       return id
-        ? { ...base, type: 'input', id, label: attr(el, 'label', 100), placeholder: attr(el, 'placeholder', 100) ?? '', value: attr(el, 'value') ?? '', keyboard: oneOf(KEYBOARDS, el, 'keyboard'), tap: inputTap(el) }
+        ? { ...base, type: 'input', id, label: attr(el, 'label', 100), placeholder: attr(el, 'placeholder', 100) ?? '', value: attr(el, 'value') ?? '', keyboard: oneOf(KEYBOARDS, el, 'keyboard'), lines: between(Math.floor(number(el, 'lines') ?? 1), 1, 8), tap: inputTap(el) }
         : null;
     case 'switch': {
       const label = inside(el, 200);
@@ -457,7 +624,7 @@ function parsePart(el: XmlElement, place: string, depth: number, count: Count): 
     }
     case 'progress': {
       const value = number(el, 'value');
-      return value !== null ? { ...base, type: 'progress', value: Math.min(1, Math.max(0, value)), tone: oneOf(TONES, el, 'tone', 'accent') } : null;
+      return value !== null ? { ...base, type: 'progress', value: between(value, 0, 1), tone: oneOf(TONES, el, 'tone', 'accent') } : null;
     }
     case 'time': {
       const at = number(el, 'at');
@@ -469,10 +636,48 @@ function parsePart(el: XmlElement, place: string, depth: number, count: Count): 
     default: {
       // A part from a newer Leaf: what it says to draw instead, if anything.
       const instead = el.children.find((child) => child.name === 'fallback');
+      if (instead) {
+        look(instead);
+        for (const name of el.attributes.keys()) look(el, name);
+      }
       return instead ? column(parseParts(instead.children, place, depth + 1, count), base) : null;
     }
   }
 }
+
+/** "12, 14.5, 13": a chart's numbers. One that can't be read fails the whole chart, as the rest would be against the wrong labels. */
+function parseChart(el: XmlElement, base: PartBase): Part | null {
+  const pieces = (raw(el, 'values') ?? '').split(',').map((piece) => piece.trim());
+  const values = pieces.flatMap((piece) => toNumber(piece) ?? []);
+  if (values.length > LIMITS.chartValues) throw new FormatError(`One of its charts has more than ${LIMITS.chartValues} values.`);
+  if (values.length < pieces.length) return null;
+  const chart = oneOf(CHARTS, el, 'type');
+  const labels = (attr(el, 'labels') ?? '').split(',').map((label) => label.trim());
+  if (labels.length > 1 && labels.length !== values.length) note(el, `There are ${values.length} values and ${labels.length} labels`);
+  // Bars stand on zero, or their heights would mislead.
+  const lowest = Math.min(...values, ...(chart === 'bars' ? [0] : []));
+  const highest = Math.max(...values, ...(chart === 'bars' ? [0] : []));
+  const min = Math.min(number(el, 'min') ?? lowest, lowest);
+  const max = Math.max(number(el, 'max') ?? highest, highest);
+  return {
+    ...base,
+    type: 'chart',
+    chart,
+    values,
+    labels: labels.length === values.length && labels.some(Boolean) ? labels.map((label) => label.slice(0, 20)) : [],
+    min,
+    max,
+    size: oneOf(SIZES, el, 'size'),
+    tone: oneOf(TONES, el, 'tone', 'accent'),
+    alt: attr(el, 'alt', 300),
+  };
+}
+
+const optionsIn = (el: XmlElement, most: number) =>
+  el.children.slice(0, most).flatMap((option) => {
+    const value = option.name === 'option' ? (attr(option, 'value', 100) ?? inside(option, 100)) : null;
+    return value ? [{ value, label: inside(option, 100) ?? value }] : [];
+  });
 
 /** An input's `value` is the text it starts with, not something to send. */
 function inputTap(el: XmlElement): Tap | null {
@@ -483,7 +688,7 @@ function inputTap(el: XmlElement): Tap | null {
 /** Several parts as one, or the only one as it is. */
 function column(children: Part[], base: PartBase): Part | null {
   if (children.length <= 1) return children[0] ?? null;
-  return { ...base, type: 'column', children, gap: 'small', align: 'start' };
+  return { ...base, type: 'column', children, gap: 'small', align: 'start', tap: null };
 }
 
 function parseView(elements: XmlElement[]): Part | null {
@@ -492,19 +697,23 @@ function parseView(elements: XmlElement[]): Part | null {
 
 /** The pin's one row: small parts only, each on one line, and at most one button, which has to be an icon. */
 function parsePinned(el: XmlElement): CardAnswer['pinned'] {
+  look(el);
   let fraction: number | null = null;
   let button: Part | null = null;
   const small: Part[] = [];
   for (const part of parseParts(el.children, 'pin', 1, { parts: 0, images: 0, ids: new Set() })) {
-    if (part.type === 'progress') fraction ??= part.value;
+    if (part.type === 'badge') small.push(part);
+    else if (part.type === 'progress') fraction ??= part.value;
     else if (part.type === 'button' && part.icon) button ??= { ...part, text: '', grow: false };
     else if (part.type === 'text') small.push({ ...part, style: 'body', lines: 1 });
     else if (part.type === 'time') small.push({ ...part, style: 'body' });
     else if (part.type === 'icon') small.push({ ...part, size: 'small' });
+    else note(el, `A pin has no room for ${part.type === 'button' ? 'a button without an icon' : `<${part.type}>`}, so it’s left out`);
   }
+  if (small.length > LIMITS.pinnedParts) note(el, `A pin shows only the first ${LIMITS.pinnedParts} parts`);
   const children = [...small.slice(0, LIMITS.pinnedParts), ...(button ? [button] : [])];
   if (children.length === 0 && fraction === null) return null;
-  const row: Part | null = children.length > 0 ? { key: 'pin', grow: false, type: 'row', children, gap: 'small', align: 'start', wrap: false } : null;
+  const row: Part | null = children.length > 0 ? { key: 'pin', grow: false, type: 'row', children, gap: 'small', align: 'start', wrap: false, tap: null } : null;
   return { row, fraction };
 }
 
@@ -516,6 +725,7 @@ export function parseCard(xml: string): CardAnswer {
   let pinned: CardAnswer['pinned'] = null;
   for (const el of root.children) {
     const view = VIEWS.find((name) => name === el.name);
+    if (view) look(el);
     if (view) views[view] = parseView(el.children);
     else if (el.name === 'pinned') pinned = parsePinned(el);
     else if (el.name === 'state') state = inside(el, LIMITS.state);
@@ -551,7 +761,10 @@ export function parseGlance(xml: string): GlanceAnswer {
   const items = root.children.flatMap((el): GlanceEntry[] => {
     const id = attr(el, 'id', 100);
     const title = attr(el, 'title', 80);
-    if (el.name !== 'item' || !id || !title || seen.has(id)) return [];
+    if (el.name !== 'item' || !id || !title || seen.has(id)) {
+      note(el, 'This is left out: At a Glance takes an <item> with a title, and an id of its own');
+      return [];
+    }
     seen.add(id);
     const tap = tapOf(el);
     const label = attr(el, 'button', 40);
@@ -569,9 +782,16 @@ export function parseActions(xml: string): AssistantAction[] {
       const phrases = el.children
         .filter((child) => child.name === 'say')
         .slice(0, LIMITS.phrases)
-        .flatMap((child) => inside(child, 100) ?? [])
-        .filter(usablePhrase);
-      if (el.name !== 'action' || !id || !label || phrases.length === 0 || seen.has(id)) return [];
+        .flatMap((child) => {
+          const phrase = inside(child, 100);
+          if (phrase && usablePhrase(phrase)) return [phrase];
+          note(child, 'This phrase is left out: it needs two words of its own, and at most two {blanks}, not side by side');
+          return [];
+        });
+      if (el.name !== 'action' || !id || !label || phrases.length === 0 || seen.has(id)) {
+        note(el, 'This is left out: Leaf Assistant takes an <action> with a label, an id of its own, and a <say> it can use');
+        return [];
+      }
       seen.add(id);
       return [{ id, label, phrases, confirm: attr(el, 'confirm', 300) }];
     })

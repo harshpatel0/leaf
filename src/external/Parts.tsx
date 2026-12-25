@@ -1,13 +1,14 @@
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { ExternalLink } from 'lucide-react-native';
-import { createContext, useContext, useState } from 'react';
+import { Check, ExternalLink, Minus, Plus } from 'lucide-react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, TextInput, View, type TextStyle, type ViewStyle } from 'react-native';
 
 import type { ColorPalette } from '@/consts/colors';
 import { hostOf } from '@/external/address';
 import { LIMITS, type Align, type CardEvent, type Gap, type Keyboard, type ListItem, type Part, type SettingValue, type Size, type Tap, type TextStyleName, type Tone } from '@/external/format';
 import { NamedIcon } from '@/external/NamedIcon';
+import { Chart, onStep, Ring, SliderTrack } from '@/external/Shapes';
 import { useRemoteImage } from '@/external/images';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -41,7 +42,7 @@ function useParts(): PartsContext {
 /** The ids and starting text of every input in the card. */
 function inputsIn(part: Part, out: Record<string, string> = {}): Record<string, string> {
   if (part.type === 'input') out[part.id] = part.value;
-  else if (part.type === 'column' || part.type === 'row') for (const child of part.children) inputsIn(child, out);
+  else if ('children' in part) for (const child of part.children) inputsIn(child, out);
   return out;
 }
 
@@ -102,7 +103,7 @@ function useTextStyle(style: TextStyleName, tone: Tone): TextStyle[] {
   const colors = useColors();
   const fonts = useFontFamily();
   const light = useIsLightTheme();
-  const font = { big: fonts.heavy, title: fonts.semibold, body: fonts.regular, small: fonts.regular }[style];
+  const font = { big: fonts.heavy, title: fonts.semibold, body: fonts.regular, small: fonts.regular, mono: 'monospace' }[style];
   return [styles[style], { color: toneColor(tone, colors, light), fontFamily: font }];
 }
 
@@ -116,9 +117,39 @@ function PartBody({ part }: { part: Part }) {
   const light = useIsLightTheme();
   switch (part.type) {
     case 'column':
-      return <View style={{ gap: GAP[part.gap], alignItems: CROSS[part.align] }}>{part.children.map((child) => <PartView key={child.key} part={child} />)}</View>;
+      return (
+        <Tappable tap={part.tap}>
+          <View style={{ gap: GAP[part.gap], alignItems: CROSS[part.align] }}>{part.children.map((child) => <PartView key={child.key} part={child} />)}</View>
+        </Tappable>
+      );
+    case 'grid':
+      return <Grid part={part} />;
+    case 'box':
+      return (
+        <Tappable tap={part.tap}>
+          <View style={[styles.box, { backgroundColor: part.tone === 'normal' || part.tone === 'muted' ? colors.border : `${toneColor(part.tone, colors, light).slice(0, 7)}26` }]}>
+            {part.children.map((child) => (
+              <PartView key={child.key} part={child} />
+            ))}
+          </View>
+        </Tappable>
+      );
+    case 'badge':
+      return <Badge text={part.text} tone={part.tone} />;
+    case 'stat':
+      return <Stat part={part} />;
+    case 'chart':
+      return <Chart part={part} color={part.tone === 'accent' ? colors.accent : toneColor(part.tone, colors, light)} />;
+    case 'ring':
+      return <Ring part={part} color={part.tone === 'accent' ? colors.accent : toneColor(part.tone, colors, light)} />;
+    case 'choice':
+      return <Choice part={part} />;
+    case 'slider':
+    case 'stepper':
+      return <Amount part={part} />;
     case 'row':
       return (
+        <Tappable tap={part.tap}>
         <View style={[styles.row, { gap: GAP[part.gap], justifyContent: MAIN[part.align] }, part.wrap && styles.wrap]}>
           {part.children.map((child) => (
             // Long text gives way to what's beside it instead of pushing it off the card.
@@ -127,9 +158,10 @@ function PartBody({ part }: { part: Part }) {
             </View>
           ))}
         </View>
+        </Tappable>
       );
     case 'text':
-      return <PlainText text={part.text} style={part.style} tone={part.tone} lines={part.lines} />;
+      return <PlainText text={part.text} style={part.style} tone={part.tone} lines={part.lines} bold={part.bold} strike={part.strike} align={part.align} />;
     case 'icon':
       return <NamedIcon name={part.name} size={ICON_SIZE[part.size]} color={toneColor(part.tone, colors, light)} />;
     case 'image':
@@ -163,10 +195,25 @@ function PartBody({ part }: { part: Part }) {
   }
 }
 
-function PlainText({ text, style, tone, lines }: { text: string; style: TextStyleName; tone: Tone; lines?: number | null }) {
+interface PlainTextProps {
+  text: string;
+  style: TextStyleName;
+  tone: Tone;
+  lines?: number | null;
+  bold?: boolean;
+  strike?: boolean;
+  align?: 'start' | 'centre' | 'end';
+}
+
+const TEXT_ALIGN = { start: 'auto', centre: 'center', end: 'right' } as const;
+
+function PlainText({ text, style, tone, lines, bold, strike, align = 'start' }: PlainTextProps) {
   const textStyle = useTextStyle(style, tone);
+  const fonts = useFontFamily();
+  // The app's fonts have a file for each weight; the phone's own monospace takes a weight.
+  const weight: TextStyle | null = !bold ? null : style === 'mono' ? { fontWeight: '700' } : style === 'big' ? null : { fontFamily: fonts.bold };
   return (
-    <Text style={textStyle} numberOfLines={lines ?? undefined}>
+    <Text style={[textStyle, weight, { textAlign: TEXT_ALIGN[align] }, strike && styles.strike]} numberOfLines={lines ?? undefined}>
       {text}
     </Text>
   );
@@ -209,9 +256,11 @@ function Picture({ part }: { part: Extract<Part, { type: 'image' }> }) {
   const shape = part.shape === 'round' ? styles.round : part.shape === 'card' ? styles.cornered : null;
   if (uri === null) return part.alt ? <PlainText text={part.alt} style="small" tone="muted" /> : null;
   return (
+    <Tappable tap={part.tap}>
     <View style={[styles.picture, shape, { aspectRatio: part.ratio, backgroundColor: uri ? undefined : colors.border }]}>
       {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel={part.alt} /> : null}
     </View>
+    </Tappable>
   );
 }
 
@@ -228,17 +277,204 @@ function Item({ item, first }: { item: ListItem; first: boolean }) {
   return (
     <Pressable
       disabled={off}
-      accessibilityRole={item.tap ? 'button' : undefined}
+      accessibilityRole={item.checked !== null ? 'checkbox' : item.tap ? 'button' : undefined}
+      accessibilityState={item.checked !== null ? { checked: item.checked } : undefined}
       onPress={() => item.tap && send?.(item.tap)}
       style={[styles.item, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
     >
-      {item.icon ? <NamedIcon name={item.icon} size={18} color={colors.textMuted} /> : null}
+      {item.checked !== null ? (
+        <View style={[styles.tick, { borderColor: item.checked ? colors.accent : colors.borderStrong, backgroundColor: item.checked ? colors.accent : 'transparent' }]}>
+          {item.checked ? <Check size={13} color={colors.accentInk} strokeWidth={3} /> : null}
+        </View>
+      ) : null}
+      {item.image ? <Thumbnail src={item.image} /> : item.icon ? <NamedIcon name={item.icon} size={18} color={colors.textMuted} /> : null}
       <View style={styles.grow}>
-        <PlainText text={item.title} style="body" tone="normal" />
+        <PlainText text={item.title} style="body" tone={item.checked ? 'muted' : item.tone} strike={item.checked === true} />
         {item.detail ? <PlainText text={item.detail} style="small" tone="muted" /> : null}
+        {item.progress !== null ? (
+          <View style={[styles.track, styles.itemTrack, { backgroundColor: colors.borderStrong }]}>
+            <ProgressFill fraction={item.progress} color={colors.accent} style={styles.fill} />
+          </View>
+        ) : null}
       </View>
+      {item.badge ? <Badge text={item.badge} tone={item.tone === 'normal' ? 'accent' : item.tone} /> : null}
       {busy ? <ActivityIndicator size="small" color={colors.textMuted} /> : item.trailing ? <PlainText text={item.trailing} style="small" tone="muted" /> : null}
     </Pressable>
+  );
+}
+
+/** Something that can be tapped as a whole; as it is when it can't. */
+function Tappable({ tap, children }: { tap: Tap | null; children: ReactNode }) {
+  const { busy, off, send } = useTap(tap);
+  if (!tap) return children;
+  return (
+    <Pressable disabled={off} accessibilityRole="button" onPress={() => send?.(tap)} style={busy && styles.waiting}>
+      {children}
+    </Pressable>
+  );
+}
+
+/** Even columns; the last row keeps its gaps, so what's in it lines up with what's above. */
+function Grid({ part }: { part: Extract<Part, { type: 'grid' }> }) {
+  const rows = Array.from({ length: Math.ceil(part.children.length / part.columns) }, (_, i) => part.children.slice(i * part.columns, (i + 1) * part.columns));
+  const gap = { gap: GAP[part.gap] };
+  return (
+    <View style={gap}>
+      {rows.map((row, i) => (
+        <View key={i} style={[styles.gridRow, gap]}>
+          {Array.from({ length: part.columns }, (_, n) => (
+            <View key={row[n]?.key ?? n} style={styles.grow}>
+              {row[n] ? <PartBody part={row[n]} /> : null}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Badge({ text, tone }: { text: string; tone: Tone }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const light = useIsLightTheme();
+  const ink = toneColor(tone, colors, light);
+  return (
+    <View style={[styles.badge, { borderColor: ink }]}>
+      <Text numberOfLines={1} style={[styles.badgeText, { color: ink, fontFamily: fonts.semibold }]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+function Stat({ part }: { part: Extract<Part, { type: 'stat' }> }) {
+  const colors = useColors();
+  return (
+    <View accessible>
+      <View style={[styles.row, styles.statHead]}>
+        {part.icon ? <NamedIcon name={part.icon} size={13} color={colors.textMuted} /> : null}
+        <View style={styles.shrink}>
+          <PlainText text={part.label} style="small" tone="muted" lines={1} />
+        </View>
+      </View>
+      <PlainText text={part.value} style="big" tone="normal" lines={1} />
+      {part.change ? <PlainText text={part.change} style="small" tone={part.tone === 'normal' ? 'muted' : part.tone} lines={1} bold /> : null}
+    </View>
+  );
+}
+
+function Thumbnail({ src }: { src: string }) {
+  const { server, live } = useParts();
+  const colors = useColors();
+  const uri = useRemoteImage(server, src, live);
+  return <View style={[styles.thumbnail, { backgroundColor: colors.border }]}>{uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}</View>;
+}
+
+function Choice({ part }: { part: Extract<Part, { type: 'choice' }> }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const { sending, send } = useParts();
+  // The one that was tapped, until the source says which it is.
+  const chosen = sending?.action === part.action ? sending.value : part.chosen;
+  return (
+    <View style={styles.inputBox}>
+      {part.label ? <PlainText text={part.label} style="small" tone="muted" /> : null}
+      <View style={styles.options} accessibilityRole="radiogroup">
+        {part.options.map((option) => {
+          const on = option.value === chosen;
+          return (
+            <PressableSurface
+              key={option.value}
+              material={on ? 'accent' : 'inset'}
+              radius={16}
+              disabled={on || !send || !!sending}
+              onPress={() => send?.({ action: part.action, value: option.value })}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              style={styles.option}
+            >
+              <Text numberOfLines={1} style={[styles.optionText, { color: on ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
+                {option.label}
+              </Text>
+            </PressableSurface>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** Taps on a stepper this close together are sent as one. */
+const SETTLE_MS = 700;
+
+/** A slider or a stepper: moves at once, and sends the number it ends on. */
+function Amount({ part }: { part: Extract<Part, { type: 'slider' | 'stepper' }> }) {
+  const colors = useColors();
+  const { sending, send } = useParts();
+  const [moved, setMoved] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const waiting = useRef<(() => void) | null>(null);
+  // Folding the card right after a tap still sends it.
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      waiting.current?.();
+    },
+    [],
+  );
+
+  const { min, max, step } = part;
+  // Where it was put, until the source says where it is.
+  const value = moved ?? (sending?.action === part.action && typeof sending.value === 'number' ? sending.value : part.value);
+  const off = !send || !!sending;
+  const done = (next: number) => {
+    waiting.current = null;
+    setMoved(null);
+    if (next !== part.value) send?.({ action: part.action, value: next });
+  };
+  const nudge = (by: number) => {
+    const next = onStep(value + by, min, max, step);
+    setMoved(next);
+    clearTimeout(timer.current);
+    waiting.current = () => done(next);
+    timer.current = setTimeout(waiting.current, SETTLE_MS);
+  };
+  const shown = `${value}${part.unit}`;
+  const label = part.label ? <PlainText text={part.label} style="body" tone="normal" /> : null;
+
+  if (part.type === 'slider') {
+    return (
+      <View
+        style={[styles.inputBox, off && styles.waiting]}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={part.label ?? undefined}
+        accessibilityValue={{ text: shown }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => !off && nudge(e.nativeEvent.actionName === 'increment' ? step : -step)}
+      >
+        <View style={[styles.row, styles.between]}>
+          <View style={styles.shrink}>{label}</View>
+          <PlainText text={shown} style="small" tone="muted" />
+        </View>
+        <SliderTrack value={value} min={min} max={max} step={step} off={off} onMove={setMoved} onDone={done} />
+      </View>
+    );
+  }
+  const side = (Icon: typeof Plus, name: string, by: number, atEnd: boolean) => (
+    <PressableSurface material="inset" radius={17} disabled={off || atEnd} onPress={() => nudge(by)} accessibilityLabel={name} style={[styles.nudge, (off || atEnd) && styles.waiting]}>
+      <Icon size={16} color={colors.text} />
+    </PressableSurface>
+  );
+  return (
+    <View style={styles.toggle}>
+      <View style={styles.grow}>{label}</View>
+      {side(Minus, 'Less', -step, value <= min)}
+      <View style={styles.amount}>
+        <PlainText text={shown} style="title" tone="normal" align="centre" />
+      </View>
+      {side(Plus, 'More', step, value >= max)}
+    </View>
   );
 }
 
@@ -305,20 +541,22 @@ function Input({ part }: { part: Extract<Part, { type: 'input' }> }) {
   return (
     <View style={styles.inputBox}>
       {part.label ? <PlainText text={part.label} style="small" tone="muted" /> : null}
-      <Surface material="inset" radius={17} style={styles.field}>
+      <Surface material="inset" radius={17} style={[styles.field, part.lines > 1 && { height: 20 * part.lines + 20, justifyContent: 'flex-start', paddingVertical: 10 }]}>
         <TextInput
           value={typed[part.id] ?? part.value}
           onChangeText={(text) => type(part.id, text)}
-          onSubmitEditing={() => !off && part.tap && send?.(part.tap)}
+          multiline={part.lines > 1}
+          // Enter makes a new line there, so a button has to send it.
+          onSubmitEditing={() => part.lines === 1 && !off && part.tap && send?.(part.tap)}
           editable={!!send}
           maxLength={LIMITS.text}
           placeholder={part.placeholder}
           placeholderTextColor={colors.textFaint}
           keyboardType={KEYBOARD[part.keyboard]}
           autoCapitalize={part.keyboard === 'text' ? 'sentences' : 'none'}
-          returnKeyType={part.tap ? 'send' : 'done'}
+          returnKeyType={part.lines > 1 ? undefined : part.tap ? 'send' : 'done'}
           accessibilityLabel={part.label ?? part.placeholder}
-          style={[styles.fieldText, { color: colors.text, fontFamily: fonts.medium }]}
+          style={[styles.fieldText, part.lines > 1 && styles.fieldLines, { color: colors.text, fontFamily: fonts.medium }]}
         />
       </Surface>
     </View>
@@ -353,6 +591,23 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, lineHeight: 23 },
   body: { fontSize: 15, lineHeight: 21 },
   small: { fontSize: 12.5, lineHeight: 17 },
+  mono: { fontSize: 13, lineHeight: 19 },
+  strike: { textDecorationLine: 'line-through' },
+  box: { borderRadius: 14, padding: 12, gap: 6 },
+  gridRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  badge: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1.5 },
+  badgeText: { fontSize: 11, lineHeight: 15 },
+  statHead: { gap: 5 },
+  thumbnail: { width: 40, height: 40, borderRadius: 9, overflow: 'hidden' },
+  tick: { width: 21, height: 21, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  itemTrack: { marginTop: 6 },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  option: { height: 34, paddingHorizontal: 13, justifyContent: 'center' },
+  optionText: { fontSize: 13.5 },
+  between: { justifyContent: 'space-between', gap: 10 },
+  nudge: { width: 36, height: 34, alignItems: 'center', justifyContent: 'center' },
+  amount: { minWidth: 34 },
+  fieldLines: { flex: 1, textAlignVertical: 'top' },
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
