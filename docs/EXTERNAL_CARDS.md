@@ -403,7 +403,8 @@ Adding makes a card available in Add widget. Putting it on Root is a separate st
 - Leaf remembers the certificate and checks it before every question. If the app is ever signed by someone else, it is switched off and Leaf asks again, saying why. (A key that was properly replaced, which Android can vouch for, is fine.)
 - The app's name and icon, as Android gives them, always show on the card. The `name` and `image` in its answer are ignored.
 - Switched off, its cards stay on Root and say so, and it is asked nothing.
-- If the app is uninstalled, its cards say so, and it can be removed in App cards along with them.
+- **Uninstall** in App cards uninstalls the app, and its cards go with it.
+- If the app is uninstalled some other way, its cards say so, and it can be removed in App cards along with them.
 
 ## 8. Limits and safety
 

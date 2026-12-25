@@ -13,6 +13,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { listCardApps, type CardApp } from '@/native/appCards';
 import { removeRemoteServer } from '@/root/retireRemote';
 import { SmallButton } from '@/root/settingsParts';
+import { offerUninstall } from '@/root/uninstallCardApp';
 import { Sheet } from '@/ui/Sheet';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
@@ -65,7 +66,7 @@ function Apps() {
           : 'These apps offer cards for Leaf. Once you trust one, its cards are in Add widget.'}
       </Text>
       {found.map((app) => (
-        <AppBlock key={app.packageName} found={app} server={servers.find((s) => s.app?.packageName === app.packageName)} />
+        <AppBlock key={app.packageName} found={app} onGone={() => setFound((all) => all?.filter((a) => a !== app) ?? null)} server={servers.find((s) => s.app?.packageName === app.packageName)} />
       ))}
       {gone.map((server) => (
         <GoneBlock key={server.id} server={server} />
@@ -74,7 +75,7 @@ function Apps() {
   );
 }
 
-function AppBlock({ found, server }: { found: CardApp; server?: CardServer }) {
+function AppBlock({ found, server, onGone }: { found: CardApp; server?: CardServer; onGone: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [asking, setAsking] = useState(false);
@@ -125,6 +126,11 @@ function AppBlock({ found, server }: { found: CardApp; server?: CardServer }) {
         />
       </View>
       {on && server ? <CardSwitches server={server} /> : null}
+      <View style={styles.start}>
+        <SmallButton onPress={() => offerUninstall(found, onGone)}>
+          <Text style={[styles.uninstall, { color: colors.danger, fontFamily: fonts.medium }]}>Uninstall</Text>
+        </SmallButton>
+      </View>
     </View>
   );
 }
@@ -160,6 +166,8 @@ const styles = StyleSheet.create({
   block: { gap: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   fill: { flex: 1 },
+  start: { flexDirection: 'row' },
+  uninstall: { fontSize: 13 },
   name: { fontSize: 17 },
   sub: { fontSize: 12 },
   note: { fontSize: 13, lineHeight: 18 },
