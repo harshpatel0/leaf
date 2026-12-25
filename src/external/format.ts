@@ -221,6 +221,8 @@ export interface CardInfo {
 
 export interface Description {
   name: string | null;
+  /** Its own small picture, shown beside its name. */
+  image: string | null;
   cards: CardInfo[];
 }
 
@@ -674,7 +676,8 @@ export function parseDescription(xml: string): Description {
     return [{ kind, kit: Math.max(1, number(el, 'version') ?? number(root, 'version') ?? 1), title, icon: attr(el, 'icon', 60), about: attr(el, 'about', 300), half: flag(el, 'half'), glance: flag(el, 'ataglance'), assistant: flag(el, 'assistant'), stores: flag(el, 'data'), settings }];
   });
   if (cards.length === 0) throw new FormatError('It answered, but it doesn’t offer any cards.');
-  return { name: attr(root, 'name', 80), cards };
+  // Marks that turn text around could make a name look like an address.
+  return { name: attr(root, 'name', 80)?.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim() || null, image: attr(root, 'image'), cards };
 }
 
 /** The value a field has: what was saved if it still fits, else the default. */

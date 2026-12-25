@@ -72,7 +72,7 @@ The view isn't sent: one answer holds all of them, so opening or closing a card 
 ### Description
 
 ```xml
-<cards version="1" name="Home server">
+<cards version="1" name="Home server" image="/icon.png">
   <card kind="parcels" title="Parcels" icon="package" half="true" ataglance="true" assistant="true" about="What's on its way, from your home server.">
     <setting key="postcode" type="text" label="Postcode"/>
     <setting key="showDelivered" type="switch" label="Show delivered" default="false"/>
@@ -81,7 +81,7 @@ The view isn't sent: one answer holds all of them, so opening or closing a card 
 </cards>
 ```
 
-Servers and apps answer the same way, with one card or several (at most 20). `name` is the source's own name. Each card needs only `kind` and `title`; `kind` is part of the card's address, so it is letters, digits, `-` and `_` only; and it never changes once published, because saved cards point at it. `icon` is a name from Leaf's icon list; an unknown name gets the default. `half` says whether the card can be half width. `ataglance` and `assistant` say it has those addresses. Every card can be full screen.
+Servers and apps answer the same way, with one card or several (at most 20). `name` is the source's own name, and `image` a small square picture for it, on the server itself like any other. Leaf shows both on the card, always with the address: “Home server (192.168.1.20:8080)”. Leaf 1.17.0 leaves out the picture. Each card needs only `kind` and `title`; `kind` is part of the card's address, so it is letters, digits, `-` and `_` only; and it never changes once published, because saved cards point at it. `icon` is a name from Leaf's icon list; an unknown name gets the default. `half` says whether the card can be half width. `ataglance` and `assistant` say it has those addresses. Every card can be full screen.
 
 If a later description no longer lists a `kind`, its cards say so and offer to remove themselves.
 
@@ -382,7 +382,7 @@ Adding makes a card available in Add widget. Putting it on Root is a separate st
 - If the server answers 401, it needs an access key: Leaf asks for one before showing anything, and tries it before keeping it. A key can also come with the address, after a `#`: `192.168.1.20:18081#leaf1_sam_…`. That part is never sent.
 - The key button next to a server adds, replaces or removes its key. A card that's turned away for want of a key has the same field on it.
 - If there is no answer, or it isn't a Leaf card, Leaf says which, and nothing is added.
-- The server's host name always shows in small text on the card, its settings, its preview and in full screen. A source can't change or hide it.
+- The server's host name always shows in small text on the card, its settings, its preview and in full screen. A source can't change or hide it. Its own name and picture go before it, and a long name is cut short to leave room.
 - **Allow http** is a second switch under Remote cards, off by default, with its own warning. With it off, cards from an `http` server stay on Root, say why, and ask for nothing.
 - Turning Remote cards off stops every request and hides the cards. They come back, with their settings, when it is turned on again.
 - One access key covers every card from that URL. Changing or removing it also forgets what those cards last showed.
@@ -401,7 +401,7 @@ Adding makes a card available in Add widget. Putting it on Root is a separate st
 
 - Until it is trusted, Leaf reads only the app's name, icon and signing certificate from Android, and never starts it.
 - Leaf remembers the certificate and checks it before every question. If the app is ever signed by someone else, it is switched off and Leaf asks again, saying why. (A key that was properly replaced, which Android can vouch for, is fine.)
-- The app's name and icon, as Android gives them, always show on the card. The `name` in its answer is ignored.
+- The app's name and icon, as Android gives them, always show on the card. The `name` and `image` in its answer are ignored.
 - Switched off, its cards stay on Root and say so, and it is asked nothing.
 - If the app is uninstalled, its cards say so, and it can be removed in App cards along with them.
 

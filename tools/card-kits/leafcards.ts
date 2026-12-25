@@ -318,6 +318,7 @@ export class Cards {
 
   private readonly seen = new Map<string, number>();
   private readonly base: string;
+  private readonly image: string | null;
   private readonly cardkit: number;
   private readonly keyOf: ((id: string) => Answer<string | null | undefined>) | null;
   private readonly picture: ((src: string, person: string | null) => Answer<Uint8Array | null>) | null;
@@ -325,6 +326,8 @@ export class Cards {
   constructor(
     readonly name: string,
     options: {
+      /** A small square picture of your own, on this server ("/icon.png"). Leaf shows it with the name, beside your address. */
+      image?: string;
       /** The path in the address you add, if any: "/leaf". */
       base?: string;
       /** The CardKit your cards need, if you've used nothing newer: a Leaf that has it keeps them on. */
@@ -335,9 +338,10 @@ export class Cards {
       picture?: (src: string, person: string | null) => Answer<Uint8Array | null>;
     } = {},
   ) {
-    const { base = '', cardkit = CARDKIT, keys, picture } = options;
+    const { base = '', image = null, cardkit = CARDKIT, keys, picture } = options;
     this.cardkit = cardkit;
     this.base = base;
+    this.image = image;
     this.picture = picture ?? null;
     if (Array.isArray(keys)) {
       const known = new Map(keys.map((key) => [KEY.exec(key)?.[1], key]));
@@ -358,7 +362,7 @@ export class Cards {
     if (person === null && this.keyOf) throw new Refused(401);
     if (!kind) {
       const list = [...this.cards].map(([name, { title, icon, about, half, settings, glance, assistant, stored }]) => new Element('card', { kind: name, title, icon, about, half, ataglance: glance ? true : null, assistant: assistant ? true : null, data: stored ? true : null }, settings));
-      return new Element('cards', { version: this.cardkit, name: this.name }, list).toString();
+      return new Element('cards', { version: this.cardkit, name: this.name, image: this.image }, list).toString();
     }
     const card = this.cards.get(kind);
     if (!card || more !== undefined) return null;

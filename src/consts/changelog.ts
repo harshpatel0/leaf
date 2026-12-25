@@ -21,6 +21,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.17.1',
+    date: '2026-12-25',
+    changes: [
+      { kind: 'improved', text: 'Remote cards: the bottom of a card shows its server’s name and picture, with the address after it' },
+      { kind: 'fixed', text: 'Remote and app cards: a picture that doesn’t load is tried again soon, instead of staying blank for up to an hour' },
+    ],
+  },
+  {
     version: '1.17.0',
     date: '2026-12-25',
     changes: [

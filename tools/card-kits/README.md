@@ -165,3 +165,5 @@ News lets people add any feed, which means its server fetches addresses other pe
 ## Changing the kits
 
 A new part or field goes in **all three kits**, and in Leaf. The steps are in [How Leaf does it](../../docs/EXTERNAL_CARDS_CODE.md#how-to).
+
+`bun run test` runs the same card through all three and expects the same answers. See [the tests](../card-tests/README.md).

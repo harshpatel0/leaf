@@ -17,7 +17,7 @@ export async function trustApp({ packageName, label, certificate }: CardApp): Pr
   const app = { packageName, label, certificate, trustedOn: thisPhone() };
   const known = sourceFor(packageName);
   if (known) store.setApp(known.id, app);
-  const id = known?.id ?? store.addServer({ url: appUrl(packageName), app, on: [], titles: {} }, { name: null, cards: [] });
+  const id = known?.id ?? store.addServer({ url: appUrl(packageName), app, on: [], titles: {} }, { name: null, image: null, cards: [] });
   const isNew = !known || known.cards.length === 0;
   await refreshDescription(id);
   const now = sourceFor(packageName);

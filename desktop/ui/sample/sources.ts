@@ -43,10 +43,10 @@ export const askedOf: string[] = [];
 
 const offers = async (cards: Cards) => parseDescription((await cards.answer('', {})) ?? '').cards;
 const idOf = (question: DeskCardQuestion) => (question.ask === 'event' ? ` ${question.event.id.slice(-6)}` : '');
-const source = { titles: {}, name: null, direct: false, private: false };
+const source = { titles: {}, name: null, image: null, direct: false, private: false };
 
 export const sources = async (): Promise<DeskSource[]> => [
-  { ...source, id: 'home', url: HOME, name: 'Home server', cards: await offers(parcels), on: ['parcels'], direct: !reach.key, private: reach.key },
+  { ...source, id: 'home', url: HOME, name: 'Home server', image: '/home.png', cards: await offers(parcels), on: ['parcels'], direct: !reach.key, private: reach.key },
   { ...source, id: 'app', url: 'app://com.example.water', cards: await offers(water), on: ['water'], app: { packageName: 'com.example.water', label: 'Water', trusted: true } },
 ];
 

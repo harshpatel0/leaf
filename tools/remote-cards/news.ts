@@ -89,9 +89,14 @@ const ago = (at: number | null) => {
   const minutes = at === null ? null : Math.max(0, Math.round((Date.now() - at) / 60_000));
   return minutes === null ? null : minutes < 60 ? `${minutes} min ago` : minutes < 48 * 60 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} days ago`;
 };
-const byline = (story: FeedItem) => [story.author, ago(story.date)].filter(Boolean).join(', ').slice(0, 100);
-const headline = (story: FeedItem, snippet = true) =>
-  item(story.title.slice(0, 300), { trailing: byline(story) || undefined, detail: snippet ? story.snippet || undefined : undefined, image: picture(story.image), open: `story/${nameOf(story.link)}`, fullscreen: true });
+const byline = (story: FeedItem, source?: string) => {
+  // Some sites give their own name as the author.
+  const author = story.author && story.author !== source ? story.author.slice(0, 50) : null;
+  return [source?.slice(0, 40), author, ago(story.date)].filter(Boolean).join(', ');
+};
+/** `source`: said only where the tabs don't show it. */
+const headline = (story: FeedItem, snippet: boolean, source?: string) =>
+  item(story.title.slice(0, 300), { trailing: byline(story, source) || undefined, detail: snippet ? story.snippet || undefined : undefined, image: picture(story.image), open: `story/${nameOf(story.link)}`, fullscreen: true });
 
 const chosen = (ask: Ask) => {
   const { source } = (ask.state ?? {}) as { source?: string };
@@ -135,7 +140,7 @@ async function story(id: string): Promise<Element | null> {
   );
 }
 
-export const cards = new Cards('News', { picture: async (src) => (await loadPicture(src))?.bytes ?? null });
+export const cards = new Cards('News', { image: '/picture/news', picture: async (src) => (await loadPicture(src))?.bytes ?? null });
 
 cards.card(
   'news',
@@ -184,7 +189,7 @@ cards.card(
       summary: items[0]?.title.slice(0, 200),
       state: { source },
       refreshAfter: 20 * 60,
-      collapsed: feed('top', { look: 'stories' }, ...items.slice(0, 1).map((one) => headline(one, false))),
+      collapsed: feed('top', { look: 'stories' }, ...items.slice(0, 1).map((one) => headline(one, false, titleOf(source)))),
       expanded: [tabs, feed('headlines', { look: 'stories' }, ...items.slice(0, 3).map((one) => headline(one, ask.settings.snippets)))],
       fullscreen: [tabs, feed('headlines', { look: 'stories', more: items.length > PAGE ? PAGE : null }, ...items.slice(0, PAGE).map((one) => headline(one, ask.settings.snippets)))],
     });
@@ -204,6 +209,7 @@ async function download(address: string): Promise<{ bytes: Uint8Array; type: str
 }
 
 export async function loadPicture(src: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+  if (src === '/picture/news') return { bytes: await Bun.file(`${import.meta.dir}/news.png`).bytes(), type: 'image/png' };
   const address = pictures.get(src.replace(/^\/picture\//, ''));
   if (!address) return null;
   let found = await download(address);

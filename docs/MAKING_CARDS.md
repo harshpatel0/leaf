@@ -41,6 +41,8 @@ Leaf asks your source questions. Each question goes to an address, with some JSO
 </cards>
 ```
 
+`name` shows at the bottom of each card, with your address after it: “My server (192.168.1.20:18081)”. Add `image="/icon.png"` for a small square picture beside it, which your server has to answer like any other picture. In the kits, both go to `Cards`: `Cards("My server", image="/icon.png")`.
+
 `kind` is the card's name in addresses: letters, digits, `-` and `_`. Don't change it later, because cards people have added point at it. `half="true"` lets the card be half width.
 
 **What it looks like:**

@@ -55,6 +55,7 @@ All in `src/external/` unless it says otherwise.
 | `images.ts`, `pictureFile.ts` | Fetches pictures and shows them from a file. LeafDesk has its own `pictureFile` |
 | `Parts.tsx`, `Shapes.tsx` | Draw the parts; `Shapes` has the charts and rings |
 | `SettingFields.tsx` | Draws a card's own settings |
+| `SourceName.tsx` | A source's name, address and picture |
 | `KeyField.tsx`, `NamedIcon.tsx`, `AppIcon.tsx` | Small pieces of UI |
 | `iconList.ts`, `icons.ts` | The names a card can use for icons, and the icons |
 
@@ -192,11 +193,11 @@ Answers are kept apart from cards because Leaf Assistant searches card data. `SA
 
 ## What must stay true
 
-Check a change against these:
+Check a change against these. [The plan for LeafDesk](CUSTOM_CARDS_LEAFDESK.md), which isn't built, would change some of them.
 
 1. Every answer goes through `format.ts`, and every request through `ask.ts`.
 2. Redirects are never followed, and plain `http` only goes to the home network or Tailscale.
-3. Where a card comes from always shows on it, and the source can't change that.
+3. Where a card comes from always shows on it, and the source can't change that. A server's own name and picture are only ever shown with its address (`SourceName.tsx`).
 4. Nothing is asked for in the background, or for a card that's off. A card you're looking at on [LeafDesk](LEAFDESK_PROTOCOL.md#cards-from-outside-leaf) isn't in the background.
 5. A source can only change its own card, and only in answer to a tap.
 6. Nothing about the phone is sent beyond the CardKit version, the language, the time zone and what's on the card itself.
@@ -210,8 +211,9 @@ Check a change against these:
 1. `format.ts`: its type, its parser and, if it can be long, a limit.
 2. `Parts.tsx`: draw it. Give it a label for screen readers if it's a control.
 3. All three kits: `leafcards.ts`, `python/src/leafcards/__init__.py`, `LeafCards.kt`.
-4. The docs: a row in [the reference](EXTERNAL_CARDS.md#2-parts), and the guide if people will want it.
-5. If a card could need it, and the current CardKit has been in a release, raise `CARDKIT` in `format.ts` **and each kit**, and add a row under [Versions](EXTERNAL_CARDS.md#10-versions).
+4. The tests: add it to all three cards in [`tools/card-tests/cards`](../tools/card-tests/cards/), and what's expected to `kits.test.ts`.
+5. The docs: a row in [the reference](EXTERNAL_CARDS.md#2-parts), and the guide if people will want it.
+6. If a card could need it, and the current CardKit has been in a release, raise `CARDKIT` in `format.ts` **and each kit**, and add a row under [Versions](EXTERNAL_CARDS.md#10-versions).
 
 **Add an address** (like `/more`): `CardPart` in `address.ts`; the question's type and answer's parser in `format.ts`; `ask…` and `PURPOSE` in `ask.ts`; the kits; `tools/check-cards.ts`; and the table in [Requests](EXTERNAL_CARDS.md#1-requests).
 
@@ -221,9 +223,7 @@ Check a change against these:
 
 ## Testing a change
 
-There are no automated tests for this in the repo. By hand:
-
-1. `bun run typecheck` and `bun run lint`. Typecheck doesn't cover `tools/`.
+1. `bun run typecheck`, `bun run lint` and `bun run test`. Typecheck doesn't cover `tools/`. [The tests' README](../tools/card-tests/README.md) says what they cover, what they can't, and how to set up Python and Kotlin so none are skipped.
 2. Start both examples and check them. The checker uses Leaf's own parser, so it can't disagree with the app:
 
    ```bash

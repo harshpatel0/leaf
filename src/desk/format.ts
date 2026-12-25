@@ -27,7 +27,7 @@ export interface DeskCard extends Omit<RootCard, 'type'> {
 }
 
 /** Where `kit` cards come from: a server, or an app on the phone. */
-export interface DeskSource extends Pick<CardServer, 'id' | 'url' | 'name' | 'cards' | 'on' | 'titles' | 'newer'> {
+export interface DeskSource extends Pick<CardServer, 'id' | 'url' | 'name' | 'image' | 'cards' | 'on' | 'titles' | 'newer'> {
   /** An app's name and package, and whether it's trusted. */
   app?: { packageName: string; label: string; trusted: boolean };
   /** A server the computer may ask by itself. Anything else, and any server it can't reach, is asked through the phone. */

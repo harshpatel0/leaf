@@ -394,12 +394,13 @@ class Card:
 
 
 class Cards:
-    def __init__(self, name, *, keys=None, picture=None, cardkit=CARDKIT):
-        """`keys`: the access keys you've given out (`make_key`), or a function from a key's name to the key. With this,
+    def __init__(self, name, *, image=None, keys=None, picture=None, cardkit=CARDKIT):
+        """`image`: a small square picture of your own, on this server ("/icon.png"). Leaf shows it with the name, beside your address.
+        `keys`: the access keys you've given out (`make_key`), or a function from a key's name to the key. With this,
         nobody without one gets anything, not even the list of cards (so an empty list lets nobody in). `picture(src, person)`: the bytes of a picture your cards show, for people with a key.
         `cardkit`: the CardKit your cards need, if you've used nothing newer: a Leaf that has it keeps them on."""
         self.cardkit = cardkit
-        self.name, self.cards, self.picture = name, {}, picture
+        self.name, self.image, self.cards, self.picture = name, image, {}, picture
         self._key_of = keys
         if keys is not None and not callable(keys):
             known = {found[1]: key for key in keys if (found := _KEY.fullmatch(key))}
@@ -424,7 +425,7 @@ class Cards:
         if person is None and self._key_of is not None:
             raise Refused(401)
         if not kind:
-            return str(Element("cards", [self._describe(card) for card in self.cards.values()], version=self.cardkit, name=self.name))
+            return str(Element("cards", [self._describe(card) for card in self.cards.values()], version=self.cardkit, name=self.name, image=self.image))
         card = self.cards.get(kind)
         if not card:
             return None

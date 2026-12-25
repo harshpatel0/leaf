@@ -89,7 +89,7 @@ From the phone:
 - `notifications`: `order` and `changed`, as for cards, newest first.
 - `clip`: text copied on the phone.
 - `notice`: something to tell the person at the computer.
-- `sources`: where remote and app cards come from, with what those cards are called and their settings. Sent before `cards`.
+- `sources`: where remote and app cards come from, with each server's name and picture, what those cards are called and their settings. Sent before `cards`.
 - `cards`: `order` lists every card, top to bottom, and one that isn't in it is gone. `changed` holds the cards this computer doesn't have as they are now, each with its title, summary and any `extra`.
 - `reply`: the answer to an `ask`, or why there isn't one.
 - `files`: whether you've allowed this computer to use photos and files for now.

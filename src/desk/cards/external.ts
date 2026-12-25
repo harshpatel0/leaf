@@ -19,9 +19,9 @@ function sourceFor(server: CardServer): DeskSource {
   // Only the kinds in use. What else a server offers is of no use there.
   const used = new Set(useRootStore.getState().cards.filter((card) => isExternal(card) && remoteData(card).server === server.id).map((card) => remoteData(card).kind));
   const direct = isDirect(server);
-  const { id, url, name, on, titles, newer, app } = server;
+  const { id, url, name, image, on, titles, newer, app } = server;
   return {
-    id, name, on, titles, newer,
+    id, name, image, on, titles, newer,
     // It only has to say where the card is from, then.
     url: direct || app ? url : new URL(url).origin,
     cards: server.cards.filter((info) => used.has(info.kind)),
