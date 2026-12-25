@@ -243,7 +243,18 @@ A card with `assistant="true"` can list things to say to Leaf Assistant:
 </assistant>
 ```
 
-- A phrase is matched on the phone, word for word (capitals and most punctuation don't matter, nor does "please"). It needs at least two words of its own, and can have up to two `{blanks}` of up to 8 words each, not side by side. A phrase that doesn't fit is left out. At most 30 actions a card and 10 phrases an action.
+- Phrases are matched on the phone. One needs at least two words of its own, and can have up to two `{blanks}` of up to 8 words each, not side by side. A phrase that doesn't fit is left out. At most 30 actions a card and 10 phrases an action.
+- List the main ways to say it; Leaf tries the variations:
+
+| Said | For `turn on the {room} lights` | What happens |
+|---|---|---|
+| The phrase | "Turn on the kitchen lights" | Runs |
+| The same thing in other words: manners, small words (the, my, is), singular or plural, turn / switch / enable, "turn … on", show / display, close / shut, start / begin, raise / increase, lower / decrease | "Could you switch my kitchen light on, please" | Runs |
+| Close: one typo (in a word of four letters or more) or extra word, or with no blanks one word missing (phrases with three or more telling words); or the same words in another order (phrases without blanks) | "Turn on the kitchen lihgts" | Asks "Did you mean…?" and waits for a tap |
+
+- "Not", "off", "stop", "all", numbers and words like them are never skipped or guessed. A phrase with only one telling word besides its blanks (`say the {word}`) has to be said as it is.
+- A close match is tried only when Leaf has no answer of its own.
+- A blank is sent as it was said.
 - Leaf's own typed commands (`convert`, `stock`…) and "search my cards" go first, then these phrases, then everything else the assistant knows.
 - It runs when the question is sent, never while typing. With `confirm`, it asks that first and waits for a tap.
 - The assistant says which host it will ask before it does, and that the reply is from there.

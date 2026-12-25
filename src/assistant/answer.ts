@@ -999,28 +999,32 @@ function answerFor(question: string): Reply | null {
     const typed = cardCommand(text);
     if (typed) return commandReply(typed, false);
   }
-  // A phrase a server listed, said word for word: more exact than anything the engine could make of it.
-  const remote = remoteReply(text);
+  // A phrase a server listed, or the same thing in other words: more exact than anything the engine could make of it.
+  const remote = remoteReply(text, false);
   if (remote) return remote;
   const answer = answerFromModel(text);
   if (answer && answer.understood && !answer.unresolved) return answer;
   // Not something the assistant could place: the command line may still know it.
   const command = cardCommand(text);
-  return command ? commandReply(command, false) : answer;
+  if (command) return commandReply(command, false);
+  // Nor that: something close to a server's phrase is worth asking about.
+  return remoteReply(text, true) ?? answer;
 }
 
-/** A remote server's action. It says whose it is before it runs, and what comes back is shown as the server's words. */
-function remoteReply(text: string): Reply | null {
-  const found = remoteActionFor(text);
+/** A remote server's action. `close`: only like one of its phrases, so it asks and never runs by itself. It says whose it is before it runs, and what comes back is shown as the server's words. */
+function remoteReply(text: string, close: boolean): Reply | null {
+  const found = remoteActionFor(text, close ? ['close'] : ['exact', 'variation']);
   if (!found) return null;
-  const { action, host, run } = found;
-  return reply('remote_action', action.confirm ?? action.label, {
+  const { action, host, said, run } = found;
+  const waits = close || action.confirm !== null;
+  return reply('remote_action', action.confirm ?? (close ? `Did you mean “${said}”?` : action.label), {
+    lines: close && action.confirm ? [`I took that as “${said}”.`] : [],
     type: 'remote',
-    source: action.confirm ? `Asks ${host} when you tap` : `Press go · asks ${host}`,
+    source: waits ? `Asks ${host} when you tap` : `Press go · asks ${host}`,
     act: {
       label: action.label,
       doneSay: '',
-      auto: action.confirm === null,
+      auto: !waits,
       closes: false,
       shows: true,
       run: async () => {
