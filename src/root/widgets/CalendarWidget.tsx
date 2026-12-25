@@ -23,6 +23,7 @@ import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { calendarSummary, refreshCalendarCache } from '@/root/widgets/calendar/upcoming';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -364,12 +365,12 @@ function formatIn(ms: number): string {
   return m ? `in ${h}h ${m}min` : `in ${h}h`;
 }
 
-/** "now · until 15:00", "in 25min · 14:30", "tomorrow 09:00", "Thu 09:00". */
+/** "now until 15:00", "in 25min · 14:30", "tomorrow 09:00", "Thu 09:00". */
 function describeWhen(e: DayEvent, now: number): string {
-  if (e.start <= now) return `now · until ${formatClock(e.end)}`;
+  if (e.start <= now) return `now until ${formatClock(e.end)}`;
   const today = startOfDay(now);
   if (e.start < addDays(today, 1)) {
-    return e.start - now <= 3 * 60 * 60_000 ? `${formatIn(e.start - now)} · ${formatClock(e.start)}` : formatClock(e.start);
+    return e.start - now <= 3 * 60 * 60_000 ? `${formatIn(e.start - now)}${GAP}${formatClock(e.start)}` : formatClock(e.start);
   }
   if (e.start < addDays(today, 2)) return `tomorrow ${formatClock(e.start)}`;
   return `${WEEKDAYS[new Date(e.start).getDay()].slice(0, 3)} ${formatClock(e.start)}`;

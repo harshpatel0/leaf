@@ -17,6 +17,7 @@ import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock, formatWeekdayDate } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
 import { cancelTimerAlarm, scheduleReminderAlarm } from '@/utils/timerAlarm';
+import { GAP } from '@/utils/gap';
 
 export interface TodoItem {
   id: string;
@@ -584,8 +585,8 @@ export const todoWidget: WidgetDefinition = {
     if (items.length === 0) return 'No tasks';
     if (left.length === 0) return 'All done';
     const due = nextDue(left);
-    if (due && due.at !== undefined) return `${left.length} left · ${due.text} · ${whenLabel(due.at, Date.now())}`;
-    return `${left.length} left · ${left[0].text}`;
+    if (due && due.at !== undefined) return `${left.length} left${GAP}${due.text}${GAP}${whenLabel(due.at, Date.now())}`;
+    return `${left.length} left${GAP}${left[0].text}`;
   },
   // Their alarms go with the card; they're set again if it comes back.
   onRemove: (card: RootCard) => cancelAlarms(todoLists(card.data as TodoData).flatMap((l) => l.items)),

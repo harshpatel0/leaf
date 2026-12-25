@@ -748,7 +748,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Minimize2 size={18} color={colors.textMuted} />}
             label="Close animation"
-            description="Coming home, the app shrinks back into its tile · off: Android's own animation, and the tile gives a little bounce"
+            description="Coming home, the app shrinks back into its tile. When off, Android's own animation plays and the tile gives a little bounce"
             keywords="launch return home transition app closing"
             value={closeAnimation}
             onValueChange={(on) => useUiStore.getState().setCloseAnimation(on)}
@@ -855,7 +855,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Sparkles size={18} color={colors.textMuted} />}
             label="Frosted surfaces"
-            description="Bar, tiles and widgets blur the background behind them · needs a Leaf background · off is lighter"
+            description="Bar, tiles and widgets blur the background behind them. Needs a Leaf background. Turning it off is lighter on the phone"
             keywords="blur frost glass performance"
             value={blurEnabled}
             onValueChange={setBlurEnabled}
@@ -871,7 +871,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Pin size={18} color={colors.textMuted} />}
             label="Keep pinned cards on screen"
-            description="The pinned strip stays at the top of every page, like the search bar · off: it lives on Tiles"
+            description="The pinned strip stays at the top of every page, like the search bar. When off, it stays on Tiles"
             keywords="pinned strip live root top"
             value={pinnedStripOnRoot}
             onValueChange={setPinnedStripOnRoot}
@@ -888,7 +888,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Rows3 size={18} color={colors.textMuted} />}
             label="Pinned cards in the Cards menu"
-            description="The menu on Root’s left edge lists each card as its pinned strip, with live info · off: just each widget’s name"
+            description="The menu on Root’s left edge lists each card as its pinned strip, with live info. When off, it shows only names"
             keywords="cards menu jump flyout pinned strip list names root"
             value={jumpPinnedLook}
             onValueChange={(on) => useUiStore.getState().setJumpPinnedLook(on)}
@@ -914,7 +914,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Pin size={18} color={colors.textMuted} />}
             label="Show pinned widgets in Root"
-            description="As full cards in the feed · off: pinned ones live only in the strip"
+            description="As full cards in the feed. When off, pinned ones are only in the strip"
             value={showPinnedInRoot}
             onValueChange={setShowPinnedInRoot}
           />
@@ -931,7 +931,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<RadioIcon size={18} color={colors.textMuted} />}
             label="Progress bars as live notifications"
-            description="Downloads, uploads and anything else showing a progress bar appear on the Live card · hide an app with Hidden from Live"
+            description="Downloads, uploads and anything else showing a progress bar appear on the Live card. Hide an app with Hidden from Live"
             keywords="live notification progress bar download upload"
             value={progressAsLive}
             onValueChange={(on) => useUiStore.getState().setProgressAsLive(on)}
@@ -1016,7 +1016,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Power size={18} color={colors.textMuted} />}
             label="Switch idle cards off"
-            description="Cards you choose turn themselves off after you haven't used them for this long, to save battery and requests · off cards keep their place and pin, and come back when expanded"
+            description="Cards you choose turn themselves off after you haven't used them for this long, to save battery and requests. Cards that are off keep their place and pin, and come back when expanded"
             keywords="idle pause deactivate battery polling requests auto off cards"
             value={idleLabel(pauseIdleMinutes)}
             onPress={() => setSheet("pauseIdle")}
@@ -1027,7 +1027,7 @@ export default function SettingsScreen() {
                 variant="nav"
                 icon={<Power size={18} color={colors.textMuted} />}
                 label="Cards that sleep"
-                description="Choose which ones: the ones on live outside data or your location - TransTrack, nearby traffic, GPS - or any other · the rest stay awake"
+                description="Choose which ones: the ones on live outside data or your location - TransTrack, nearby traffic, GPS - or any other. The rest stay awake"
                 keywords="sleep idle pause which cards choose commute transtrack traffic gps weather"
                 value={`${sleepTypeCount} card${sleepTypeCount === 1 ? "" : "s"}`}
                 onPress={() => setSheet("sleepCards")}
@@ -1036,7 +1036,7 @@ export default function SettingsScreen() {
                 variant="nav"
                 icon={<Clock size={18} color={colors.textMuted} />}
                 label="Turn them back on at"
-                description="Cards switched off by the timer wake up at this time each day · ones you switched off yourself stay off"
+                description="Cards switched off by the timer wake up at this time each day. Ones you switched off yourself stay off"
                 keywords="schedule wake reactivate morning time"
                 value={wakeLabel(wakeAtMinutes)}
                 onPress={() => pickWakeTime(wakeAtMinutes)}
@@ -1304,7 +1304,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<ScrollText size={18} color={colors.textMuted} />}
             label="Connection log"
-            description="Keep a log of every request Leaf makes - what it's for, where it went, how it was started, how long it took and what came back - to see what's asking for what · stays on this phone, keys hidden"
+            description="Keep a log of every request Leaf makes - what it's for, where it went, how it was started, how long it took and what came back - to see what's asking for what. It stays on this phone, keys hidden"
             keywords="connection log requests network debug api http status polling endpoint advanced"
             value={connectionLog}
             onValueChange={(on) => useUiStore.getState().setConnectionLog(on)}
@@ -1321,7 +1321,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Globe size={18} color={colors.textMuted} />}
             label="Remote cards"
-            description="Let Leaf show cards that come from a server · add them in Cards & data"
+            description="Let Leaf show cards that come from a server. Add them in Cards & data"
             keywords="remote cards server url external xml advanced developer"
             value={remoteOn}
             onValueChange={(on) => (on ? confirmRemoteCards() : useRemoteStore.getState().setEnabled(false))}
@@ -1474,7 +1474,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Clapperboard size={18} color={colors.textMuted} />}
             label="Demo mode"
-            description="Fake messages, a delivery, a timer, a code and a parcel, for recording clips. Music stays real. Nothing real is read or changed · a restart switches it off"
+            description="Fake messages, a delivery, a timer, a code and a parcel, for recording clips. Music stays real. Nothing real is read or changed. A restart switches it off"
             keywords="demo recording screenshot fake data video presentation"
             value={demoMode}
             onValueChange={setDemoMode}

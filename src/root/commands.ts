@@ -34,6 +34,7 @@ import { evaluate, formatNumber } from '@/utils/calc';
 import { mediaLine } from '@/utils/mediaArtist';
 import { cancelTimerAlarm, scheduleTimerAlarm } from '@/utils/timerAlarm';
 import { pad } from '@/utils/formatTime';
+import { GAP } from '@/utils/gap';
 
 /**
  * Root's command line: type into Root's search and it acts - 
@@ -272,7 +273,7 @@ const timer: Parser = (input) => {
   return {
     key: `timer:${ms}`,
     type: 'timer',
-    title: `Timer · ${formatDuration(ms)}`,
+    title: `Timer${GAP}${formatDuration(ms)}`,
     sub: 'Starts now',
     run: async () => {
       const endsAt = Date.now() + ms;
@@ -323,7 +324,7 @@ const dictionary: Parser = (input) => {
     key: `dict:${language}:${word ?? 'wotd'}`,
     type: 'dictionary',
     title: language && packs.includes(language) ? preview : language ? `${labelOf(language)} isn’t downloaded yet` : 'Download a language first',
-    sub: language && packs.includes(language) ? 'Dictionary · offline' : 'Opens the Dictionary card, where it can be downloaded',
+    sub: language && packs.includes(language) ? 'Dictionary, offline' : 'Opens the Dictionary card, where it can be downloaded',
     run: () => {
       openCard('dictionary', { ...(language ? { lang: language } : {}), pending: wotd ? '' : word });
       // The card does the looking up; this just warms the pack so the answer is there as it opens.
@@ -470,7 +471,7 @@ const time: Parser = (input) => {
       const { hour, minute } = partsIn(zone, now);
       return `${cityFor(zone)} ${pad(hour)}:${pad(minute)}`;
     })
-    .join(' · ');
+    .join(GAP);
   return {
     key: `time:${names.join('|')}`,
     type: 'worldtime',
@@ -616,8 +617,8 @@ const media: Parser = (input) => {
   return {
     key: `media:${action}:${session.key}`,
     type: 'media',
-    title: `${verb} · ${mediaLine(session.title, session.artist)}`,
-    sub: action === 'show' ? `In ${session.appLabel} · opens the Media card` : `In ${session.appLabel}`,
+    title: `${verb}${GAP}${mediaLine(session.title, session.artist)}`,
+    sub: action === 'show' ? `In ${session.appLabel}, opens the Media card` : `In ${session.appLabel}`,
     run: () => {
       if (action === 'show') openCard('media', {});
       else void mediaCommand(session.key, action);
@@ -650,7 +651,7 @@ const news: Parser = (input) => {
   return {
     key: `news:${source?.url ?? ''}`,
     type: 'news',
-    title: source ? `News from ${source.title}` : card ? `News · ${WIDGETS.news.summary(card)}` : 'The news',
+    title: source ? `News from ${source.title}` : card ? `News${GAP}${WIDGETS.news.summary(card)}` : 'The news',
     sub: 'Opens the News card',
     run: () => void openCard('news', source ? { feedUrl: source.url, reading: undefined } : {}),
   };
@@ -720,7 +721,7 @@ const card: Parser = (input) => {
     return {
       key: `card:${found.id}`,
       type: found.type,
-      title: `${cardTitle(found)} · ${WIDGETS[found.type].summary(found)}`,
+      title: `${cardTitle(found)}${GAP}${WIDGETS[found.type].summary(found)}`,
       sub: 'Opens it',
       run: () => void openCard(found.type, {}, (c) => c.id === found.id),
     };
@@ -759,7 +760,7 @@ const cardSearch: Parser = (input) => {
     key: `cardsearch:${q}`,
     type: found[0]?.card.type ?? 'notes',
     title: found.length === 0 ? `Nothing on your cards mentions “${q}”` : `${found.length} ${found.length === 1 ? 'card mentions' : 'cards mention'} “${q}”`,
-    sub: found[0] ? `${cardTitle(found[0].card)} · ${found[0].snippet}` : 'Searched your cards, on this phone',
+    sub: found[0] ? `${cardTitle(found[0].card)}${GAP}${found[0].snippet}` : 'Searched your cards, on this phone',
     run: () => useAssistantSheet.getState().show(input.trim()),
     assistant: { icon: Sparkles },
   };
@@ -775,7 +776,7 @@ const assistant: Parser = (input) => {
     key: `assistant:${text}`,
     type: answer.type ?? 'notes',
     title: answer.say,
-    sub: [...answer.lines.slice(0, 2), answer.source].filter(Boolean).join(' · ') || 'Leaf Assistant',
+    sub: [...answer.lines.slice(0, 2), answer.source].filter(Boolean).join(GAP) || 'Leaf Assistant',
     // Running the row does the thing it offers (start the timer, turn the card on); otherwise it opens the card.
     // An act that answers when it finishes (a temporary card) needs the sheet to show what it found.
     run: () => void (answer.act?.shows ? useAssistantSheet.getState().show(text) : answer.act ? answer.act.run() : answer.jump?.()),

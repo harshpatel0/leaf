@@ -197,8 +197,8 @@ function PackRow({
               ? `Themes ${coverage}% of your apps`
               : `${pack.iconCount.toLocaleString()} icons`
             : 'Couldn’t read this pack'}
-          {isSelected ? ` · #${rank}` : ''}
-          {adds !== undefined ? ` · fills in ${adds}` : ''}
+          {isSelected ? ` #${rank}` : ''}
+          {adds !== undefined ? `, fills in ${adds}` : ''}
         </Text>
       </View>
       {onRaise ? (

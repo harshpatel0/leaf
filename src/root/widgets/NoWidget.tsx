@@ -13,6 +13,7 @@ import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 import { withTimeout } from '@/utils/withTimeout';
+import { GAP } from '@/utils/gap';
 
 /**
  * No as a Service - a random, graceful way to say no.
@@ -146,7 +147,7 @@ function NoBody({ card, expanded, fullscreen, header, update }: WidgetBodyProps)
 
       {open && saved.length > 0 ? (
         <View style={styles.saved}>
-          <Text style={[styles.savedTitle, { color: colors.textFaint, fontFamily: fonts.bold }]}>{`SAVED NOS · ${saved.length}`}</Text>
+          <Text style={[styles.savedTitle, { color: colors.textFaint, fontFamily: fonts.bold }]}>{`SAVED NOS${GAP}${saved.length}`}</Text>
           {saved.map((s) => (
             <View key={s} style={[styles.savedRow, { borderTopColor: colors.border }]}>
               <Pressable

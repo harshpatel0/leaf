@@ -157,11 +157,11 @@ function LimitedApp({ packageName, limit, onPress }: { packageName: string; limi
             </Text>
           </View>
           <Text style={[styles.cardUse, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-            {`${minutesText(used)} today · ${share}% of your phone time`}
+            {`${minutesText(used)} today, ${share}% of your phone time`}
           </Text>
           <Text style={[styles.cardUse, { color: colors.textFaint, fontFamily: fonts.regular }]}>
             {strict
-              ? `${limit.minutes === 0 ? 'Always limited' : `Free for ${minutesText(limit.minutes)}`} · then ${limit.windowMinutes ?? 2} min at a time`
+              ? `${limit.minutes === 0 ? 'Always limited' : `Free for ${minutesText(limit.minutes)}`}, then ${limit.windowMinutes ?? 2} min at a time`
               : `${limit.minutes === 0 ? 'Pauses' : `Free for ${minutesText(limit.minutes)}, then pauses`} ${limit.waitSeconds} sec before it opens`}
           </Text>
           <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>

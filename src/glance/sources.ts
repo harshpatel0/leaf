@@ -19,6 +19,7 @@ import type { LeaveAlert, Ride } from '@/transtrack/feed';
 import { alreadyShown, rideLines, ridePhase, rideShort } from '@/transtrack/ride';
 import { cleanArtist } from '@/utils/mediaArtist';
 import { formatClock } from '@/utils/formatTime';
+import { GAP } from '@/utils/gap';
 
 type Icon = ComponentType<{ size: number; color: string }>;
 
@@ -140,7 +141,7 @@ function smsCodeItems(i: GlanceInput, seen: Set<string>): GlanceItem[] {
       source: 'codes' as const,
       title: c.code,
       code: c.code,
-      text: `${c.sender || 'Text message'} · tap to copy`,
+      text: `${c.sender || 'Text message'}. Tap to copy`,
       Icon: KeyRound,
       time: c.time,
       onPress: () => i.copy(c.code.replace(/[- ]/g, '')),
@@ -152,7 +153,7 @@ function codes(i: GlanceInput): GlanceItem[] {
     .filter((n) => plain(n) && i.now - n.postTime < TEN_MIN && CODE_WORDS.test(body(n)))
     .flatMap((n) => {
       const code = CODE_DIGITS.exec(n.text ?? '')?.[1] ?? CODE_DIGITS.exec(body(n))?.[1];
-      return code ? [{ id: `code:${n.key}`, source: 'codes' as const, title: code, code, text: `${n.title ?? 'Verification code'} · tap to copy`, Icon: KeyRound, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.copy(code.replace(/[- ]/g, '')) }] : [];
+      return code ? [{ id: `code:${n.key}`, source: 'codes' as const, title: code, code, text: `${n.title ?? 'Verification code'}. Tap to copy`, Icon: KeyRound, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.copy(code.replace(/[- ]/g, '')) }] : [];
     });
 }
 
@@ -168,7 +169,7 @@ function calls(i: GlanceInput): GlanceItem[] {
       const who = (MISSED.test(n.title ?? '') ? n.text : n.title) || 'Unknown caller';
       const mins = Math.max(0, Math.round((i.now - n.postTime) / MIN));
       const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
-      return { id: `call:${n.key}`, source: 'calls' as const, title: who, text: `Missed call · ${ago}`, Icon: PhoneMissed, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) };
+      return { id: `call:${n.key}`, source: 'calls' as const, title: who, text: `Missed call ${ago}`, Icon: PhoneMissed, time: n.postTime, iconUri: i.appInfo(n.packageName).iconUri, onPress: () => i.open(n.key) };
     });
 }
 
@@ -290,7 +291,7 @@ function fromApps(i: GlanceInput, shown: Set<string>): GlanceItem[] {
     .map((n) => {
       const app = i.appInfo(n.packageName);
       const text = textOf(n);
-      return { id: `app:${n.key}`, source: 'apps' as const, title: n.title || text || app.label, text: n.title ? [app.label, text].filter(Boolean).join(' · ') : (text ? app.label : undefined), Icon: AppWindow, time: n.postTime, iconUri: app.iconUri, chat: i.chats.find((c) => c.key === n.key), onPress: () => i.open(n.key) };
+      return { id: `app:${n.key}`, source: 'apps' as const, title: n.title || text || app.label, text: n.title ? [app.label, text].filter(Boolean).join(GAP) : (text ? app.label : undefined), Icon: AppWindow, time: n.postTime, iconUri: app.iconUri, chat: i.chats.find((c) => c.key === n.key), onPress: () => i.open(n.key) };
     });
 }
 
@@ -338,7 +339,7 @@ function traffic(i: GlanceInput): GlanceItem[] {
       const closed = drive.jams.some((j) => j.kind === 'closed');
       const heavy = delay >= 10 || (delay >= 5 && drive.seconds >= drive.freeSeconds * 1.33);
       if (!heavy && !closed) return [];
-      const via = drive.via ? ` · ${drive.via}` : '';
+      const via = drive.via ? `${GAP}${drive.via}` : '';
       return [{
         id: `traffic:${c.id}`,
         source: 'traffic' as const,
@@ -368,7 +369,7 @@ const remotes = (i: GlanceInput): GlanceItem[] =>
     id: `remote:${cardId}:${entry.id}`,
     source: 'remote' as const,
     title: entry.title,
-    text: [entry.text, sourceName(server)].filter(Boolean).join(' · '),
+    text: [entry.text, sourceName(server)].filter(Boolean).join(GAP),
     Icon: iconNamed(entry.icon),
     iconUri: server.app ? i.appInfo(server.app.packageName).iconUri : undefined,
     time: entry.at ?? undefined,

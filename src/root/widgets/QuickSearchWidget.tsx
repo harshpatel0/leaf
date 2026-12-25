@@ -16,6 +16,7 @@ import { searchYouTube, videoUrl, searchUrl as youtubeSearchUrl } from '@/root/w
 import { formatAgo } from '@/utils/formatTime';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 interface Recent {
   q: string;
@@ -254,7 +255,7 @@ export const youtubeWidget = makeQuickSearch({
       return videos.map((video) => ({
         key: video.id,
         title: video.title,
-        sub: [video.channel, video.publishedAt ? formatAgo(video.publishedAt, Date.now()) : null].filter(Boolean).join(' · '),
+        sub: [video.channel, video.publishedAt ? formatAgo(video.publishedAt, Date.now()) : null].filter(Boolean).join(GAP),
         thumb: video.thumb,
         url: videoUrl(video.id),
       }));

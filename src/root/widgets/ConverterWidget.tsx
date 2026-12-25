@@ -23,6 +23,7 @@ import { OptionSheet, type SheetOption } from '@/ui/OptionSheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatNumber } from '@/utils/calc';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 interface ConverterData {
   category?: ConverterCategory;
@@ -183,7 +184,7 @@ function ConverterBody({ card, expanded, fullscreen, header, update }: WidgetBod
 
       {category === 'currency' ? (
         <Text style={[styles.note, { color: error ? colors.danger : colors.textFaint, fontFamily: fonts.regular }]}>
-          {error ?? (ratesDate ? `Daily rates · ${ratesDate} · via Frankfurter` : 'Loading rates…')}
+          {error ?? (ratesDate ? `Daily rates from Frankfurter, ${ratesDate}` : 'Loading rates…')}
         </Text>
       ) : null}
 
@@ -215,7 +216,7 @@ export const converterWidget: WidgetDefinition = {
     const data = card.data as ConverterData;
     const category = data.category ?? 'currency';
     const [from, to] = data.units?.[category] ?? DEFAULT_UNITS[category];
-    return `${CATEGORY_LABEL[category]} · ${unitLabel(category, from)} → ${unitLabel(category, to)}`;
+    return `${CATEGORY_LABEL[category]}${GAP}${unitLabel(category, from)} → ${unitLabel(category, to)}`;
   },
 };
 

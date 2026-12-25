@@ -7,6 +7,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 const ASK = [
   '“When’s my next train?”',
@@ -44,7 +45,7 @@ export function AssistantTour() {
   return (
     <Surface material="inset" radius={22} style={styles.card}>
       <View style={styles.head}>
-        <Text style={[styles.label, { color: colors.accent, fontFamily: fonts.bold }]}>{`${page + 1} of ${PAGES.length} · ${PAGES[page]}`}</Text>
+        <Text style={[styles.label, { color: colors.accent, fontFamily: fonts.bold }]}>{`${page + 1} of ${PAGES.length}${GAP}${PAGES[page]}`}</Text>
         <View style={styles.dots}>
           {PAGES.map((name, i) => (
             <View key={name} style={[styles.dot, { backgroundColor: i === page ? colors.accent : colors.textFaint }]} />

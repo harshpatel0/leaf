@@ -23,6 +23,7 @@ import { cardTitle, WIDGETS } from '@/root/registry';
 import { PAGE_GUTTER } from '@/consts/layout';
 import { BlurOverlay, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 /** The tap area around the faint grip on the left edge. */
 const HANDLE_WIDTH = 24;
@@ -165,7 +166,7 @@ export function RootJumpMenu({ rows }: { rows: RootRow[] }) {
                     <View style={styles.groupRow}>
                       <Chevron size={14} color={colors.onPageMuted} />
                       <Text style={[styles.groupLabel, { color: colors.onPageMuted, fontFamily: fonts.bold }]} numberOfLines={1}>
-                        {card.header.toUpperCase()} · {card.count}
+                        {card.header.toUpperCase()}{GAP}{card.count}
                       </Text>
                     </View>
                   </SlideRow>

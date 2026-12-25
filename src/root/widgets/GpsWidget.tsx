@@ -20,6 +20,7 @@ import { NavSheet } from '@/root/widgets/gps/nav/NavSheet';
 import { useNavLive, useNavStore } from '@/root/widgets/gps/nav/navStore';
 import { useNearbyFlights } from '@/root/widgets/gps/useNearbyFlights';
 import { PressableSurface, Surface } from '@/ui/Surface';
+import { GAP } from '@/utils/gap';
 
 interface GpsData {
   /** Speed in km/h (default) or mph. */
@@ -259,7 +260,7 @@ export const gpsWidget: WidgetDefinition = {
     if (!fix) return 'Where you are';
     const kmh = toKmh(fix.speed);
     const state = kmh >= MOVING_KMH ? `${Math.round(speedOf(fix.speed, units))} ${units === 'mph' ? 'mph' : 'km/h'}` : 'Standing still';
-    return place ? `${state} · ${place}` : state;
+    return place ? `${state}${GAP}${place}` : state;
   },
 };
 

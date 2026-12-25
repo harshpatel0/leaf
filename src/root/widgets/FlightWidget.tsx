@@ -37,6 +37,7 @@ import { ProgressFill, useSmoothFraction } from '@/ui/ProgressFill';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 /** Collapsed or off screen: a light check each minute keeps the card and its pin current. */
 const SLOW_MS = 60_000;
@@ -243,7 +244,7 @@ function FlightBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
             </Text>
             <Text style={[styles.city, styles.cityRight, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
               {route.destination.city}
-              {lands ? ` · lands ${formatClock(lands)}` : ''}
+              {lands ? `, lands ${formatClock(lands)}` : ''}
             </Text>
           </View>
         </>
@@ -259,7 +260,7 @@ function FlightBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
         <View style={styles.stats}>
           <Stat label="Altitude" value={aircraft.altitudeFt != null ? `${aircraft.altitudeFt.toLocaleString()} ft` : 'Ground'} />
           <Stat label="Speed" value={aircraft.groundSpeedKt != null ? `${Math.round(aircraft.groundSpeedKt * 1.852)} km/h` : '-'} />
-          <Stat label="Aircraft" value={[aircraft.type, aircraft.registration].filter(Boolean).join(' · ') || '-'} />
+          <Stat label="Aircraft" value={[aircraft.type, aircraft.registration].filter(Boolean).join(GAP) || '-'} />
           {progress ? <Stat label="Distance left" value={`${Math.round(progress.remainingKm).toLocaleString()} km`} /> : null}
         </View>
       ) : null}
@@ -443,7 +444,7 @@ function FlightSettings({ card, update }: WidgetSettingsProps) {
   const [editing, setEditing] = useState(false);
   return (
     <>
-      <SettingRow label={data.query ? `Tracking · ${data.query}` : 'Tracking'}>
+      <SettingRow label={data.query ? `Tracking ${data.query}` : 'Tracking'}>
         <SmallButton selected={editing} onPress={() => setEditing((open) => !open)}>
           <Text style={[styles.buttonLabel, { color: editing ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>Change</Text>
         </SmallButton>
@@ -512,13 +513,13 @@ export const flightWidget: WidgetDefinition = {
     const data = card.data as FlightData;
     if (!data.query) return 'Track a flight';
     if (isWaiting(data)) {
-      const route = data.route ? `${data.route.origin.iata} → ${data.route.destination.iata} · ` : '';
+      const route = data.route ? `${data.route.origin.iata} → ${data.route.destination.iata}${GAP}` : '';
       return `${route}checked in, waiting for take-off`;
     }
     if (data.aircraft === null) return 'Not in the air';
     if (data.aircraft && data.route) {
       const p = flightProgress(data.aircraft, data.route);
-      const left = p.remainingMs != null ? ` · ${formatLeft(p.remainingMs)} left` : '';
+      const left = p.remainingMs != null ? `${GAP}${formatLeft(p.remainingMs)} left` : '';
       return `${data.route.origin.iata} → ${data.route.destination.iata}${left}`;
     }
     return 'Tracking…';

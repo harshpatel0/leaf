@@ -27,6 +27,7 @@ import {
 import { ChipScroll } from '@/ui/ChipScroll';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 export type ListKey = 'watching' | 'watchlist' | 'watched';
 
@@ -73,7 +74,7 @@ function runtimeLabel(t: TitleDetails): string | null {
   if (t.type === 'tv') {
     const eps = t.seasons.reduce((a, b) => a + b, 0);
     if (!t.seasons.length) return null;
-    return `${t.seasons.length} season${t.seasons.length === 1 ? '' : 's'}${eps ? ` · ${eps} eps` : ''}`;
+    return `${t.seasons.length} season${t.seasons.length === 1 ? '' : 's'}${eps ? `${GAP}${eps} eps` : ''}`;
   }
   if (!t.runtime) return null;
   const h = Math.floor(t.runtime / 60);
@@ -109,7 +110,7 @@ function episodeLine(t: SavedTitle): string | null {
   if (t.type !== 'tv') return null;
   if (t.list === 'watching' && t.progress) {
     const name = episodeOf(t, t.progress.season, t.progress.episode)?.name;
-    return `On S${t.progress.season} E${t.progress.episode}${name ? ` · ${name}` : ''}`;
+    return `On S${t.progress.season} E${t.progress.episode}${name ? `${GAP}${name}` : ''}`;
   }
   return t.nextEpisode ? `New ep ${airLabel(t.nextEpisode.airDate)}` : null;
 }
@@ -394,7 +395,7 @@ function FeatureRow({ title }: { title: SavedTitle }) {
           {title.name}
         </Text>
         <Text style={[styles.meta, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-          {[title.year, typeLabel(title), title.genres.slice(0, 2).join(', ')].filter(Boolean).join(' · ')}
+          {[title.year, typeLabel(title), title.genres.slice(0, 2).join(', ')].filter(Boolean).join(GAP)}
         </Text>
         <Rating value={title.rating} />
         {title.list === 'watching' && title.type === 'tv' && title.progress ? (
@@ -470,7 +471,7 @@ function WatchingLines({ title, overviewLines }: { title: SavedTitle; overviewLi
       {next ? (
         <>
           <Text style={[styles.meta, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
-            {`Next · S${next.season} E${next.episode}${nextInfo ? ` · ${nextInfo.name}` : ''}`}
+            {`Next: S${next.season} E${next.episode}${nextInfo ? `${GAP}${nextInfo.name}` : ''}`}
           </Text>
           {nextInfo?.overview ? (
             <Text style={[styles.synopsis, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={overviewLines}>
@@ -480,7 +481,7 @@ function WatchingLines({ title, overviewLines }: { title: SavedTitle; overviewLi
         </>
       ) : (
         <Text style={[styles.meta, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-          {title.nextEpisode ? `Caught up · S${title.nextEpisode.season} E${title.nextEpisode.episode} out ${airLabel(title.nextEpisode.airDate)}` : 'Caught up'}
+          {title.nextEpisode ? `Caught up. S${title.nextEpisode.season} E${title.nextEpisode.episode} out ${airLabel(title.nextEpisode.airDate)}` : 'Caught up'}
         </Text>
       )}
     </View>
@@ -491,7 +492,7 @@ function Counts({ titles }: { titles: SavedTitle[] }) {
   const colors = useColors();
   const fonts = useFontFamily();
   if (!titles.length) return null;
-  const text = LISTS.map((l) => `${l.label} ${titles.filter((t) => t.list === l.key).length}`).join(' · ');
+  const text = LISTS.map((l) => `${l.label} ${titles.filter((t) => t.list === l.key).length}`).join(GAP);
   return <Text style={[styles.counts, { color: colors.textFaint, fontFamily: fonts.medium }]}>{text}</Text>;
 }
 
@@ -521,7 +522,7 @@ function HitRow({ hit, saved, onPress }: { hit: TitleHit; saved: ListKey | null;
         <Text style={[styles.meta, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
           {[hit.year, typeLabel(hit), hit.rating ? `★ ${hit.rating.toFixed(1)}` : null, saved ? `on ${LISTS.find((l) => l.key === saved)!.label}` : null]
             .filter(Boolean)
-            .join(' · ')}
+            .join(GAP)}
         </Text>
       </View>
     </Pressable>
@@ -549,7 +550,7 @@ function PosterGrid({ titles, columns, onPress, emptyText }: { titles: SavedTitl
             {t.name}
           </Text>
           <Text style={[styles.gridSub, { color: t.list === 'watching' && t.progress ? colors.accentText : colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={1}>
-            {t.list === 'watching' && t.progress ? `S${t.progress.season} E${t.progress.episode}` : t.stars ? '★'.repeat(t.stars) : [t.year, typeLabel(t)].filter(Boolean).join(' · ')}
+            {t.list === 'watching' && t.progress ? `S${t.progress.season} E${t.progress.episode}` : t.stars ? '★'.repeat(t.stars) : [t.year, typeLabel(t)].filter(Boolean).join(GAP)}
           </Text>
         </Pressable>
       ))}
@@ -692,7 +693,7 @@ function DetailView({
           <Text style={[styles.detailName, { color: colors.text, fontFamily: fonts.heavy }]}>{shown.name}</Text>
           {shown.tagline ? <Text style={[styles.tagline, { color: colors.textMuted, fontFamily: fonts.regular }]}>{shown.tagline}</Text> : null}
           <Text style={[styles.meta, { color: colors.textMuted, fontFamily: fonts.medium }]}>
-            {[shown.year, typeLabel(shown), runtime].filter(Boolean).join(' · ')}
+            {[shown.year, typeLabel(shown), runtime].filter(Boolean).join(GAP)}
           </Text>
           <Rating value={shown.rating} votes={shown.votes} />
           {shown.status ? <Text style={[styles.meta, { color: colors.textFaint, fontFamily: fonts.medium }]}>{shown.status}</Text> : null}
@@ -805,7 +806,7 @@ function DetailView({
           {season ? (
             <>
               <Text style={[styles.meta, { color: colors.textMuted, fontFamily: fonts.medium }]}>
-                {[season.name, season.airDate.slice(0, 4), `${season.episodes.length} episodes`].filter(Boolean).join(' · ')}
+                {[season.name, season.airDate.slice(0, 4), `${season.episodes.length} episodes`].filter(Boolean).join(GAP)}
               </Text>
               {season.overview ? (
                 <Text style={[styles.synopsis, { color: colors.text, fontFamily: fonts.regular }]} numberOfLines={fullscreen ? undefined : 3}>
@@ -824,7 +825,7 @@ function DetailView({
               {!fullscreen && (allEpisodes.length > episodes.length || seasonCount > 1) && openFullscreen ? (
                 <Pressable onPress={openFullscreen} hitSlop={6} style={({ pressed }) => [styles.allEpisodes, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}>
                   <Text style={[styles.meta, { color: colors.accentText, fontFamily: fonts.semibold }]}>
-                    {seasonCount > 1 ? `All ${seasonCount} seasons and every episode · full screen` : `All ${allEpisodes.length} episodes · full screen`}
+                    {seasonCount > 1 ? `All ${seasonCount} seasons and every episode in full screen` : `All ${allEpisodes.length} episodes in full screen`}
                   </Text>
                 </Pressable>
               ) : null}
@@ -889,7 +890,7 @@ function EpisodeRow({ ep, current, detailed, onPress }: { ep: EpisodeInfo; curre
   const still = imageUrl(ep.still, 'w300');
   const facts = [ep.airDate ? airLabel(ep.airDate) : null, ep.runtime ? `${ep.runtime}m` : null, ep.rating ? `★ ${ep.rating.toFixed(1)}` : null]
     .filter(Boolean)
-    .join(' · ');
+    .join(GAP);
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.episodeFull, { borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}>
       <Surface material="inset" radius={8} style={styles.still}>
@@ -979,7 +980,7 @@ function PopcornPinned({ card }: { card: RootCard; update: (patch: Record<string
   const slim = useUiStore((state) => state.slimPinned);
   const top = featured(data.titles ?? []);
   if (!top) return null;
-  const line = episodeLine(top) ?? [top.year, typeLabel(top), top.rating ? `★ ${top.rating.toFixed(1)}` : null].filter(Boolean).join(' · ');
+  const line = episodeLine(top) ?? [top.year, typeLabel(top), top.rating ? `★ ${top.rating.toFixed(1)}` : null].filter(Boolean).join(GAP);
   if (slim) {
     // Slim: a tiny poster and one line.
     return (
@@ -1020,7 +1021,7 @@ export const popcornWidget: WidgetDefinition = {
     const top = featured((card.data as PopcornData).titles ?? []);
     if (!top) return 'Movies, shows and anime';
     const line = episodeLine(top);
-    return line ? `${top.name} · ${line}` : `${top.name} · ${LISTS.find((l) => l.key === top.list)!.label}`;
+    return line ? `${top.name}${GAP}${line}` : `${top.name}${GAP}${LISTS.find((l) => l.key === top.list)!.label}`;
   },
 };
 

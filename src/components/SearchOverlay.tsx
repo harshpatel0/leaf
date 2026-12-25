@@ -279,7 +279,7 @@ const ShortcutRow = memo(function ShortcutRow({
           {shortcut.longLabel || shortcut.shortLabel}
         </Text>
         <Text style={[styles.rowSub, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
-          Shortcut · {appLabel}
+          Shortcut in {appLabel}
         </Text>
       </View>
     </Pressable>
@@ -402,7 +402,7 @@ function WidgetResults({
                 {item.kind === 'card' ? cardTitle(item.card) : `Add ${def.name}`}
               </Text>
               <Text style={[styles.rowSub, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
-                {item.kind === 'card' ? `On Root · ${def.summary(item.card)}` : 'New widget on Root'}
+                {item.kind === 'card' ? `On Root: ${def.summary(item.card)}` : 'New widget on Root'}
               </Text>
             </View>
             {item.kind === 'add' ? <Plus size={18} color={colors.textFaint} /> : null}

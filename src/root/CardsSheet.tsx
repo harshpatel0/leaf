@@ -75,7 +75,7 @@ export function CardsSheet() {
                       ])
                     }
                   >
-                    <Text style={[styles.sub, { color: colors.textMuted, fontFamily: fonts.medium }]}>{(archived[type]?.length ?? 0) > 1 ? `${archived[type]?.length} saved sets kept · Forget` : 'Saved data kept · Forget'}</Text>
+                    <Text style={[styles.sub, { color: colors.textMuted, fontFamily: fonts.medium }]}>{(archived[type]?.length ?? 0) > 1 ? `${archived[type]?.length} saved sets kept. Forget` : 'Saved data kept. Forget'}</Text>
                   </Pressable>
                 ) : null}
               </View>

@@ -9,6 +9,7 @@ import { clockText, minutesText, shortDistance } from '@/root/widgets/gps/nav/en
 import { useNavLive, useNavStore } from '@/root/widgets/gps/nav/navStore';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 /** The arrow for a TomTom manoeuvre code. */
 function maneuverIcon(maneuver: string): LucideIcon {
@@ -85,12 +86,12 @@ export function NavFooter() {
       {camera ? (
         <Surface material="card" radius={999} style={styles.camera}>
           <Camera size={13} color={colors.danger} />
-          <Text style={[styles.cameraText, { color: colors.text, fontFamily: fonts.semibold }]}>{`Speed camera · ${shortDistance(camera.metres)}`}</Text>
+          <Text style={[styles.cameraText, { color: colors.text, fontFamily: fonts.semibold }]}>{`Speed camera${GAP}${shortDistance(camera.metres)}`}</Text>
         </Surface>
       ) : null}
       <Surface material="card" radius={999} style={styles.footer}>
         <Text style={[styles.eta, { color: colors.accentText, fontFamily: fonts.heavy }]}>{clockText(now + seconds * 1000)}</Text>
-        <Text style={[styles.etaMeta, { color: colors.textMuted, fontFamily: fonts.medium }]}>{`${minutesText(seconds)} · ${shortDistance(metres)}`}</Text>
+        <Text style={[styles.etaMeta, { color: colors.textMuted, fontFamily: fonts.medium }]}>{`${minutesText(seconds)}${GAP}${shortDistance(metres)}`}</Text>
         <Pressable
           hitSlop={8}
           onPress={() => {

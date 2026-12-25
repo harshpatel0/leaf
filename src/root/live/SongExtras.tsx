@@ -78,7 +78,7 @@ export function SongExtras({ session, fullscreen, auto, onAllowApp }: { session:
       {info.overview ? (
         <>
           <View style={styles.about}>
-            <Text style={[styles.label, { color: colors.textFaint, fontFamily: fonts.semibold }]}>About this song · Genius</Text>
+            <Text style={[styles.label, { color: colors.textFaint, fontFamily: fonts.semibold }]}>About this song, from Genius</Text>
             <Text style={[styles.overviewText, { color: colors.textMuted, fontFamily: fonts.regular }]}>{firstParagraph(info.overview)}</Text>
             <Pressable style={styles.overviewRow} onPress={() => setOverviewOpen(true)} hitSlop={8}>
               <Text style={[styles.link, { color: colors.accentText, fontFamily: fonts.medium }]}>Read more on Genius</Text>

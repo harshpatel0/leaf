@@ -99,7 +99,7 @@ export function AppPickerSheet() {
           style={({ pressed }) => [styles.primary, { backgroundColor: colors.text, opacity: pressed ? 0.85 : 1 }]}
         >
           <Text style={[styles.primaryLabel, { color: colors.backgroundSolid, fontFamily: fonts.semibold }]}>
-            Done · {selected.length} {selected.length === 1 ? 'app' : 'apps'}
+            Done, {selected.length} {selected.length === 1 ? 'app' : 'apps'}
           </Text>
         </Pressable>
       </View>

@@ -29,6 +29,7 @@ import {
 import { lotsOf, positionOf, formatWhen, PurchaseSheet, type Lot } from '@/root/widgets/stocks/purchases';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 interface StocksData {
   /** Yahoo symbols, in order: AAPL, ^GSPC, BTC-USD, VOD.L… */
@@ -129,7 +130,7 @@ function StocksBody({ card, expanded, fullscreen, narrow, header, update }: Widg
       )}
       {expanded || fullscreen ? (
         <Text style={[styles.note, { color: error ? colors.danger : colors.textFaint, fontFamily: fonts.regular }]}>
-          {error ?? 'Tap a stock for its chart and details · Yahoo Finance, may be delayed'}
+          {error ?? 'Tap a stock for its chart and details. From Yahoo Finance, may be delayed'}
         </Text>
       ) : null}
       <PurchaseSheet
@@ -204,7 +205,7 @@ function QuoteRow({ symbol, quote, big, narrow, open, selected, onPress }: { sym
         <View style={styles.change}>
           {up ? <ArrowUp size={12} color={tone} strokeWidth={3} /> : <ArrowDown size={12} color={tone} strokeWidth={3} />}
           <Text style={[styles.changeText, { color: tone, fontFamily: fonts.semibold }]}>
-            {formatPrice(Math.abs(value), quote.currency)} · {Math.abs(percent).toFixed(2)}%
+            {formatPrice(Math.abs(value), quote.currency)}{GAP}{Math.abs(percent).toFixed(2)}%
           </Text>
         </View>
         <Text style={[styles.frame, { color: selected ? colors.accentText : colors.textFaint, fontFamily: fonts.medium }]}>today</Text>
@@ -223,7 +224,7 @@ function HoldingLine({ quote, lots }: { quote: Quote; lots: Lot[] }) {
   const sign = value >= 0 ? '+' : '−';
   return (
     <Text style={[styles.note, { color: value >= 0 ? colors.accent : colors.danger, fontFamily: fonts.semibold }]} numberOfLines={1}>
-      {+pos.shares.toFixed(6)} held · {formatPrice(quote.price * pos.shares, quote.currency)} · {sign}
+      {+pos.shares.toFixed(6)} held{GAP}{formatPrice(quote.price * pos.shares, quote.currency)}{GAP}{sign}
       {formatPrice(Math.abs(value), quote.currency)} ({sign}
       {Math.abs(percent).toFixed(2)}%)
     </Text>
@@ -316,7 +317,7 @@ function QuoteDetail({ quote, narrow, lots, onBuy, onSold }: { quote: Quote; nar
         {mine ? (
           <>
             <Text style={[styles.statLabel, { color: colors.textFaint, fontFamily: fonts.bold }]}>
-              YOU HOLD {+pos.shares.toFixed(6)} · AVERAGE {money(pos.average)}
+              YOU HOLD {+pos.shares.toFixed(6)}{GAP}AVERAGE {money(pos.average)}
             </Text>
             <Text style={[styles.rangeChange, { color: tint, fontFamily: fonts.bold }]}>
               {money(quote.price * pos.shares)} ({mine.value >= 0 ? '+' : '−'}
@@ -325,7 +326,7 @@ function QuoteDetail({ quote, narrow, lots, onBuy, onSold }: { quote: Quote; nar
             </Text>
             {lots.map((lot, i) => (
               <Text key={i} style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-                {+lot.shares.toFixed(6)} at {money(lot.price)} · {formatWhen(lot.at)}
+                {+lot.shares.toFixed(6)} at {money(lot.price)}{GAP}{formatWhen(lot.at)}
               </Text>
             ))}
           </>
@@ -504,7 +505,7 @@ function StocksSettings({ card, update, expanded }: WidgetSettingsProps) {
               <Text style={{ color: colors.textFaint, fontFamily: fonts.regular }}>
                 {'  '}
                 {m.name}
-                {m.exchange ? ` · ${m.exchange}` : ''}
+                {m.exchange ? `${GAP}${m.exchange}` : ''}
               </Text>
             </Text>
           </Pressable>
@@ -536,7 +537,7 @@ export const stocksWidget: WidgetDefinition = {
           const { percent } = changeOf(q);
           return `${symbol.replace(/^\^/, '')} ${percent >= 0 ? '+' : '−'}${Math.abs(percent).toFixed(1)}%`;
         })
-        .join(' · ') || 'Add symbols'
+        .join(GAP) || 'Add symbols'
     );
   },
 };

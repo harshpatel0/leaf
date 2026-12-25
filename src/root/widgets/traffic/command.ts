@@ -16,6 +16,7 @@ import type { Command } from '@/root/commands';
 import { cardName } from '@/root/registry';
 import { trafficSummary } from '@/root/widgets/TrafficWidget';
 import { CLEARED, trafficTitle, type TrafficData } from '@/root/widgets/traffic/model';
+import { GAP } from '@/utils/gap';
 
 const trafficCards = () => useRootStore.getState().cards.filter((c) => c.type === 'traffic');
 
@@ -60,7 +61,7 @@ export function trafficCommand(input: string): Command | null {
     return {
       key: 'traffic:near',
       type: 'traffic',
-      title: card ? `Near you · ${trafficSummary(card)}` : 'Traffic near you',
+      title: card ? `Near you${GAP}${trafficSummary(card)}` : 'Traffic near you',
       sub: card ? 'Opens your Traffic card' : 'Adds a Traffic card for the roads around you',
       run: () => {
         if (card) return focus(card.id);
@@ -86,7 +87,7 @@ export function trafficCommand(input: string): Command | null {
     return {
       key: `traffic:card:${card.id}`,
       type: 'traffic',
-      title: `${trafficTitle(card)} · ${trafficSummary(card)}`,
+      title: `${trafficTitle(card)}${GAP}${trafficSummary(card)}`,
       sub: leaving ? 'The best time to leave is on the card' : 'Opens your Traffic card',
       run: () => focus(card.id),
     };

@@ -26,7 +26,7 @@ export type PresetBackground =
   | (BaseBackground & {
       source: 'bundled';
       image: ImageSourcePropType & number;
-      /** Where and when it was taken, e.g. "Mombasa, Kenya · December 2024". */
+      /** Where and when it was taken, e.g. "Mombasa, Kenya, December 2024". */
       caption: string;
     });
 
@@ -47,7 +47,7 @@ export const PRESET_BACKGROUNDS: PresetBackground[] = [
     source: 'bundled',
     title: 'Tower at blue hour',
     photographer: 'Harsh Patel',
-    caption: 'Mombasa, Kenya · December 2024',
+    caption: 'Mombasa, Kenya, December 2024',
     image: require('../../assets/backgrounds/mombasa.jpg'),
   },
   {
@@ -56,7 +56,7 @@ export const PRESET_BACKGROUNDS: PresetBackground[] = [
     source: 'bundled',
     title: 'Turquoise shallows',
     photographer: 'Harsh Patel',
-    caption: 'Diani Beach, Kenya · August 2025',
+    caption: 'Diani Beach, Kenya, August 2025',
     image: require('../../assets/backgrounds/diani.jpg'),
   },
   {
@@ -65,7 +65,7 @@ export const PRESET_BACKGROUNDS: PresetBackground[] = [
     source: 'bundled',
     title: 'Afternoon tide',
     photographer: 'Harsh Patel',
-    caption: 'Diani Beach, Kenya · August 2025',
+    caption: 'Diani Beach, Kenya, August 2025',
     image: require('../../assets/backgrounds/diani-afternoon.jpg'),
   },
   {
@@ -75,7 +75,7 @@ export const PRESET_BACKGROUNDS: PresetBackground[] = [
     source: 'bundled',
     title: 'First light',
     photographer: 'Harsh Patel',
-    caption: 'Diani Beach, Kenya · August 2025',
+    caption: 'Diani Beach, Kenya, August 2025',
     image: require('../../assets/backgrounds/diani-sunrise.jpg'),
   },
   // Colour

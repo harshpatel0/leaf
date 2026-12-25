@@ -12,6 +12,7 @@ import type { WidgetBodyProps, WidgetDefinition } from '@/root/types';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 import { pad } from '@/utils/formatTime';
+import { GAP } from '@/utils/gap';
 
 interface CountdownEvent {
   id: string;
@@ -208,7 +209,7 @@ function CountdownPinned({ card }: { card: RootCard }) {
   const events = ordered((card.data as CountdownData).events ?? [], now);
   const next = events.find((event) => daysUntil(event.date, now) >= 0) ?? events[0];
   const label = next ? daysLabel(daysUntil(next.date, now)) : null;
-  const info = next && label ? `${next.name} · ${label.small ? `${label.big} ${label.small}` : label.big}` : 'No events yet';
+  const info = next && label ? `${next.name}${GAP}${label.small ? `${label.big} ${label.small}` : label.big}` : 'No events yet';
   return <PinnedLine name="Countdown" info={info} fraction={null} onPress={() => {}} />;
 }
 
@@ -226,7 +227,7 @@ export const countdownWidget: WidgetDefinition = {
     const next = ordered(events, now).find((event) => daysUntil(event.date, now) >= 0);
     if (!next) return events.length > 0 ? 'All gone by' : 'Add an event';
     const label = daysLabel(daysUntil(next.date, now));
-    return `${next.name} · ${label.small ? `${label.big} ${label.small}` : label.big}`;
+    return `${next.name}${GAP}${label.small ? `${label.big} ${label.small}` : label.big}`;
   },
 };
 

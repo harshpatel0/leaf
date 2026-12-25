@@ -16,6 +16,7 @@ import { moonPhase } from '@/root/widgets/weather/moon';
 import { TempChart } from '@/root/widgets/weather/TempChart';
 import { Surface } from '@/ui/Surface';
 import { pad } from '@/utils/formatTime';
+import { GAP } from '@/utils/gap';
 
 interface WeatherData {
   place?: Place;
@@ -130,7 +131,7 @@ function WeatherBody({ card, expanded, fullscreen, narrow, header, update }: Wid
             <current.Icon size={30} color={colors.accent} strokeWidth={1.8} />
           </View>
           <Text style={[styles.hiLo, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-            {`${current.label} · ↑${deg(forecast.daily.max[0])} ↓${deg(forecast.daily.min[0])}`}
+            {`${current.label}${GAP}↑${deg(forecast.daily.max[0])} ↓${deg(forecast.daily.min[0])}`}
           </Text>
         </>
       ) : error ? null : (
@@ -295,8 +296,8 @@ function ForecastChart({
         initialIndex={0}
         axisLabels={time.map((t, i) => ({ index: i, text: i === 0 ? 'Today' : WEEKDAY[placeDate(t, offset).getUTCDay()] }))}
         describe={(i) => [
-          `${WEEKDAY_LONG[placeDate(time[i], offset).getUTCDay()]} · ${describeWeather(code[i]).label}`,
-          `high ${deg(max[i])} · low ${deg(min[i])}`,
+          `${WEEKDAY_LONG[placeDate(time[i], offset).getUTCDay()]}${GAP}${describeWeather(code[i]).label}`,
+          `high ${deg(max[i])}${GAP}low ${deg(min[i])}`,
         ]}
       />
     );
@@ -316,7 +317,7 @@ function ForecastChart({
       dividerLabels={['today', 'tomorrow']}
       describe={(i) => [
         `${deg(temp[i])} at ${pad(placeDate(time[i], offset).getUTCHours())}:00`,
-        `rain ${Math.round(rain[i])}% · wind ${Math.round(wind[i])} km/h`,
+        `rain ${Math.round(rain[i])}%${GAP}wind ${Math.round(wind[i])} km/h`,
       ]}
     />
   );
@@ -425,7 +426,7 @@ function WeatherSettings({ card, update }: WidgetSettingsProps) {
 
   return (
     <>
-      <SettingRow label={data.place ? `${data.place.here ? 'Following you' : 'City'} · ${data.place.name}` : 'City'}>
+      <SettingRow label={data.place ? `${data.place.here ? 'Following you' : 'City'}: ${data.place.name}` : 'City'}>
         <SmallButton onPress={() => setPicking((p) => !p)} selected={picking}>
           <Text style={[styles.buttonLabel, { color: picking ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>
             Change
@@ -471,7 +472,7 @@ export const weatherWidget: WidgetDefinition = {
     if (!data.place) return 'Set your city';
     if (!data.forecast) return data.place.name;
     const deg = makeDeg(data.unit);
-    return `${deg(data.forecast.current.temp)} ${describeWeather(data.forecast.current.code).label} · ${data.place.name}`;
+    return `${deg(data.forecast.current.temp)} ${describeWeather(data.forecast.current.code).label}${GAP}${data.place.name}`;
   },
 };
 

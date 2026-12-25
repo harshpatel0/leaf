@@ -56,8 +56,8 @@ export function BackgroundPicker() {
   const fonts = useFontFamily();
 
   const options: { value: BackgroundSource | 'pick'; label: string; description: string; Icon: typeof Layers }[] = [
-    { value: 'none', label: 'See-through', description: 'The system wallpaper behind Leaf · can’t be blurred', Icon: Layers },
-    { value: 'system', label: 'System wallpaper', description: 'Your wallpaper, drawn by Leaf so it can blur · needs All-files access', Icon: Smartphone },
+    { value: 'none', label: 'See-through', description: 'The system wallpaper behind Leaf. It can’t be blurred', Icon: Layers },
+    { value: 'system', label: 'System wallpaper', description: 'Your wallpaper, drawn by Leaf so it can blur. Needs All-files access', Icon: Smartphone },
     { value: 'pick', label: 'Your photo', description: 'Pick any picture from your gallery', Icon: ImagePlus },
   ];
 
@@ -102,7 +102,7 @@ export function BackgroundPicker() {
             <View style={styles.optionText}>
               <Text style={[styles.optionLabel, { color: colors.text, fontFamily: fonts.medium }]}>Generated</Text>
               <Text style={[styles.optionSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-                Made from a seed you type · aurora, waves, facets or a topographic map
+                Made from a seed you type: aurora, waves, facets or a topographic map
               </Text>
             </View>
             {photoIsGenerated ? <Radio selected /> : <ChevronRight size={18} color={colors.textFaint} />}
@@ -120,7 +120,7 @@ export function BackgroundPicker() {
             <View style={styles.optionText}>
               <Text style={[styles.optionLabel, { color: colors.text, fontFamily: fonts.medium }]}>Unsplash</Text>
               <Text style={[styles.optionSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-                Search millions of free photos · use one here or as your phone’s wallpaper
+                Search millions of free photos. Use one here or as your phone’s wallpaper
               </Text>
             </View>
             {source === 'photo' && fromUnsplash ? <Radio selected /> : <ChevronRight size={18} color={colors.textFaint} />}

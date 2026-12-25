@@ -2,6 +2,7 @@ import type { Looked, Lookup } from '@/assistant/lookups';
 import { askTransTrack, PROBLEM_TEXT, type FeedResult } from '@/transtrack/ask';
 import { inMinutes, nearestStop, statusOf, upcoming, whereTo } from '@/transtrack/describe';
 import type { Board, Departure, FeedHead, JourneysAnswer, RouteAnswer, RouteVehicle, SearchAnswer, SearchHit, StationAnswer, StopAnswer } from '@/transtrack/feed';
+import { GAP } from '@/utils/gap';
 
 /** Leaf Assistant's transport questions, answered by TransTrack. */
 
@@ -16,7 +17,7 @@ function trouble(result: FeedResult<FeedHead>): Looked | null {
 }
 
 const lineFor = (d: Departure, now: number, withRoute: boolean) =>
-  [`${withRoute && d.route ? `${d.route} ` : ''}to ${d.to} ${inMinutes(d, now)}`, d.platform ? `platform ${d.platform}` : null, statusOf(d)?.text].filter(Boolean).join(' · ');
+  [`${withRoute && d.route ? `${d.route} ` : ''}to ${d.to} ${inMinutes(d, now)}`, d.platform ? `platform ${d.platform}` : null, statusOf(d)?.text].filter(Boolean).join(GAP);
 
 /** What's leaving a place, soonest first; only `route` when one was asked for. */
 function boardAnswer(name: string, board: Board, link: string, route: string | null): Looked {

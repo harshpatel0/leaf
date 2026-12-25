@@ -62,6 +62,7 @@ import { TempChart } from '@/root/widgets/weather/TempChart';
 import { Surface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 const mins = (seconds: number) => Math.max(1, Math.round(seconds / 60));
 const km = (meters: number) => (meters >= 10_000 ? `${Math.round(meters / 1000)} km` : `${(meters / 1000).toFixed(1)} km`);
@@ -225,7 +226,7 @@ function TrafficBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
     <Text style={[styles.credit, { color: colors.textFaint, fontFamily: fonts.regular }]}>
       {[MAP_CREDIT, flowKey || source === 'tomtom' ? 'Traffic © TomTom' : source === 'google' ? 'Traffic: Google Maps' : null, 'Weather: Open-Meteo']
         .filter(Boolean)
-        .join(' · ')}
+        .join(GAP)}
     </Text>
   ) : null;
 
@@ -244,7 +245,7 @@ function TrafficBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
           ? 'Roads are clear near you'
           : `${jams.length} ${jams.length === 1 ? 'hold-up' : 'hold-ups'} near you`;
     const sub = worst
-      ? `Worst: ${incidentKind(worst.category).label.toLowerCase()} on ${worst.road || worst.from || 'a road nearby'}${worst.delaySeconds > 60 ? ` · +${mins(worst.delaySeconds)} min` : ''}`
+      ? `Worst: ${incidentKind(worst.category).label.toLowerCase()} on ${worst.road || worst.from || 'a road nearby'}${worst.delaySeconds > 60 ? `${GAP}+${mins(worst.delaySeconds)} min` : ''}`
       : weatherLine(weather, now);
 
     return (
@@ -290,7 +291,7 @@ function TrafficBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
   // ------------------------------------------------------------ a route
   const outlook = data.outlook && data.outlook.wayId === way.id ? data.outlook : null;
   const summary = drive
-    ? [wayLabel(way, drive), weatherLine(weather, now)].filter(Boolean).join(' · ')
+    ? [wayLabel(way, drive), weatherLine(weather, now)].filter(Boolean).join(GAP)
     : error
       ? null
       : 'Finding the way…';
@@ -331,7 +332,7 @@ function TrafficBody({ card, expanded, fullscreen, header, update }: WidgetBodyP
           {drives.length > 1 ? <WaysList data={data} drives={drives} picked={way.id} onPick={(id) => update({ pick: id })} /> : null}
           {drive && drives.length <= 1 ? (
             <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]}>
-              {`${km(drive.meters)} · arrive about ${formatClock(now + drive.seconds * 1000)}`}
+              {`${km(drive.meters)}${GAP}arrive about ${formatClock(now + drive.seconds * 1000)}`}
             </Text>
           ) : null}
           {drive && drive.jams.length > 0 ? <JamsList drive={drive} /> : null}
@@ -408,7 +409,7 @@ function WaysList({ data, drives, picked, onPick }: { data: TrafficData; drives:
               </Text>
               {drive ? (
                 <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-                  {`${km(drive.meters)} · ${trafficWord(drive)}`}
+                  {`${km(drive.meters)}${GAP}${trafficWord(drive)}`}
                 </Text>
               ) : null}
             </View>
@@ -436,7 +437,7 @@ function JamsList({ drive }: { drive: Drive }) {
           <View style={[styles.levelBar, { backgroundColor: levelColor(jam.kind === 'closed' ? 3 : jam.delaySeconds > 300 ? 3 : jam.delaySeconds > 90 ? 2 : 1, colors.accent) }]} />
           <Text style={[styles.jamText, { color: colors.text, fontFamily: fonts.medium }]} numberOfLines={1}>
             {words[jam.kind]}
-            <Text style={{ color: colors.textMuted }}>{jam.speedKmh != null && jam.kind === 'jam' ? ` · moving at ${jam.speedKmh} km/h` : ''}</Text>
+            <Text style={{ color: colors.textMuted }}>{jam.speedKmh != null && jam.kind === 'jam' ? `, moving at ${jam.speedKmh} km/h` : ''}</Text>
           </Text>
           {jam.delaySeconds >= 60 ? <DelayPill seconds={jam.delaySeconds} /> : null}
         </View>
@@ -466,11 +467,11 @@ function IncidentRow({ incident }: { incident: Incident }) {
       <Icon size={16} color={levelColor(magnitudeLevel(incident.magnitude), colors.accent)} />
       <View style={styles.rowText}>
         <Text style={[styles.jamText, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
-          {where ? `${label} · ${where}` : label}
+          {where ? `${label}${GAP}${where}` : label}
         </Text>
         {span ? (
           <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-            {`${span}${incident.lengthM > 200 ? ` · ${km(incident.lengthM)}` : ''}`}
+            {`${span}${incident.lengthM > 200 ? `${GAP}${km(incident.lengthM)}` : ''}`}
           </Text>
         ) : null}
       </View>
@@ -488,7 +489,7 @@ function OutlookChart({ outlook, bestIndex, height, saves }: { outlook: NonNulla
   const hourly = points.flatMap((p, i) => (i > 0 && new Date(p.at).getMinutes() === 0 ? [{ index: i, text: formatClock(p.at) }] : []));
   return (
     <View style={styles.section}>
-      <Caption>{saves >= 120 ? `IF YOU LEAVE AT… · WAIT AND SAVE ${mins(saves)} MIN` : 'IF YOU LEAVE AT…'}</Caption>
+      <Caption>{saves >= 120 ? `IF YOU LEAVE AT… WAIT AND SAVE ${mins(saves)} MIN` : 'IF YOU LEAVE AT…'}</Caption>
       <TempChart
         key={`${outlook.fetchedAt}`}
         height={height}
@@ -499,8 +500,8 @@ function OutlookChart({ outlook, bestIndex, height, saves }: { outlook: NonNulla
           const p = points[i];
           const delay = delayOf(p);
           return [
-            `${i === 0 ? 'Leave now' : `Leave ${formatClock(p.at)}`} · ${mins(p.seconds)} min${i === bestIndex ? ' · best' : ''}`,
-            `${delay > 1 ? `+${delay} min in traffic` : 'little traffic'} · arrive ${formatClock(Math.max(p.at, outlook.fetchedAt) + p.seconds * 1000)}`,
+            `${i === 0 ? 'Leave now' : `Leave ${formatClock(p.at)}`}${GAP}${mins(p.seconds)} min${i === bestIndex ? ' (best)' : ''}`,
+            `${delay > 1 ? `+${delay} min in traffic` : 'little traffic'}${GAP}arrive ${formatClock(Math.max(p.at, outlook.fetchedAt) + p.seconds * 1000)}`,
           ];
         }}
       />
@@ -531,7 +532,7 @@ function RoadWeatherSection({ weather, now, title }: { weather: RoadWeather | nu
               {spot.label}
             </Text>
             <Text style={[styles.detail, { color: ink, fontFamily: fonts.medium }]} numberOfLines={1}>
-              {`${condition.severity > 0 ? condition.label : label} · ${Math.round(spot.now.temp)}°`}
+              {`${condition.severity > 0 ? condition.label : label}${GAP}${Math.round(spot.now.temp)}°`}
             </Text>
           </View>
         );
@@ -582,7 +583,7 @@ function TrafficSettings({ card, update }: WidgetSettingsProps) {
       <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
         With a destination this card follows your drive. Without one it shows traffic near you.
       </Text>
-      <SettingRow label={`From · ${data.from?.name ?? 'Where you are'}`}>
+      <SettingRow label={`From: ${data.from?.name ?? 'Where you are'}`}>
         <SmallButton selected={!data.from} onPress={() => update({ from: null, ...CLEARED })}>
           <LocateFixed size={16} color={!data.from ? colors.accentInk : colors.text} />
         </SmallButton>
@@ -591,7 +592,7 @@ function TrafficSettings({ card, update }: WidgetSettingsProps) {
         </SmallButton>
       </SettingRow>
       {picking === 'from' ? picker : null}
-      <SettingRow label={`To · ${data.to?.name ?? 'Nowhere (traffic near you)'}`}>
+      <SettingRow label={`To: ${data.to?.name ?? 'Nowhere (traffic near you)'}`}>
         {data.to ? (
           <SmallButton onPress={() => update({ to: null, ways: undefined, pick: null, ...CLEARED })}>
             <X size={16} color={colors.text} />
@@ -806,7 +807,7 @@ function TrafficPinned({ card }: { card: RootCard; update: (patch: Record<string
   const way = pickedWay(data);
   const best = data.outlook && data.outlook.wayId === way.id ? bestTime(data.outlook, now) : null;
   const text = trafficSummary(card);
-  const [head, ...rest] = text.split(' · ');
+  const [head, ...rest] = text.split(GAP);
 
   return (
     <Surface radius={slim ? 14 : 18} style={[styles.pinned, slim && styles.pinnedSlim]}>
@@ -830,7 +831,7 @@ function TrafficPinned({ card }: { card: RootCard; update: (patch: Record<string
             </Text>
             <Text style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
               <Text style={{ color: colors.accentText }}>{head}</Text>
-              {rest.length ? ` · ${rest.join(' · ')}` : ''}
+              {rest.length ? `${GAP}${rest.join(GAP)}` : ''}
             </Text>
           </View>
         )}
@@ -849,15 +850,15 @@ export function trafficSummary(card: RootCard): string {
     const jams = (data.incidents?.list ?? []).filter((i) => i.magnitude > 0 || i.delaySeconds > 0);
     const line = weatherLine(data.weather ?? null, now);
     // Nothing has come back yet: not the same as nothing slowing things down.
-    if (!data.incidents) return ['Checking the roads…', line].filter(Boolean).join(' · ');
-    return [jams.length ? `${jams.length} ${jams.length === 1 ? 'hold-up' : 'hold-ups'} near you` : 'Roads clear near you', line].filter(Boolean).join(' · ');
+    if (!data.incidents) return ['Checking the roads…', line].filter(Boolean).join(GAP);
+    return [jams.length ? `${jams.length} ${jams.length === 1 ? 'hold-up' : 'hold-ups'} near you` : 'Roads clear near you', line].filter(Boolean).join(GAP);
   }
   const way = pickedWay(data);
   const drive = data.drives?.find((d) => d.wayId === way.id);
   if (!drive) return `To ${data.to.name}`;
   const best = data.outlook && data.outlook.wayId === way.id ? bestTime(data.outlook, now) : null;
   const leave = best ? (best.index === 0 || best.at - now < 60_000 ? 'leave now' : `best to leave ${formatClock(best.at)}`) : null;
-  return [`${mins(drive.seconds)} min`, drive.source === 'osm' ? null : trafficWord(drive), leave, weatherLine(data.weather ?? null, now)].filter(Boolean).join(' · ');
+  return [`${mins(drive.seconds)} min`, drive.source === 'osm' ? null : trafficWord(drive), leave, weatherLine(data.weather ?? null, now)].filter(Boolean).join(GAP);
 }
 
 export const trafficWidget: WidgetDefinition = {

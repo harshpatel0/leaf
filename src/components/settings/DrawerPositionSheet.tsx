@@ -66,7 +66,7 @@ export function DrawerPositionGrid() {
           </View>
         ))}
         <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          {DRAWER_POSITION_LABEL(vertical, horizontal)} · pinned tiles stay at the bottom, pinned widgets at the top
+          {DRAWER_POSITION_LABEL(vertical, horizontal)}. Pinned tiles stay at the bottom, pinned widgets at the top
         </Text>
       </View>
   );

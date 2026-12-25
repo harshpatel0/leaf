@@ -136,7 +136,7 @@ function WebSearchBody({ card, expanded, fullscreen, header, update }: WidgetBod
 
       {open && key ? (
         <Text style={[styles.credit, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-          {`Results from Tavily · ${used} of ${FREE_SEARCHES.toLocaleString()} free searches used this month on this phone`}
+          {`Results from Tavily. ${used} of ${FREE_SEARCHES.toLocaleString()} free searches used this month on this phone`}
         </Text>
       ) : null}
     </View>

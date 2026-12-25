@@ -35,6 +35,7 @@ import { listIconPacks, resolveIconPackIcons, type IconPackSummary } from '@/nat
 import { Radio, Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 interface AppActionsSheetProps {
   app: SheetApp | null;
@@ -101,7 +102,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
   };
 
   return (
-    <Sheet visible={app !== null} onClose={onClose} keepMounted={draggingOut} title={shortcutRef ? `${shown?.label} · ${appLabel ?? 'Shortcut'}` : (appLabel ?? shown?.label)}>
+    <Sheet visible={app !== null} onClose={onClose} keepMounted={draggingOut} title={shortcutRef ? `${shown?.label}${GAP}${appLabel ?? 'Shortcut'}` : (appLabel ?? shown?.label)}>
       {mode === 'main' ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
           <View style={styles.styles}>
@@ -225,7 +226,7 @@ export function AppActionsSheet({ app, onClose }: AppActionsSheetProps) {
             {folders.map((folder) => (
               <DrawerChoice
                 key={folder.id}
-                label={`${folder.name} · ${folder.packageNames.length}`}
+                label={`${folder.name}${GAP}${folder.packageNames.length}`}
                 icon={<FolderOpen size={18} color={colors.textMuted} />}
                 selected={currentFolder?.id === folder.id}
                 onPress={() => {

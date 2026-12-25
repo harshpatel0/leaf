@@ -189,7 +189,7 @@ function AndroidWidgetSettings({ card, update }: WidgetSettingsProps) {
   };
   return (
     <>
-      <SettingRow label={`Height · ${Math.round(shared.height)} dp`}>
+      <SettingRow label={`Height: ${Math.round(shared.height)} dp`}>
         <SmallButton onPress={() => shared.apply(shared.height - 40)}>
           <Minus size={16} color={colors.text} />
         </SmallButton>

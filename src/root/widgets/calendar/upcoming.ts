@@ -2,6 +2,7 @@ import { getCalendarPermissions, getCalendars, listEvents } from 'expo-calendar'
 import { create } from 'zustand';
 
 import { formatClock } from '@/utils/formatTime';
+import { GAP } from '@/utils/gap';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How far ahead "what's next" looks when today is clear. */
@@ -103,7 +104,7 @@ export function whenLabel(e: UpcomingEvent, now: number): string {
   const day = startOfDay(e.start);
   const diff = Math.round((day - today) / DAY_MS);
   const time = e.allDay ? '' : ` ${formatClock(e.start)}`;
-  if (e.start <= now && e.end > now) return e.allDay ? 'today, all day' : `now · until ${formatClock(e.end)}`;
+  if (e.start <= now && e.end > now) return e.allDay ? 'today, all day' : `now until ${formatClock(e.end)}`;
   if (diff <= 0) return `today${time || ', all day'}`;
   if (diff === 1) return `tomorrow${time}`;
   const d = new Date(e.start);
@@ -126,7 +127,7 @@ export function calendarAnswer(now = Date.now()): CalendarAnswer | null {
   if (granted === false) return { say: 'Leaf can’t read your calendar yet.', lines: ['Turn on calendar access from the Calendar card.'] };
   const today = startOfDay(now);
   const todays = events.filter((e) => e.start < nextDay(today) && e.end > now);
-  const describe = (e: UpcomingEvent) => `${e.title} · ${whenLabel(e, now)}`;
+  const describe = (e: UpcomingEvent) => `${e.title}${GAP}${whenLabel(e, now)}`;
   if (todays.length > 0) {
     // Timed events first, then all-day ones.
     const ordered = [...todays.filter((e) => !e.allDay), ...todays.filter((e) => e.allDay)];

@@ -25,6 +25,7 @@ import { ChipScroll } from '@/ui/ChipScroll';
 import { PressableSurface } from '@/ui/Surface';
 import { formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 interface SportsData {
   league?: string;
@@ -89,7 +90,7 @@ function SportsBody({ card, expanded, fullscreen, header, update }: WidgetBodyPr
         ) : null}
       </View>
       <Text style={[styles.sub, { color: colors.textFaint, fontFamily: fonts.medium }]}>
-        {data.team ? `${data.team.name} · ${league.name}` : league.name}
+        {data.team ? `${data.team.name}${GAP}${league.name}` : league.name}
       </Text>
       {!data.games && !error ? <ActivityIndicator color={colors.textFaint} /> : null}
       {data.games && games.length === 0 && !error ? (
@@ -245,7 +246,7 @@ export const sportsWidget: WidgetDefinition = {
     const data = card.data as SportsData;
     const game = pickGames(data.games ?? [], 1)[0];
     if (!game) return leagueOf(data).name;
-    return `${scoreLine(game)} · ${when(game)}`;
+    return `${scoreLine(game)}${GAP}${when(game)}`;
   },
 };
 

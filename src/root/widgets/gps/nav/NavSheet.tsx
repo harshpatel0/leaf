@@ -18,6 +18,7 @@ import { resolveSuggestion, suggestPlaces, type Suggestion } from '@/root/widget
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 
 /**
@@ -153,7 +154,7 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
           >
             <MapPin size={15} color={colors.accent} />
             <Text style={[styles.changeText, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-              {dest.detail ? `${dest.name} · ${dest.detail}` : dest.name}
+              {dest.detail ? `${dest.name}${GAP}${dest.detail}` : dest.name}
             </Text>
             <X size={14} color={colors.textMuted} />
           </Pressable>
@@ -194,7 +195,7 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
                 <View style={styles.routeTimes}>
                   <Text style={[styles.routeMinutes, { color: i === 0 ? colors.accentText : colors.text, fontFamily: fonts.heavy }]}>{minutesText(route.seconds)}</Text>
                   <Text style={[styles.routeMeta, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-                    {[shortDistance(route.meters), route.via ? `via ${route.via}` : null].filter(Boolean).join(' · ')}
+                    {[shortDistance(route.meters), route.via ? `via ${route.via}` : null].filter(Boolean).join(GAP)}
                   </Text>
                   <Text style={[styles.routeMeta, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1}>
                     {[
@@ -203,7 +204,7 @@ export function NavSheet({ visible, onClose, onStarted }: { visible: boolean; on
                       delay >= 90 ? `${minutesText(delay)} of traffic` : 'Clear roads',
                     ]
                       .filter(Boolean)
-                      .join(' · ')}
+                      .join(GAP)}
                   </Text>
                 </View>
                 <PressableSurface material="accent" radius={999} style={styles.goButton} onPress={() => go(route)}>

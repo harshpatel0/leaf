@@ -6,6 +6,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { describeWeather } from '@/root/widgets/weather/codes';
 import { heatText } from '@/transtrack/describe';
 import type { ServiceAlert, StopWeather } from '@/transtrack/feed';
+import { GAP } from '@/utils/gap';
 
 /** The weather at a stop, and a warning when the heat may slow its line's trains. */
 export function WeatherLine({ weather, line, narrow }: { weather: StopWeather; line: string | null; narrow: boolean }) {
@@ -19,7 +20,7 @@ export function WeatherLine({ weather, line, narrow }: { weather: StopWeather; l
     <View style={styles.row}>
       <Icon size={14} color={ink} />
       <Text style={[styles.text, { color: ink, fontFamily: fonts.medium }]}>
-        {[`${Math.round(weather.temp)}° ${sky.label}`, heat].filter(Boolean).join(' · ')}
+        {[`${Math.round(weather.temp)}° ${sky.label}`, heat].filter(Boolean).join(GAP)}
       </Text>
     </View>
   );

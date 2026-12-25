@@ -13,6 +13,7 @@ import { dueLabel, whenLabel } from '@/root/widgets/TodoWidget';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 const COLLAPSED_ITEMS = 3;
 const HOUR_MS = 3_600_000;
@@ -199,7 +200,7 @@ export const pocketWidget: WidgetDefinition = {
   summary: (card: RootCard) => {
     const items = pocketItems(card.data as PocketData);
     if (items.length === 0) return 'Nothing in your pocket';
-    return `${items.length} saved · ${items[0].text.split('\n')[0]}`;
+    return `${items.length} saved${GAP}${items[0].text.split('\n')[0]}`;
   },
 };
 

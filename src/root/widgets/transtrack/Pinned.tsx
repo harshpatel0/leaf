@@ -14,6 +14,7 @@ import { journeyFor, nearestStop, nextFrom, statusOf, whereTo } from '@/transtra
 import { useTransTrackStore, useTransTrackWatch } from '@/transtrack/store';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 /**
  * Pinned to Tiles: the next departure from the journey's stop nearest to you. Tap to move along to the next stop, which holds
@@ -44,7 +45,7 @@ export function TransTrackPinned({ card, update }: { card: RootCard; update: (pa
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
   const next = nextFrom(stop, now);
   const status = next ? statusOf(next)?.text : null;
-  const detail = next ? [whereTo(next, stop.kind), status].filter(Boolean).join(' · ') : 'Nothing leaving soon';
+  const detail = next ? [whereTo(next, stop.kind), status].filter(Boolean).join(GAP) : 'Nothing leaving soon';
   const position = stops.indexOf(stop);
   const count = stops.length > 1 ? `  ${position + 1}/${stops.length}` : '';
 

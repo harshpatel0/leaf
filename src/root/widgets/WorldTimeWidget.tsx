@@ -10,6 +10,7 @@ import { SettingRow, SmallButton } from '@/root/settingsParts';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
 import { Surface } from '@/ui/Surface';
 import { pad } from '@/utils/formatTime';
+import { GAP } from '@/utils/gap';
 
 interface WorldTimeData {
   /** IANA zones, in the order shown. */
@@ -188,7 +189,7 @@ function WorldTimeBody({ card, expanded, fullscreen, narrow, header, update }: W
                 {pad(hour)}:{pad(minute)}
               </Text>
               <Text style={[styles.offset, { color: colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={1}>
-                {dayLabel} · {describeOffset(offset)}
+                {dayLabel}{GAP}{describeOffset(offset)}
               </Text>
             </View>
           );
@@ -200,7 +201,7 @@ function WorldTimeBody({ card, expanded, fullscreen, narrow, header, update }: W
                 {cityFor(zone)}
               </Text>
               <Text style={[styles.offset, { color: colors.textFaint, fontFamily: fonts.medium }]}>
-                {dayLabel} · {describeOffset(offset)}
+                {dayLabel}{GAP}{describeOffset(offset)}
               </Text>
             </View>
             <Text style={[styles.time, { color: colors.text, fontFamily: fonts.bold }]}>
@@ -253,7 +254,7 @@ function CityPicker({ onPick, limit = 5 }: { onPick: (zone: string) => void; lim
           <Plus size={16} color={colors.accent} />
           <Text style={[styles.matchLabel, { color: colors.text, fontFamily: fonts.medium }]}>
             {c.city}
-            <Text style={{ color: colors.textFaint }}> · {c.country}</Text>
+            <Text style={{ color: colors.textFaint }}> {c.country}</Text>
           </Text>
         </Pressable>
       ))}
@@ -310,7 +311,7 @@ export const worldTimeWidget: WidgetDefinition = {
         const { hour, minute } = partsIn(zone, now);
         return `${cityFor(zone)} ${pad(hour)}:${pad(minute)}`;
       })
-      .join(' · ');
+      .join(GAP);
   },
 };
 

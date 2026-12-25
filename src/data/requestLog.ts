@@ -8,6 +8,7 @@ import { mmkvStorage } from '@/data/storage';
 import { pad } from '@/utils/formatTime';
 import { useUiStore } from '@/data/uiStore';
 import { deviceState } from '@/native/apps';
+import { GAP } from '@/utils/gap';
 
 /**
  * Settings → Advanced → Connection log: a record of the requests Leaf makes, for debugging. When it's on, the
@@ -465,7 +466,7 @@ export function logAsText(entries: LoggedRequest[]): string {
         `${t}  ${e.method} ${e.status ?? 'ERR'}  ${e.service} - ${e.purpose}`,
         `  ${e.name}: ${e.endpoint}`,
         `  while: ${contextWords(e.context).join(', ') || 'unknown'}`,
-        `  ${e.kind === 'fake' ? 'Fake API' : 'Real API'} · ${e.invocation} · card ${e.card} · ${e.durationMs} ms${e.sinceLastMs != null ? ` · ${formatGap(e.sinceLastMs)} since last` : ''}${e.error ? ` · ${e.error}` : ''}`,
+        `  ${e.kind === 'fake' ? 'Fake API' : 'Real API'}${GAP}${e.invocation}${GAP}card ${e.card}${GAP}${e.durationMs} ms${e.sinceLastMs != null ? `${GAP}${formatGap(e.sinceLastMs)} since last` : ''}${e.error ? `${GAP}${e.error}` : ''}`,
       ].join('\n');
     })
     .join('\n\n');

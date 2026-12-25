@@ -18,6 +18,7 @@ import { sharePdf } from '@/root/widgets/notes/pdf';
 import { pdfFontLabel } from '@/root/widgets/notes/pdfFont';
 import { uniqueIds } from '@/root/widgets/uniqueIds';
 import { toast } from '@/ui/toast';
+import { GAP } from '@/utils/gap';
 
 interface NotePage {
   id: string;
@@ -198,7 +199,7 @@ function NotesSettings({ card, update }: WidgetSettingsProps) {
     <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
       Hold a page’s tab to export it as Markdown or share it as a PDF.
     </Text>
-    <SettingRow label={`Export folder · ${exportFolderLabel(folderName)}`}>
+    <SettingRow label={`Export folder: ${exportFolderLabel(folderName)}`}>
       <SmallButton onPress={() => void chooseExportFolder()}>
         <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Choose</Text>
       </SmallButton>
@@ -238,7 +239,7 @@ export const notesWidget: WidgetDefinition = {
     const data = card.data as NotesData;
     const pages = notePages(data);
     const text = titleOf(pages[currentIndex(data, pages)].text, 'Empty note');
-    return pages.length > 1 ? `${text} · ${pages.length} pages` : text;
+    return pages.length > 1 ? `${text}${GAP}${pages.length} pages` : text;
   },
 };
 

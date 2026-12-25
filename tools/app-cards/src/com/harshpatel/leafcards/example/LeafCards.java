@@ -171,7 +171,7 @@ public class LeafCards extends ContentProvider {
     int level = level();
     String tone = level <= 20 && !charging() ? "bad" : "good";
     String now = charging() ? "Charging" : "On battery";
-    return "<card version='1' summary='" + level + "% · " + now + "' refreshAfter='120'>"
+    return "<card version='1' summary='" + level + "% at " + now + "' refreshAfter='120'>"
         + "<pinned><text tone='" + tone + "'>" + level + "%</text><text tone='muted'>" + now + "</text><progress value='" + level / 100.0 + "'/></pinned>"
         + "<text style='big' tone='" + tone + "'>" + level + "%</text>"
         + "<progress value='" + level / 100.0 + "' tone='" + tone + "'/>"

@@ -10,6 +10,7 @@ import { cancel, checkUpdate, formatBytes, install, labelOf, LANGUAGES, refreshP
 import { Surface } from '@/ui/Surface';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 /** A thin bar filled to `fraction` (0-1); with none known, a quarter-length bar that says "working". */
 export function ProgressBar({ fraction }: { fraction: number | null }) {
@@ -24,7 +25,7 @@ export function ProgressBar({ fraction }: { fraction: number | null }) {
 function progressText(language: string, p: Install): { fraction: number | null; text: string } {
   const known = p.total > 0;
   const fraction = known ? Math.min(1, p.done / p.total) : null;
-  const percent = fraction === null ? '' : ` · ${Math.round(fraction * 100)}%`;
+  const percent = fraction === null ? '' : `${GAP}${Math.round(fraction * 100)}%`;
   if (p.phase === 'starting') return { fraction: null, text: `Starting ${labelOf(language)}…` };
   if (p.phase === 'download') return { fraction, text: `Downloading${known ? ` ${formatBytes(p.done)} of ${formatBytes(p.total)}` : ` ${formatBytes(p.done)}`}${percent}` };
   return { fraction, text: `Building the dictionary${percent} - this takes a moment` };
@@ -90,7 +91,7 @@ export function PackManager() {
               <View style={styles.rowText}>
                 <Text style={[styles.name, { color: colors.text, fontFamily: fonts.semibold }]}>{labelOf(pack.language)}</Text>
                 <Text style={[styles.meta, { color: colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={2}>
-                  {`${pack.words.toLocaleString()} words · ${formatBytes(pack.bytes)} · offline${updates[pack.language] ? ' · update available' : ''}`}
+                  {`${pack.words.toLocaleString()} words${GAP}${formatBytes(pack.bytes)}${GAP}offline${updates[pack.language] ? ', update available' : ''}`}
                 </Text>
               </View>
               {active ? null : (

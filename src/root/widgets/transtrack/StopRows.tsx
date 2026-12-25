@@ -15,6 +15,7 @@ import { PressableSurface, Surface } from '@/ui/Surface';
 import { formatAgo, formatClock } from '@/utils/formatTime';
 import { SpinWhile } from '@/ui/micro';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 interface StopRowsProps {
   stop: JourneyStop;
@@ -35,7 +36,7 @@ export function StopRows({ stop, lines, limit, now, narrow, open, riding }: Stop
   const Icon = stop.kind === 'train' ? TrainFront : BusFront;
   const rows = upcoming(stop, now).slice(0, limit);
   const lineColor = stop.line ? lines[stop.line]?.color : undefined;
-  const sub = [stop.line, stop.metres != null ? distanceText(stop.metres) : null].filter(Boolean).join(' · ');
+  const sub = [stop.line, stop.metres != null ? distanceText(stop.metres) : null].filter(Boolean).join(GAP);
   return (
     <Pressable
       style={styles.stop}
@@ -65,7 +66,7 @@ export function StopRows({ stop, lines, limit, now, narrow, open, riding }: Stop
         rows.map((d, i) => <DepartureRow key={`${d.at}:${d.route}:${d.to}:${i}`} departure={d} kind={stop.kind} now={now} narrow={narrow} />)
       )}
       {rows.length > 0 && stop.source === 'live' && stop.liveAt != null && !narrow ? (
-        <Text style={[styles.fresh, { color: colors.textFaint, fontFamily: fonts.medium }]}>{`Live · ${formatAgo(stop.liveAt, now)}`}</Text>
+        <Text style={[styles.fresh, { color: colors.textFaint, fontFamily: fonts.medium }]}>{`Live${GAP}${formatAgo(stop.liveAt, now)}`}</Text>
       ) : null}
       {narrow ? null : <StopActions stop={stop} open={open} riding={riding} />}
     </Pressable>
@@ -142,7 +143,7 @@ function DepartureRow({ departure: d, kind, now, narrow }: { departure: Departur
   const fonts = useFontFamily();
   const status = statusOf(d);
   const Source = d.live ? Signal : CalendarClock;
-  const detail = [`${d.live ? '' : '~'}${formatClock(d.at)}`, d.platform ? `Plat ${d.platform}` : null, d.cars ? `${d.cars} cars` : null].filter(Boolean).join(' · ');
+  const detail = [`${d.live ? '' : '~'}${formatClock(d.at)}`, d.platform ? `Plat ${d.platform}` : null, d.cars ? `${d.cars} cars` : null].filter(Boolean).join(GAP);
   return (
     <View style={[styles.row, (d.cancelled || d.notListed) && styles.faded]}>
       <View style={narrow ? undefined : styles.time}>

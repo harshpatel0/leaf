@@ -10,6 +10,7 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import type { GpsFix } from '@/location/locationStore';
 import { toKmh, zoomForSpeed } from '@/root/widgets/gps/gpsStore';
 import { simplify, type LatLon, type Run } from '@/root/widgets/traffic/geo';
+import { GAP } from '@/utils/gap';
 
 /** OpenStreetMap's own tiles: keyless, with the app named as its policy asks, kept on disk. Credited on the card. */
 const tileSource = (z: number, x: number, y: number) => ({
@@ -276,7 +277,7 @@ function FlightMarker({ flight, x, y, scale, turn }: { flight: FlightPin; x: num
           {flight.to ? `→ ${flight.to}` : flight.code}
         </Text>
         <Text style={[styles.flightFrom, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1}>
-          {[flight.from ? `from ${flight.from}` : null, flight.to ? flight.code : null].filter(Boolean).join(' · ')}
+          {[flight.from ? `from ${flight.from}` : null, flight.to ? flight.code : null].filter(Boolean).join(GAP)}
         </Text>
       </View>
     </Animated.View>

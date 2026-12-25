@@ -12,6 +12,7 @@ import { alreadyShown } from '@/transtrack/ride';
 import { useTransTrackOn, useTransTrackStore } from '@/transtrack/store';
 import { Surface } from '@/ui/Surface';
 import { formatStamp } from '@/utils/formatTime';
+import { GAP } from '@/utils/gap';
 
 /** Several things can be live at once - each gets its own card. */
 const MAX_LIVE = 5;
@@ -53,7 +54,7 @@ export function LiveCard() {
             <LiveNotificationView item={item} />
           </Surface>
           <Text style={[styles.stamp, { color: colors.onPageFaint, fontFamily: fonts.regular }]}>
-            Live · {formatStamp(item.postTime, now)}
+            Live{GAP}{formatStamp(item.postTime, now)}
           </Text>
         </View>
       ))}

@@ -73,8 +73,8 @@ async function faceFor(name: string, module: number, weight: number): Promise<st
   return `@font-face { font-family: '${name}'; font-weight: ${weight}; src: url(data:font/ttf;base64,${toBase64(bytes)}) format('truetype'); }`;
 }
 
-/** The label to show for a choice: "Your font · Jost" / "Roboto". */
-export const pdfFontLabel = (font: PdfFont, family: FontFamilyId) => (font === 'roboto' ? 'Roboto' : `Your font · ${FONT_FAMILY_LABEL[family]}`);
+/** The label to show for a choice: "Your font, Jost" / "Roboto". */
+export const pdfFontLabel = (font: PdfFont, family: FontFamilyId) => (font === 'roboto' ? 'Roboto' : `Your font, ${FONT_FAMILY_LABEL[family]}`);
 
 /** The CSS for the chosen font; falls back to Roboto if the app's font can't be read. */
 export async function pdfFontCss(font: PdfFont, family: FontFamilyId): Promise<PdfFontCss> {

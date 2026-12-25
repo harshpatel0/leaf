@@ -33,6 +33,7 @@ import { notePages } from '@/root/widgets/NotesWidget';
 import { calendarAnswer, refreshCalendarCache } from '@/root/widgets/calendar/upcoming';
 import { todoLists, withNewTask } from '@/root/widgets/TodoWidget';
 import { cityFor, describeOffset, offsetMinutes, partsIn, placesNamed } from '@/root/widgets/WorldTimeWidget';
+import { GAP } from '@/utils/gap';
 
 /**
  * What Leaf Assistant says back. Every word is a fixed template filled in from a card's own data - the
@@ -248,7 +249,7 @@ function lookupReply(intent: string, type: WidgetType, lookup: Lookup): Reply {
   return reply(intent, `Looking up ${lookup.name}`, {
     lines: ['Fetched just for this answer - no card is added.'],
     type,
-    source: 'Press go · this goes online',
+    source: 'Press go to look online',
     act: { label: `Look up ${lookup.name}`, doneSay: '', auto: true, closes: false, shows: true, run: () => runLookup(type, lookup) },
   });
 }
@@ -286,7 +287,7 @@ async function runLookup(type: WidgetType, lookup: Lookup): Promise<ActResult> {
 // ------------------------------------------------------------------ the answers
 
 function transTrackReply(intent: string, lookup: Lookup): Reply {
-  return { ...lookupReply(intent, 'transtrack', lookup), lines: ['TransTrack answers this.'], source: 'Press go · asks TransTrack' };
+  return { ...lookupReply(intent, 'transtrack', lookup), lines: ['TransTrack answers this.'], source: 'Press go to ask TransTrack' };
 }
 
 /** Trains and buses: TransTrack answers, once its card is on Root (or looking things up without a card is allowed). */
@@ -380,7 +381,7 @@ function commandReply(command: Command, auto: boolean): Reply {
     lines: [command.sub],
     type: command.type,
     source: `With your ${nameOf(command.type)} card`,
-    act: { label: command.title, doneSay: `Done · ${command.title}`, auto, closes: !auto, run: () =>
+    act: { label: command.title, doneSay: `Done: ${command.title}`, auto, closes: !auto, run: () =>
         runAsAssistant([command.type], async () => {
           await command.run();
           // The sheet closes onto whichever page it was opened from: go to the card it brought up.
@@ -539,7 +540,7 @@ function readCard(card: RootCard, intent: string): Reply {
       const watching = titles.filter((t) => t.list === 'watching');
       const later = titles.filter((t) => t.list === 'watchlist');
       if (watching.length === 0 && later.length === 0) break;
-      const ep = (t: PopcornTitle) => (t.progress ? ` · S${t.progress.season} E${t.progress.episode}` : '');
+      const ep = (t: PopcornTitle) => (t.progress ? `${GAP}S${t.progress.season} E${t.progress.episode}` : '');
       return reply(intent, watching.length ? `Watching ${watching[0].name}${ep(watching[0])}` : `${later.length} on your watchlist`, {
         lines: [...watching.slice(1, 4).map((t) => `${t.name}${ep(t)}`), ...(later.length && watching.length ? [`Watchlist: ${later.slice(0, 3).map((t) => t.name).join(', ')}${later.length > 3 ? `, +${later.length - 3}` : ''}`] : later.slice(0, 4).map((t) => t.name))],
         ...base,
@@ -577,7 +578,7 @@ function readCard(card: RootCard, intent: string): Reply {
     default:
       break;
   }
-  return reply(intent, `${title} · ${def.summary(card)}`, base);
+  return reply(intent, `${title}${GAP}${def.summary(card)}`, base);
 }
 
 /** The GPS card's "Allow precise location": Android's own prompt, or its settings when it has stopped asking. */
@@ -699,7 +700,7 @@ function popcornReply(plan: Extract<Plan, { kind: 'popcorn' }>): Reply {
     const episode = plan.episode ?? 1;
     const inSeason = saved.seasons[season - 1];
     if (saved.seasons.length > 0 && (season > saved.seasons.length || (inSeason && episode > inSeason) || season < 1 || episode < 1)) {
-      return reply('popcorn', `${name} has no season ${season} episode ${episode}.`, { lines: [saved.seasons.map((n, i) => `Season ${i + 1}: ${n} episodes`).slice(0, 6).join(' · ')], ...base });
+      return reply('popcorn', `${name} has no season ${season} episode ${episode}.`, { lines: [saved.seasons.map((n, i) => `Season ${i + 1}: ${n} episodes`).slice(0, 6).join(GAP)], ...base });
     }
     return doing('popcorn', `Set ${name} to S${season} E${episode}`, { label: `Go to S${season} E${episode}`, doneSay: `${name} is on S${season} E${episode}.`, auto: true, closes: false, run: () => setProgress(card.id, saved.key, { season, episode }) }, base);
   }
@@ -734,7 +735,7 @@ function reminderReply(plan: Extract<Plan, { kind: 'reminder' }>): Reply {
   const gate = isWidgetEnabled('todo') ? null : available('reminder', 'todo');
   if (gate && 'reply' in gate) return gate.reply;
   const when = whenWords(plan.at, Date.now());
-  return doing('reminder', `Remind you to ${plan.text.charAt(0).toLowerCase()}${plan.text.slice(1)}`, { label: 'Set the reminder', doneSay: `Reminder set · ${when}`, auto: true, closes: false, run: () => addReminder(plan.text, plan.at) }, { lines: [when], type: 'todo', source: 'On your To do card, Reminders page' });
+  return doing('reminder', `Remind you to ${plan.text.charAt(0).toLowerCase()}${plan.text.slice(1)}`, { label: 'Set the reminder', doneSay: `Reminder set for ${when}`, auto: true, closes: false, run: () => addReminder(plan.text, plan.at) }, { lines: [when], type: 'todo', source: 'On your To do card, Reminders page' });
 }
 
 function taskOpReply(plan: Extract<Plan, { kind: 'task-op' }>, matches: AssistantMatch[]): Reply {
@@ -1021,7 +1022,7 @@ function remoteReply(text: string, close: boolean): Reply | null {
   return reply('remote_action', action.confirm ?? (close ? `Did you mean “${said}”?` : action.label), {
     lines: close && action.confirm ? [`I took that as “${said}”.`] : [],
     type: 'remote',
-    source: waits ? `Asks ${from} when you tap` : `Press go · asks ${from}`,
+    source: waits ? `Asks ${from} when you tap` : `Press go to ask ${from}`,
     act: {
       label: action.label,
       doneSay: '',
@@ -1049,7 +1050,7 @@ function searchReply(q: string): Reply {
   const hits = searchCards(q);
   if (hits.length === 0) return reply('search', `Nothing on your cards mentions “${q}”.`, { type: null, source: 'Searched what’s on your Root cards, on this phone' });
   const one = (hit: (typeof hits)[number]): Reply =>
-    reply('search', `${cardTitle(hit.card)}${hit.where && hit.where !== cardTitle(hit.card) ? ` · ${hit.where}` : ''}`, {
+    reply('search', `${cardTitle(hit.card)}${hit.where && hit.where !== cardTitle(hit.card) ? `${GAP}${hit.where}` : ''}`, {
       lines: [hit.snippet],
       ...opener(hit.card),
     });
@@ -1239,7 +1240,7 @@ function youtubeReply(query: string): Reply {
   const gate = isWidgetEnabled('youtube') ? null : available('youtube', 'youtube');
   if (gate && 'reply' in gate) return gate.reply;
   const lookup = youtubeLookup(query);
-  if (lookup) return { ...lookupReply('youtube', 'youtube', lookup), source: 'Press go · this searches YouTube with your YouTube card’s key' };
+  if (lookup) return { ...lookupReply('youtube', 'youtube', lookup), source: 'Press go to search YouTube with your YouTube card’s key' };
   const url = youtubeSearchUrl(query);
   return reply('youtube', `Search YouTube for “${query}”`, {
     type: 'youtube',
@@ -1253,7 +1254,7 @@ function youtubeReply(query: string): Reply {
 const EXTERNAL_NOTE = 'From an external source';
 
 function fromExternal(answer: Reply): Reply {
-  return { ...answer, understood: true, source: answer.source ? `${answer.source} · ${EXTERNAL_NOTE.toLowerCase()}` : EXTERNAL_NOTE };
+  return { ...answer, understood: true, source: answer.source ? `${answer.source}${GAP}${EXTERNAL_NOTE.toLowerCase()}` : EXTERNAL_NOTE };
 }
 
 /**

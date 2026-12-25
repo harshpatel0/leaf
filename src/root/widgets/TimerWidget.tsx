@@ -252,7 +252,7 @@ function TimerPinned({ card, update }: { card: RootCard; update: (patch: Record<
   return (
     <PinnedLine
       name="Timer"
-      info={`${formatCountdown(left)}${paused ? ' · paused' : ''}`}
+      info={`${formatCountdown(left)}${paused ? ' paused' : ''}`}
       infoColor={running ? colors.accent : undefined}
       fraction={running || paused ? Math.max(0, left) / total : null}
       onPress={running ? pause : () => void start()}
@@ -276,7 +276,7 @@ export const timerWidget: WidgetDefinition = {
   summary: (card: RootCard) => {
     const data = card.data as TimerData;
     if (typeof data.endsAt === 'number') return `${formatCountdown(data.endsAt - Date.now())} left`;
-    if (typeof data.remainingMs === 'number') return `Paused · ${formatCountdown(data.remainingMs)}`;
+    if (typeof data.remainingMs === 'number') return `Paused with ${formatCountdown(data.remainingMs)}`;
     return formatCountdown(data.durationMs ?? DEFAULT_MS);
   },
 };

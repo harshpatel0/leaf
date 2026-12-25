@@ -19,12 +19,11 @@ export function cleanArtist(raw: string | null | undefined): CleanArtist {
   const parts = raw.split(SEPARATORS).map((part) => part.trim()).filter(Boolean);
   const kept = parts.filter((part) => !LABEL.test(part));
   const recommended = kept.length !== parts.length;
-  return { artist: kept.length > 0 ? kept.join(' · ') : null, recommended };
+  return { artist: kept.length > 0 ? kept.join(', ') : null, recommended };
 }
 
-/** One line for pins and summaries: "Song · Artist", with ✦ when it's a recommendation. */
+/** One line for pins and summaries: "Song by Artist", with ✦ when it's a recommendation. */
 export function mediaLine(title: string, rawArtist: string | null | undefined): string {
   const { artist, recommended } = cleanArtist(rawArtist);
-  const tail = [artist, recommended ? '✦' : null].filter(Boolean).join(' ');
-  return tail ? `${title} · ${tail}` : title;
+  return `${title}${artist ? ` by ${artist}` : ''}${recommended ? ' ✦' : ''}`;
 }

@@ -12,6 +12,7 @@ import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 /** Roughly how much a card's saved data takes, for the list ("12 KB"). */
 function sizeOf(data: unknown): number {
@@ -127,7 +128,7 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
                 entry.onRoot > 0 ? (entry.onRoot === 1 ? 'On Root' : `${entry.onRoot} on Root`) : null,
                 entry.kept ? (entry.keptCount > 1 ? `Kept from ${entry.keptCount} archived cards` : 'Kept from an archived card') : null,
                 entry.type === 'media' && song.bytes > 0
-                  ? `Kept lyrics (${song.lyrics}) and Genius summaries (${song.summaries}) · ${formatSize(song.bytes)}`
+                  ? `Kept lyrics (${song.lyrics}) and Genius summaries (${song.summaries}), ${formatSize(song.bytes)}`
                   : null,
                 formatSize(entry.bytes),
               ].filter(Boolean);
@@ -137,7 +138,7 @@ export function CardDataSheet({ visible, onClose }: { visible: boolean; onClose:
                   <View style={styles.text}>
                     <Text style={[styles.name, { color: colors.text, fontFamily: fonts.semibold }]}>{def.name}</Text>
                     <Text style={[styles.sub, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={2}>
-                      {parts.join(' · ')}
+                      {parts.join(GAP)}
                     </Text>
                   </View>
                   <PressableSurface

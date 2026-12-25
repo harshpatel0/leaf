@@ -84,7 +84,7 @@ function Choices({ onClose }: { onClose: () => void }) {
           <Choice
             icon={<LayoutGrid size={22} color={colors.text} />}
             name="Android widget"
-            sub="From your other apps · resizable"
+            sub="From your other apps, and resizable"
             opens
             onPress={() => {
               onClose();

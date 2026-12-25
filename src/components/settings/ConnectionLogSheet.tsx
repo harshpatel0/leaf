@@ -11,6 +11,7 @@ import { Sheet } from '@/ui/Sheet';
 import { pad } from '@/utils/formatTime';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 const PAGE = 60;
 const KEEP_OPTIONS = [100, 200, 400, 1000];
@@ -114,7 +115,7 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
                     ? `On - switches itself off at ${clock(offAt).slice(0, 5)}`
                     : 'On'
                   : `Off - nothing new is noted${entries.length ? ' (what’s below is from before)' : ''}`}
-                {` · ${entries.length} kept, about ${formatSize(logSize(entries))}`}
+                {`, ${entries.length} kept, about ${formatSize(logSize(entries))}`}
               </Text>
             </View>
             <Switch
@@ -166,8 +167,8 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
                   </Text>
                   <Text style={[styles.summaryFigures, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={2}>
                     {`${s.lastHour}/h`}
-                    {s.averageGapMs != null ? ` · every ${formatGap(s.averageGapMs)}` : ''}
-                    {s.failures ? ` · ${s.failures} failed` : ''}
+                    {s.averageGapMs != null ? `, every ${formatGap(s.averageGapMs)}` : ''}
+                    {s.failures ? `, ${s.failures} failed` : ''}
                   </Text>
                 </Pressable>
               ))}
@@ -177,7 +178,7 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
               <Pressable onPress={() => (setState(state === 'unseen' ? null : 'unseen'), setShown(PAGE))} style={styles.summaryRow}>
                 <Text style={[styles.summaryName, { color: state === 'unseen' ? colors.accentText : colors.text, fontFamily: fonts.semibold }]}>While nobody was looking</Text>
                 <Text style={[styles.summaryFigures, { color: colors.textMuted, fontFamily: fonts.medium }]}>
-                  {summary.hour.total ? `${summary.hour.unseen} of ${summary.hour.total} · ${Math.round((summary.hour.unseen / summary.hour.total) * 100)}%` : '-'}
+                  {summary.hour.total ? `${summary.hour.unseen} of ${summary.hour.total}${GAP}${Math.round((summary.hour.unseen / summary.hour.total) * 100)}%` : '-'}
                 </Text>
               </Pressable>
             </Surface>
@@ -192,7 +193,7 @@ export function ConnectionLogSheet({ visible, onClose }: { visible: boolean; onC
                     <Text style={[styles.summaryName, { color: card === c.card ? colors.accentText : colors.text, fontFamily: index === 0 ? fonts.bold : fonts.semibold }]} numberOfLines={1}>
                       {c.card === '-' ? 'No card' : c.card}
                     </Text>
-                    <Text style={[styles.summaryFigures, { color: colors.textMuted, fontFamily: fonts.medium }]}>{`${c.count} · ${Math.round(c.share * 100)}%`}</Text>
+                    <Text style={[styles.summaryFigures, { color: colors.textMuted, fontFamily: fonts.medium }]}>{`${c.count}${GAP}${Math.round(c.share * 100)}%`}</Text>
                   </Pressable>
                 ))
               )}
@@ -282,14 +283,14 @@ function Entry({ entry: e, open, onPress }: { entry: LoggedRequest; open: boolea
             ...(open ? [] : contextWords(e.context).slice(0, 3)),
           ]
             .filter(Boolean)
-            .join(' · ')}
+            .join(GAP)}
         </Text>
         {open ? (
           <>
             <Text style={[styles.entryMeta, { color: colors.textMuted, fontFamily: fonts.regular }]}>{e.description}</Text>
             <Text style={[styles.entryMeta, { color: colors.textMuted, fontFamily: fonts.regular }]}>{`Service: ${e.service}`}</Text>
             <Text style={[styles.entryMeta, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-              {`Made while: ${contextWords(e.context).join(' · ') || 'not recorded'}`}
+              {`Made while: ${contextWords(e.context).join(GAP) || 'not recorded'}`}
             </Text>
             {e.error ? <Text style={[styles.entryMeta, { color: colors.danger, fontFamily: fonts.medium }]}>{e.error}</Text> : null}
           </>

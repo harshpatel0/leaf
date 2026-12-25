@@ -195,8 +195,8 @@ export const stopwatchWidget: WidgetDefinition = {
   summary: (card: RootCard) => {
     const data = card.data as StopwatchData;
     const banked = data.accumulatedMs ?? 0;
-    if (typeof data.startedAt === 'number') return `Running · ${formatElapsed(banked + Date.now() - data.startedAt)}`;
-    return banked > 0 ? `Stopped · ${formatElapsed(banked)}` : 'Ready';
+    if (typeof data.startedAt === 'number') return `Running ${formatElapsed(banked + Date.now() - data.startedAt)}`;
+    return banked > 0 ? `Stopped at ${formatElapsed(banked)}` : 'Ready';
   },
 };
 

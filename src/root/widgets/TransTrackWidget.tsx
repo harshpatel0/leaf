@@ -79,7 +79,7 @@ function TransTrackBody({ card, expanded, fullscreen, narrow, header }: WidgetBo
       {hidden > 0 ? <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.medium }]}>{`+${hidden} more`}</Text> : null}
       {open ? <AlertLines alerts={otherAlerts} /> : null}
       {open && noAlerts && answer.alertsAt !== null ? (
-        <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.medium }]}>{`No service alerts · checked ${formatAgo(answer.alertsAt, now)}`}</Text>
+        <Text style={[styles.more, { color: colors.textFaint, fontFamily: fonts.medium }]}>{`No service alerts, checked ${formatAgo(answer.alertsAt, now)}`}</Text>
       ) : null}
       {open ? <OpenButton label="Open in TransTrack" link={journeyLink(journey.id)} /> : null}
     </View>

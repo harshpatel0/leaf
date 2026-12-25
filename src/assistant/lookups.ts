@@ -23,6 +23,7 @@ import { fetchRoute, type RouteNow } from '@/root/widgets/traffic/api';
 import { keyFor, origin, pickedWay, sourceOf, spotAt, trafficKeys, waysOf, type TrafficData } from '@/root/widgets/traffic/model';
 import { trafficSummary } from '@/root/widgets/TrafficWidget';
 import { fetchForecast, searchPlaces, type Forecast, type Place } from '@/root/widgets/weather/api';
+import { GAP } from '@/utils/gap';
 
 /**
  * One-time answers without adding a card. For the kinds of card that ask the web (weather, traffic, trains,
@@ -181,7 +182,7 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
           const data: Data = { ...(asked ? {} : saved), place, forecast };
           const toUnit = (c: number) => Math.round((data.unit as string) === 'f' ? (c * 9) / 5 + 32 : c);
           const today = forecast.daily;
-          const lines = [`High ${toUnit(today.max[0])}° · low ${toUnit(today.min[0])}°`];
+          const lines = [`High ${toUnit(today.max[0])}°, low ${toUnit(today.min[0])}°`];
           if (today.rainMax?.[0] != null) lines.push(`Chance of rain ${Math.round(today.rainMax[0])}%`);
           return { say: WIDGETS.weather.summary(unsaved('weather', data)), lines: asked ? lines : note(lines), keep: data };
         },
@@ -208,7 +209,7 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
         const stops = [start, ...way.via.map(spotAt), spotAt(to)];
         const route: RouteNow = await fetchRoute(source, keyFor(keys, source), stops);
         const kept: Data = { ...(via ?? {}), to, drives: [{ ...route, wayId: way.id }] };
-        return { say: trafficSummary(unsaved('traffic', kept)), lines: [`To ${to.name}${via && waysOf(via).length > 1 ? ` · ${way.id}` : ''}`], keep: kept };
+        return { say: trafficSummary(unsaved('traffic', kept)), lines: [`To ${to.name}${via && waysOf(via).length > 1 ? `${GAP}${way.id}` : ''}`], keep: kept };
       };
       // A destination in the question - no card needed for that.
       const destination = destinationIn(question);
@@ -268,7 +269,7 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
         run: async () => {
           const picked = pickGames(await fetchScoreboard(league), 3);
           if (picked.length === 0) return null;
-          const line = (g: (typeof picked)[number]) => `${g.away.name} ${g.state === 'pre' ? 'v' : `${g.away.score ?? '–'}–${g.home.score ?? '–'}`} ${g.home.name} · ${g.detail}`;
+          const line = (g: (typeof picked)[number]) => `${g.away.name} ${g.state === 'pre' ? 'v' : `${g.away.score ?? '–'}–${g.home.score ?? '–'}`} ${g.home.name}${GAP}${g.detail}`;
           return { say: line(picked[0]), lines: named ? picked.slice(1).map(line) : note(picked.slice(1).map(line)), keep: { ...(named ? {} : saved), league: league.key } };
         },
       };
@@ -292,9 +293,9 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
           const route = aircraft.callsign ? await fetchFlightRoute(aircraft.callsign).catch(() => null) : null;
           const data: Data = { query: code, mode: 'track', departedAt: null, routeTried: true, aircraft, route: route ?? undefined, checkedAt: Date.now() };
           const lines: string[] = [];
-          if (isAirborne(aircraft)) lines.push(`${Math.round(aircraft.altitudeFt ?? 0).toLocaleString()} ft · ${Math.round(aircraft.groundSpeedKt ?? 0)} kt`);
+          if (isAirborne(aircraft)) lines.push(`${Math.round(aircraft.altitudeFt ?? 0).toLocaleString()} ft${GAP}${Math.round(aircraft.groundSpeedKt ?? 0)} kt`);
           else lines.push('On the ground');
-          const what = [aircraft.type, aircraft.registration].filter(Boolean).join(' · ');
+          const what = [aircraft.type, aircraft.registration].filter(Boolean).join(GAP);
           if (what) lines.push(what);
           if (route) lines.push(`${route.origin.city} → ${route.destination.city}`);
           return { say: WIDGETS.flight.summary(unsaved('flight', data)), lines, keep: data };
@@ -377,7 +378,7 @@ export function youtubeLookup(query: string): Lookup | null {
 export { youtubeSearchUrl };
 
 /** One dictionary hit as a line: "moto (noun) - fire; heat" - with how it's said when the language has another script. */
-const hitLine = (hit: DictionaryHit) => `${hit.word}${hit.roman ? ` (${hit.roman})` : ''} · ${hit.pos} - ${hit.gloss}`;
+const hitLine = (hit: DictionaryHit) => `${hit.word}${hit.roman ? ` (${hit.roman})` : ''}${GAP}${hit.pos} - ${hit.gloss}`;
 
 /**
  * A word in a downloaded dictionary - fully offline, nothing goes online. Typing English finds the words in `language` that mean it, each

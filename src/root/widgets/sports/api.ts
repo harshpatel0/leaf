@@ -1,3 +1,4 @@
+import { GAP } from '@/utils/gap';
 /**
  * Scores and fixtures from ESPN's public site API - keyless. Only the league
  * (and your team, if you pick one) is requested.
@@ -153,7 +154,7 @@ export function scoreLine(game: Game): string {
   if (game.cricket) {
     // Both innings, runs and wickets as the feed gives them ("434/9d", "214 & 72/1"); a side yet to bat says so.
     const side = (s: Side) => `${s.short} ${s.score ?? 'yet to bat'}`;
-    return `${side(game.away)} · ${side(game.home)}`;
+    return `${side(game.away)}${GAP}${side(game.home)}`;
   }
   return `${game.away.short} ${game.away.score ?? '–'}–${game.home.score ?? '–'} ${game.home.short}`;
 }

@@ -12,6 +12,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 /** Settings → Card data, for cards from servers and other apps: what each says it keeps, and clearing it there. */
 
@@ -148,7 +149,7 @@ export function ExternalDataRow({ source: { server, info, cards }, formatSize }:
         line(
           item.id,
           item.title,
-          [item.text, item.size === null ? null : formatSize(item.size), item.clearable ? null : `Only ${from} can clear this`].filter(Boolean).join(' · '),
+          [item.text, item.size === null ? null : formatSize(item.size), item.clearable ? null : `Only ${from} can clear this`].filter(Boolean).join(GAP),
           item.clearable ? () => confirm(`Clear ${item.title}?`, `This is kept by ${from}, not by Leaf, and is erased there too. This can’t be undone.`, () => void clear(item)) : null,
         ),
       )}
@@ -156,7 +157,7 @@ export function ExternalDataRow({ source: { server, info, cards }, formatSize }:
       {!stores ? <Text style={faint}>{`${from} doesn’t say what it keeps for this card.${server.app ? ' Android’s settings for the app can clear all of its storage.' : ''}`}</Text> : null}
       {problem ? <Text style={[styles.sub, { color: colors.danger, fontFamily: fonts.regular }]}>{problem}</Text> : null}
       {cards.length > 0
-        ? line('leaf', 'Kept by Leaf', `Its settings and last answer · ${formatSize(hereSize(cards))}`, () =>
+        ? line('leaf', 'Kept by Leaf', `Its settings and last answer, ${formatSize(hereSize(cards))}`, () =>
             confirm(`Clear what Leaf keeps for ${title}?`, 'Its settings go back to how they started. The card stays on Root.', () => {
               haptics.success();
               clearHere(cards);

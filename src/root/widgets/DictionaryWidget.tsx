@@ -14,6 +14,7 @@ import { PackManager } from '@/root/widgets/dictionary/PackManager';
 import { labelOf, LANGUAGES, refreshPacks, usePackStore } from '@/root/widgets/dictionary/packs';
 import { Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { GAP } from '@/utils/gap';
 
 interface DictionaryData {
   /** The language being looked in (kaikki's name: "Swahili"); missing: the first one downloaded. */
@@ -37,7 +38,7 @@ function activeLang(data: DictionaryData, installed: string[]): string | null {
 function HitRow({ hit, roman, reveal = true, onReveal }: { hit: DictionaryHit; roman: boolean; reveal?: boolean; onReveal?: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const say = [hit.roman && roman ? hit.roman : '', hit.ipa].filter(Boolean).join(' · ');
+  const say = [hit.roman && roman ? hit.roman : '', hit.ipa].filter(Boolean).join(GAP);
   return (
     <Pressable onPress={onReveal} disabled={!onReveal || reveal} style={styles.hit}>
       <View style={styles.hitHead}>
@@ -97,7 +98,7 @@ function DictionaryPinned({ card, update }: { card: RootCard; update: (patch: Re
   }, []);
   const lang = activeLang(data, packs.map((p) => p.language));
   const word = useWordOfDay(data, lang);
-  const say = word ? [LANGUAGES.find((l) => l.name === lang)?.roman ? word.roman : '', word.ipa].filter(Boolean).join(' · ') : '';
+  const say = word ? [LANGUAGES.find((l) => l.name === lang)?.roman ? word.roman : '', word.ipa].filter(Boolean).join(GAP) : '';
   return (
     <Surface radius={slim ? 14 : 18} style={[styles.pinned, slim && styles.pinnedSlim]}>
       <Pressable
@@ -217,7 +218,7 @@ function DictionaryBody({ card, expanded, fullscreen, header, update, toggleExpa
 
       {word ? (
         <View style={styles.wotd}>
-          <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.bold }]}>{`WORD OF THE DAY · ${labelOf(lang).toUpperCase()}`}</Text>
+          <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.bold }]}>{`WORD OF THE DAY${GAP}${labelOf(lang).toUpperCase()}`}</Text>
           <HitRow hit={word} roman={roman} reveal={revealed || open} onReveal={() => { haptics.step(); setRevealed(true); }} />
           {open ? (
             <View style={styles.actions}>
@@ -258,7 +259,7 @@ function DictionaryBody({ card, expanded, fullscreen, header, update, toggleExpa
           {hits && hits.length > 0 ? (
             <View style={styles.results}>
               <Text style={[styles.caption, { color: colors.textFaint, fontFamily: fonts.bold }]}>
-                {`${hits.length}${hits.length >= 40 ? '+' : ''} ${hits.length === 1 ? 'MEANING' : 'MEANINGS'} · EACH SENSE APART`}
+                {`${hits.length}${hits.length >= 40 ? '+' : ''} ${hits.length === 1 ? 'MEANING' : 'MEANINGS'}, EACH SENSE APART`}
               </Text>
               {hits.map((hit, i) => (
                 <View key={`${hit.word}-${hit.pos}-${i}`} style={[styles.resultRow, { borderTopColor: colors.border }]}>
@@ -314,7 +315,7 @@ export const dictionaryWidget: WidgetDefinition = {
     const data = card.data as DictionaryData;
     const packs = usePackStore.getState().packs.map((p) => p.language);
     const lang = activeLang(data, packs);
-    return lang ? `${labelOf(lang)} dictionary · offline` : 'Download a language to start';
+    return lang ? `${labelOf(lang)} dictionary, offline` : 'Download a language to start';
   },
 };
 

@@ -8,6 +8,7 @@ import { isWaiting, type FlightData } from '@/root/widgets/flight/checkin';
 import { fetchScoreboard, fetchTeamGames, LEAGUES, pickGames, scoreLine, type Game, type Team } from '@/root/widgets/sports/api';
 import { formatClock, pad } from '@/utils/formatTime';
 import { ensureNotificationPermission } from '@/utils/timerAlarm';
+import { GAP } from '@/utils/gap';
 
 /**
  * Leaf's own live notifications: a card with something running - a timer or
@@ -53,7 +54,7 @@ function timerSpec(card: RootCard, now: number): LiveUpdateSpec | null {
   }
   if (typeof data.remainingMs === 'number' && data.remainingMs > 0) {
     const left = formatClockMs(data.remainingMs);
-    return { kind: 'timer', title: 'Timer · paused', text: `${left} left`, chip: left };
+    return { kind: 'timer', title: 'Timer paused', text: `${left} left`, chip: left };
   }
   return null;
 }
@@ -68,7 +69,7 @@ function stopwatchSpec(card: RootCard): LiveUpdateSpec | null {
   }
   if (banked > 0) {
     const shown = formatClockMs(banked);
-    return { kind: 'stopwatch', title: 'Stopwatch · paused', text: laps ? `${shown} · ${laps}` : shown, chip: shown };
+    return { kind: 'stopwatch', title: 'Stopwatch paused', text: laps ? `${shown}${GAP}${laps}` : shown, chip: shown };
   }
   return null;
 }
@@ -79,7 +80,7 @@ function flightSpec(card: RootCard, now: number): LiveUpdateSpec | null {
   const route = data.route ?? null;
   const path = route ? `${route.origin.iata} → ${route.destination.iata}` : null;
   if (isWaiting(data)) {
-    return { kind: 'flight', title: `${data.query} · checked in`, text: path ? `${path} · waiting for take-off` : 'Waiting for take-off' };
+    return { kind: 'flight', title: `${data.query} checked in`, text: path ? `${path}, waiting for take-off` : 'Waiting for take-off' };
   }
   const aircraft = data.aircraft;
   if (!aircraft || !isAirborne(aircraft) || !data.checkedAt || now - data.checkedAt > FLIGHT_STALE_MS) return null;
@@ -88,8 +89,8 @@ function flightSpec(card: RootCard, now: number): LiveUpdateSpec | null {
   const landsAt = progress.remainingMs != null ? data.checkedAt + progress.remainingMs : null;
   return {
     kind: 'flight',
-    title: `${data.query} · ${path}`,
-    text: landsAt ? `Lands ${formatClock(landsAt)} · ${route.destination.city}` : `To ${route.destination.city}`,
+    title: `${data.query}${GAP}${path}`,
+    text: landsAt ? `Lands ${formatClock(landsAt)} in ${route.destination.city}` : `To ${route.destination.city}`,
     subText: `${Math.round(progress.remainingKm).toLocaleString()} km to go`,
     progress: progress.fraction,
     chip: landsAt ? formatLeft(landsAt - now) : undefined,
@@ -112,7 +113,7 @@ function sportsSpec(card: RootCard, now: number): LiveUpdateSpec | null {
   return {
     kind: 'sports',
     title: scoreLine(game),
-    text: `${game.detail} · ${league.name}`,
+    text: `${game.detail}${GAP}${league.name}`,
     chip: score,
   };
 }

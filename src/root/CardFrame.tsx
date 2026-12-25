@@ -653,7 +653,7 @@ function SwitchedOff({ header, onTurnOn }: { header: React.ReactNode; onTurnOn: 
     <View style={styles.off}>
       <View style={styles.fill}>
         {header}
-        <Text style={[styles.offNote, { color: colors.textFaint, fontFamily: fonts.regular }]}>Off · not updating · expand to turn on</Text>
+        <Text style={[styles.offNote, { color: colors.textFaint, fontFamily: fonts.regular }]}>Off and not updating. Expand to turn on</Text>
       </View>
       <SmallButton onPress={onTurnOn}>
         <Power size={16} color={colors.text} />
@@ -896,7 +896,7 @@ function LiveNotifyRow({ card, update }: { card: RootCard; update: (patch: Recor
   const allOn = useUiStore((state) => state.ownLiveUpdates);
   const on = (card.data as { liveNotify?: boolean }).liveNotify !== false;
   return (
-    <SettingRow label={allOn ? 'Live notification' : 'Live notification · off in Settings'}>
+    <SettingRow label={allOn ? 'Live notification' : 'Live notification (off in Settings)'}>
       <SmallButton selected={on} onPress={() => update({ liveNotify: !on })}>
         <Text style={[styles.toggleLabel, { color: on ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{on ? 'On' : 'Off'}</Text>
       </SmallButton>
@@ -914,7 +914,7 @@ function AutoPauseRow({ card, update }: { card: RootCard; update: (patch: Record
   const minutes = useUiStore((state) => state.pauseIdleMinutes);
   const on = (card.data as { autoPause?: boolean }).autoPause !== false;
   return (
-    <SettingRow label={minutes > 0 ? 'Switch off when idle' : 'Switch off when idle · off in Settings'}>
+    <SettingRow label={minutes > 0 ? 'Switch off when idle' : 'Switch off when idle (off in Settings)'}>
       <SmallButton selected={on} onPress={() => update({ autoPause: !on })}>
         <Text style={[styles.toggleLabel, { color: on ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{on ? 'On' : 'Off'}</Text>
       </SmallButton>

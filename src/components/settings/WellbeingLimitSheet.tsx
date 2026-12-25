@@ -57,7 +57,7 @@ export function WellbeingLimitSheet({ packageName, onClose }: { packageName: str
     <Sheet visible={packageName !== null} onClose={onClose} title={app?.label ?? 'App limit'}>
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
         <Text style={[styles.usage, { color: colors.textMuted, fontFamily: fonts.regular }]}>
-          {`Today: ${Math.round(used)} min · ${share}% of your phone time`}
+          {`Today: ${Math.round(used)} min, ${share}% of your phone time`}
         </Text>
         <Text style={[styles.header, { color: colors.textFaint, fontFamily: fonts.medium }]}>Mode</Text>
         {modes.map((mode) => {

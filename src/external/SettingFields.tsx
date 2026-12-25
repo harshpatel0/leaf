@@ -269,7 +269,7 @@ function Pick({ field, chosen, ...shared }: Shared & { field: Of<'choice' | 'man
   };
   return (
     <>
-      <SettingRow label={`${field.label} · ${now}`}>
+      <SettingRow label={`${field.label}: ${now}`}>
         <SmallButton selected={open} onPress={() => setOpen(!open)}>
           <Text style={[styles.words, { color: open ? colors.accentInk : colors.text, fontFamily: fonts.medium }]}>{open ? 'Done' : 'Change'}</Text>
         </SmallButton>
@@ -319,7 +319,7 @@ function Listed({ field, chosen, ...shared }: Shared & { field: Of<'list'>; chos
   const others = choices.options.filter((option) => !chosen.includes(option.value));
   return (
     <>
-      <SettingRow label={chosen.length > 0 ? field.label : `${field.label} · None yet`}>
+      <SettingRow label={chosen.length > 0 ? field.label : `${field.label}: none yet`}>
         {full ? (
           <Text style={[styles.words, { color: colors.textMuted, fontFamily: fonts.regular }]}>{`${field.most} is the most`}</Text>
         ) : (
