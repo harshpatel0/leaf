@@ -208,8 +208,9 @@ Check a change against these:
 1. `format.ts`: its type, its parser and, if it can be long, a limit.
 2. `Parts.tsx`: draw it. Give it a label for screen readers if it's a control.
 3. All three kits: `leafcards.ts`, `python/src/leafcards/__init__.py`, `LeafCards.kt`.
-4. The docs: a row in [the reference](EXTERNAL_CARDS.md#2-parts), and the guide if people will want it.
-5. If a card could need it, and the current CardKit has been in a release, raise `CARDKIT` in `format.ts` **and each kit**, and add a row under [Versions](EXTERNAL_CARDS.md#10-versions).
+4. The tests: add it to all three cards in [`tools/card-tests/cards`](../tools/card-tests/cards/), and what's expected to `kits.test.ts`.
+5. The docs: a row in [the reference](EXTERNAL_CARDS.md#2-parts), and the guide if people will want it.
+6. If a card could need it, and the current CardKit has been in a release, raise `CARDKIT` in `format.ts` **and each kit**, and add a row under [Versions](EXTERNAL_CARDS.md#10-versions).
 
 **Add an address** (like `/more`): `CardPart` in `address.ts`; the question's type and answer's parser in `format.ts`; `ask…` and `PURPOSE` in `ask.ts`; the kits; `tools/check-cards.ts`; and the table in [Requests](EXTERNAL_CARDS.md#1-requests).
 
@@ -219,9 +220,7 @@ Check a change against these:
 
 ## Testing a change
 
-There are no automated tests for this in the repo. By hand:
-
-1. `bun run typecheck` and `bun run lint`. Typecheck doesn't cover `tools/`.
+1. `bun run typecheck`, `bun run lint` and `bun run test`. Typecheck doesn't cover `tools/`. [The tests' README](../tools/card-tests/README.md) says what they cover, what they can't, and how to set up Python and Kotlin so none are skipped.
 2. Start both examples and check them. The checker uses Leaf's own parser, so it can't disagree with the app:
 
    ```bash

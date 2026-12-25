@@ -72,3 +72,6 @@ tools/assistant-model/cache/
 tools/card-kits/python/dist/
 *.egg-info/
 __pycache__/
+
+# Card tests
+tools/card-tests/.venv/
