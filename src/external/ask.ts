@@ -2,13 +2,16 @@ import { fetch } from 'expo/fetch';
 
 import { recordRequest, snapshotContext } from '@/data/requestLog';
 import {
-  FORMAT_VERSION,
+  CARDKIT,
   FormatError,
   LIMITS,
+  NewerKitError,
   parseActions,
   parseCard,
   parseDescription,
   parseGlance,
+  parseMore,
+  parsePage,
   parseReply,
   parseStored,
   type ActionsRequest,
@@ -21,15 +24,18 @@ import {
   type DescribeRequest,
   type GlanceAnswer,
   type GlanceRequest,
+  type ItemsAnswer,
+  type MoreRequest,
+  type PageRequest,
   type PictureRequest,
   type RunRequest,
   type StoredItem,
   type StoredRequest,
 } from '@/external/format';
-import { addressProblem, hostOf, isAppUrl, routeOf } from '@/external/address';
+import { addressProblem, hostOf, isAppUrl, routeOf, type CardPart } from '@/external/address';
 import { keyFor } from '@/external/keys';
 import { KEY_HEADER, seal } from '@/external/seal';
-import { isTrusted, useRemoteStore, type SourceApp } from '@/external/store';
+import { isTrusted, kitFor, useRemoteStore, type SourceApp } from '@/external/store';
 import { askApp, copyAppPicture, type AppAnswer } from '@/native/appCards';
 import { withTimeout } from '@/utils/withTimeout';
 
@@ -79,6 +85,7 @@ function checkStatus(response: { status: number; ok: boolean; headers: { get: (n
   if (status === 401) throw new AskError(keyed ? 'The server doesn’t take this access key.' : 'This needs an access key from whoever runs the server.', 0, true);
   if (status === 403) throw new AskError(keyed ? 'Your access key isn’t for this card.' : 'The server won’t let Leaf in.', 0, keyed);
   if (status === 409 && keyed) throw new AskError('The server turned that down as too old. Check that the phone and the server both have the right time.');
+  if (status === 404) throw new AskError('There’s nothing at that address any more.');
   if (status === 429 || status === 503) throw new AskError('The server is busy.', retryAfterMs(response.headers.get('retry-after')));
   throw new AskError(`The server answered with an error (${status}).`);
 }
@@ -177,11 +184,13 @@ async function guardedFetch({ url, method, body, keyId, accept, maxBytes, tooBig
   }
 }
 
-type LeafRequest = DescribeRequest | CardRequest | GlanceRequest | ActionsRequest | RunRequest | StoredRequest | PictureRequest;
+type LeafRequest = DescribeRequest | CardRequest | PageRequest | MoreRequest | GlanceRequest | ActionsRequest | RunRequest | StoredRequest | PictureRequest;
 
 const PURPOSE: Record<LeafRequest['ask'], string> = {
   describe: 'Card list',
   render: 'Card',
+  page: 'Page',
+  more: 'More of a list',
   event: 'Tap',
   ataglance: 'At a Glance',
   actions: 'Assistant phrases',
@@ -190,14 +199,15 @@ const PURPOSE: Record<LeafRequest['ask'], string> = {
   data: 'Stored data',
 };
 
-type Route = [kind: string, part?: 'assistant' | 'ataglance' | 'data'];
+type Route = [kind: string, part?: CardPart];
 
 /** Asks a source one thing at one of its addresses (none: its own) and reads the answer. */
-async function ask<T>(source: string, route: Route | null, request: LeafRequest, parse: (xml: string) => T): Promise<T> {
+async function ask<T>(source: string, route: Route | null, request: LeafRequest, parse: (xml: string, kit?: number) => T): Promise<T> {
   const xml = isAppUrl(source) ? await askTrustedApp(source, route?.filter(Boolean).join('/') ?? '', request) : new TextDecoder().decode(await askServer(source, route, request, LIMITS.answerBytes, 'The server’s answer is too big for a card.'));
   try {
-    return parse(xml);
+    return parse(xml, route ? kitFor(source, route[0]) : undefined);
   } catch (e) {
+    if (e instanceof NewerKitError && route) useRemoteStore.getState().setKit(source, route[0], e.kit);
     throw new AskError(e instanceof FormatError ? e.message : 'The answer couldn’t be read.');
   }
 }
@@ -216,7 +226,7 @@ async function askServer(source: string, route: Route | null, request: LeafReque
     maxBytes: maxBytes + (sealed ? SEAL_BYTES : 0),
     tooBig,
     purpose: PURPOSE[request.ask],
-    polled: request.ask === 'render' || request.ask === 'ataglance' || request.ask === 'picture',
+    polled: request.ask === 'render' || request.ask === 'page' || request.ask === 'ataglance' || request.ask === 'picture',
   });
   if (!sealed) return bytes;
   try {
@@ -227,7 +237,7 @@ async function askServer(source: string, route: Route | null, request: LeafReque
 }
 
 const region = () => Intl.DateTimeFormat().resolvedOptions();
-const hello = () => ({ version: FORMAT_VERSION, locale: region().locale });
+const hello = () => ({ version: CARDKIT, locale: region().locale });
 const about = (context: CardContext) => ({ ...hello(), timeZone: region().timeZone, ...context });
 
 /** Which cards a server offers. */
@@ -236,6 +246,14 @@ export const askDescription = (server: string): Promise<Description> => ask(serv
 /** One card, as it should look now (or after an event). */
 export const askCard = (server: string, kind: string, context: CardContext, event?: CardRequest['event']): Promise<CardAnswer> =>
   ask(server, [kind], { ...about(context), ...(event ? { ask: 'event', event } : { ask: 'render' }) }, parseCard);
+
+/** One of a card's pages, as it should look now (or after an event on it). */
+export const askPage = (server: string, kind: string, context: CardContext, page: string, event?: PageRequest['event']): Promise<CardAnswer> =>
+  ask(server, [kind, 'page'], { ...about(context), page, ...(event ? { ask: 'event', event } : { ask: 'page' }) }, parsePage);
+
+/** What comes next in a list. */
+export const askMore = (server: string, kind: string, context: CardContext, where: Pick<MoreRequest, 'page' | 'list' | 'from'>): Promise<ItemsAnswer> =>
+  ask(server, [kind, 'more'], { ...about(context), ask: 'more', ...where }, parseMore);
 
 /** What a card has for At a Glance: its own small answer, so the card isn't asked for just to find out. */
 export const askGlance = (server: string, kind: string, context: CardContext, event?: GlanceRequest['event']): Promise<GlanceAnswer> =>

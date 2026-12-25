@@ -4,7 +4,7 @@ import { persist } from 'zustand/middleware';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { mmkvStorage, persistStorage } from '@/data/storage';
 import { hostOf, isHttp } from '@/external/address';
-import type { AssistantAction, CardInfo, Description, SettingValue } from '@/external/format';
+import { CARDKIT, type AssistantAction, type CardInfo, type Description, type SettingValue } from '@/external/format';
 import { newId } from '@/utils/newId';
 
 /** For a source that's an app on the phone. */
@@ -36,6 +36,8 @@ export interface CardServer {
   titles: Record<string, string>;
   /** What Leaf Assistant can ask each card to do, by kind. */
   actions: Record<string, AssistantAction[]>;
+  /** The newer CardKit you've said yes to, by kind. A card that moves on to a newer one still asks again. */
+  newer?: Record<string, number>;
   /** When it was last asked what it offers. */
   describedAt: number;
 }
@@ -68,6 +70,10 @@ interface RemoteState {
   /** What it offers now; kinds that are gone stay switched on, in case they come back. */
   redescribe: (id: string, description: Description) => void;
   setActions: (id: string, kind: string, actions: AssistantAction[]) => void;
+  /** An answer turned out to be for a newer CardKit than it was said to be. */
+  setKit: (url: string, kind: string, kit: number) => void;
+  /** Use a card made for a newer CardKit anyway, or not after all. */
+  setNewer: (id: string, kind: string, use: boolean) => void;
   setKindOn: (id: string, kind: string, on: boolean) => void;
   removeServer: (id: string) => void;
 }
@@ -96,6 +102,10 @@ export const useRemoteStore = create<RemoteState>()(
       setActions: (id, kind, actions) => set((state) => ({ servers: patch(state.servers, id, (server) => ({ actions: { ...server.actions, [kind]: actions } })) })),
       setApp: (id, app) => set((state) => ({ servers: patch(state.servers, id, (server) => (server.app ? { app: { ...server.app, ...app } } : {})) })),
       setKeyId: (id, keyId) => set((state) => ({ servers: patch(state.servers, id, () => ({ keyId })) })),
+      setKit: (url, kind, kit) =>
+        set((state) => ({ servers: state.servers.map((server) => (server.url === url ? { ...server, cards: server.cards.map((info) => (info.kind === kind ? { ...info, kit } : info)) } : server)) })),
+      setNewer: (id, kind, use) =>
+        set((state) => ({ servers: patch(state.servers, id, (server) => ({ newer: { ...server.newer, [kind]: use ? (server.cards.find((info) => info.kind === kind)?.kit ?? 0) : 0 } })) })),
       setKindOn: (id, kind, on) =>
         set((state) => ({ servers: patch(state.servers, id, (server) => ({ on: on ? [...server.on.filter((k) => k !== kind), kind] : server.on.filter((k) => k !== kind) })) })),
       removeServer: (id) => set((state) => ({ servers: state.servers.filter((server) => server.id !== id) })),
@@ -115,7 +125,7 @@ export const useRemoteStore = create<RemoteState>()(
 );
 
 /** Why a remote card can't be asked for, whatever its server says. */
-export type RemoteGap = 'no-server' | 'no-kind' | 'off' | 'http' | 'untrusted';
+export type RemoteGap = 'no-server' | 'no-kind' | 'off' | 'http' | 'untrusted' | 'newer';
 
 export interface RemoteSource {
   server: CardServer | null;
@@ -147,10 +157,19 @@ export const sourceName = (server: CardServer): string => server.app?.label ?? h
 /** A card from outside Leaf: from a server (`remote`) or an app (`app`). */
 export const isExternal = (card: RootCard): boolean => card.type === 'remote' || card.type === 'app';
 
+/** Made for a newer CardKit than this Leaf has, and you haven't said to use it anyway. A Leaf that's newer than the card is fine. */
+export const isTooNew = (server: CardServer, info: CardInfo): boolean => (info.kit ?? 1) > Math.max(CARDKIT, server.newer?.[info.kind] ?? 0);
+
+/** The newest CardKit an answer from this card may be for. */
+export function kitFor(url: string, kind: string): number {
+  const server = useRemoteStore.getState().servers.find((s) => s.url === url);
+  return Math.max(CARDKIT, server?.newer?.[kind] ?? 0);
+}
+
 export function sourceIn({ servers, allowHttp }: Pick<RemoteState, 'servers' | 'allowHttp'>, data: RemoteCardData): RemoteSource {
   const server = servers.find((s) => s.id === data.server) ?? null;
   const info = server?.cards.find((c) => c.kind === data.kind) ?? null;
-  const gap = !server ? 'no-server' : server.app && !isTrusted(server.app) ? 'untrusted' : !info ? 'no-kind' : !server.on.includes(info.kind) ? 'off' : isHttp(server.url) && !allowHttp ? 'http' : null;
+  const gap = !server ? 'no-server' : server.app && !isTrusted(server.app) ? 'untrusted' : !info ? 'no-kind' : !server.on.includes(info.kind) ? 'off' : isHttp(server.url) && !allowHttp ? 'http' : isTooNew(server, info) ? 'newer' : null;
   return { server, info, gap };
 }
 

@@ -3,7 +3,7 @@
  *
  *   HOST=0.0.0.0 PORT=18080 bun tools/remote-cards/server.ts
  *
- * With LEAF_KEYS set there's a private card too. Without HOST it listens on this machine only. It speaks plain http, so switch on Allow http in Leaf (Settings → Backup &
+ * With LEAF_KEYS set, only people with one of those access keys get anything. Without HOST it listens on this machine only. It speaks plain http, so switch on Allow http in Leaf (Settings → Backup &
  * advanced) and add its home network or Tailscale address.
  */
 import { statfs } from 'node:fs/promises';
@@ -15,10 +15,10 @@ import {
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PORT = Number(process.env.PORT ?? 18080);
 
-/** Access keys, with commas between them. Make one with `bun -e "console.log(require('./tools/card-kits/leafcards').makeKey('sam'))"`. */
+/** Access keys, with commas between them; without any, the cards are for anyone who can reach them. */
 const KEYS = process.env.LEAF_KEYS?.split(',').filter(Boolean) ?? [];
 
-export const cards = new Cards('Example server', { keys: KEYS });
+export const cards = new Cards('Example server', { keys: KEYS.length > 0 ? KEYS : undefined });
 
 // ------------------------------------------------------------------ disk space
 
@@ -36,7 +36,6 @@ cards.card(
   'disk',
   {
     title: 'Disk space',
-    login: false,
     icon: 'hard-drive',
     half: true,
     about: 'How full a disk on the server is.',
@@ -133,7 +132,6 @@ cards.card(
   'parts',
   {
     title: 'Every part',
-    login: false,
     icon: 'box',
     about: 'One of everything a card can be made of.',
     settings: [
@@ -164,29 +162,6 @@ cards.card(
   },
   every,
 );
-
-// ------------------------------------------------------------------ only with a key
-
-if (KEYS.length > 0) {
-  const notes = new Map<string, string>();
-  cards.card(
-    'private',
-    {
-      title: 'Private note',
-      icon: 'lock',
-      about: 'A note only you can see, by your access key.',
-      stored: ({ person, clear }) => {
-        if (clear.includes('note')) notes.delete(person!);
-        return [notes.has(person!) && storedItem('note', 'Your note', 'Until this server stops', { size: notes.get(person!)!.length })];
-      },
-    },
-    ({ person, action, inputs }) => {
-      if (action === 'save') notes.set(person!, inputs.note ?? '');
-      const note = notes.get(person!);
-      return card({ summary: `Signed in as ${person}` }, text(`Hello ${person}`, { style: 'title' }), text(note || 'Nothing here yet.', { tone: note ? 'normal' : 'muted' }), input('note', { placeholder: 'A new note', lines: 3 }), button('Save', 'save', { icon: 'lock', kind: 'main' }));
-    },
-  );
-}
 
 if (import.meta.main) {
   Bun.serve({ port: PORT, hostname: HOST, fetch: cards.fetch });

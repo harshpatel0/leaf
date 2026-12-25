@@ -69,8 +69,11 @@ export function checkAddress(typed: string, allowHttp: boolean): { url: string; 
   }
 }
 
+/** What a card can be asked for besides itself. */
+export type CardPart = 'assistant' | 'ataglance' | 'data' | 'page' | 'more';
+
 /** Where one of a server's cards is asked for: `https://x/cards?a=b`, "disk", "ataglance" → `https://x/cards/disk/ataglance?a=b`. */
-export function routeOf(server: string, kind: string, part?: 'assistant' | 'ataglance' | 'data'): string {
+export function routeOf(server: string, kind: string, part?: CardPart): string {
   const url = new URL(server);
   url.pathname = [url.pathname.replace(/\/+$/, ''), kind, ...(part ? [part] : [])].join('/');
   return url.href;

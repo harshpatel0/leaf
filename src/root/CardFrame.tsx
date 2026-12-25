@@ -15,6 +15,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { activateCard, deactivateCard, setViewing, touchCard } from '@/root/cardActivity';
+import { createFullPage, FullPageContext } from '@/root/fullPage';
 import { isNavigating } from '@/root/widgets/gps/nav/navStore';
 import { toast } from '@/ui/toast';
 import { CARD_HOLD_CLAIM_MS, CardGestureContext, CardHoldGuardContext } from '@/root/CardGestureContext';
@@ -1016,18 +1017,18 @@ function FullscreenShell({
 
   // Listened for once per opening: the last to listen is asked first, so listening again as the card's data
   // changes would put this ahead of a sheet open on top of it.
-  const latestClose = useRef(onClose);
+  const [page] = useState(createFullPage);
   useEffect(() => {
-    latestClose.current = onClose;
+    page.closeWith(onClose);
   });
   useEffect(() => {
     if (!visible) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      latestClose.current();
+      if (!page.back()) page.close();
       return true;
     });
     return () => sub.remove();
-  }, [visible]);
+  }, [visible, page]);
 
   if (!present) return null;
 
@@ -1077,11 +1078,16 @@ function FullscreenShell({
           </View>
         ) : null}
         <KeyboardAwareScrollView
+          ref={(view) => page.scrollWith(view ? (y) => view.scrollTo({ y, animated: false }) : null)}
+          onScroll={({ nativeEvent: { contentOffset, layoutMeasurement, contentSize } }) => page.scrolled(contentOffset.y, layoutMeasurement.height, contentSize.height)}
+          scrollEventThrottle={100}
           bottomOffset={24}
           contentContainerStyle={[styles.fullContent, !showClose && styles.fullContentTop]}
           keyboardShouldPersistTaps="handled"
         >
-          <OnCardContext.Provider value>{children}</OnCardContext.Provider>
+          <FullPageContext.Provider value={page}>
+            <OnCardContext.Provider value>{children}</OnCardContext.Provider>
+          </FullPageContext.Provider>
         </KeyboardAwareScrollView>
       </SafeAreaView>
       )}

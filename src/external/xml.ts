@@ -12,6 +12,8 @@ export interface XmlElement {
   children: XmlElement[];
   /** The text directly inside it. A line break in the file counts as a space; `&#10;` is a real one. */
   text: string;
+  /** That text and its children, in the order they came: for text with words picked out in it. */
+  content: (string | XmlElement)[];
   /** The line it starts on. */
   line: number;
 }
@@ -77,7 +79,11 @@ export function parseXml(input: string): XmlElement {
   let counted = 0;
 
   const addText = (text: string) => {
-    if (open.length > 0) open[open.length - 1].text += text;
+    const inside = open.at(-1);
+    if (inside) {
+      inside.text += text;
+      if (text) inside.content.push(text);
+    }
     else if (text.trim()) fail(root ? 'There’s something after the end' : 'It isn’t XML');
   };
 
@@ -122,7 +128,7 @@ export function parseXml(input: string): XmlElement {
       if (count > MAX_ELEMENTS) fail('It has too many elements', start);
       if (open.length >= MAX_DEPTH) fail('Its elements are nested too deep', start);
       for (; counted < start; counted++) if (source[counted] === '\n') line += 1;
-      const element: XmlElement = { name, attributes: new Map(), children: [], text: '', line };
+      const element: XmlElement = { name, attributes: new Map(), children: [], text: '', content: [], line };
       for (;;) {
         const space = match(SPACE);
         if (source[at] === '>' || source.startsWith('/>', at)) break;
@@ -141,8 +147,11 @@ export function parseXml(input: string): XmlElement {
         if (element.attributes.has(key)) fail(`<${name}> has ${key} twice`, from);
         element.attributes.set(key, decode(raw.replace(/[\t\r\n]+/g, ' '), from));
       }
-      if (open.length > 0) open[open.length - 1].children.push(element);
-      else root = element;
+      const parent = open.at(-1);
+      if (parent) {
+        parent.children.push(element);
+        parent.content.push(element);
+      } else root = element;
       if (source[at] === '/') at += 2;
       else {
         at += 1;

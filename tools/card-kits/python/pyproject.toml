@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "leafcards"
-version = "0.2.0"
+version = "3.0.0"
 description = "Make cards for the Leaf launcher in Python, without writing any XML"
 readme = "README.md"
 requires-python = ">=3.9"

@@ -1,22 +1,24 @@
-import { AppWindow, Globe, RefreshCw } from 'lucide-react-native';
-import { useEffect, useRef } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppWindow, ArrowLeft, Globe, RefreshCw } from 'lucide-react-native';
+import { useEffect, useRef, type RefObject } from 'react';
+import { ActivityIndicator, Alert, BackHandler, Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
 import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { AppIcon } from '@/external/AppIcon';
-import { answerFor, askFor, forgetAnswers, giveKey, newEvent, nextAskAt, useAnswer } from '@/external/answers';
-import { settingValue, settingValues, viewOf, type CardInfo, type SettingField, type SettingValue } from '@/external/format';
+import { answerFor, askFor, forgetAnswers, giveKey, newEvent, nextAskAt, pageKey, useAnswer } from '@/external/answers';
+import { CARDKIT, newerKit, settingValue, settingValues, viewOf, type CardInfo, type SettingField, type SettingValue } from '@/external/format';
 import { KeyField } from '@/external/KeyField';
 import { NamedIcon } from '@/external/NamedIcon';
 import { CardParts } from '@/external/Parts';
+import { closedFull, goBack, openPage, pageOf, tookFull, usePlace } from '@/external/places';
 import { remoteData, sourceIn, sourceName, sourceOf, useRemoteStore, type CardServer, type RemoteCardData, type RemoteGap } from '@/external/store';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
+import { useFullPage } from '@/root/fullPage';
 import { retireRemote } from '@/root/retireRemote';
 import { Chip, ChipRow, SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
 import { SETTLE_DELAY } from '@/root/settleDelay';
@@ -41,32 +43,35 @@ const GAP_TEXT: Record<RemoteGap, string> = {
   'no-kind': 'This card isn’t offered any more.',
   http: 'This card uses http, which is switched off in Settings → Backup & advanced.',
   off: 'This card is switched off in Settings → Cards & data.',
+  newer: 'It’s made for a newer CardKit than this Leaf has.',
   untrusted: 'The app this card comes from is switched off in Settings → Cards & data → App cards.',
 };
 
 /** Asks for a card when it's due, for as long as it can be seen (`askable`). Its pin and its copies share one answer. */
-function useAsking(cardId: string, asked: string, askable: boolean): void {
-  const state = useAnswer(cardId);
+function useAsking(cardId: string, page: string | null, asked: string, askable: boolean): void {
+  const key = pageKey(cardId, page);
+  const state = useAnswer(key);
   const justShown = useRef(false);
   useEffect(() => {
     justShown.current = askable;
   }, [askable]);
   useEffect(() => {
     if (!askable) return;
-    const at = nextAskAt(answerFor(cardId), asked, Date.now(), justShown.current);
+    const at = nextAskAt(answerFor(key), asked, Date.now(), justShown.current);
     justShown.current = false;
     if (at === null) return;
-    const timer = setTimeout(() => void askFor(cardId), Math.max(SETTLE_DELAY.remote, at - Date.now()));
+    // A page was opened by a tap, so it isn't kept waiting.
+    const timer = setTimeout(() => void askFor(cardId, page), Math.max(page === null ? SETTLE_DELAY.remote : 0, at - Date.now()));
     return () => clearTimeout(timer);
     // `state`: each answer or failure sets the next time.
-  }, [askable, asked, state, cardId]);
+  }, [askable, asked, state, cardId, page, key]);
 }
 
 /**
  * A card a server or another app describes (docs/EXTERNAL_CARDS.md): Leaf asks it for the parts, draws them, and passes taps back. It asks only
  * while the card can be seen, and where the card comes from is always written under it, which the server can't change.
  */
-function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }: WidgetBodyProps) {
+function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings, openFullscreen }: WidgetBodyProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const now = useNow();
@@ -74,13 +79,27 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
   const servers = useRemoteStore((state) => state.servers);
   const allowHttp = useRemoteStore((state) => state.allowHttp);
   const { server, info, gap } = sourceIn({ servers, allowHttp }, data);
-  const state = useAnswer(card.id);
+  const place = usePlace(card.id);
+  // Folded up or half as wide, a card shows its own look and keeps your page for when it's opened.
+  const roomy = expanded || fullscreen;
+  const page = roomy ? pageOf(place) : null;
+  const state = useAnswer(pageKey(card.id, page));
   const asked = JSON.stringify(info ? settingValues(info.settings, data.settings ?? {}) : null);
 
   const onRoot = useUiStore((s) => s.settledPage === PageId.Root);
   const appActive = useAppActive();
   const live = appActive && (fullscreen || onRoot);
-  useAsking(card.id, asked, live && !gap);
+  useAsking(card.id, page, asked, live && !gap);
+  const box = useRef<View>(null);
+  useWayBack(card.id, box, roomy && place.trail.length > 0, fullscreen);
+  usePlaceOnScreen(card.id, box, place.trail.length);
+
+  const { wantsFull } = place;
+  useEffect(() => {
+    if (!wantsFull || fullscreen) return;
+    tookFull(card.id);
+    openFullscreen?.();
+  }, [wantsFull, fullscreen, openFullscreen, card.id]);
 
   const { answer } = state;
   // Every view came in the one answer, so opening and closing the card asks for nothing.
@@ -91,8 +110,15 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
     return (
       <View style={styles.gap}>
         {header}
-        <Text style={note}>{GAP_TEXT[gap ?? 'no-server']}</Text>
-        {gap === 'off' || gap === 'http' || gap === 'untrusted' ? null : (
+        <Text style={note}>{gap === 'newer' ? `${newerKit(info?.kit ?? 0)} Updating Leaf may help.` : GAP_TEXT[gap ?? 'no-server']}</Text>
+        {gap === 'newer' && server && info ? (
+          <View style={styles.start}>
+            <SmallButton onPress={() => offerAnyway(server.id, info)}>
+              <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.medium }]}>Use it anyway</Text>
+            </SmallButton>
+          </View>
+        ) : null}
+        {gap === 'newer' || gap === 'off' || gap === 'http' || gap === 'untrusted' ? null : (
           <View style={styles.start}>
             <SmallButton onPress={() => retireRemote(card)}>
               <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.medium }]}>Remove this card</Text>
@@ -106,20 +132,32 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
 
   const again = () => {
     haptics.step();
-    void askFor(card.id, state.unsent);
+    void askFor(card.id, page, state.unsent);
   };
 
   return (
-    <View style={styles.gap}>
+    <View ref={box} style={styles.gap} collapsable={false}>
       {header}
+      {page !== null ? (
+        <Pressable onPress={() => leavePage(card.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back" style={styles.back}>
+          <ArrowLeft size={19} color={colors.text} />
+          <Text style={[styles.backText, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
+            {answer?.title ?? 'Back'}
+          </Text>
+        </Pressable>
+      ) : null}
       {body ? (
         <CardParts
+          key={page}
           body={body}
           server={server.url}
           live={live}
           sending={state.sending}
           done={state.done}
-          onEvent={(action, value, inputs) => void askFor(card.id, newEvent(action, value, inputs))}
+          place={{ cardId: card.id, page }}
+          onEvent={(action, value, inputs) => void askFor(card.id, page, newEvent(action, value, inputs))}
+          // There's no room for a page in a small card, so it goes full screen.
+          onOpen={(to, full) => openPage(card.id, to, !fullscreen && (full || !roomy))}
         />
       ) : null}
       {answer?.status === 'needs_setup' ? (
@@ -149,6 +187,67 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
       <From server={server} onRefresh={(expanded || fullscreen) && !state.failure && !state.sending ? again : undefined} />
     </View>
   );
+}
+
+/** Back from a page: to the one before, or out of the full screen if that's where it was opened from. */
+const leavePage = (cardId: string) => {
+  haptics.step();
+  goBack(cardId);
+};
+
+/** Android's Back goes back a page first: in full screen, or on Root while the card can be seen. */
+function useWayBack(cardId: string, box: RefObject<View | null>, on: boolean, fullscreen: boolean): void {
+  const fullPage = useFullPage();
+  const { from, trail, wantsFull } = usePlace(cardId);
+  // A page that was opened by going full screen: back from it leaves the full screen too.
+  const isBackOut = fullscreen && !wantsFull && from !== null && trail.length <= from;
+  useEffect(() => {
+    if (isBackOut) fullPage?.close();
+  }, [isBackOut, fullPage]);
+  useEffect(() => {
+    if (!on) return;
+    if (fullPage) return fullPage.onBack(() => goBack(cardId));
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (useUiStore.getState().settledPage !== PageId.Root) return false;
+      let seen = false;
+      // Answers before it returns.
+      box.current?.measureInWindow((_x, y, _width, height) => {
+        seen = height > 0 && y + height > 0 && y < Dimensions.get('window').height;
+      });
+      return seen && goBack(cardId);
+    });
+    return () => sub.remove();
+  }, [on, fullPage, cardId, box]);
+}
+
+/** A page starts at its top, and going back returns to where you were. */
+function usePlaceOnScreen(cardId: string, box: RefObject<View | null>, depth: number): void {
+  const fullPage = useFullPage();
+  const last = useRef(depth);
+  const left = useRef<number[]>([]);
+  useEffect(() => {
+    const before = last.current;
+    last.current = depth;
+    if (depth === before) return;
+    if (fullPage) {
+      if (depth > before) left.current[before] = fullPage.y();
+      const to = depth > before ? 0 : (left.current[depth] ?? 0);
+      // Once what it goes to has been laid out.
+      const timer = setTimeout(() => fullPage.scrollTo(to), 32);
+      return () => clearTimeout(timer);
+    }
+    box.current?.measureInWindow((_x, y, _width, height) => {
+      // Its top is out of sight, up above: bring it back.
+      if (height > 0 && y < 0 && y + height > 0) useRootStore.getState().setFocusCard(cardId);
+    });
+  }, [depth, fullPage, cardId, box]);
+}
+
+function offerAnyway(serverId: string, info: CardInfo): void {
+  Alert.alert(`Use ${info.title} anyway?`, `${newerKit(info.kit ?? 0)} Parts of it may be missing, look wrong or do nothing.`, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Use it anyway', onPress: () => useRemoteStore.getState().setNewer(serverId, info.kind, true) },
+  ]);
 }
 
 /** Where the card comes from: always there, whatever the card itself says. */
@@ -186,10 +285,10 @@ function RemotePinned({ card }: { card: RootCard; update: (patch: Record<string,
   const { answer, sending } = useAnswer(card.id);
   const onTiles = useUiStore((s) => s.settledPage === PageId.Tiles);
   const live = useAppActive() && onTiles;
-  useAsking(card.id, JSON.stringify(info ? settingValues(info.settings, data.settings ?? {}) : null), live && !gap);
+  useAsking(card.id, null, JSON.stringify(info ? settingValues(info.settings, data.settings ?? {}) : null), live && !gap);
   const pinned = gap ? null : answer?.pinned;
   const send = async (event: ReturnType<typeof newEvent>) => {
-    await askFor(card.id, event);
+    await askFor(card.id, null, event);
     if (answerFor(card.id).unsent?.id === event.id) toast('That didn’t go through. The card on Root can try it again.');
   };
   return (
@@ -208,7 +307,7 @@ function RemotePinned({ card }: { card: RootCard; update: (patch: Record<string,
         </Text>
         <View style={styles.pinParts}>
           {pinned?.row && server ? (
-            <CardParts body={pinned.row} server={server.url} live={live} sending={sending} onEvent={(action, value, inputs) => void send(newEvent(action, value, inputs))} />
+            <CardParts body={pinned.row} server={server.url} live={live} sending={sending} onEvent={(action, value, inputs) => void send(newEvent(action, value, inputs))} onOpen={(page) => (openPage(card.id, page, true), touchPinned(card.id))} />
           ) : (
             <Text style={[styles.pinText, slim && styles.pinTextSlim, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
               {gap ? GAP_TEXT[gap] : (answer?.summary ?? (server ? sourceName(server) : ''))}
@@ -233,7 +332,7 @@ function RemoteSettings({ card, update }: WidgetSettingsProps) {
   const data = remoteData(card);
   const servers = useRemoteStore((state) => state.servers);
   const allowHttp = useRemoteStore((state) => state.allowHttp);
-  const { server, info } = sourceIn({ servers, allowHttp }, data);
+  const { server, info, gap } = sourceIn({ servers, allowHttp }, data);
   const saved = data.settings ?? {};
   // One for each thing it can do, its blanks as dots (“turn on the … lights”).
   const phrases = (info && server?.actions[info.kind]) ? server.actions[info.kind].map((action) => action.phrases[0].replace(/\{\w+\}/g, '…')) : [];
@@ -246,6 +345,12 @@ function RemoteSettings({ card, update }: WidgetSettingsProps) {
           {field.help ? <Text style={[styles.help, { color: colors.textFaint, fontFamily: fonts.regular }]}>{field.help}</Text> : null}
         </View>
       ))}
+      {server && info && (info.kit ?? 1) > CARDKIT ? (
+        <>
+          <Field field={{ ...SWITCH, key: 'newer', label: 'Use it anyway' }} value={gap !== 'newer'} onChange={(on) => (on ? offerAnyway(server.id, info) : useRemoteStore.getState().setNewer(server.id, info.kind, false))} />
+          <Text style={[styles.help, { color: colors.textFaint, fontFamily: fonts.regular }]}>{newerKit(info.kit ?? 0)}</Text>
+        </>
+      ) : null}
       {info?.glance ? (
         <Field field={{ ...SWITCH, key: 'glance', label: 'Show in At a Glance' }} value={data.glance !== false} onChange={(on) => update({ glance: on })} />
       ) : null}
@@ -341,6 +446,7 @@ export const remoteWidget: WidgetDefinition = {
   // Its settings are for one server's card: they'd mean nothing to the next remote card added.
   archive: () => null,
   onRemove: (card: RootCard) => forgetAnswers(card.id),
+  onFullscreenClose: (card: RootCard) => closedFull(card.id),
   polls: true,
   hiddenFromPicker: true,
 };
@@ -359,6 +465,8 @@ const styles = StyleSheet.create({
   pinTextSlim: { fontSize: 12 },
   pinBar: { position: 'absolute', left: 0, bottom: 0, height: 3 },
   start: { alignSelf: 'flex-start' },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2 },
+  backText: { flex: 1, fontSize: 15 },
   fill: { flex: 1 },
   note: { fontSize: 13, lineHeight: 18 },
   help: { fontSize: 12, lineHeight: 16, paddingBottom: 10 },

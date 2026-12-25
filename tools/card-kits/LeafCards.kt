@@ -27,11 +27,25 @@ import org.json.JSONObject
 
 // ---------------------------------------------------------------- writing it down
 
+/** The CardKit version this makes cards for. A Leaf with an older one keeps them off until the person using it says otherwise. */
+const val CARDKIT = 3
+
 class Element(private val tag: String, private val fields: List<Pair<String, Any?>> = emptyList(), private val children: List<Any?> = emptyList()) {
+  /** The same, with one field changed (or left out). */
+  internal fun with(field: String, value: Any?) = Element(tag, listOf(field to value) + fields.filter { it.first != field }, children)
+  internal fun named(name: String) = Element(tag, listOf("name" to name) + fields.filter { it.first != "version" }, children)
+
   override fun toString(): String {
     val written = fields.filter { it.second != null }.joinToString("") { (key, value) -> " $key=\"${escape(value)}\"" }
-    val inside = children.filterNotNull().joinToString("") { if (it is Element) it.toString() else escape(it) }
+    val inside = write(children)
     return if (inside.isEmpty()) "<$tag$written/>" else "<$tag$written>$inside</$tag>"
+  }
+
+  private fun write(child: Any?): String = when (child) {
+    null -> ""
+    is Element -> child.toString()
+    is Iterable<*> -> child.joinToString("") { write(it) }
+    else -> escape(child)
   }
 
   private fun escape(value: Any?): String = buildString {
@@ -58,7 +72,7 @@ class Element(private val tag: String, private val fields: List<Pair<String, Any
 
 /** Names in the XML are these in lower case. */
 enum class Tone { Normal, Muted, Accent, Good, Warning, Bad }
-enum class Style { Body, Big, Title, Small, Mono }
+enum class Style { Body, Big, Title, Small, Mono, Quote }
 enum class Size { Small, Medium, Large }
 enum class Gap { None, Small, Medium, Large }
 enum class Align { Start, Centre, End, Spread }
@@ -71,7 +85,21 @@ private val Enum<*>.xml get() = name.lowercase()
 
 @DslMarker annotation class LeafDsl
 
-/** What goes in a view, a row, a box… `action` is your own name for a tap, and `value` anything to go with it. */
+/** Words in a `text` that look different: `text(words("Read ", bold("this"), " first"))`. */
+fun words(vararg pieces: Any): Any = pieces.toList()
+fun bold(vararg words: Any): Any = Element("b", children = words.toList())
+fun italic(vararg words: Any): Any = Element("i", children = words.toList())
+fun strike(vararg words: Any): Any = Element("s", children = words.toList())
+fun code(vararg words: Any): Any = Element("code", children = words.toList())
+/** A link to a web page. */
+fun linkTo(url: String, vararg words: Any): Any = Element("a", listOf("url" to url), words.toList())
+/** A link to one of the card's own pages. */
+fun linkToPage(page: String, vararg words: Any): Any = Element("a", listOf("open" to page), words.toList())
+
+/**
+ * What goes in a view, a row, a box… `action` is your own name for a tap, and `value` anything to go with it. Or `open`: one of the
+ * card's pages, "story/12", which Leaf opens itself. `fullscreen`: give the card the whole screen.
+ */
 @LeafDsl
 class Parts {
   internal val made = mutableListOf<Any?>()
@@ -84,13 +112,14 @@ class Parts {
     add("text", "style" to style?.xml, "tone" to tone?.xml, "bold" to bold, "strike" to strike, "align" to align?.xml, "lines" to lines, "grow" to grow, children = listOf(words))
   fun icon(name: String, size: Size? = null, tone: Tone? = null) = add("icon", "name" to name, "size" to size?.xml, "tone" to tone?.xml)
   fun badge(words: String, tone: Tone? = null) = add("badge", "tone" to tone?.xml, children = listOf(words))
-  fun row(gap: Gap? = null, align: Align? = null, wrap: Boolean? = null, action: String? = null, value: Any? = null, grow: Boolean? = null, parts: Parts.() -> Unit) =
-    add("row", "gap" to gap?.xml, "align" to align?.xml, "wrap" to wrap, "action" to action, "value" to value, "grow" to grow, children = Parts().apply(parts).made)
-  fun column(gap: Gap? = null, align: Align? = null, action: String? = null, value: Any? = null, grow: Boolean? = null, parts: Parts.() -> Unit) =
-    add("column", "gap" to gap?.xml, "align" to align?.xml, "action" to action, "value" to value, "grow" to grow, children = Parts().apply(parts).made)
+  /** [scroll]: swiped along, with [size] the width of the boxes, columns and pictures in it. */
+  fun row(gap: Gap? = null, align: Align? = null, wrap: Boolean? = null, scroll: Boolean? = null, size: Size? = null, action: String? = null, value: Any? = null, open: String? = null, fullscreen: Boolean? = null, grow: Boolean? = null, parts: Parts.() -> Unit) =
+    add("row", "gap" to gap?.xml, "align" to align?.xml, "wrap" to wrap, "scroll" to scroll, "size" to size?.xml, "action" to action, "value" to value, "open" to open, "fullscreen" to fullscreen, "grow" to grow, children = Parts().apply(parts).made)
+  fun column(gap: Gap? = null, align: Align? = null, action: String? = null, value: Any? = null, open: String? = null, fullscreen: Boolean? = null, grow: Boolean? = null, parts: Parts.() -> Unit) =
+    add("column", "gap" to gap?.xml, "align" to align?.xml, "action" to action, "value" to value, "open" to open, "fullscreen" to fullscreen, "grow" to grow, children = Parts().apply(parts).made)
   fun grid(columns: Int = 2, gap: Gap? = null, parts: Parts.() -> Unit) = add("grid", "columns" to columns, "gap" to gap?.xml, children = Parts().apply(parts).made)
-  fun box(tone: Tone? = null, action: String? = null, value: Any? = null, parts: Parts.() -> Unit) =
-    add("box", "tone" to tone?.xml, "action" to action, "value" to value, children = Parts().apply(parts).made)
+  fun box(tone: Tone? = null, action: String? = null, value: Any? = null, open: String? = null, fullscreen: Boolean? = null, parts: Parts.() -> Unit) =
+    add("box", "tone" to tone?.xml, "action" to action, "value" to value, "open" to open, "fullscreen" to fullscreen, children = Parts().apply(parts).made)
   fun stat(label: String, value: Any, change: String? = null, tone: Tone? = null, icon: String? = null) =
     add("stat", "label" to label, "value" to value, "change" to change, "tone" to tone?.xml, "icon" to icon)
   /** [value]: 0 to 1. */
@@ -103,21 +132,26 @@ class Parts {
   /** [at]: milliseconds since 1970. */
   fun time(at: Long, show: Show? = null, style: Style? = null, tone: Tone? = null) = add("time", "at" to at, "show" to show?.xml, "style" to style?.xml, "tone" to tone?.xml)
   /** [src]: a `content://` address in your own app. */
-  fun image(src: String, alt: String, srcDark: String? = null, shape: Shape? = null, ratio: Number? = null, action: String? = null, value: Any? = null) =
-    add("image", "src" to src, "srcDark" to srcDark, "alt" to alt, "shape" to shape?.xml, "ratio" to ratio, "action" to action, "value" to value)
-  fun list(items: Items.() -> Unit) = add("list", children = Items().apply(items).made)
+  fun image(src: String, alt: String, srcDark: String? = null, caption: String? = null, shape: Shape? = null, ratio: Number? = null, action: String? = null, value: Any? = null, open: String? = null, fullscreen: Boolean? = null) =
+    add("image", "src" to src, "srcDark" to srcDark, "alt" to alt, "caption" to caption, "shape" to shape?.xml, "ratio" to ratio, "action" to action, "value" to value, "open" to open, "fullscreen" to fullscreen)
+  /** [more]: it goes on from there (`moreOf`), and needs an [id]. [stories]: like headlines. */
+  fun list(id: String? = null, more: Any? = null, stories: Boolean = false, items: Items.() -> Unit) =
+    add("list", "id" to id, "more" to more, "look" to if (stories) "stories" else null, children = Items().apply(items).made)
   fun button(label: String, action: String, value: Any? = null, icon: String? = null, kind: ButtonKind? = null, confirm: String? = null) =
     add("button", "action" to action, "value" to value, "icon" to icon, "kind" to kind?.xml, "confirm" to confirm, children = listOf(label))
+  /** A button Leaf sees to itself: open one of the card's pages, go full screen, copy or share. */
+  fun does(label: String, open: String? = null, fullscreen: Boolean? = null, copy: String? = null, share: String? = null, icon: String? = null, kind: ButtonKind? = null) =
+    add("button", "open" to open, "fullscreen" to fullscreen, "copy" to copy, "share" to share, "icon" to icon, "kind" to kind?.xml, children = listOf(label))
   fun switch(label: String, action: String, on: Boolean) = add("switch", "action" to action, "on" to on, children = listOf(label))
   /** [options]: each value, and what it's called. */
-  fun choice(action: String, options: Map<String, String>, value: String?, label: String? = null) = add("choice", "action" to action, "value" to value, "label" to label, children = optionsOf(options))
+  fun choice(action: String, options: Map<String, String>, value: String?, label: String? = null, scroll: Boolean? = null) = add("choice", "action" to action, "value" to value, "label" to label, "scroll" to scroll, children = optionsOf(options))
   fun slider(label: String, action: String, value: Number, min: Number = 0, max: Number = 100, step: Number? = null, unit: String? = null) =
     add("slider", "action" to action, "value" to value, "min" to min, "max" to max, "step" to step, "unit" to unit, children = listOf(label))
   fun stepper(label: String, action: String, value: Number, min: Number? = null, max: Number? = null, step: Number? = null, unit: String? = null) =
     add("stepper", "action" to action, "value" to value, "min" to min, "max" to max, "step" to step, "unit" to unit, children = listOf(label))
   /** Somewhere to type. What's typed comes back in `ask.inputs[id]`. */
-  fun input(id: String, label: String? = null, placeholder: String? = null, value: String? = null, action: String? = null, keyboard: Keyboard? = null, lines: Int? = null, grow: Boolean? = null) =
-    add("input", "id" to id, "label" to label, "placeholder" to placeholder, "value" to value, "action" to action, "keyboard" to keyboard?.xml, "lines" to lines, "grow" to grow)
+  fun input(id: String, label: String? = null, placeholder: String? = null, value: String? = null, action: String? = null, keyboard: Keyboard? = null, lines: Int? = null, paste: Boolean? = null, grow: Boolean? = null) =
+    add("input", "id" to id, "paste" to paste, "label" to label, "placeholder" to placeholder, "value" to value, "action" to action, "keyboard" to keyboard?.xml, "lines" to lines, "grow" to grow)
   fun link(words: String, url: String) = add("link", "url" to url, children = listOf(words))
   fun divider() = add("divider")
 }
@@ -126,8 +160,8 @@ class Parts {
 class Items {
   internal val made = mutableListOf<Any?>()
 
-  fun item(title: String, detail: String? = null, trailing: String? = null, icon: String? = null, image: String? = null, checked: Boolean? = null, progress: Number? = null, badge: String? = null, tone: Tone? = null, action: String? = null, value: Any? = null) {
-    val fields = listOf("detail" to detail, "trailing" to trailing, "icon" to icon, "image" to image, "checked" to checked, "progress" to progress, "badge" to badge, "tone" to tone?.xml, "action" to action, "value" to value)
+  fun item(title: String, detail: String? = null, trailing: String? = null, icon: String? = null, image: String? = null, checked: Boolean? = null, progress: Number? = null, badge: String? = null, tone: Tone? = null, action: String? = null, value: Any? = null, open: String? = null, fullscreen: Boolean? = null) {
+    val fields = listOf("detail" to detail, "trailing" to trailing, "icon" to icon, "image" to image, "checked" to checked, "progress" to progress, "badge" to badge, "tone" to tone?.xml, "action" to action, "value" to value, "open" to open, "fullscreen" to fullscreen)
     made += Element("item", fields, listOf(title))
   }
 }
@@ -148,16 +182,24 @@ class Views {
   fun fullscreen(parts: Parts.() -> Unit) = add("fullscreen", parts)
 }
 
-private fun cardOf(children: List<Any?>, summary: String?, title: String?, message: String?, refreshAfter: Int?, status: Status?, state: String?) =
-  Element("card", listOf("version" to 1, "title" to title, "summary" to summary, "message" to message, "refreshAfter" to refreshAfter, "status" to status?.xml), listOf(state?.let { Element("state", children = listOf(it)) }) + children)
+private fun cardOf(children: List<Any?>, summary: String?, title: String?, message: String?, refreshAfter: Int?, status: Status?, state: String?, pages: Map<String, Element>, go: String?) =
+  Element("card", listOf("version" to CARDKIT, "go" to go, "title" to title, "summary" to summary, "message" to message, "refreshAfter" to refreshAfter, "status" to status?.xml), listOf(state?.let { Element("state", children = listOf(it)) }) + pages.map { (name, page) -> page.named(name) } + children)
 
-/** A card that looks the same in every view. [message]: a short toast after a tap. [state]: handed back next time. */
-fun card(summary: String? = null, title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, parts: Parts.() -> Unit) =
-  cardOf(Parts().apply(parts).made, summary, title, message, refreshAfter, status, state)
+/** A card that looks the same in every view. [message]: a short toast after a tap. [state]: handed back next time.
+ * [pages]: up to 10 to send along, so they open at once. [go]: where to go after a tap: "back", "start" or a page. */
+fun card(summary: String? = null, title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, pages: Map<String, Element> = emptyMap(), go: String? = null, parts: Parts.() -> Unit) =
+  cardOf(Parts().apply(parts).made, summary, title, message, refreshAfter, status, state, pages, go)
 
 /** A card with a look for each view. */
-fun cardWithViews(summary: String? = null, title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, views: Views.() -> Unit) =
-  cardOf(Views().apply(views).made, summary, title, message, refreshAfter, status, state)
+fun cardWithViews(summary: String? = null, title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, pages: Map<String, Element> = emptyMap(), go: String? = null, views: Views.() -> Unit) =
+  cardOf(Views().apply(views).made, summary, title, message, refreshAfter, status, state, pages, go)
+
+/** One of the card's pages. [title] goes next to Back. [state] replaces the card's. */
+fun page(title: String? = null, message: String? = null, refreshAfter: Int? = null, status: Status? = null, state: String? = null, go: String? = null, parts: Parts.() -> Unit) =
+  Element("page", listOf("version" to CARDKIT, "title" to title, "message" to message, "refreshAfter" to refreshAfter, "status" to status?.xml, "go" to go), listOf(state?.let { Element("state", children = listOf(it)) }) + Parts().apply(parts).made)
+
+/** What comes next in a list. [next]: where to go on from after this; null at the end. */
+fun moreItems(next: Any? = null, items: Items.() -> Unit) = Element("more", listOf("version" to CARDKIT, "next" to next), Items().apply(items).made)
 
 // ---------------------------------------------------------------- settings, At a Glance, Leaf Assistant
 
@@ -170,8 +212,8 @@ object Setting {
   fun choice(key: String, label: String, options: Map<String, String>, start: String? = null, help: String? = null) = of("choice", key, label, start, help, options = optionsOf(options))
 }
 
-fun glanceItem(id: String, title: String, words: String? = null, icon: String? = null, at: Long? = null, until: Long? = null, button: String? = null, action: String? = null, value: Any? = null) =
-  Element("item", listOf("id" to id, "title" to title, "icon" to icon, "at" to at, "until" to until, "button" to button, "action" to action, "value" to value), listOf(words))
+fun glanceItem(id: String, title: String, words: String? = null, icon: String? = null, at: Long? = null, until: Long? = null, button: String? = null, action: String? = null, value: Any? = null, open: String? = null) =
+  Element("item", listOf("open" to open, "id" to id, "title" to title, "icon" to icon, "at" to at, "until" to until, "button" to button, "action" to action, "value" to value), listOf(words))
 
 /** Something you keep, for Leaf's Settings → Card data. [size]: bytes, if you know. [clearable] false: it can't be erased from Leaf. */
 class Stored(val id: String, val title: String, val detail: String? = null, val size: Long? = null, val clearable: Boolean = true)
@@ -186,8 +228,8 @@ class LeafCard(val kind: String, val title: String, val icon: String? = null, va
 
 // ---------------------------------------------------------------- answering Leaf
 
-/** What Leaf sent. [action] is null unless something was tapped (or said). */
-class Ask(val action: String?, val value: Any?, val inputs: Map<String, String>, private val settings: JSONObject, val state: String?) {
+/** What Leaf sent. [action] is null unless something was tapped (or said). [cardkit]: the CardKit version that Leaf has. */
+class Ask(val cardkit: Int, val action: String?, val value: Any?, val inputs: Map<String, String>, private val settings: JSONObject, val state: String?) {
   fun text(setting: String, otherwise: String = ""): String = settings.optString(setting, otherwise)
   fun number(setting: String, otherwise: Double = 0.0): Double = settings.optDouble(setting, otherwise)
   fun isOn(setting: String, otherwise: Boolean = false): Boolean = settings.optBoolean(setting, otherwise)
@@ -211,6 +253,15 @@ abstract class LeafCardProvider : ContentProvider() {
    */
   open val onlyLeaf = false
 
+  /** One of the card's pages: "story/12" is [name] "story" and [id] "12". Null: there's no such page. */
+  open fun drawPage(kind: String, name: String, id: String, ask: Ask): Element? = null
+
+  /** What comes next in a list, from its `more` or the last `next`. Return `moreItems(next) { … }`. */
+  open fun moreOf(kind: String, list: String, from: String, ask: Ask): Element? = null
+
+  /** The CardKit your cards need. Lower it if you've used nothing newer, and a Leaf that has that one keeps them on. */
+  open val cardkit = CARDKIT
+
   /** What's worth a glance, usually nothing. For cards with `glance = true`. */
   open fun glance(kind: String, ask: Ask): List<Element> = emptyList()
 
@@ -220,7 +271,7 @@ abstract class LeafCardProvider : ContentProvider() {
   override fun call(method: String, path: String?, extras: Bundle?): Bundle? {
     if (method != "leaf" || (onlyLeaf && !isLeaf())) return null
     val xml = answer(path.orEmpty(), JSONObject(extras?.getString("json") ?: "{}")) ?: return null
-    return Bundle().apply { putString("xml", xml.toString()) }
+    return Bundle().apply { putString("xml", xml.with("version", cardkit).toString()) }
   }
 
   private fun answer(path: String, sent: JSONObject): Element? {
@@ -233,6 +284,7 @@ abstract class LeafCardProvider : ContentProvider() {
     val again = id.isNotEmpty() && isRepeat(id)
     val typed = event?.optJSONObject("inputs") ?: sent.optJSONObject("inputs") ?: JSONObject()
     val ask = Ask(
+      cardkit = sent.optInt("version", 1),
       action = if (again) null else (event ?: sent).optString("action").ifEmpty { null },
       value = event?.opt("value")?.takeIf { it != JSONObject.NULL },
       inputs = typed.keys().asSequence().associateWith { typed.optString(it) },
@@ -250,6 +302,11 @@ abstract class LeafCardProvider : ContentProvider() {
   private fun part(card: LeafCard, part: String, sent: JSONObject, ask: Ask): Element? =
     when (part) {
       "" -> draw(card.kind, ask)
+      "page" -> {
+        val page = sent.optString("page")
+        drawPage(card.kind, page.substringBefore('/'), page.substringAfter('/', ""), ask) ?: page(status = Status.Error, message = "This page isn’t there any more.") {}
+      }
+      "more" -> moreOf(card.kind, sent.optString("list"), sent.optString("from"), ask)
       "ataglance" -> Element("ataglance", listOf("version" to 1), glance(card.kind, ask))
       "data" -> {
         val ids = sent.optJSONArray("clear")

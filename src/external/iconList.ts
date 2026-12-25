@@ -8,7 +8,7 @@ export const iconList = [
   'laptop', 'leaf', 'lightbulb', 'lightning', 'link', 'list', 'lock', 'lock-open', 'mail', 'map', 'map-pin', 'message', 'mic', 'minus', 'monitor', 'moon', 'music',
   'mute', 'navigation', 'newspaper', 'package', 'paint', 'parking', 'pause', 'percent', 'phone', 'pie', 'piggy', 'pill', 'pizza', 'plane', 'play', 'plug', 'plus',
   'power', 'printer', 'question', 'radio', 'rain', 'receipt', 'recycle', 'refresh', 'repeat', 'router', 'ruler', 'scale', 'school', 'scissors', 'search', 'send',
-  'server', 'settings', 'shield', 'ship', 'shopping-cart', 'signal', 'skip', 'smartphone', 'smile', 'snow', 'snowflake', 'sofa', 'sparkles', 'speaker', 'star',
+  'server', 'settings', 'share', 'shield', 'ship', 'shopping-cart', 'signal', 'skip', 'smartphone', 'smile', 'snow', 'snowflake', 'sofa', 'sparkles', 'speaker', 'star',
   'stethoscope', 'store', 'sun', 'sunrise', 'sunset', 'tag', 'target', 'terminal', 'thermometer', 'thumbs', 'ticket', 'timer', 'train', 'trash', 'tree',
   'trending-down', 'trending-up', 'trophy', 'truck', 'tv', 'umbrella', 'upload', 'user', 'users', 'utensils', 'video', 'volume', 'wallet', 'warning', 'watch',
   'wifi', 'wifi-off', 'wind', 'wrench', 'x', 'zap',

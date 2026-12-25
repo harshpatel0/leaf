@@ -8,7 +8,11 @@ import { parseXml, XmlError, type XmlElement } from './xml';
  *
  * No imports but the XML reader and the phrases: this file is the contract, and can be run on its own against a server's answers.
  */
-export const FORMAT_VERSION = 1;
+/**
+ * The CardKit version: what cards can be made of, counted apart from Leaf's own version. Goes up when something is added that a card
+ * could need. 1: the first cards. 2: access keys and stored data. 3: pages, lists that go on, text with links, rows that scroll.
+ */
+export const CARDKIT = 3;
 
 export const LIMITS = {
   answerBytes: 256 * 1024,
@@ -16,7 +20,11 @@ export const LIMITS = {
   /** In each view. */
   parts: 200,
   depth: 8,
-  images: 20,
+  images: 40,
+  /** Sent along with a card. */
+  pages: 10,
+  /** In a list, with everything loaded as it was scrolled. */
+  listItems: 500,
   text: 2_000,
   state: 4_096,
   cards: 20,
@@ -37,6 +45,15 @@ export const LIMITS = {
 /** What went wrong with an answer, in words for the person looking at the card (or writing the server). */
 export class FormatError extends Error {}
 
+/** It's made for a newer CardKit than this Leaf has. */
+export class NewerKitError extends FormatError {
+  constructor(readonly kit: number) {
+    super(newerKit(kit));
+  }
+}
+
+export const newerKit = (kit: number): string => `This card is made for CardKit ${kit}, and this Leaf has CardKit ${CARDKIT}.`;
+
 // ------------------------------------------------------------------ what Leaf sends
 
 export type SettingValue = string | number | boolean;
@@ -51,6 +68,7 @@ export interface CardEvent {
 }
 
 interface Request {
+  /** The CardKit this Leaf has, so a source can keep to it. */
   version: number;
   locale: string;
 }
@@ -77,6 +95,22 @@ interface AboutCard extends Request, CardContext {
 export interface CardRequest extends AboutCard {
   ask: 'render' | 'event';
   event?: CardEvent;
+}
+
+/** To `/{kind}/page`: one of its pages, or a tap on it. */
+export interface PageRequest extends AboutCard {
+  ask: 'page' | 'event';
+  page: string;
+  event?: CardEvent;
+}
+
+/** To `/{kind}/more`: what comes next in a list, from the `more` it ended with. */
+export interface MoreRequest extends AboutCard {
+  ask: 'more';
+  /** The page the list is on; null: the card itself. */
+  page: string | null;
+  list: string;
+  from: string;
 }
 
 /** To `/{kind}/ataglance`: what's worth a glance, or a tap on one of its buttons. */
@@ -130,6 +164,8 @@ export type SettingField =
 /** One card a server offers. */
 export interface CardInfo {
   kind: string;
+  /** The CardKit it's made for (none: saved before they were counted). */
+  kit?: number;
   title: string;
   icon: string | null;
   about: string | null;
@@ -138,8 +174,6 @@ export interface CardInfo {
   glance: boolean;
   /** It answers Leaf Assistant (`/{kind}/assistant`). */
   assistant: boolean;
-  /** It's only for people the server has given an access key. */
-  login: boolean;
   /** It says what it keeps, and can clear it (`/{kind}/data`). */
   stores: boolean;
   settings: SettingField[];
@@ -170,7 +204,9 @@ export interface GlanceEntry {
   at: number | null;
   /** Gone by itself after this. */
   until: number | null;
-  button: { label: string; tap: Tap } | null;
+  button: { label: string; tap: ActionTap } | null;
+  /** The card's page that tapping it opens; null: just the card. */
+  open: string | null;
 }
 
 export interface GlanceAnswer {
@@ -195,7 +231,7 @@ export interface AssistantReply {
   lines: string[];
 }
 
-const STYLES = ['body', 'big', 'title', 'small', 'mono'] as const;
+const STYLES = ['body', 'big', 'title', 'small', 'mono', 'quote'] as const;
 const TONES = ['normal', 'muted', 'accent', 'good', 'warning', 'bad'] as const;
 const GAPS = ['small', 'none', 'medium', 'large'] as const;
 const ALIGNS = ['start', 'centre', 'end', 'spread'] as const;
@@ -203,6 +239,7 @@ const SIZES = ['medium', 'small', 'large'] as const;
 const SHAPES = ['card', 'round', 'plain'] as const;
 const KINDS = ['plain', 'main', 'danger'] as const;
 const TEXT_ALIGNS = ['start', 'centre', 'end'] as const;
+const LOOKS = ['plain', 'stories'] as const;
 const CHARTS = ['line', 'bars'] as const;
 const SHOWS = ['countdown', 'ago', 'clock'] as const;
 
@@ -212,10 +249,36 @@ export type Gap = (typeof GAPS)[number];
 export type Align = (typeof ALIGNS)[number];
 export type Size = (typeof SIZES)[number];
 
-/** What a tap sends back. */
+/** What a tap does: tells the source (`action`), or something Leaf does by itself. */
 export interface Tap {
-  action: string;
+  action: string | null;
   value: SettingValue | null;
+  /** A page of the card to open. */
+  open?: string;
+  /** Give the card the whole screen, with the page if there is one. */
+  full?: boolean;
+  copy?: string;
+  share?: string;
+}
+/** One that always tells the source. */
+export type ActionTap = Tap & { action: string };
+
+/** Words in a text that look different, or go somewhere. */
+export interface Span {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  strike?: boolean;
+  code?: boolean;
+  url?: string;
+  open?: string;
+}
+
+/** Where a list goes on. */
+export interface ItemsAnswer {
+  items: ListItem[];
+  /** Asked for from here next; null: that's all of it. */
+  next: string | null;
 }
 
 export interface ListItem {
@@ -243,22 +306,22 @@ interface PartBase {
 export type Part = PartBase &
   (
     | { type: 'column'; children: Part[]; gap: Gap; align: Align; tap: Tap | null }
-    | { type: 'row'; children: Part[]; gap: Gap; align: Align; wrap: boolean; tap: Tap | null }
+    | { type: 'row'; children: Part[]; gap: Gap; align: Align; wrap: boolean; scroll: boolean; size: Size; tap: Tap | null }
     | { type: 'grid'; children: Part[]; gap: Gap; columns: number }
     | { type: 'box'; children: Part[]; tone: Tone; tap: Tap | null }
-    | { type: 'text'; text: string; style: TextStyleName; tone: Tone; lines: number | null; bold: boolean; strike: boolean; align: (typeof TEXT_ALIGNS)[number] }
+    | { type: 'text'; text: string; spans: Span[] | null; style: TextStyleName; tone: Tone; lines: number | null; bold: boolean; strike: boolean; align: (typeof TEXT_ALIGNS)[number] }
     | { type: 'badge'; text: string; tone: Tone }
     | { type: 'stat'; label: string; value: string; change: string | null; icon: string | null; tone: Tone }
     | { type: 'chart'; chart: (typeof CHARTS)[number]; values: number[]; labels: string[]; min: number; max: number; size: Size; tone: Tone; alt: string | null }
     | { type: 'ring'; value: number; text: string | null; label: string | null; size: Size; tone: Tone }
     | { type: 'icon'; name: string; size: Size; tone: Tone }
-    | { type: 'image'; src: string; srcDark: string | null; alt: string; shape: (typeof SHAPES)[number]; ratio: number; tap: Tap | null }
-    | { type: 'list'; items: ListItem[] }
+    | { type: 'image'; src: string; srcDark: string | null; alt: string; caption: string | null; shape: (typeof SHAPES)[number]; ratio: number; tap: Tap | null }
+    | { type: 'list'; items: ListItem[]; look: (typeof LOOKS)[number]; id: string | null; more: string | null }
     | { type: 'button'; text: string; icon: string | null; kind: (typeof KINDS)[number]; tap: Tap; confirm: string | null }
     | { type: 'link'; text: string; url: string }
-    | { type: 'input'; id: string; label: string | null; placeholder: string; value: string; keyboard: Keyboard; lines: number; tap: Tap | null }
-    | { type: 'switch'; label: string; on: boolean; tap: Tap }
-    | { type: 'choice'; label: string | null; options: { value: string; label: string }[]; chosen: string | null; action: string }
+    | { type: 'input'; id: string; label: string | null; placeholder: string; value: string; keyboard: Keyboard; lines: number; paste: boolean; tap: ActionTap | null }
+    | { type: 'switch'; label: string; on: boolean; tap: ActionTap }
+    | { type: 'choice'; label: string | null; options: { value: string; label: string }[]; chosen: string | null; action: string; scroll: boolean }
     | { type: 'slider' | 'stepper'; label: string | null; value: number; min: number; max: number; step: number; unit: string; action: string }
     | { type: 'progress'; value: number; tone: Tone }
     | { type: 'time'; at: number; show: (typeof SHOWS)[number]; style: TextStyleName; tone: Tone }
@@ -281,6 +344,10 @@ export interface CardAnswer {
   views: Partial<Record<ViewName, Part | null>>;
   /** Pinned to Tiles: one row, and how full the bar along its bottom edge is. Null: icon, title and summary. */
   pinned: { row: Part | null; fraction: number | null } | null;
+  /** Pages sent along, by name, so they open at once. A page is an answer too, with one look for every view. */
+  pages?: Record<string, CardAnswer>;
+  /** Where to go once a tap has been answered: `back`, `start`, or a page. */
+  go?: string | null;
 }
 
 /** Whose look a view borrows when it has none of its own, nearest first. */
@@ -386,9 +453,27 @@ function oneOf<T extends string>(names: readonly T[], el: XmlElement, name: stri
   return fallback;
 }
 
-function tapOf(el: XmlElement): Tap | null {
+function actionOf(el: XmlElement): ActionTap | null {
   const action = attr(el, 'action', 100);
   return action ? { action, value: raw(el, 'value') !== undefined ? (attr(el, 'value') ?? '') : null } : null;
+}
+
+/** "story", or "story/12": which kind of page, and which one of them. */
+const PAGE = /^[A-Za-z0-9_-]{1,60}(\/[^\n]{1,300})?$/;
+
+function pageName(el: XmlElement, name: string): string | null {
+  const page = attr(el, name);
+  if (page && !PAGE.test(page)) note(el, `“${page.slice(0, 40)}” can’t be a page’s name: use letters, digits, - and _, then a / and which one if there are several`);
+  return page && PAGE.test(page) ? page : null;
+}
+
+function tapOf(el: XmlElement): Tap | null {
+  const open = pageName(el, 'open');
+  const full = flag(el, 'fullscreen') || undefined;
+  const told = actionOf(el);
+  if (open && told) note(el, 'It has both “open” and “action”: Leaf only opens the page');
+  if (open) return { action: null, value: null, open, full };
+  return told ? { ...told, full } : full ? { action: null, value: null, full } : null;
 }
 
 /** An https address, or null: any other kind (intent:, tel:, http:) is never offered. */
@@ -396,8 +481,8 @@ function httpsUrl(raw: string | null): string | null {
   return raw && /^https:\/\/[^/?#\s@\\]+([/?#]\S*)?$/i.test(raw) ? raw : null;
 }
 
-/** The answer's outermost element, which has to be `name`. */
-function open(xml: string, name: string): XmlElement {
+/** The answer's outermost element, which has to be `name`, for a CardKit no newer than `kit`. */
+function open(xml: string, name: string, kit: number): XmlElement {
   let root: XmlElement;
   try {
     root = parseXml(xml);
@@ -406,7 +491,7 @@ function open(xml: string, name: string): XmlElement {
   }
   const version = number(root, 'version');
   if (root.name !== name || version === null) throw new FormatError('That isn’t a Leaf card.');
-  if (version > FORMAT_VERSION) throw new FormatError('This card needs a newer Leaf.');
+  if (version > kit) throw new NewerKitError(version);
   if (watching) watching.root = root;
   return root;
 }
@@ -444,7 +529,7 @@ function parseField(el: XmlElement): SettingField | null {
 const KIND = /^[A-Za-z0-9_-]+$/;
 
 export function parseDescription(xml: string): Description {
-  const root = open(xml, 'cards');
+  const root = open(xml, 'cards', Infinity);
   const list = root.children.filter((el) => el.name === 'card');
   if (list.length > LIMITS.cards) throw new FormatError(`It offers more than ${LIMITS.cards} cards.`);
   const seen = new Set<string>();
@@ -466,7 +551,7 @@ export function parseDescription(xml: string): Description {
       keys.add(field.key);
       return [field];
     });
-    return [{ kind, title, icon: attr(el, 'icon', 60), about: attr(el, 'about', 300), half: flag(el, 'half'), glance: flag(el, 'ataglance'), assistant: flag(el, 'assistant'), login: flag(el, 'login'), stores: flag(el, 'data'), settings }];
+    return [{ kind, kit: Math.max(1, number(el, 'version') ?? number(root, 'version') ?? 1), title, icon: attr(el, 'icon', 60), about: attr(el, 'about', 300), half: flag(el, 'half'), glance: flag(el, 'ataglance'), assistant: flag(el, 'assistant'), stores: flag(el, 'data'), settings }];
   });
   if (cards.length === 0) throw new FormatError('It answered, but it doesn’t offer any cards.');
   return { name: attr(root, 'name', 80), cards };
@@ -508,6 +593,80 @@ function countPart(count: Count): void {
   if (count.parts > LIMITS.parts) throw new FormatError(`One of its views has more than ${LIMITS.parts} parts.`);
 }
 
+/** The words in a text, with `<b>`, `<i>`, `<s>`, `<code>` and `<a>` inside it. */
+function parseSpans(el: XmlElement): { text: string; spans: Span[] | null } | null {
+  look(el);
+  const spans: Span[] = [];
+  let plain = true;
+  const walk = (inside: XmlElement, marks: Omit<Span, 'text'>) => {
+    for (const piece of inside.content) {
+      if (typeof piece === 'string') {
+        spans.push({ text: piece, ...marks });
+        continue;
+      }
+      plain = false;
+      look(piece);
+      switch (piece.name) {
+        case 'b':
+          walk(piece, { ...marks, bold: true });
+          break;
+        case 'i':
+          walk(piece, { ...marks, italic: true });
+          break;
+        case 's':
+          walk(piece, { ...marks, strike: true });
+          break;
+        case 'code':
+          walk(piece, { ...marks, code: true });
+          break;
+        case 'a': {
+          const open = pageName(piece, 'open');
+          const url = open ? null : httpsUrl(attr(piece, 'url'));
+          if (!open && !url) note(piece, 'This link goes nowhere: <a> needs a url that starts with https://, or a page to open');
+          walk(piece, { ...marks, ...(open ? { open } : url ? { url } : null) });
+          break;
+        }
+        default:
+          note(piece, `A text can’t have <${piece.name}> in it, so only its words are shown`);
+          walk(piece, marks);
+      }
+    }
+  };
+  walk(el, {});
+  if (spans.length > 0) {
+    spans[0].text = spans[0].text.trimStart();
+    spans[spans.length - 1].text = spans[spans.length - 1].text.trimEnd();
+  }
+  const shown = spans.filter((span) => span.text);
+  const text = checked(shown.map((span) => span.text).join(''), LIMITS.text);
+  return text?.trim() ? { text, spans: plain ? null : shown } : null;
+}
+
+function parseItems(elements: XmlElement[], count: Count): ListItem[] {
+  return elements.flatMap((item): ListItem[] => {
+    const title = item.name === 'item' && !flag(item, 'hidden') ? inside(item) : null;
+    if (!title) return [];
+    countPart(count);
+    const image = attr(item, 'image');
+    if (image) countImage(count);
+    const progress = number(item, 'progress');
+    return [
+      {
+        title,
+        detail: attr(item, 'detail'),
+        trailing: attr(item, 'trailing', 100),
+        icon: attr(item, 'icon', 60),
+        image,
+        checked: item.attributes.has('checked') ? flag(item, 'checked') : null,
+        progress: progress === null ? null : between(progress, 0, 1),
+        badge: attr(item, 'badge', 40),
+        tone: oneOf(TONES, item, 'tone'),
+        tap: tapOf(item),
+      },
+    ];
+  });
+}
+
 function parseParts(elements: XmlElement[], place: string, depth: number, count: Count): Part[] {
   const seen = new Map<string, number>();
   return elements.flatMap((child) => {
@@ -527,7 +686,7 @@ const NEEDS: Record<string, string> = {
   icon: 'a name',
   image: 'a src',
   list: 'an <item> with some text inside',
-  button: 'an action, and a label inside or an icon',
+  button: 'a label inside or an icon, and something to do: action, open, fullscreen, copy or share',
   link: 'a url that starts with https://',
   input: 'an id no other part of the view has',
   switch: 'an action and a label inside',
@@ -557,7 +716,7 @@ function parsePart(el: XmlElement, place: string, depth: number, count: Count): 
     case 'column':
       return { ...base, type: 'column', children: parseParts(el.children, place, depth + 1, count), gap: oneOf(GAPS, el, 'gap'), align: oneOf(ALIGNS, el, 'align'), tap: tapOf(el) };
     case 'row':
-      return { ...base, type: 'row', children: parseParts(el.children, place, depth + 1, count), gap: oneOf(GAPS, el, 'gap'), align: oneOf(ALIGNS, el, 'align'), wrap: flag(el, 'wrap'), tap: tapOf(el) };
+      return { ...base, type: 'row', children: parseParts(el.children, place, depth + 1, count), gap: oneOf(GAPS, el, 'gap'), align: oneOf(ALIGNS, el, 'align'), wrap: flag(el, 'wrap'), ...sideways(el), tap: tapOf(el) };
     case 'grid':
       return { ...base, type: 'grid', children: parseParts(el.children, place, depth + 1, count), gap: oneOf(GAPS, el, 'gap'), columns: between(Math.floor(number(el, 'columns') ?? 2), 1, 4) };
     case 'box':
@@ -582,7 +741,7 @@ function parsePart(el: XmlElement, place: string, depth: number, count: Count): 
     case 'choice': {
       const action = attr(el, 'action', 100);
       const options = optionsIn(el, LIMITS.options);
-      return action && options.length > 0 ? { ...base, type: 'choice', label: attr(el, 'label', 100), options, chosen: attr(el, 'value', 100), action } : null;
+      return action && options.length > 0 ? { ...base, type: 'choice', label: attr(el, 'label', 100), options, chosen: attr(el, 'value', 100), action, scroll: flag(el, 'scroll') } : null;
     }
     case 'slider':
     case 'stepper': {
@@ -595,9 +754,9 @@ function parsePart(el: XmlElement, place: string, depth: number, count: Count): 
       return { ...base, type: el.name, label: inside(el, 100), value: between(value, min, max), min, max, step: step > 0 ? step : 1, unit: attr(el, 'unit', 20) ?? '', action };
     }
     case 'text': {
-      const text = inside(el);
+      const words = parseSpans(el);
       const lines = number(el, 'lines');
-      return text ? { ...base, type: 'text', text, style: oneOf(STYLES, el, 'style'), tone, lines: lines !== null && lines >= 1 ? Math.floor(lines) : null, bold: flag(el, 'bold'), strike: flag(el, 'strike'), align: oneOf(TEXT_ALIGNS, el, 'align') } : null;
+      return words ? { ...base, type: 'text', ...words, style: oneOf(STYLES, el, 'style'), tone, lines: lines !== null && lines >= 1 ? Math.floor(lines) : null, bold: flag(el, 'bold'), strike: flag(el, 'strike'), align: oneOf(TEXT_ALIGNS, el, 'align') } : null;
     }
     case 'icon': {
       const name = attr(el, 'name', 60);
@@ -609,37 +768,21 @@ function parsePart(el: XmlElement, place: string, depth: number, count: Count): 
       countImage(count);
       const shape = oneOf(SHAPES, el, 'shape');
       const ratio = number(el, 'ratio') ?? (shape === 'round' ? 1 : 16 / 9);
-      return { ...base, type: 'image', src, srcDark: attr(el, 'srcDark'), alt: attr(el, 'alt', 300) ?? '', shape, ratio: between(ratio, 0.2, 5), tap: tapOf(el) };
+      return { ...base, type: 'image', src, srcDark: attr(el, 'srcDark'), alt: attr(el, 'alt', 300) ?? '', caption: attr(el, 'caption', 300), shape, ratio: between(ratio, 0.2, 5), tap: tapOf(el) };
     }
     case 'list': {
-      const items = el.children.flatMap((item): ListItem[] => {
-        const title = item.name === 'item' && !flag(item, 'hidden') ? inside(item) : null;
-        if (!title) return [];
-        countPart(count);
-        const image = attr(item, 'image');
-        if (image) countImage(count);
-        const progress = number(item, 'progress');
-        return [
-          {
-            title,
-            detail: attr(item, 'detail'),
-            trailing: attr(item, 'trailing', 100),
-            icon: attr(item, 'icon', 60),
-            image,
-            checked: item.attributes.has('checked') ? flag(item, 'checked') : null,
-            progress: progress === null ? null : between(progress, 0, 1),
-            badge: attr(item, 'badge', 40),
-            tone: oneOf(TONES, item, 'tone'),
-            tap: tapOf(item),
-          },
-        ];
-      });
-      return items.length > 0 ? { ...base, type: 'list', items } : null;
+      const items = parseItems(el.children, count);
+      const more = attr(el, 'more');
+      if (more && !id) note(el, 'A list with “more” needs an id too, or Leaf can’t ask for the rest');
+      return items.length > 0 ? { ...base, type: 'list', items, look: oneOf(LOOKS, el, 'look'), id, more: id ? more : null } : null;
     }
     case 'button': {
       const text = inside(el, 100);
       const icon = attr(el, 'icon', 60);
-      const tap = tapOf(el);
+      const copy = attr(el, 'copy') ?? undefined;
+      const share = attr(el, 'share') ?? undefined;
+      const told = tapOf(el);
+      const tap = copy || share ? { action: null, value: null, ...told, copy, share } : told;
       return tap && (text || icon) ? { ...base, type: 'button', text: text ?? '', icon, kind: oneOf(KINDS, el, 'kind'), tap, confirm: attr(el, 'confirm', 300) } : null;
     }
     case 'link': {
@@ -648,11 +791,11 @@ function parsePart(el: XmlElement, place: string, depth: number, count: Count): 
     }
     case 'input':
       return id
-        ? { ...base, type: 'input', id, label: attr(el, 'label', 100), placeholder: attr(el, 'placeholder', 100) ?? '', value: attr(el, 'value') ?? '', keyboard: oneOf(KEYBOARDS, el, 'keyboard'), lines: between(Math.floor(number(el, 'lines') ?? 1), 1, 8), tap: inputTap(el) }
+        ? { ...base, type: 'input', id, label: attr(el, 'label', 100), placeholder: attr(el, 'placeholder', 100) ?? '', value: attr(el, 'value') ?? '', keyboard: oneOf(KEYBOARDS, el, 'keyboard'), lines: between(Math.floor(number(el, 'lines') ?? 1), 1, 8), paste: flag(el, 'paste'), tap: inputTap(el) }
         : null;
     case 'switch': {
       const label = inside(el, 200);
-      const tap = tapOf(el);
+      const tap = actionOf(el);
       return label && tap ? { ...base, type: 'switch', label, on: flag(el, 'on'), tap } : null;
     }
     case 'progress': {
@@ -706,6 +849,12 @@ function parseChart(el: XmlElement, base: PartBase): Part | null {
   };
 }
 
+/** Only a row that scrolls gives what's in it a width: it has no edge of its own to go by. */
+function sideways(el: XmlElement): { scroll: boolean; size: Size } {
+  const scroll = flag(el, 'scroll');
+  return { scroll, size: scroll ? oneOf(SIZES, el, 'size') : 'medium' };
+}
+
 const optionsIn = (el: XmlElement, most: number) =>
   el.children.slice(0, most).flatMap((option) => {
     const value = option.name === 'option' ? (attr(option, 'value', 100) ?? inside(option, 100)) : null;
@@ -713,8 +862,8 @@ const optionsIn = (el: XmlElement, most: number) =>
   });
 
 /** An input's `value` is the text it starts with, not something to send. */
-function inputTap(el: XmlElement): Tap | null {
-  const tap = tapOf(el);
+function inputTap(el: XmlElement): ActionTap | null {
+  const tap = actionOf(el);
   return tap && { ...tap, value: null };
 }
 
@@ -746,23 +895,29 @@ function parsePinned(el: XmlElement): CardAnswer['pinned'] {
   if (small.length > LIMITS.pinnedParts) note(el, `A pin shows only the first ${LIMITS.pinnedParts} parts`);
   const children = [...small.slice(0, LIMITS.pinnedParts), ...(button ? [button] : [])];
   if (children.length === 0 && fraction === null) return null;
-  const row: Part | null = children.length > 0 ? { key: 'pin', grow: false, type: 'row', children, gap: 'small', align: 'start', wrap: false, tap: null } : null;
+  const row: Part | null = children.length > 0 ? { key: 'pin', grow: false, type: 'row', children, gap: 'small', align: 'start', wrap: false, scroll: false, size: 'medium', tap: null } : null;
   return { row, fraction };
 }
 
-export function parseCard(xml: string): CardAnswer {
-  const root = open(xml, 'card');
+export function parseCard(xml: string, kit = CARDKIT): CardAnswer {
+  const root = open(xml, 'card', kit);
   const views: CardAnswer['views'] = {};
   const loose: XmlElement[] = [];
   let state: string | null = null;
   let pinned: CardAnswer['pinned'] = null;
+  const pages: Record<string, CardAnswer> = {};
   for (const el of root.children) {
     const view = VIEWS.find((name) => name === el.name);
     if (view) look(el);
     if (view) views[view] = parseView(el.children);
     else if (el.name === 'pinned') pinned = parsePinned(el);
     else if (el.name === 'state') state = inside(el, LIMITS.state);
-    else loose.push(el);
+    else if (el.name === 'page') {
+      const name = pageName(el, 'name');
+      if (!name || Object.hasOwn(pages, name)) note(el, 'This page is left out: it needs a name of its own');
+      else if (Object.keys(pages).length === LIMITS.pages) note(el, `Only ${LIMITS.pages} pages can come with a card, so this one is asked for when it’s opened`);
+      else pages[name] = pageIn(el);
+    } else loose.push(el);
   }
   // Parts straight inside <card>: one look for every view.
   if (Object.keys(views).length === 0 && loose.length > 0) views.expanded = parseView(loose);
@@ -775,7 +930,42 @@ export function parseCard(xml: string): CardAnswer {
     message: attr(root, 'message', 300),
     views,
     pinned,
+    pages,
+    go: whereTo(root),
   };
+}
+
+function whereTo(root: XmlElement): string | null {
+  return raw(root, 'go') ? pageName(root, 'go') : null;
+}
+
+/** A page is an answer with one look, whichever way the card is shown. */
+function pageIn(el: XmlElement): CardAnswer {
+  look(el);
+  const state = el.children.find((child) => child.name === 'state');
+  const parts = el.children.filter((child) => child !== state);
+  return {
+    status: oneOf(STATUSES, el, 'status'),
+    title: attr(el, 'title', 80),
+    summary: null,
+    state: state ? inside(state, LIMITS.state) : null,
+    refreshAfter: refreshAfter(el),
+    message: attr(el, 'message', 300),
+    views: { expanded: parseView(parts) },
+    pinned: null,
+  };
+}
+
+export function parsePage(xml: string, kit = CARDKIT): CardAnswer {
+  const root = open(xml, 'page', kit);
+  // It may say which it is, as it does when it's sent with a card.
+  raw(root, 'name');
+  return { ...pageIn(root), go: whereTo(root) };
+}
+
+export function parseMore(xml: string, kit = CARDKIT): ItemsAnswer {
+  const root = open(xml, 'more', kit);
+  return { items: parseItems(root.children, { parts: 0, images: 0, ids: new Set() }), next: attr(root, 'next') };
 }
 
 /** Seconds, held within the limits; null when it doesn't say. */
@@ -788,8 +978,8 @@ function refreshAfter(root: XmlElement): number | null {
 
 const GLANCE_REFRESH = 900;
 
-export function parseGlance(xml: string): GlanceAnswer {
-  const root = open(xml, 'ataglance');
+export function parseGlance(xml: string, kit = CARDKIT): GlanceAnswer {
+  const root = open(xml, 'ataglance', kit);
   const seen = new Set<string>();
   const items = root.children.flatMap((el): GlanceEntry[] => {
     const id = attr(el, 'id', 100);
@@ -799,16 +989,16 @@ export function parseGlance(xml: string): GlanceAnswer {
       return [];
     }
     seen.add(id);
-    const tap = tapOf(el);
+    const tap = actionOf(el);
     const label = attr(el, 'button', 40);
-    return [{ id, title, text: inside(el, 200), icon: attr(el, 'icon', 60), at: number(el, 'at'), until: number(el, 'until'), button: tap && label ? { label, tap } : null }];
+    return [{ id, title, text: inside(el, 200), icon: attr(el, 'icon', 60), at: number(el, 'at'), until: number(el, 'until'), button: tap && label ? { label, tap } : null, open: pageName(el, 'open') }];
   });
   return { items: items.slice(0, LIMITS.glanceItems), refreshAfter: refreshAfter(root) ?? GLANCE_REFRESH, message: attr(root, 'message', 300) };
 }
 
 export function parseStored(xml: string): StoredItem[] {
   const seen = new Set<string>();
-  return open(xml, 'data')
+  return open(xml, 'data', Infinity)
     .children.flatMap((el): StoredItem[] => {
       const id = attr(el, 'id', 100);
       const title = attr(el, 'title', 80);
@@ -823,9 +1013,9 @@ export function parseStored(xml: string): StoredItem[] {
     .slice(0, LIMITS.storedItems);
 }
 
-export function parseActions(xml: string): AssistantAction[] {
+export function parseActions(xml: string, kit = CARDKIT): AssistantAction[] {
   const seen = new Set<string>();
-  return open(xml, 'assistant')
+  return open(xml, 'assistant', kit)
     .children.flatMap((el): AssistantAction[] => {
       const id = attr(el, 'id', 100);
       const label = attr(el, 'label', 80);
@@ -848,8 +1038,8 @@ export function parseActions(xml: string): AssistantAction[] {
     .slice(0, LIMITS.actions);
 }
 
-export function parseReply(xml: string): AssistantReply {
-  const root = open(xml, 'reply');
+export function parseReply(xml: string, kit = CARDKIT): AssistantReply {
+  const root = open(xml, 'reply', kit);
   const lines = root.children.flatMap((el) => (el.name === 'line' ? (inside(el, 200) ?? []) : []));
   return { say: attr(root, 'say', 300) ?? 'Done.', lines: lines.slice(0, LIMITS.replyLines) };
 }

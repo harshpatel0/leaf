@@ -110,10 +110,16 @@ You don't need them all. Leaf uses the nearest view you did send, and a pin with
 | A choice of a few, or tabs | `<choice value="day" action="tab"><option value="day">Day</option><option value="week">Week</option></choice>` |
 | A slider | `<slider value="40" min="0" max="100" step="5" unit="%" action="level">Level</slider>` |
 | A number with − and + | `<stepper value="2" min="0" max="10" action="count">Count</stepper>` |
-| Something to type in | `<input id="note" label="Note" action="save"/>` |
+| Something to type in | `<input id="note" label="Note" action="save"/>` (`paste="true"` adds a paste button) |
+| Words picked out, and links among them | `<text>Read <b>this</b>, or <a url="https://example.com">the original</a></text>` |
+| Headlines | `<list look="stories"><item trailing="2 h ago" detail="What happened" image="/a.png" open="story/1">A headline</item></list>` |
+| A row you swipe along | `<row scroll="true" size="medium"><box><text>One</text></box><box><text>Two</text></box></row>` |
+| Copy or share | `<button icon="copy" copy="The words to copy">Copy</button>` (or `share="…"`) |
 | A web link (`https` only) | `<link url="https://example.com">More</link>` |
 
-- `style`: `big`, `title`, `body`, `small`, `mono`
+- `style`: `big`, `title`, `body`, `small`, `mono`, `quote`
+- Inside `<text>`: `<b>`, `<i>`, `<s>`, `<code>`, and `<a>` with a `url` or a page to `open`.
+- `<choice scroll="true">` keeps lots of tabs on one line. `<image caption="…">` puts words under a picture.
 - `<text>` also takes `bold="true"`, `strike="true"` and `align` (`start`, `centre`, `end`).
 - An `<item>` also takes `progress`, `badge`, `tone` and a small picture, `image`.
 - Give a `<row>`, `<column>`, `<box>` or `<image>` an `action` to make all of it a button.
@@ -125,7 +131,7 @@ You choose from names like these, never colours or sizes, so your card fits ever
 <details>
 <summary>Icon names</summary>
 
-`activity` `alarm-clock` `alert` `apple` `archive` `arrow-down` `arrow-left` `arrow-right` `arrow-up` `baby` `back` `bars` `bath` `battery` `bed` `beer` `bell` `bike` `bluetooth` `book` `bookmark` `bot` `box` `briefcase` `bug` `bus` `calendar` `camera` `car` `cat` `chart` `check` `circle-check` `clock` `cloud` `cloud-sun` `code` `coffee` `compass` `copy` `cpu` `credit-card` `crown` `database` `dog` `dollar` `door` `download` `droplet` `dumbbell` `edit` `egg` `eye` `fan` `file` `film` `filter` `flag` `flame` `flower` `fog` `folder` `footprints` `fuel` `game` `gift` `git` `globe` `grid` `hammer` `hard-drive` `headphones` `heart` `heater` `hourglass` `house` `image` `inbox` `info` `key` `keyboard` `lamp` `laptop` `leaf` `lightbulb` `lightning` `link` `list` `lock` `lock-open` `mail` `map` `map-pin` `message` `mic` `minus` `monitor` `moon` `music` `mute` `navigation` `newspaper` `package` `paint` `parking` `pause` `percent` `phone` `pie` `piggy` `pill` `pizza` `plane` `play` `plug` `plus` `power` `printer` `question` `radio` `rain` `receipt` `recycle` `refresh` `repeat` `router` `ruler` `scale` `school` `scissors` `search` `send` `server` `settings` `shield` `ship` `shopping-cart` `signal` `skip` `smartphone` `smile` `snow` `snowflake` `sofa` `sparkles` `speaker` `star` `stethoscope` `store` `sun` `sunrise` `sunset` `tag` `target` `terminal` `thermometer` `thumbs` `ticket` `timer` `train` `trash` `tree` `trending-down` `trending-up` `trophy` `truck` `tv` `umbrella` `upload` `user` `users` `utensils` `video` `volume` `wallet` `warning` `watch` `wifi` `wifi-off` `wind` `wrench` `x` `zap`
+`activity` `alarm-clock` `alert` `apple` `archive` `arrow-down` `arrow-left` `arrow-right` `arrow-up` `baby` `back` `bars` `bath` `battery` `bed` `beer` `bell` `bike` `bluetooth` `book` `bookmark` `bot` `box` `briefcase` `bug` `bus` `calendar` `camera` `car` `cat` `chart` `check` `circle-check` `clock` `cloud` `cloud-sun` `code` `coffee` `compass` `copy` `cpu` `credit-card` `crown` `database` `dog` `dollar` `door` `download` `droplet` `dumbbell` `edit` `egg` `eye` `fan` `file` `film` `filter` `flag` `flame` `flower` `fog` `folder` `footprints` `fuel` `game` `gift` `git` `globe` `grid` `hammer` `hard-drive` `headphones` `heart` `heater` `hourglass` `house` `image` `inbox` `info` `key` `keyboard` `lamp` `laptop` `leaf` `lightbulb` `lightning` `link` `list` `lock` `lock-open` `mail` `map` `map-pin` `message` `mic` `minus` `monitor` `moon` `music` `mute` `navigation` `newspaper` `package` `paint` `parking` `pause` `percent` `phone` `pie` `piggy` `pill` `pizza` `plane` `play` `plug` `plus` `power` `printer` `question` `radio` `rain` `receipt` `recycle` `refresh` `repeat` `router` `ruler` `scale` `school` `scissors` `search` `send` `server` `settings` `share` `shield` `ship` `shopping-cart` `signal` `skip` `smartphone` `smile` `snow` `snowflake` `sofa` `sparkles` `speaker` `star` `stethoscope` `store` `sun` `sunrise` `sunset` `tag` `target` `terminal` `thermometer` `thumbs` `ticket` `timer` `train` `trash` `tree` `trending-down` `trending-up` `trophy` `truck` `tv` `umbrella` `upload` `user` `users` `utensils` `video` `volume` `wallet` `warning` `watch` `wifi` `wifi-off` `wind` `wrench` `x` `zap`
 
 </details>
 
@@ -151,6 +157,49 @@ Do the thing, then answer with the whole card as it looks now. Without a tap, `a
 - `value` is the button's own `value`, or where a switch, slider, stepper or choice was put. A slider or stepper sends only the number it ends on. `inputs` has what was typed, by the input's `id`.
 - **Try again sends the same `event.id`.** If counting something twice matters, remember the last id and ignore a repeat.
 - `confirm="…"` on a button makes Leaf ask that question first.
+
+### Pages
+
+A card can have more than one page, such as a list and the article you tapped in it. Give anything you can tap an `open` with the page's name, and Leaf goes there:
+
+```python
+from leafcards import Cards, bold, button, card, item, more, page, rows, text
+
+cards = Cards("My server")
+stories = [f"Story {n}" for n in range(1, 41)]
+
+def headlines(start):
+    return [item(title, open=f"story/{start + i}", fullscreen=True) for i, title in enumerate(stories[start:start + 10])]
+
+@cards.card("news", title="News", icon="newspaper")
+def news(ask):
+    return card(rows(*headlines(0), id="feed", more=10, look="stories"))
+
+@news.page("story")          # draws story/0, story/1…
+def story(ask, id):
+    if not id.isdigit() or int(id) >= len(stories):
+        return None          # there's no such page
+    title = stories[int(id)]
+    return page(text(title, style="big"), text(["All about ", bold(title), "."]), button("Share", share=title), title="News")
+
+@news.more("feed")           # the list goes on from here
+def older(ask, start):
+    start = int(start)
+    return more(headlines(start), next=start + 10 if start + 10 < len(stories) else None)
+
+@news.stores
+def kept(ask):
+    return []
+```
+
+- **Leaf keeps track of where you are**, and says which page in every question (`ask.page`). You don't have to remember anything. Back, and Android's own back, never need your server.
+- **`fullscreen=True`** gives the page the whole screen. A page opened from a folded or half-width card always gets it.
+- **To open a page with no wait**, send it along: `card(…, pages={"story/0": page(…)})`. Up to 10.
+- **A tap on a page** comes to the page's function. Do it, and return the page as it is now. The card itself is asked for again when you go back.
+- **`page(…, go="back")`** after a tap leaves the page, such as after Delete. `go` can also be `"start"` or another page. It only works in answer to a tap, so a refresh never moves anyone.
+- **A long list** needs an `id` and `more`: where to go on from, as any text or number. Full screen, Leaf asks for the rest as you scroll; elsewhere there's a Show more button.
+
+In TypeScript these are `pages` and `more` in the card's options, with `page()`, `feed()` and `moreItems()`. In Kotlin they're `drawPage` and `moreOf`. [`news.ts`](../tools/remote-cards/news.ts) is Leaf's News card made this way.
 
 ### Remembering things
 
@@ -580,12 +629,10 @@ def bank(ask):
         raise not_for_you()
     return card(text("Only Sam sees this"))
 
-@cards.card("bins", title="Bin day", login=False)  # anyone can have this one
-def bins(ask):
-    return card(text("Tuesday"))
 ```
 
-- **With keys, every card needs one** unless you say `login=False`. `ask.person` is whose it is.
+- **Keys are for the whole server.** Without one, it says nothing at all, not even which cards it has. When someone adds the address, Leaf asks them for their key first. For cards anyone can have, run a second server at another address.
+- **`ask.person`** is whose key it is. Cards can show each person something different, or turn them away with `not_for_you()`.
 - **To take a key back**, remove it from the list. `keys` can also be a function that looks one up by name, for a database.
 - **Keep keys out of your code and out of git.** Anyone with a key is that person.
 - **Sending it to someone:** `your.address:18081#leaf1_sam_…` adds the server and the key in one paste. Use something private, like an encrypted chat.
@@ -595,6 +642,20 @@ def bins(ask):
 - With another web framework, use `cards.handle(path, body, leaf_key_header)`, which looks after all of this.
 
 **App cards don't need keys**: Android carries the question straight to your app. Your app does its own sign-in on its own screens. For anything private, set `onlyLeaf` to true in the Kotlin kit, so no other app can ask.
+
+### CardKit versions
+
+What cards can be made of has its own version, apart from Leaf's. It's the `version` on every answer, and it's 3 now.
+
+| CardKit | Added |
+|---|---|
+| 1 | The first cards |
+| 2 | Access keys and stored data |
+| 3 | Pages, lists that go on, bold text and links, rows that scroll, copy, share and paste |
+
+- **A Leaf that's newer than your card is fine.** Nothing is ever taken away.
+- **A Leaf that's older than your card keeps it switched off**, and says which version it needs. People can choose to use it anyway, knowing parts may be missing.
+- A kit writes its own version. If you've used nothing newer than CardKit 2, say `Cards("My server", cardkit=2)` and more people can use your cards. `ask.cardkit` is what the Leaf that's asking has.
 
 ### Leaf Assistant
 
@@ -631,7 +692,7 @@ Do it, and answer with what Leaf should say:
 
 ## 5. Check it
 
-Leaf skips what it doesn't understand, so an older Leaf can still show a newer card. That also means a typo just disappears. The checker reads your cards exactly as Leaf does, and says so instead:
+Leaf skips what it doesn't understand, which means a typo just disappears. The checker reads your cards exactly as Leaf does, and says so instead:
 
 ```bash
 bun tools/check-cards.ts http://localhost:18081   # every card, with every question Leaf asks
@@ -642,7 +703,7 @@ LEAF_KEY=leaf1_… bun tools/check-cards.ts https://…   # with an access key
 ```
 http://localhost:18081/water
   ! line 3: “tone” can’t be “purple”: use normal, muted, accent, good, warning, bad
-  ! line 3: <button> is left out: it needs an action, and a label inside or an icon
+  ! line 3: <button> is left out: it needs a label inside or an icon, and something to do: action, open, fullscreen, copy or share
   ! line 4: There’s no icon called “unicorn”, so it’s drawn as a globe
 ```
 
@@ -667,9 +728,11 @@ Give it this file and the kit for your language, and ask it to run the checker u
 | "That's an http address…" | Switch on Allow http |
 | A message with a line number | Your XML has a mistake there, often an unescaped `&` |
 | "The server answered with an error (404)" | The card's address is missing: your source's address plus `/` and the `kind` |
-| A part doesn't show | [The checker](#5-check-it) says why. The Leaf on your phone may also be older than the part |
+| A part doesn't show | [The checker](#5-check-it) says why. |
 | Your app isn't in App cards | The provider isn't `exported`, or the action isn't exactly `com.harshpatel.leaf.action.CARDS` |
 | "… didn't answer" | `call` threw an error or returned null. Look in Logcat |
+| "This card is made for CardKit …" | The Leaf on your phone is older than your kit. Update Leaf, tap Use it anyway, or [say your card needs less](#cardkit-versions) |
+| "This page isn't there any more" | Your page function returned nothing for that name |
 | "The server doesn't take this access key" | It isn't in your server's list, or it was cut short when it was copied |
 | "…turned that down as too old" | The phone's clock and the server's are more than 5 minutes apart |
 | At a Glance or phrases don't show up | Leaf rereads a server's list of cards once a day. Tap refresh next to it in Remote cards, or reopen App cards |

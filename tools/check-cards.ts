@@ -7,9 +7,9 @@
  *
  * It taps nothing and runs no assistant actions. Ends with 1 if anything has to be fixed.
  */
-import { routeOf } from '../src/external/address';
+import { routeOf, type CardPart } from '../src/external/address';
 import { iconList } from '../src/external/iconList';
-import { FORMAT_VERSION, parseActions, parseCard, parseDescription, parseGlance, parseReply, parseStored, settingValues, viewOf, withNotes, type Note } from '../src/external/format';
+import { CARDKIT, parseActions, parseCard, parseDescription, parseGlance, parseMore, parsePage, parseReply, parseStored, settingValues, viewOf, withNotes, type CardAnswer, type Note, type Part } from '../src/external/format';
 import { sealed } from './card-kits/leafcards';
 import { parseXml, type XmlElement } from '../src/external/xml';
 
@@ -62,22 +62,20 @@ async function post(url: string, to: string, body: object): Promise<string | nul
 }
 
 async function checkServer(server: string): Promise<void> {
-  const hello = { version: FORMAT_VERSION, locale: 'en-AU' };
+  const hello = { version: CARDKIT, locale: 'en-AU' };
   const xml = await post(server, '', { ...hello, ask: 'describe' });
   const description = xml === null ? null : check(`${server} (the list of cards)`, xml, parseDescription);
-  for (const { kind, settings, glance, assistant, stores, login } of description?.cards ?? []) {
+  for (const { kind, settings, glance, assistant, stores, kit } of description?.cards ?? []) {
     const context = { ...hello, timeZone: 'Australia/Perth', card: 'check-cards', settings: settingValues(settings, {}), state: null };
-    const ask = async <T>(part: 'ataglance' | 'assistant' | 'data' | undefined, body: object, parse: (xml: string) => T) => {
+    const ask = async <T>(part: CardPart | undefined, body: object, parse: (xml: string) => T) => {
       const url = routeOf(server, kind, part);
       const answer = await post(url, [kind, part].filter(Boolean).join('/'), body);
       return answer === null ? (console.log(`    ↑ ${url}`), null) : check(url, answer, parse);
     };
-    if (login && !key) {
-      console.log(`${routeOf(server, kind)}\n  – needs an access key, so it wasn’t checked: put one in LEAF_KEY`);
-      continue;
-    }
+    if ((kit ?? 1) > CARDKIT) say('!', `“${kind}” is made for CardKit ${kit}, newer than the ${CARDKIT} here`);
     const card = await ask(undefined, { ...context, ask: 'render' }, parseCard);
     if (card && card.status === 'ok' && !viewOf(card, 'expanded') && !viewOf(card, 'collapsed')) say('!', 'It has nothing to show');
+    if (card) await checkPages(card, (page) => ask('page', { ...context, ask: 'page', page }, parsePage), (page, list, from) => ask('more', { ...context, ask: 'more', page, list, from }, parseMore));
     if (glance) await ask('ataglance', { ...context, ask: 'ataglance' }, parseGlance);
     if (assistant) await ask('assistant', { ...hello, ask: 'actions' }, parseActions);
     if (stores) await ask('data', { ...hello, ask: 'data', clear: [] }, parseStored);
@@ -88,7 +86,40 @@ async function checkServer(server: string): Promise<void> {
   }
 }
 
-const PARSERS: Record<string, (xml: string) => unknown> = { cards: parseDescription, card: parseCard, ataglance: parseGlance, assistant: parseActions, reply: parseReply, data: parseStored };
+/** Where a card's taps and links lead, and its lists that go on. */
+function leads(part: Part | null | undefined, pages: Set<string>, lists: Map<string, string>): void {
+  if (!part) return;
+  if ('tap' in part && part.tap?.open) pages.add(part.tap.open);
+  if (part.type === 'text') for (const span of part.spans ?? []) if (span.open) pages.add(span.open);
+  if (part.type === 'list') {
+    for (const item of part.items) if (item.tap?.open) pages.add(item.tap.open);
+    if (part.id && part.more !== null) lists.set(part.id, part.more);
+  }
+  if ('children' in part) for (const child of part.children) leads(child, pages, lists);
+}
+
+/** One page of each sort is enough: "story/1" and "story/2" are drawn by the same code. */
+async function checkPages(card: CardAnswer, askPage: (page: string) => Promise<CardAnswer | null>, askMore: (page: string | null, list: string, from: string) => Promise<unknown>): Promise<void> {
+  const sorts = new Set<string>();
+  const waiting: [string | null, CardAnswer][] = [[null, card], ...Object.entries(card.pages ?? {})];
+  for (let next = waiting.shift(); next; next = waiting.shift()) {
+    const [page, answer] = next;
+    const pages = new Set<string>();
+    const lists = new Map<string, string>();
+    for (const view of Object.values(answer.views)) leads(view, pages, lists);
+    for (const [list, from] of lists) await askMore(page, list, from);
+    for (const name of pages) {
+      const sort = name.split('/')[0];
+      if (sorts.has(sort) || sorts.size >= 20) continue;
+      sorts.add(sort);
+      const got = await askPage(name);
+      if (got?.status === 'error') fail(`Its page “${name}” says: ${got.message ?? 'something went wrong'}`);
+      if (got) waiting.push([name, got]);
+    }
+  }
+}
+
+const PARSERS: Record<string, (xml: string) => unknown> = { cards: parseDescription, card: parseCard, page: parsePage, more: parseMore, ataglance: parseGlance, assistant: parseActions, reply: parseReply, data: parseStored };
 
 const target = process.argv[2];
 if (!target) {

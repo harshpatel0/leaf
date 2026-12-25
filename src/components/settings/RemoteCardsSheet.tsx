@@ -6,7 +6,7 @@ import { useRootStore } from '@/data/rootStore';
 import { checkAddress, hostOf } from '@/external/address';
 import { giveKey, loadActions, refreshDescription, startAfresh } from '@/external/answers';
 import { askCard, AskError, askDescription } from '@/external/ask';
-import { settingValues, viewOf, type CardAnswer, type CardInfo, type Description } from '@/external/format';
+import { CARDKIT, newerKit, settingValues, viewOf, type CardAnswer, type CardInfo, type Description } from '@/external/format';
 import { KeyField } from '@/external/KeyField';
 import { deleteKey, saveKey, tryKey } from '@/external/keys';
 import { NamedIcon } from '@/external/NamedIcon';
@@ -234,8 +234,10 @@ function AddServer() {
       if (turn.current === mine) setFound({ url, key, description });
     } catch (e) {
       if (turn.current !== mine) return;
-      setProblem(e instanceof Error ? e.message : 'Couldn’t reach the server.');
-      if (e instanceof AskError && e.needsKey) setLocked(url);
+      const needsKey = e instanceof AskError && e.needsKey;
+      if (needsKey) setLocked(url);
+      // Being asked for a key is the next step, not something gone wrong; a key that didn't work is.
+      if (!needsKey || key) setProblem(e instanceof Error ? e.message : 'Couldn’t reach the server.');
     } finally {
       if (turn.current === mine) setBusy(false);
     }
@@ -265,13 +267,12 @@ function AddServer() {
         </PressableSurface>
       </View>
       {problem ? <Text style={[styles.note, { color: colors.danger, fontFamily: fonts.regular }]}>{problem}</Text> : null}
-      {locked || (found && !found.key && found.description.cards.some((card) => card.login)) ? (
+      {locked ? (
         <KeyField
-          url={locked ?? found!.url}
+          url={locked}
           onKey={(key, description) => {
-            const url = locked ?? found!.url;
-            tried.current = url;
-            setFound({ url, key, description });
+            tried.current = locked;
+            setFound({ url: locked, key, description });
             setLocked(null);
             setProblem(null);
           }}
@@ -321,7 +322,6 @@ function FoundCards({ found, onAdded }: { found: Found; onAdded: () => void }) {
         <FoundCard
           key={card.kind}
           url={url}
-          keyed={!!key}
           info={card}
           on={on.includes(card.kind)}
           onToggle={() => {
@@ -340,7 +340,7 @@ function FoundCards({ found, onAdded }: { found: Found; onAdded: () => void }) {
   );
 }
 
-function FoundCard({ url, keyed, info, on, onToggle, title, onTitle }: { url: string; keyed: boolean; info: CardInfo; on: boolean; onToggle: () => void; title: string; onTitle: (title: string) => void }) {
+function FoundCard({ url, info, on, onToggle, title, onTitle }: { url: string; info: CardInfo; on: boolean; onToggle: () => void; title: string; onTitle: (title: string) => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [preview, setPreview] = useState<CardAnswer | 'loading' | { problem: string } | null>(null);
@@ -355,8 +355,7 @@ function FoundCard({ url, keyed, info, on, onToggle, title, onTitle }: { url: st
       setPreview({ problem: e instanceof Error ? e.message : 'Couldn’t reach the server.' });
     }
   };
-  const needsKey = info.login && !keyed;
-  const extras = needsKey ? 'Only for people with an access key' : info.glance && info.assistant ? 'Also in At a Glance and Leaf Assistant' : info.glance ? 'Also in At a Glance' : info.assistant ? 'Also in Leaf Assistant' : null;
+  const extras = info.glance && info.assistant ? 'Also in At a Glance and Leaf Assistant' : info.glance ? 'Also in At a Glance' : info.assistant ? 'Also in Leaf Assistant' : null;
   const note = [styles.note, { color: colors.textMuted, fontFamily: fonts.regular }];
 
   return (
@@ -383,6 +382,7 @@ function FoundCard({ url, keyed, info, on, onToggle, title, onTitle }: { url: st
       </View>
       {info.about ? <Text style={note}>{info.about}</Text> : null}
       {extras ? <Text style={note}>{extras}</Text> : null}
+      {(info.kit ?? 1) > CARDKIT ? <Text style={note}>{`${newerKit(info.kit ?? 0)} It stays off until you say to use it anyway, on the card.`}</Text> : null}
       {preview && preview !== 'loading' ? (
         'problem' in preview ? (
           <Text style={[styles.note, { color: colors.danger, fontFamily: fonts.regular }]}>{preview.problem}</Text>

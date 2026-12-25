@@ -12,6 +12,9 @@
  * docs/MAKING_CARDS.md.
  */
 
+/** The CardKit version this makes cards for. A Leaf with an older one keeps them off until you say otherwise. */
+export const CARDKIT = 3;
+
 type Scalar = string | number | boolean | null | undefined;
 type Fields = Record<string, Scalar>;
 export type Child = Element | string | number | false | null | undefined | Child[];
@@ -43,7 +46,7 @@ const write = (child: Child): string => (Array.isArray(child) ? child.map(write)
 // ------------------------------------------------------------------ the parts of a card
 
 export type Tone = 'normal' | 'muted' | 'accent' | 'good' | 'warning' | 'bad';
-export type Style = 'body' | 'big' | 'title' | 'small' | 'mono';
+export type Style = 'body' | 'big' | 'title' | 'small' | 'mono' | 'quote';
 export type Size = 'small' | 'medium' | 'large';
 export type Gap = 'none' | 'small' | 'medium' | 'large';
 type Align = 'start' | 'centre' | 'end' | 'spread';
@@ -52,6 +55,10 @@ type Value = string | number;
 interface Tap {
   action?: string;
   value?: Value;
+  /** Or one of the card's pages to open: "story", "story/12". Leaf does this itself. */
+  open?: string;
+  /** Give the card the whole screen. */
+  fullscreen?: boolean;
 }
 type Options = Record<string, string> | readonly string[];
 
@@ -59,9 +66,17 @@ const optionsOf = (options: Options) =>
   Array.isArray(options) ? options.map((name: string) => new Element('option', { value: name }, [name])) : Object.entries(options).map(([value, name]) => new Element('option', { value }, [name]));
 
 export const text = (words: Child, look: { style?: Style; tone?: Tone; bold?: boolean; strike?: boolean; align?: 'start' | 'centre' | 'end'; lines?: number; grow?: boolean } = {}) => new Element('text', { ...look }, [words]);
+/** Words in a `text` that look different: `text(['Read ', bold('this'), ' first'])`. */
+export const bold = (...words: Child[]) => new Element('b', {}, words);
+export const italic = (...words: Child[]) => new Element('i', {}, words);
+export const strike = (...words: Child[]) => new Element('s', {}, words);
+export const code = (...words: Child[]) => new Element('code', {}, words);
+/** A link inside a `text`: to a web page (`url`), or one of the card's own (`open`). */
+export const a = (words: Child, to: { url: string } | { open: string }) => new Element('a', { ...to }, [words]);
 export const icon = (name: string, look: { size?: Size; tone?: Tone } = {}) => new Element('icon', { name, ...look });
 export const badge = (words: Child, look: { tone?: Tone } = {}) => new Element('badge', { ...look }, [words]);
-export const row = (look: { gap?: Gap; align?: Align; wrap?: boolean; grow?: boolean } & Tap, ...children: Child[]) => new Element('row', { ...look }, children);
+/** `scroll`: swiped along, with `size` the width of the boxes, columns and pictures in it. */
+export const row = (look: { gap?: Gap; align?: Align; wrap?: boolean; scroll?: boolean; size?: Size; grow?: boolean } & Tap, ...children: Child[]) => new Element('row', { ...look }, children);
 export const column = (look: { gap?: Gap; align?: Align; grow?: boolean } & Tap, ...children: Child[]) => new Element('column', { ...look }, children);
 export const grid = (look: { columns?: 1 | 2 | 3 | 4; gap?: Gap }, ...children: Child[]) => new Element('grid', { ...look }, children);
 export const box = (look: { tone?: Tone } & Tap, ...children: Child[]) => new Element('box', { ...look }, children);
@@ -73,13 +88,17 @@ export const ring = (value: number, words?: Child, look: { label?: string; size?
 export const chart = (values: number[], { labels, ...look }: { type?: 'line' | 'bars'; labels?: Value[]; min?: number; max?: number; size?: Size; tone?: Tone; alt?: string } = {}) =>
   new Element('chart', { values: values.join(','), labels: labels?.map((label) => String(label).replaceAll(',', ' ')).join(','), ...look });
 export const time = (at: Date | number, look: { show?: 'countdown' | 'ago' | 'clock'; style?: Style; tone?: Tone } = {}) => new Element('time', { at: Number(at), ...look });
-export const image = (src: string, alt: string, look: { srcDark?: string; shape?: 'card' | 'round' | 'plain'; ratio?: number } & Tap = {}) => new Element('image', { src, alt, ...look });
+export const image = (src: string, alt: string, look: { srcDark?: string; caption?: string; shape?: 'card' | 'round' | 'plain'; ratio?: number } & Tap = {}) => new Element('image', { src, alt, ...look });
 /** A list, of `item`s. */
 export const list = (...items: Child[]) => new Element('list', {}, items);
+/** A list that can go on (`more`: where from, handed to the `more` in your card's options), or looks like headlines (`stories`). */
+export const feed = (id: string, look: { more?: Value | null; look?: 'plain' | 'stories' }, ...items: Child[]) => new Element('list', { id, ...look }, items);
 export const item = (title: Child, look: { detail?: Value; trailing?: Value; icon?: string; image?: string; checked?: boolean; progress?: number; badge?: string; tone?: Tone } & Tap = {}) => new Element('item', { ...look }, [title]);
+/** A button Leaf sees to itself: open a page, go full screen, copy or share. */
+export const does = (label: Child, what: { open?: string; fullscreen?: boolean; copy?: string; share?: string }, look: { icon?: string; kind?: 'plain' | 'main' | 'danger' } = {}) => new Element('button', { ...what, ...look }, [label]);
 export const button = (label: Child, action: string, look: { value?: Value; icon?: string; kind?: 'plain' | 'main' | 'danger'; confirm?: string } = {}) => new Element('button', { action, ...look }, [label]);
 export const toggle = (label: Child, action: string, on: boolean) => new Element('switch', { action, on }, [label]);
-export const choice = (action: string, options: Options, value: string | undefined, look: { label?: string } = {}) => new Element('choice', { action, value, ...look }, optionsOf(options));
+export const choice = (action: string, options: Options, value: string | undefined, look: { label?: string; scroll?: boolean } = {}) => new Element('choice', { action, value, ...look }, optionsOf(options));
 interface Range {
   min?: number;
   max?: number;
@@ -89,7 +108,7 @@ interface Range {
 export const slider = (label: Child, action: string, value: number, look: Range = {}) => new Element('slider', { action, value, ...look }, [label]);
 export const stepper = (label: Child, action: string, value: number, look: Range = {}) => new Element('stepper', { action, value, ...look }, [label]);
 /** Somewhere to type. What's typed comes back in `ask.inputs[id]`. */
-export const input = (id: string, look: { label?: string; placeholder?: string; value?: string; action?: string; keyboard?: 'text' | 'number' | 'email' | 'url'; lines?: number; grow?: boolean } = {}) => new Element('input', { id, ...look });
+export const input = (id: string, look: { label?: string; placeholder?: string; value?: string; action?: string; keyboard?: 'text' | 'number' | 'email' | 'url'; lines?: number; paste?: boolean; grow?: boolean } = {}) => new Element('input', { id, ...look });
 export const link = (words: Child, url: string) => new Element('link', { url }, [words]);
 export const divider = () => new Element('divider');
 
@@ -104,6 +123,10 @@ interface CardLook {
   /** Handed back next time (`ask.state`). */
   state?: unknown;
   pinned?: Child;
+  /** Pages to send along, so they open at once: `{ 'story/12': page(…) }`. Up to 10. */
+  pages?: Record<string, Element>;
+  /** After a tap: `back`, `start`, or a page to go to. */
+  go?: string;
 }
 interface Views {
   half?: Child;
@@ -115,10 +138,17 @@ interface Views {
 /** The whole card: a look for each view, or else parts after the first argument, used for every view. */
 export function card(look: CardLook & Views): Element;
 export function card(look: CardLook, ...parts: Child[]): Element;
-export function card({ state, pinned, half, collapsed, expanded, fullscreen, ...fields }: CardLook & Views, ...parts: Child[]): Element {
+export function card({ state, pages, pinned, half, collapsed, expanded, fullscreen, ...fields }: CardLook & Views, ...parts: Child[]): Element {
   const views = Object.entries({ pinned, half, collapsed, expanded, fullscreen }).flatMap(([name, look]) => (look === undefined ? [] : [new Element(name, {}, [look])]));
-  return new Element('card', { version: 1, ...fields }, [state === undefined ? null : new Element('state', {}, [JSON.stringify(state)]), views, parts]);
+  const along = Object.entries(pages ?? {}).map(([name, made]) => new Element('page', { ...made.fields, version: null, name }, made.children));
+  return new Element('card', { version: CARDKIT, ...fields }, [stateIn(state), views, along, parts]);
 }
+const stateIn = (state: unknown) => (state === undefined ? null : new Element('state', {}, [JSON.stringify(state)]));
+
+/** One of the card's pages. `title` goes next to Back. `state`: replaces the card's. */
+export const page = ({ state, ...look }: Pick<CardLook, 'title' | 'message' | 'refreshAfter' | 'status' | 'state' | 'go'>, ...parts: Child[]) => new Element('page', { version: CARDKIT, ...look }, [stateIn(state), ...parts]);
+/** What comes next in a `feed`. `next`: where to go on from after this; leave it out at the end. */
+export const moreItems = (items: Child[], next?: Value | null) => new Element('more', { version: CARDKIT, next }, items);
 
 // ------------------------------------------------------------------ settings
 
@@ -134,7 +164,7 @@ export const setting = {
 
 // ------------------------------------------------------------------ At a Glance
 
-export const glanceItem = (id: string, title: string, words?: Child, look: { icon?: string; at?: number; until?: number; button?: string } & Tap = {}) => new Element('item', { id, title, ...look }, [words]);
+export const glanceItem = (id: string, title: string, words?: Child, look: { icon?: string; at?: number; until?: number; button?: string; action?: string; value?: Value; open?: string } = {}) => new Element('item', { id, title, ...look }, [words]);
 
 // ------------------------------------------------------------------ stored data
 
@@ -196,6 +226,10 @@ export const notForYou = () => new Refused(403);
 
 /** What Leaf sent. */
 export interface Ask<State = unknown> {
+  /** The CardKit version the Leaf that's asking has. */
+  cardkit: number;
+  /** The page that's asked for, or was tapped; null: the card itself. */
+  page: string | null;
   /** Whose access key it came with; null: nobody's. */
   person: string | null;
   /** In `stored`: what to erase first, by the ids you gave. Empty when Leaf only wants to know. */
@@ -227,10 +261,12 @@ interface CardOptions {
   about?: string;
   half?: boolean;
   settings?: Element[];
-  /** False: anyone can have this card. Otherwise, once you give out keys, it takes one. */
-  login?: boolean;
   /** What the card keeps (`storedItem`s), for Leaf's Settings → Card data. Erase what's in `ask.clear` first. */
   stored?: (ask: Ask) => Answer<Child[]>;
+  /** The card's pages, by the first part of their names: `story` draws "story/12", with `id` "12". Null: there's no such page. */
+  pages?: Record<string, (ask: Ask, id: string) => Answer<Element | null>>;
+  /** What comes next in each `feed`, by its id. `from`: its `more`, or the last `next`. */
+  more?: Record<string, (ask: Ask, from: string) => Answer<Element>>;
   /** Usually an empty list. */
   glance?: (ask: Ask) => Answer<Child[]>;
   /** What can be said to Leaf Assistant, by your own name for each. */
@@ -245,6 +281,7 @@ export class Cards {
 
   private readonly seen = new Map<string, number>();
   private readonly base: string;
+  private readonly cardkit: number;
   private readonly keyOf: ((id: string) => Answer<string | null | undefined>) | null;
   private readonly picture: ((src: string, person: string | null) => Answer<Uint8Array | null>) | null;
 
@@ -253,13 +290,16 @@ export class Cards {
     options: {
       /** The path in the address you add, if any: "/leaf". */
       base?: string;
-      /** The access keys you've given out (`makeKey`), or how to look one up by its name. With any, every card takes one unless it's `login: false`. */
+      /** The CardKit your cards need, if you've used nothing newer: a Leaf that has it keeps them on. */
+      cardkit?: number;
+      /** The access keys you've given out (`makeKey`), or how to look one up by its name. With this, nobody without one gets anything, not even the list of cards (so an empty list lets nobody in). */
       keys?: string[] | ((id: string) => Answer<string | null | undefined>);
       /** The bytes of a picture your cards show, for people with a key: those come through here, encrypted. */
       picture?: (src: string, person: string | null) => Answer<Uint8Array | null>;
     } = {},
   ) {
-    const { base = '', keys, picture } = options;
+    const { base = '', cardkit = CARDKIT, keys, picture } = options;
+    this.cardkit = cardkit;
     this.base = base;
     this.picture = picture ?? null;
     if (Array.isArray(keys)) {
@@ -268,8 +308,6 @@ export class Cards {
       this.keyOf = (id) => known.get(id);
     } else this.keyOf = keys ?? null;
   }
-
-  private locked = (card: CardOptions) => card.login ?? this.keyOf !== null;
 
   card(kind: string, options: CardOptions, draw: (ask: Ask) => Answer<Element>): this {
     if (!/^[A-Za-z0-9_-]+$/.test(kind)) throw new Error('A card’s kind can only have letters, digits, - and _');
@@ -280,16 +318,15 @@ export class Cards {
   /** The XML for one of Leaf's questions, or null if there's nothing at that address. `person`: whose key it came with. */
   async answer(path: string, sent: Record<string, any>, person: string | null = null): Promise<string | null> {
     const [kind = '', part, more] = path.replace(/^\/+|\/+$/g, '').split('/');
+    if (person === null && this.keyOf) throw new Refused(401);
     if (!kind) {
-      if (person === null && this.cards.size > 0 && [...this.cards.values()].every(this.locked)) throw new Refused(401);
-      const list = [...this.cards].map(([name, { title, icon, about, half, settings, glance, assistant, stored, login }]) => new Element('card', { kind: name, title, icon, about, half, ataglance: glance ? true : null, assistant: assistant ? true : null, data: stored ? true : null, login: this.locked({ title, login }) ? true : null }, settings));
-      return new Element('cards', { version: 1, name: this.name }, list).toString();
+      const list = [...this.cards].map(([name, { title, icon, about, half, settings, glance, assistant, stored }]) => new Element('card', { kind: name, title, icon, about, half, ataglance: glance ? true : null, assistant: assistant ? true : null, data: stored ? true : null }, settings));
+      return new Element('cards', { version: this.cardkit, name: this.name }, list).toString();
     }
     const card = this.cards.get(kind);
     if (!card || more !== undefined) return null;
-    if (person === null && this.locked(card)) throw new Refused(401);
     const { event } = sent;
-    const ask: Ask = { person, clear: Array.isArray(sent.clear) ? sent.clear.map(String) : [], action: event?.action ?? sent.action ?? null, value: event?.value ?? null, inputs: event?.inputs ?? sent.inputs ?? {}, settings: sent.settings ?? {}, state: readState(sent.state), card: sent.card ?? '' };
+    const ask: Ask = { cardkit: Number(sent.version) || 1, page: typeof sent.page === 'string' ? sent.page : null, person, clear: Array.isArray(sent.clear) ? sent.clear.map(String) : [], action: event?.action ?? sent.action ?? null, value: event?.value ?? null, inputs: event?.inputs ?? sent.inputs ?? {}, settings: sent.settings ?? {}, state: readState(sent.state), card: sent.card ?? '' };
     // Try again sends the same id: it's been done, so only show how things are now.
     if (!event?.id) return this.part(card, part, sent, ask);
     if (this.done.has(event.id)) {
@@ -308,20 +345,31 @@ export class Cards {
   }
 
   private async part(card: Drawn, part: string | undefined, sent: Record<string, any>, ask: Ask): Promise<string | null> {
-    if (part === undefined) return (await card.draw(ask)).toString();
-    if (part === 'ataglance' && card.glance) return new Element('ataglance', { version: 1 }, await card.glance(ask)).toString();
-    if (part === 'data' && card.stored) return new Element('data', { version: 1 }, await card.stored(ask)).toString();
+    const made = await this.make(card, part, sent, ask);
+    return made && new Element(made.tag, { ...made.fields, version: this.cardkit }, made.children).toString();
+  }
+
+  private async make(card: Drawn, part: string | undefined, sent: Record<string, any>, ask: Ask): Promise<Element | null> {
+    if (part === undefined) return await card.draw(ask);
+    if (part === 'page' && ask.page !== null) {
+      const [name, ...rest] = ask.page.split('/');
+      const draw = card.pages && Object.hasOwn(card.pages, name) ? card.pages[name] : null;
+      return (await draw?.(ask, rest.join('/'))) ?? page({ status: 'error', message: 'This page isn’t there any more.' });
+    }
+    if (part === 'more' && card.more && Object.hasOwn(card.more, String(sent.list))) return await card.more[String(sent.list)](ask, String(sent.from));
+    if (part === 'ataglance' && card.glance) return new Element('ataglance', {}, await card.glance(ask));
+    if (part === 'data' && card.stored) return new Element('data', {}, await card.stored(ask));
     if (part !== 'assistant' || !card.assistant) return null;
     if (sent.ask === 'actions') {
       return new Element(
         'assistant',
-        { version: 1 },
+        {},
         Object.entries(card.assistant).map(([id, { label, confirm, phrases }]) => new Element('action', { id, label, confirm }, phrases.map((phrase) => new Element('say', {}, [phrase])))),
-      ).toString();
+      );
     }
     const known = ask.action !== null && Object.hasOwn(card.assistant, ask.action) ? card.assistant[ask.action] : null;
     const [say, ...lines] = [known ? await known.run(ask) : 'I don’t know how to do that any more.'].flat();
-    return new Element('reply', { version: 1, say }, lines.map((line) => new Element('line', {}, [line]))).toString();
+    return new Element('reply', { say }, lines.map((line) => new Element('line', {}, [line])));
   }
 
   /** A question sealed with someone's key. Whatever is wrong with it, all that's said is no. */

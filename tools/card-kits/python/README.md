@@ -70,13 +70,15 @@ Run it, and check it with `bun tools/check-cards.ts http://localhost:18081` if y
 | `ask.action` | What was tapped, or `None` |
 | `ask.value` | The `value` of the button, or where a switch, slider, stepper or choice was put |
 | `ask.inputs` | What was typed, by each field's id |
+| `ask.page` | Which page, or `None` for the card itself |
+| `ask.cardkit` | The CardKit version the Leaf that's asking has. This package makes cards for 3 |
 | `ask.person` | Whose access key it came with, or `None` |
 | `ask.settings` | The card's settings |
 | `ask.state_or(start)` | The `state=` you last gave `card()`, or `start` the first time |
 
 ### Parts
 
-`text` `icon` `badge` `row` `column` `grid` `box` `stat` `progress` `ring` `chart` `time` `image` `rows` (a list, of `item`s) `button` `switch` `choice` `slider` `stepper` `field` (somewhere to type) `link` `divider`
+`text` (with `bold`, `italic`, `strike`, `code` and `a` for words in it) `icon` `badge` `row` `column` `grid` `box` `stat` `progress` `ring` `chart` `time` `image` `rows` (a list, of `item`s) `button` `switch` `choice` `slider` `stepper` `field` (somewhere to type) `link` `divider`
 
 [The guide](../../../docs/MAKING_CARDS.md) shows what each one looks like. `help(leafcards.chart)` lists its options.
 
@@ -102,6 +104,10 @@ def drank(ask):  # what's in a {blank} can be anything, so check it
     glasses += int(number)
     return f"That's {glasses}."
 ```
+
+### Pages and long lists
+
+`item("A story", open="story/12")` opens a page, drawn by `@news.page("story")`. A list with `more=` goes on as you scroll, from `@news.more("its-id")`. [The guide](../../../docs/MAKING_CARDS.md#pages) has an example.
 
 ### What you keep
 
@@ -137,4 +143,4 @@ pip install "./tools/card-kits/python[keys]"
 python -m leafcards sam     # makes an access key for Sam
 ```
 
-`Cards("My server", keys=["leaf1_sam_…"])` makes every card need a key, and encrypts everything both ways with it. `ask.person` is `"sam"`. [The guide](../../../docs/MAKING_CARDS.md#access-keys) has the rest. Without keys, anyone who can reach your server can use its cards.
+`Cards("My server", keys=["leaf1_sam_…"])` makes the whole server need a key, and encrypts everything both ways with it. `ask.person` is `"sam"`. [The guide](../../../docs/MAKING_CARDS.md#access-keys) has the rest. Without keys, anyone who can reach your server can use its cards.

@@ -1,20 +1,25 @@
+import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { Check, ExternalLink, Minus, Plus } from 'lucide-react-native';
+import { Check, ClipboardPaste, ExternalLink, Minus, Plus } from 'lucide-react-native';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, TextInput, View, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, Switch, Text, TextInput, View, type TextStyle, type ViewStyle } from 'react-native';
 
 import type { ColorPalette } from '@/consts/colors';
+import { loadMore, useLongerList } from '@/external/answers';
 import { hostOf } from '@/external/address';
-import { LIMITS, type Align, type CardEvent, type Gap, type Keyboard, type ListItem, type Part, type SettingValue, type Size, type Tap, type TextStyleName, type Tone } from '@/external/format';
+import { LIMITS, type Align, type CardEvent, type Gap, type Keyboard, type ListItem, type Part, type SettingValue, type Size, type Span, type Tap, type TextStyleName, type Tone } from '@/external/format';
 import { NamedIcon } from '@/external/NamedIcon';
 import { Chart, onStep, Ring, SliderTrack } from '@/external/Shapes';
 import { useRemoteImage } from '@/external/images';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow, useNowSeconds } from '@/hooks/useNow';
+import { useFullPage } from '@/root/fullPage';
+import { ChipScroll } from '@/ui/ChipScroll';
 import { ProgressFill } from '@/ui/ProgressFill';
 import { PressableSurface, Surface } from '@/ui/Surface';
+import { toast } from '@/ui/toast';
 import { formatAgo, formatClock } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
 
@@ -26,9 +31,11 @@ interface PartsContext {
   live: boolean;
   /** The event on its way, if any: its part spins and the rest wait. */
   sending: CardEvent | undefined;
-  /** Null in a preview, where nothing can be tapped. */
+  /** Which card, and which of its pages; null in a preview. */
+  place: { cardId: string; page: string | null } | null;
   /** The event on its way has taken long enough to show. */
   slow: boolean;
+  /** Null in a preview, where nothing can be tapped. */
   send: ((tap: Tap) => void) | null;
   typed: Record<string, string>;
   type: (id: string, text: string) => void;
@@ -58,7 +65,9 @@ export function CardParts({
   live,
   sending,
   done = 0,
+  place = null,
   onEvent,
+  onOpen,
 }: {
   body: Part;
   server: string;
@@ -66,7 +75,10 @@ export function CardParts({
   sending?: CardEvent;
   /** Goes up with each event that worked, which clears what was typed. */
   done?: number;
+  place?: PartsContext['place'];
   onEvent: ((action: string, value: SettingValue | null, inputs: Record<string, string>) => void) | null;
+  /** To one of the card's pages, the full screen (`full`), or both. */
+  onOpen?: (page: string | null, full: boolean) => void;
 }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [typedAt, setTypedAt] = useState(done);
@@ -84,13 +96,21 @@ export function CardParts({
   const send = onEvent
     ? (tap: Tap) => {
         haptics.step();
+        if (tap.copy) {
+          // What it copied is shown: the button could say anything.
+          const copied = tap.copy;
+          void Clipboard.setStringAsync(copied).then(() => toast(`Copied “${copied.length > 40 ? `${copied.slice(0, 40)}…` : copied}”`));
+        }
+        if (tap.share) void Share.share({ message: tap.share }).catch(() => {});
+        if (tap.open || tap.full) onOpen?.(tap.open ?? null, !!tap.full);
+        if (!tap.action) return;
         const inputs = inputsIn(body);
         for (const id of Object.keys(inputs)) inputs[id] = typed[id] ?? inputs[id];
         onEvent(tap.action, tap.value, inputs);
       }
     : null;
   return (
-    <Context.Provider value={{ server, live, sending, slow: !!sendingId && slowId === sendingId, send, typed, type: (id, text) => setTyped((now) => ({ ...now, [id]: text })) }}>
+    <Context.Provider value={{ server, live, place, sending, slow: !!sendingId && slowId === sendingId, send, typed, type: (id, text) => setTyped((now) => ({ ...now, [id]: text })) }}>
       <PartView part={body} />
     </Context.Provider>
   );
@@ -123,7 +143,7 @@ function useTextStyle(style: TextStyleName, tone: Tone): TextStyle[] {
   const colors = useColors();
   const fonts = useFontFamily();
   const light = useIsLightTheme();
-  const font = { big: fonts.heavy, title: fonts.semibold, body: fonts.regular, small: fonts.regular, mono: 'monospace' }[style];
+  const font = { big: fonts.heavy, title: fonts.semibold, body: fonts.regular, small: fonts.regular, mono: 'monospace', quote: fonts.medium }[style];
   return [styles[style], { color: toneColor(tone, colors, light), fontFamily: font }];
 }
 
@@ -168,6 +188,7 @@ function PartBody({ part }: { part: Part }) {
     case 'stepper':
       return <Amount part={part} />;
     case 'row':
+      if (part.scroll) return <Sideways part={part} />;
       return (
         <Tappable tap={part.tap}>
         <View style={[styles.row, { gap: GAP[part.gap], justifyContent: MAIN[part.align] }, part.wrap && styles.wrap]}>
@@ -181,19 +202,13 @@ function PartBody({ part }: { part: Part }) {
         </Tappable>
       );
     case 'text':
-      return <PlainText text={part.text} style={part.style} tone={part.tone} lines={part.lines} bold={part.bold} strike={part.strike} align={part.align} />;
+      return <PlainText text={part.text} spans={part.spans} style={part.style} tone={part.tone} lines={part.lines} bold={part.bold} strike={part.strike} align={part.align} />;
     case 'icon':
       return <NamedIcon name={part.name} size={ICON_SIZE[part.size]} color={toneColor(part.tone, colors, light)} />;
     case 'image':
       return <Picture part={part} />;
     case 'list':
-      return (
-        <View>
-          {keyed(part.items).map(({ item, key }, i) => (
-            <Item key={key} item={item} first={i === 0} />
-          ))}
-        </View>
-      );
+      return <List part={part} />;
     case 'button':
       return <Button part={part} />;
     case 'link':
@@ -217,6 +232,7 @@ function PartBody({ part }: { part: Part }) {
 
 interface PlainTextProps {
   text: string;
+  spans?: Span[] | null;
   style: TextStyleName;
   tone: Tone;
   lines?: number | null;
@@ -227,14 +243,39 @@ interface PlainTextProps {
 
 const TEXT_ALIGN = { start: 'auto', centre: 'center', end: 'right' } as const;
 
-function PlainText({ text, style, tone, lines, bold, strike, align = 'start' }: PlainTextProps) {
+function PlainText({ text, spans, style, tone, lines, bold, strike, align = 'start' }: PlainTextProps) {
   const textStyle = useTextStyle(style, tone);
   const fonts = useFontFamily();
   // The app's fonts have a file for each weight; the phone's own monospace takes a weight.
   const weight: TextStyle | null = !bold ? null : style === 'mono' ? { fontWeight: '700' } : style === 'big' ? null : { fontFamily: fonts.bold };
-  return (
+  const colors = useColors();
+  const words = (
     <Text style={[textStyle, weight, { textAlign: TEXT_ALIGN[align] }, strike && styles.strike]} numberOfLines={lines ?? undefined}>
-      {text}
+      {spans ? spans.map((span, i) => <Words key={i} span={span} />) : text}
+    </Text>
+  );
+  return style === 'quote' ? <View style={[styles.quoted, { borderLeftColor: colors.accent }]}>{words}</View> : words;
+}
+
+/** Some words in a text: bold, a link… */
+function Words({ span }: { span: Span }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const { send } = useParts();
+  const { url, open } = span;
+  const goes = !!send && (!!url || !!open);
+  return (
+    <Text
+      style={[
+        span.code ? styles.code : span.bold ? { fontFamily: fonts.bold } : null,
+        span.italic && styles.italic,
+        span.strike && styles.strike,
+        (url || open) && { color: colors.accentText, textDecorationLine: 'underline' },
+      ]}
+      accessibilityRole={goes ? 'link' : undefined}
+      onPress={goes ? () => (open ? send({ action: null, value: null, open }) : url && leaveFor(url)) : undefined}
+    >
+      {span.text}
     </Text>
   );
 }
@@ -277,9 +318,14 @@ function Picture({ part }: { part: Extract<Part, { type: 'image' }> }) {
   if (uri === null) return part.alt ? <PlainText text={part.alt} style="small" tone="muted" /> : null;
   return (
     <Tappable tap={part.tap}>
-    <View style={[styles.picture, shape, { aspectRatio: part.ratio, backgroundColor: uri ? undefined : colors.border }]}>
-      {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel={part.alt} /> : null}
-    </View>
+      <View style={[styles.picture, shape, { aspectRatio: part.ratio, backgroundColor: uri ? undefined : colors.border }]}>
+        {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel={part.alt} /> : null}
+      </View>
+      {part.caption ? (
+        <View style={styles.caption}>
+          <PlainText text={part.caption} style="small" tone="muted" />
+        </View>
+      ) : null}
     </Tappable>
   );
 }
@@ -287,15 +333,16 @@ function Picture({ part }: { part: Extract<Part, { type: 'image' }> }) {
 /** Whether this tap is the one on its way (and taking a while), and whether it can be tapped at all. */
 function useTap(tap: Tap | null) {
   const { sending, slow, send } = useParts();
-  const busy = !!tap && slow && !!sending && sending.action === tap.action && sending.value === tap.value;
-  return { busy, off: !tap || !send || !!sending, send };
+  const busy = !!tap?.action && slow && !!sending && sending.action === tap.action && sending.value === tap.value;
+  return { busy, // Opening a page or copying something doesn't have to wait for a tap that's on its way.
+    off: !tap || !send || (!!sending && !!tap.action), send };
 }
 
 /** Each thing in a list by what it is, not where: ticking one off or adding one leaves the rest alone. */
 function keyed(items: ListItem[]): { item: ListItem; key: string }[] {
   const seen = new Map<string, number>();
   return items.map((item) => {
-    const name = `${item.tap?.action ?? ''}/${item.tap?.value ?? item.title}`;
+    const name = `${item.tap?.action ?? ''}/${item.tap?.open ?? item.tap?.value ?? item.title}`;
     const nth = seen.get(name) ?? 0;
     seen.set(name, nth + 1);
     return { item, key: `${name}/${nth}` };
@@ -333,6 +380,87 @@ function Item({ item, first }: { item: ListItem; first: boolean }) {
     </Pressable>
   );
 }
+
+/** A list, and what's been loaded after it. Full screen, more is loaded as you get near the end. */
+function List({ part }: { part: Extract<Part, { type: 'list' }> }) {
+  const colors = useColors();
+  const { place } = useParts();
+  const longer = useLongerList(place?.cardId ?? '', place?.page ?? null, part.id ?? '');
+  const fullPage = useFullPage();
+  const extra = part.more !== null && place ? longer : undefined;
+  const items = extra ? [...part.items, ...extra.items] : part.items;
+  const next = place && items.length < LIMITS.listItems ? (extra ? extra.next : part.more) : null;
+  const { id, more } = part;
+  const cardId = place?.cardId;
+  const page = place?.page ?? null;
+  const waiting = !!extra?.loading;
+  const failed = !!extra?.failed;
+  useEffect(() => {
+    if (!fullPage || next === null || waiting || failed || !cardId || id === null || more === null) return;
+    return fullPage.onNearEnd(() => void loadMore(cardId, page, id, more));
+  }, [fullPage, next, waiting, failed, cardId, page, id, more]);
+  return (
+    <View>
+      {keyed(items).map(({ item, key }, i) => (part.look === 'stories' ? <Story key={key} item={item} first={i === 0} /> : <Item key={key} item={item} first={i === 0} />))}
+      {next !== null && cardId && id !== null && more !== null ? (
+        <Pressable
+          disabled={waiting}
+          onPress={() => {
+            haptics.step();
+            void loadMore(cardId, page, id, more);
+          }}
+          accessibilityRole="button"
+          style={[styles.more, { borderTopColor: colors.border }]}
+        >
+          {/* Over the words, so the list doesn't move. */}
+          {waiting ? <ActivityIndicator size="small" color={colors.textMuted} style={StyleSheet.absoluteFill} /> : null}
+          <View style={waiting && styles.hidden}>
+            <PlainText text={failed ? 'Couldn’t load more. Try again' : 'Show more'} style="small" tone="accent" bold />
+          </View>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** An item laid out like a headline: bold, with its `trailing` under it, a few lines of `detail`, and a bigger picture. */
+function Story({ item, first }: { item: ListItem; first: boolean }) {
+  const colors = useColors();
+  const { busy, off, send } = useTap(item.tap);
+  return (
+    <Pressable
+      disabled={off}
+      accessibilityRole={item.tap ? 'button' : undefined}
+      onPress={() => item.tap && send?.(item.tap)}
+      style={[styles.story, busy && styles.waiting, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
+    >
+      <View style={[styles.grow, styles.storyText]}>
+        <PlainText text={item.title} style="body" tone={item.tone} lines={3} bold />
+        {item.trailing ? <PlainText text={item.trailing} style="small" tone="muted" lines={1} /> : null}
+        {item.detail ? <PlainText text={item.detail} style="small" tone="muted" lines={3} /> : null}
+        {item.badge ? <Badge text={item.badge} tone="accent" /> : null}
+      </View>
+      {item.image ? <Thumbnail src={item.image} large /> : null}
+    </Pressable>
+  );
+}
+
+const SIDEWAYS: Record<Size, number> = { small: 120, medium: 180, large: 260 };
+
+/** A row you swipe along. What has no width of its own is given one. */
+function Sideways({ part }: { part: Extract<Part, { type: 'row' }> }) {
+  const width = SIDEWAYS[part.size];
+  return (
+    <ChipScroll contentContainerStyle={[styles.sideways, { gap: GAP[part.gap] }]}>
+      {part.children.map((child) => (
+        <View key={child.key} style={HAS_WIDTH.includes(child.type) ? { maxWidth: SIDEWAYS.large } : { width: child.type === 'image' && child.shape === 'round' ? undefined : width }}>
+          <PartBody part={child} />
+        </View>
+      ))}
+    </ChipScroll>
+  );
+}
+const HAS_WIDTH: Part['type'][] = ['text', 'badge', 'icon', 'button', 'link', 'ring', 'stat', 'time', 'row'];
 
 /** Something that can be tapped as a whole; as it is when it can't. */
 function Tappable({ tap, children }: { tap: Tap | null; children: ReactNode }) {
@@ -394,11 +522,11 @@ function Stat({ part }: { part: Extract<Part, { type: 'stat' }> }) {
   );
 }
 
-function Thumbnail({ src }: { src: string }) {
+function Thumbnail({ src, large }: { src: string; large?: boolean }) {
   const { server, live } = useParts();
   const colors = useColors();
   const uri = useRemoteImage(server, src, live);
-  return <View style={[styles.thumbnail, { backgroundColor: colors.border }]}>{uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}</View>;
+  return <View style={[styles.thumbnail, large && styles.largeThumbnail, { backgroundColor: colors.border }]}>{uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}</View>;
 }
 
 function Choice({ part }: { part: Extract<Part, { type: 'choice' }> }) {
@@ -410,7 +538,7 @@ function Choice({ part }: { part: Extract<Part, { type: 'choice' }> }) {
   return (
     <View style={styles.inputBox}>
       {part.label ? <PlainText text={part.label} style="small" tone="muted" /> : null}
-      <View style={styles.options} accessibilityRole="radiogroup">
+      <Options scroll={part.scroll}>
         {part.options.map((option) => {
           const on = option.value === chosen;
           return (
@@ -430,7 +558,16 @@ function Choice({ part }: { part: Extract<Part, { type: 'choice' }> }) {
             </PressableSurface>
           );
         })}
-      </View>
+      </Options>
+    </View>
+  );
+}
+
+function Options({ scroll, children }: { scroll: boolean; children: ReactNode }) {
+  if (scroll) return <ChipScroll accessibilityRole="radiogroup" contentContainerStyle={styles.tabs}>{children}</ChipScroll>;
+  return (
+    <View style={styles.options} accessibilityRole="radiogroup">
+      {children}
     </View>
   );
 }
@@ -546,6 +683,14 @@ function Button({ part }: { part: Extract<Part, { type: 'button' }> }) {
   );
 }
 
+/** What a link says is up to the server, so where it really goes is shown first. */
+function leaveFor(url: string): void {
+  Alert.alert(`Open ${hostOf(url)}?`, url, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Open', onPress: () => void Linking.openURL(url).catch(() => {}) },
+  ]);
+}
+
 function Link({ text, url }: { text: string; url: string }) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -555,13 +700,7 @@ function Link({ text, url }: { text: string; url: string }) {
       hitSlop={8}
       disabled={!send}
       accessibilityRole="link"
-      onPress={() =>
-        // What the link says is up to the server, so where it really goes is shown first.
-        Alert.alert(`Open ${hostOf(url)}?`, url, [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Open', onPress: () => void Linking.openURL(url).catch(() => {}) },
-        ])
-      }
+      onPress={() => leaveFor(url)}
       style={styles.link}
     >
       <Text style={[styles.body, styles.shrink, { color: colors.accentText, fontFamily: fonts.medium }]}>{text}</Text>
@@ -575,10 +714,12 @@ function Input({ part }: { part: Extract<Part, { type: 'input' }> }) {
   const fonts = useFontFamily();
   const { typed, type } = useParts();
   const { off, send } = useTap(part.tap);
+  // Only put in the field: nothing copied is sent until you send it.
+  const paste = () => void Clipboard.getStringAsync().then((copied) => (copied ? type(part.id, copied.trim().slice(0, LIMITS.text)) : toast('Nothing to paste')));
   return (
     <View style={styles.inputBox}>
       {part.label ? <PlainText text={part.label} style="small" tone="muted" /> : null}
-      <Surface material="inset" radius={17} style={[styles.field, part.lines > 1 && { height: 20 * part.lines + 20, justifyContent: 'flex-start', paddingVertical: 10 }]}>
+      <Surface material="inset" radius={17} style={[styles.field, part.paste && styles.pasteRoom, part.lines > 1 && { height: 20 * part.lines + 20, justifyContent: 'flex-start', paddingVertical: 10 }]}>
         <TextInput
           value={typed[part.id] ?? part.value}
           onChangeText={(text) => type(part.id, text)}
@@ -595,6 +736,11 @@ function Input({ part }: { part: Extract<Part, { type: 'input' }> }) {
           accessibilityLabel={part.label ?? part.placeholder}
           style={[styles.fieldText, part.lines > 1 && styles.fieldLines, { color: colors.text, fontFamily: fonts.medium }]}
         />
+        {part.paste ? (
+          <Pressable disabled={!send} onPress={paste} hitSlop={10} accessibilityRole="button" accessibilityLabel="Paste" style={styles.paste}>
+            <ClipboardPaste size={17} color={colors.accentText} />
+          </Pressable>
+        ) : null}
       </Surface>
     </View>
   );
@@ -629,6 +775,19 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, lineHeight: 21 },
   small: { fontSize: 12.5, lineHeight: 17 },
   mono: { fontSize: 13, lineHeight: 19 },
+  quote: { fontSize: 15, lineHeight: 22 },
+  quoted: { borderLeftWidth: 3, paddingLeft: 12 },
+  code: { fontFamily: 'monospace', fontSize: 13 },
+  italic: { fontStyle: 'italic' },
+  caption: { paddingTop: 5 },
+  more: { alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  story: { flexDirection: 'row', gap: 14, paddingVertical: 12 },
+  storyText: { gap: 3 },
+  largeThumbnail: { width: 84, height: 84, borderRadius: 14 },
+  sideways: { alignItems: 'flex-start' },
+  tabs: { gap: 6 },
+  pasteRoom: { paddingRight: 42 },
+  paste: { position: 'absolute', right: 13, top: 0, bottom: 0, justifyContent: 'center' },
   hidden: { opacity: 0 },
   strike: { textDecorationLine: 'line-through' },
   box: { borderRadius: 14, padding: 12, gap: 6 },

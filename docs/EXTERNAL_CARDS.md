@@ -1,6 +1,6 @@
 # External cards
 
-**Status: agreed 2026-12-25. Remote cards work, over `https` and local `http`. App cards, access keys and stored data are written but not yet tried on a phone.** To try them: `tools/remote-cards/server.ts` and `tools/app-cards/`.
+**Status: agreed 2026-12-25. Remote cards work, over `https` and local `http`. App cards, access keys, stored data and pages are written but not yet tried on a phone. This is CardKit 3 (section 10).** To try them: `tools/remote-cards/server.ts`, `tools/remote-cards/news.ts` and `tools/app-cards/`.
 
 **Making a card? Start with [MAKING_CARDS.md](MAKING_CARDS.md), which has kits that write the XML for you.** This is the full reference.
 
@@ -30,12 +30,15 @@ A source has one address, and each of its cards has its own addresses below it. 
 | `/cards` | `describe` | Adding the source, and at most once a day after that | `<cards>`: every card it offers |
 | `/cards/parcels` | `render` | The card is shown for the first time, its settings changed, or a refresh is due | `<card>`, with all its views |
 | `/cards/parcels` | `event` | Someone used a part that has an `action` | `<card>`, already updated |
+| `/cards/parcels/page` | `page` | One of its pages was opened, or a refresh of the one showing is due | `<page>` |
+| `/cards/parcels/page` | `event` | Someone used a part on a page that has an `action` | `<page>`, already updated |
+| `/cards/parcels/more` | `more` | The end of a list with `more` is near | `<more>`: the next items |
 | `/cards/parcels/ataglance` | `ataglance` | Tiles is showing and a check is due | `<ataglance>`: what's worth a glance (section 5) |
 | `/cards/parcels/ataglance` | `event` | Someone used an item's button | `<ataglance>`, already updated |
 | `/cards/parcels/assistant` | `actions` | With each `describe` | `<assistant>`: the phrases it answers to (section 6) |
 | `/cards/parcels/assistant` | `run` | One of them was said | `<reply>` |
 
-The last two addresses are optional: Leaf uses them only for a card that says it has them. Any query on the source's address is kept (`/cards?home=1` → `/cards/parcels?home=1`). Every request is a JSON object, every answer is XML.
+All but the first two addresses are optional: Leaf uses them only for a card that says it has them, or has something that opens a page or goes on. Any query on the source's address is kept (`/cards?home=1` → `/cards/parcels?home=1`). Every request is a JSON object, every answer is XML.
 
 ### Request
 
@@ -54,7 +57,8 @@ The last two addresses are optional: Leaf uses them only for a card that says it
 
 | Field | Meaning |
 |---|---|
-| `version` | The format version Leaf speaks |
+| `version` | The CardKit this Leaf has (section 10) |
+| `page` | The page that's asked for or was tapped, such as `story/12`. Only at `/page` and `/more` |
 | `card` | A random id for this one card. Never a device or user id, and different for every card |
 | `settings` | Current values of the fields the source defined |
 | `state` | The `state` from the card's last answer, unchanged; null the first time |
@@ -127,6 +131,36 @@ If a later description no longer lists a `kind`, its cards say so and offer to r
 - Parts straight inside `<card>`, with no views, are used for every view.
 - An `input` with the same `id` in two views keeps what's been typed as the card opens.
 
+### Pages
+
+Anything that can be tapped can have `open` instead of an `action`: the name of one of the card's pages. A name is letters, digits, `-` and `_`, then a `/` and anything at all if there are several of them (`story/12`).
+
+```xml
+<page version="3" title="Example Books" refreshAfter="900">
+  <text style="big">Parcel 12</text>
+  <text>Left <b>at the door</b>. <a url="https://example.com/12">Track it</a></text>
+  <button action="delete" kind="danger">Delete</button>
+</page>
+```
+
+- Leaf keeps the trail of open pages, up to 20, and forgets it on a restart. Going back asks for nothing.
+- A page has one look for every view. `title` goes next to Back. It can have `status`, `message` and `refreshAfter` like a card, and its `<state>` replaces the card's.
+- `fullscreen="true"` with an `open`, or alone, gives the card the whole screen. Closing it returns to where it was opened from. Folded and half-width cards show their own look and always open pages full screen.
+- `<card>` can have up to 10 `<page name="…">`s inside it. Those open at once, and are saved with the card.
+- After an `event`, `go` on the answer says where to go next: `back`, `start` or a page. It's ignored in any other answer, or if the person has already moved on.
+- After an event, the card's other pages are asked for again when they're next shown.
+- For a page that's gone, answer with `status="error"` and a `message`.
+
+### Lists that go on
+
+A `<list>` with an `id` and a `more` isn't finished. `more` is any text that says where to go on from. Leaf sends it as `from`, with the list's `id` as `list`:
+
+```xml
+<more version="3" next="40"><item open="story/31">Another headline</item></more>
+```
+
+`next` is the following `more`; without it, that was the end. A list can grow to 500 items. If a tap or a refresh changes where the list ends, Leaf asks for what had been loaded again, up to 5 times over, and swaps it in at once.
+
 ### Pinned to Tiles
 
 ```xml
@@ -156,21 +190,21 @@ Each part is an element, and its fields are attributes unless it says content. A
 
 | Element | Fields | Notes |
 |---|---|---|
-| `column` | content: parts; `gap`, `align`, `action`, `value` | Top to bottom. With an `action`, all of it is a button |
-| `row` | content: parts; `gap`, `align`, `wrap`, `action`, `value` | Side by side |
+| `column` | content: parts; `gap`, `align`, `action`, `value` | Top to bottom. With an `action` or `open`, all of it is a button |
+| `row` | content: parts; `gap`, `align`, `wrap`, `scroll`, `size`, `action`, `value` | Side by side. With `scroll`, swiped along; `size` is then the width of the boxes, columns, grids, charts and pictures in it |
 | `grid` | content: parts; `columns` 1 to 4 (default 2), `gap` | Even columns, filled left to right |
 | `box` | content: parts; `tone`, `action`, `value` | A tinted box |
-| `text` | content: the text; `style`, `tone`, `lines`, `bold`, `strike`, `align` | Plain text; no markup. `align`: `start`, `centre`, `end` |
+| `text` | content: the text; `style`, `tone`, `lines`, `bold`, `strike`, `align` | Can have `<b>`, `<i>`, `<s>`, `<code>` and `<a url>` or `<a open>` in it. `align`: `start`, `centre`, `end` |
 | `badge` | content: up to 40 characters; `tone` | A small outlined label |
 | `stat` | `label`, `value`, `change`, `icon`, `tone` | A number that matters. `tone` colours `change` |
 | `icon` | `name`, `size`, `tone` | From Leaf's icon list |
-| `image` | `src`, `srcDark`, `alt`, `shape`, `ratio`, `action`, `value` | Rules in section 8. `alt` required |
-| `list` | content: `<item>`s | Each: content is its title; `detail`, `trailing`, `icon`, `image` (small, in place of the icon), `checked` (a tick box; ticked items are crossed out), `progress`, `badge`, `tone`, `action`, `value` |
-| `button` | content: its label; `icon`, `kind`, `action`, `value`, `confirm` | `kind`: `main`, `plain`, `danger`. `confirm`: a question Leaf asks first |
+| `image` | `src`, `srcDark`, `alt`, `caption`, `shape`, `ratio`, `action`, `value` | Rules in section 8. `alt` required |
+| `list` | content: `<item>`s; `look`, `id`, `more` | `look`: `plain`, or `stories` (like headlines, with `trailing` under the title and a bigger picture). Each item: content is its title; `detail`, `trailing`, `icon`, `image` (small, in place of the icon), `checked` (a tick box; ticked items are crossed out), `progress`, `badge`, `tone`, `action`, `value` |
+| `button` | content: its label; `icon`, `kind`, `action`, `value`, `confirm`, `copy`, `share` | `copy` and `share`: text that Leaf copies or shares by itself. What was copied is shown. `kind`: `main`, `plain`, `danger`. `confirm`: a question Leaf asks first |
 | `link` | content: its label; `url` | Rules in section 8 |
-| `input` | `id`, `label`, `placeholder`, `value`, `keyboard`, `lines` 1 to 8, `action` | `id` required. With more than one line, Enter makes a new line, so a button has to send it. Typed text stays in Leaf until an `action` is sent, and goes back to `value` once one works. `keyboard`: `text`, `number`, `email`, `url`. No password type |
+| `input` | `id`, `label`, `placeholder`, `value`, `keyboard`, `lines` 1 to 8, `paste`, `action` | `id` required. `paste` adds a button that puts what's been copied in the field; it isn't sent until the person sends it. With more than one line, Enter makes a new line, so a button has to send it. Typed text stays in Leaf until an `action` is sent, and goes back to `value` once one works. `keyboard`: `text`, `number`, `email`, `url`. No password type |
 | `switch` | content: its label; `on`, `action` | Sends `value: true` or `false` |
-| `choice` | content: up to 12 `<option value>`s; `label`, `value`, `action` | One of a few, or tabs. Sends the option's `value` |
+| `choice` | content: up to 12 `<option value>`s; `label`, `value`, `scroll`, `action` | One of a few, or tabs. Sends the option's `value` |
 | `slider` | content: its label; `value`, `min` (0), `max` (100), `step` (1), `unit`, `action` | Sends the number once, when let go |
 | `stepper` | content: its label; `value`, `min` (0), `max`, `step` (1), `unit`, `action` | − and +. Quick taps are sent as one number |
 | `progress` | `value` 0 to 1, `tone` | Leaf animates between values |
@@ -181,13 +215,15 @@ Each part is an element, and its fields are attributes unless it says content. A
 
 Named values:
 
-- `style`: `big`, `title`, `body` (default), `small`, `mono`
+- `style`: `big`, `title`, `body` (default), `small`, `mono`, `quote`
 - `tone`: `normal` (default), `muted`, `accent`, `good`, `warning`, `bad`
 - `gap`: `none`, `small` (default), `medium`, `large`
 - `align`: `start` (default), `centre`, `end`, `spread` (rows only)
-- icon, ring and chart `size`: `small`, `medium` (default), `large`
+- icon, ring, chart and scrolling row `size`: `small`, `medium` (default), `large`
 - image `shape`: `card` (default), `round`, `plain`
 - icons: the names in `src/external/iconList.ts`
+
+Rows, columns, boxes, images, items and buttons can all have `open` and `fullscreen` (section 1).
 
 An unknown value falls back to its default. Maps, custom colours and fonts, HTML and video are left out. `tools/check-cards.ts` reports everything Leaf ignores.
 
@@ -228,6 +264,7 @@ A card with `ataglance="true"` can put lines in At a Glance on Tiles. They have 
 | content | The line under the title |
 | `icon` | From Leaf's icon list |
 | `at` | When it happened or will (epoch ms), for its order |
+| `open` | The card's page that tapping the item goes to |
 | `until` | Gone by itself after this (epoch ms) |
 | `button`, `action`, `value` | One button, sent as an `event` that also has the item's id in `event.item` |
 
@@ -302,7 +339,7 @@ Adding makes a card available in Add widget. Putting it on Root is a separate st
 3. Leaf asks for `describe` and lists the cards the server offers, all ticked, each with its title filled in. Titles can be changed, and each card can be previewed (a `render`).
 4. **Add.** The ticked cards are in Add widget. The others can be switched on later in the same place, without the URL.
 
-- If the server answers 401, or lists a card with `login="true"`, Leaf shows a field for an access key and tries it before keeping it. A key can also come with the address, after a `#`: `192.168.1.20:18081#leaf1_sam_…`. That part is never sent.
+- If the server answers 401, it needs an access key: Leaf asks for one before showing anything, and tries it before keeping it. A key can also come with the address, after a `#`: `192.168.1.20:18081#leaf1_sam_…`. That part is never sent.
 - The key button next to a server adds, replaces or removes its key. A card that's turned away for want of a key has the same field on it.
 - If there is no answer, or it isn't a Leaf card, Leaf says which, and nothing is added.
 - The server's host name always shows in small text on the card, its settings, its preview and in full screen. A source can't change or hide it.
@@ -341,7 +378,7 @@ First numbers, to adjust once there are real cards.
 | Values in a chart | 200 |
 | `state` | 4 KB |
 | Shortest `refreshAfter` | 60 s; anything shorter is raised to it. An app can say when it has news instead (section 9) |
-| Images in a view, counting those in lists | 20, at most 2 MB each |
+| Images in a view, counting those in lists | 40, at most 2 MB each |
 
 An answer over a limit or that doesn't parse is a failed answer. It never crashes the card.
 
@@ -408,7 +445,7 @@ with the text `leaf1 request` as additional data. Inside is the usual JSON with 
 | 409 | Too old, already seen, or sent to another address |
 
 - With a key saved, Leaf never asks that server anything unsealed, and never uses an unsealed answer.
-- `login="true"` on a card in `<cards>` says it needs a key. A server where every card does answers 401 to `describe` too.
+- A key is for the whole server. One that gives out keys answers 401 to everything without one, `describe` included. Cards for anyone go on a server of their own.
 - Pictures are asked for at the server's own address with `{"ask": "picture", "src": "/a.png"}`, and the answer is the file, sealed.
 - **What it doesn't hide:** the addresses, the name in the key, and how big and how often. **What it can't do:** if a key is stolen, whoever recorded earlier traffic can read it. Over the internet, use `https` as well, which covers both.
 - A server running as several processes has to share the list of seen nonces between them.
@@ -462,14 +499,26 @@ An exported content provider with the `CARDS` action is all it takes:
 
 ## 10. Versions
 
-Within a version, fields, parts and values are only ever added. Unknown ones are ignored, so an older Leaf shows a newer card as well as it can. A source never answers with a higher `version` than it was asked in. If it does, Leaf says "This card needs a newer Leaf."
+The format is **CardKit**, and its version is counted apart from Leaf's (`CARDKIT` in `format.ts`). It goes up whenever something is added that a card could need. Nothing is ever taken away.
+
+| CardKit | Added |
+|---|---|
+| 1 | The first cards |
+| 2 | Access keys, stored data |
+| 3 | Pages, lists that go on, words picked out in text, scrolling rows, `look`, `copy`, `share`, `paste`, `caption` |
+
+- `version` on `<cards>` is what a source's cards are made for. A `<card>` in it can have a `version` of its own. Every other answer has one too.
+- **Leaf has the same or a newer one:** nothing to do.
+- **Leaf has an older one:** the card is off, and says which it needs. **Use it anyway** warns that parts may be missing, look wrong or do nothing, then switches it on. That's remembered for that version of the card, and can be undone in its settings. If the card moves on to a newer one still, Leaf asks again.
+- If an answer turns out to be for a newer version than `<cards>` said, the card goes off then.
+- The question's `version` is what Leaf has, so a source can keep to it.
 
 ## 11. Fitting it into Leaf
 
 - A `WidgetType` for each kind of source, `remote` and `app`, so each can be switched off on its own. The card's data holds the server, kind and settings. `registry.ts` stays a fixed list; Add widget adds one entry for each card that is set up.
 - The last answer and its `state` are saved apart from the card (`answers.ts`), because Leaf Assistant searches card data.
 - One persisted store holds the sources (servers and apps alike) and the cards switched on from each. An app is trusted on this phone only: a backup brings back its cards, not the trust.
-- `src/external/`: `xml.ts` (a small strict XML reader), `format.ts` (types and the parser every answer goes through), `ask.ts` (requests within the limits), `answers.ts` (what was last said, and when to ask again), `glance.ts` (At a Glance), `assistant.ts` and `phrases.ts` (Leaf Assistant), `store.ts` (servers and apps), `apps.ts` (trust, and news from apps), `Parts.tsx` and `Shapes.tsx` (draw the parts), `iconList.ts` and `icons.ts` (icon names, and the icons).
+- `src/external/`: `xml.ts` (a small strict XML reader), `format.ts` (types and the parser every answer goes through), `ask.ts` (requests within the limits), `answers.ts` (what was last said, and when to ask again, for cards and their pages), `places.ts` (which page you're on), `glance.ts` (At a Glance), `assistant.ts` and `phrases.ts` (Leaf Assistant), `store.ts` (servers and apps), `apps.ts` (trust, and news from apps), `Parts.tsx` and `Shapes.tsx` (draw the parts), `iconList.ts` and `icons.ts` (icon names, and the icons).
 - `tools/card-kits/`: the kits that write the XML in Python, TypeScript and Kotlin. A new part or field goes in all three. `tools/check-cards.ts` runs `format.ts` with `withNotes`, so it can't disagree with Leaf. The card itself is `src/root/widgets/RemoteWidget.tsx`.
 - Every request to a server goes in the Connection log, without bodies or keys.
 - `pruneRemovedCards.ts` must leave `external` cards alone when their source is only missing.
@@ -494,4 +543,6 @@ Agreed 2026-12-25.
 4. **Answers are XML, requests are JSON**, and one answer holds every view.
 5. **Every card has its own addresses** under the source's: itself, `/ataglance`, `/assistant` and `/data`.
 6. **An access key encrypts, and is never sent.** One key per person, so the server also knows who's asking.
-7. **A card says what it keeps**, and can be told to erase it, like Leaf's own cards.
+7. **Leaf knows where you are, the source knows what's there.** The trail of pages is never sent or shared, only the page's name.
+8. **A card for a newer CardKit is off until you say otherwise.** An older card is always fine.
+9. **A card says what it keeps**, and can be told to erase it, like Leaf's own cards.

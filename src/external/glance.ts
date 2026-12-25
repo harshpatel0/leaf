@@ -7,6 +7,7 @@ import { useUiStore } from '@/data/uiStore';
 import { contextOf, refreshIfOld, SHORTEST_NEWS_MS } from '@/external/answers';
 import { AskError, askGlance } from '@/external/ask';
 import type { GlanceAnswer, GlanceEntry, GlanceRequest } from '@/external/format';
+import { openPage } from '@/external/places';
 import { isAllowed, isExternal, remoteData, sourceIn, sourceOf, useRemoteStore, type CardServer } from '@/external/store';
 import { toast } from '@/ui/toast';
 import { newId } from '@/utils/newId';
@@ -92,7 +93,9 @@ export interface RemoteGlance {
 
 const NOTHING: RemoteGlance[] = [];
 
-const openCard = (card: RootCard) => {
+/** To its card on Root, and the page the item is about. */
+const openCard = (card: RootCard, page: string | null) => {
+  if (page) openPage(card.id, page, true);
   useRootStore.getState().setFocusCard(card.id);
   useUiStore.getState().setCurrentPage(PageId.Root);
 };
@@ -139,7 +142,7 @@ export function useRemoteGlance(live: boolean, wanted: boolean, now: number): Re
             cardId: card.id,
             server,
             entry,
-            open: () => openCard(card),
+            open: () => openCard(card, entry.open),
             press: button ? () => void ask(card.id, { id: `${newId()}${newId()}`, item: entry.id, action: button.tap.action, value: button.tap.value, inputs: {} }) : undefined,
           };
         });
