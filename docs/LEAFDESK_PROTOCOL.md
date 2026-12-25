@@ -74,6 +74,8 @@ News, scores, forecasts and posters are fetched by the computer, from Rust (`fea
 
 `arrange` adds, archives, orders and groups cards, and switches them off or on. The window shows it at once and puts it back if the phone says no. An archived card's data is kept on the phone, as when you archive it there.
 
+The window shows the last card first, as Root opens at its end, unless you choose otherwise in LeafDesk's settings (`cardOrder`, `ui/features/cards/order.ts`). That's only how it's drawn: `order` and `arrange` are always Root's own, top to bottom.
+
 ### Cards from outside Leaf
 
 Leaf's own cards are sent as their data, and Leaf's card code draws them. **Remote and app cards** are drawn from the XML their source answers with ([EXTERNAL_CARDS.md](EXTERNAL_CARDS.md)), by the same code as on the phone: `src/external/` runs in the window as it is, except for how a question gets there (`desktop/shims/carry.ts` in place of `src/external/carry.ts`) and where pictures are put (`pictureFile.ts`).

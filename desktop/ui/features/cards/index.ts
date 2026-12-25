@@ -1,6 +1,7 @@
 import type { WindowFeature } from '../../link/feature';
 
 import { Cards } from './Cards';
+import { OrderChoice } from './OrderChoice';
 import { hearSources, watchTaps } from './sources';
 import { clear, hearCards, hearResult, keep, lost, restore, watchEdits } from './sync';
 
@@ -17,4 +18,5 @@ export const cards: WindowFeature = {
   keep,
   restore,
   home: { place: 'middle', Panel: Cards },
+  Settings: OrderChoice,
 };

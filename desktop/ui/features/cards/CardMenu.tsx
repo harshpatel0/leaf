@@ -1,11 +1,12 @@
 import { Archive, ArrowDown, ArrowUp, FolderInput, MoreHorizontal, Power, Settings } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { activateCard, canDeactivate, deactivateCard } from '@/root/cardActivity';
 import { usePairStore } from '@/root/halfPairs';
 import { retireCard } from '@/root/retireCard';
+import { UpsideDownContext } from '@/root/UpsideDownContext';
 
 import { IconButton } from '../../parts/IconButton';
 import { openMenu, type MenuItem } from '../../parts/Menu';
@@ -27,13 +28,16 @@ function groupItems(card: RootCard): MenuItem[] {
  */
 export function WithMenu({ card, children }: { card: RootCard; children: ReactNode }) {
   const [over, setOver] = useState(false);
+  const upsideDown = useContext(UpsideDownContext);
   const open = (event: Mouse) => {
     const { cards, moveCard } = useRootStore.getState();
     const at = cards.findIndex((c) => c.id === card.id);
+    const up = upsideDown ? 1 : -1;
+    const may = (by: number) => cards[at + by] !== undefined;
     openMenu(event, [
       { label: 'Settings', Icon: Settings, onPress: () => usePairStore.setState({ settingsFor: card.id }) },
-      ...(at > 0 ? [{ label: 'Move up', Icon: ArrowUp, onPress: () => moveCard(card.id, -1) }] : []),
-      ...(at < cards.length - 1 ? [{ label: 'Move down', Icon: ArrowDown, onPress: () => moveCard(card.id, 1) }] : []),
+      ...(may(up) ? [{ label: 'Move up', Icon: ArrowUp, onPress: () => moveCard(card.id, up) }] : []),
+      ...(may(-up) ? [{ label: 'Move down', Icon: ArrowDown, onPress: () => moveCard(card.id, up === 1 ? -1 : 1) }] : []),
       ...groupItems(card),
       ...(card.deactivated
         ? [{ label: 'Turn on', Icon: Power, onPress: () => activateCard(card) }]

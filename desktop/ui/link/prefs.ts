@@ -7,6 +7,8 @@ export interface Prefs {
   taking: 'copy' | 'download';
   /** Looks for your phone on a cable too. */
   cable: boolean;
+  /** Which of Root's cards is at the top: the last, which the phone shows first, or the first. */
+  cardOrder: 'lastFirst' | 'firstFirst';
   /** Where pressing an app opens it. */
   opensIn: 'screen' | 'desktop';
   screen: {
@@ -18,4 +20,7 @@ export interface Prefs {
   };
 }
 
-export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: false, opensIn: 'screen', screen: { quality: 'balanced', sound: true, dark: false } }), { name: 'leafdesk' }));
+export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: false, cardOrder: 'lastFirst', opensIn: 'screen', screen: { quality: 'balanced', sound: true, dark: false } }), { name: 'leafdesk' }));
+
+// Chosen in another of LeafDesk's windows.
+window.addEventListener('storage', ({ key }) => key === usePrefs.persist.getOptions().name && void usePrefs.persist.rehydrate());

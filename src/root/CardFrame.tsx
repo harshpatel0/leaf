@@ -1,5 +1,5 @@
 import { Archive, ArrowDown, ArrowRight, ArrowUp, Check, Maximize2, Minimize2, Pin, PinOff, Power, Settings, Trash2, X } from 'lucide-react-native';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -19,6 +19,7 @@ import { createFullPage, FullPageContext } from '@/root/fullPage';
 import { isNavigating } from '@/root/widgets/gps/nav/navStore';
 import { toast } from '@/ui/toast';
 import { CARD_HOLD_CLAIM_MS, CardGestureContext, CardHoldGuardContext } from '@/root/CardGestureContext';
+import { UpsideDownContext } from '@/root/UpsideDownContext';
 import { LIVE_CARD_TYPES } from '@/live/ownLiveUpdates';
 import { ExpandVeil } from '@/root/ExpandVeil';
 import { isHalf, usePairStore } from '@/root/halfPairs';
@@ -708,15 +709,18 @@ function CardSettings({
   const index = useRootStore((state) => state.cards.findIndex((c) => c.id === card.id));
   const count = useRootStore((state) => state.cards.length);
   const moveCard = useRootStore((state) => state.moveCard);
+  const upsideDown = useContext(UpsideDownContext);
+  const first = index <= 0;
+  const last = index >= count - 1;
   // Half width (inline, not the full-screen pane): two sub pages inside the card.
   const split = isHalf(card) && !expanded;
   const [tab, setTab] = useState<'card' | 'widget'>('card');
   const positionRow = (
     <SettingRow label="Position">
-      <SmallButton disabled={index <= 0} onPress={() => moveCard(card.id, -1)}>
+      <SmallButton disabled={upsideDown ? last : first} onPress={() => moveCard(card.id, upsideDown ? 1 : -1)}>
         <ArrowUp size={16} color={colors.text} />
       </SmallButton>
-      <SmallButton disabled={index >= count - 1} onPress={() => moveCard(card.id, 1)}>
+      <SmallButton disabled={upsideDown ? first : last} onPress={() => moveCard(card.id, upsideDown ? -1 : 1)}>
         <ArrowDown size={16} color={colors.text} />
       </SmallButton>
     </SettingRow>

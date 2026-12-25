@@ -14,8 +14,10 @@ import { supportsHalf } from '@/root/halfSupport';
 import { RideCards } from '@/root/live/RideCards';
 import { RestoreArchiveSheet } from '@/root/RestoreArchiveSheet';
 import { WIDGETS } from '@/root/registry';
+import { UpsideDownContext } from '@/root/UpsideDownContext';
 
 import { connected, useLink } from '../../link/link';
+import { usePrefs } from '../../link/prefs';
 import { Button } from '../../parts/Button';
 import { Chip } from '../../parts/Chip';
 import { Guarded } from '../../parts/Guarded';
@@ -27,9 +29,10 @@ import { Faint, Title } from '../../parts/Words';
 
 import { WithMenu } from './CardMenu';
 import { drawingFor } from './kinds';
+import { lastFirst } from './order';
 import { settle, useCards } from './sync';
 
-/** The cards, laid out as Root has them: groups together, and half-width ones side by side. */
+/** The cards, laid out as Root has them: groups together, and half-width ones side by side. The last is at the top, unless you've chosen otherwise. */
 export function Cards() {
   const { list, clashes } = useCards();
   const here = useLink(connected);
@@ -38,6 +41,7 @@ export function Cards() {
   const off = useRootStore((state) => state.disabledWidgets);
   const folded = useRootStore((state) => state.foldedGroups);
   const settingsFor = usePairStore((state) => state.settingsFor);
+  const upsideDown = usePrefs((prefs) => prefs.cardOrder === 'lastFirst');
   const spacing = useSpacing();
   useFocus();
 
@@ -70,8 +74,9 @@ export function Cards() {
     );
   };
 
+  const shown = expandForSettings(items, settingsFor);
   return (
-    <>
+    <UpsideDownContext.Provider value={upsideDown}>
       <View style={styles.head}>
         <View style={styles.fill}>
           <TitleText strong>Cards</TitleText>
@@ -79,8 +84,10 @@ export function Cards() {
         {here && mayEdit ? <Chip Icon={Plus} label="Add a card" onPress={() => useRootSheetStore.getState().setAddWidgetOpen(true)} /> : null}
       </View>
       {clashes.map(({ card, title }) => <Clash key={card} card={card} title={title} />)}
+      {/* At the end of Root, as on the phone. */}
+      {upsideDown ? <RideCards /> : null}
       <Glide style={{ gap: spacing.cards }}>
-        {expandForSettings(items, settingsFor).map((item) => {
+        {(upsideDown ? lastFirst(shown) : shown).map((item) => {
           switch (item.kind) {
             case 'header':
               return <GroupHeader key={`group:${item.header}`} name={item.header} count={item.count} folded={folded.includes(item.header)} />;
@@ -103,11 +110,11 @@ export function Cards() {
           }
         })}
       </Glide>
-      <RideCards />
+      {upsideDown ? null : <RideCards />}
       {items.length === 0 && here ? <Plate style={styles.panel}><Faint>{list.length === 0 ? 'No cards on your phone’s Root yet.' : 'The cards on your phone’s Root can only be shown there.'}</Faint></Plate> : null}
       <AddWidgetSheet />
       <RestoreArchiveSheet />
-    </>
+    </UpsideDownContext.Provider>
   );
 }
 
