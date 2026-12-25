@@ -45,6 +45,8 @@ const TOP = 42;
 const BOTTOM = 50;
 /** With nothing to see on a desktop by then, there may be none. */
 const EMPTY = 6000;
+/** While it's locked, whether it still is. */
+const OFTEN = 2500;
 
 /** Dragging it moves the window (Tauri looks for this by name), apart from the buttons on it. */
 const drag = { dataSet: { tauriDragRegion: 'deep' } } as object;
@@ -135,10 +137,11 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
   // A desktop follows the window, and the window follows a phone's own screen.
   useFilling(space, began, on && desktop);
   useEffect(() => {
-    if (!desktop || !on || seen) return;
+    // Android keeps a desktop back while the phone's locked.
+    if (!desktop || !on || seen || locked) return;
     const waited = setTimeout(() => setEmpty(true), EMPTY);
     return () => clearTimeout(waited);
-  }, [desktop, on, seen]);
+  }, [desktop, on, seen, locked]);
 
   // The window follows the picture's shape, as big as you've made it.
   useEffect(() => {
@@ -180,6 +183,23 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
     // Remembering a PIN doesn't make it ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on]);
+
+  // You may unlock it on the phone itself.
+  useEffect(() => {
+    if (!on || !locked || unlocking) return;
+    let here = true;
+    const again = setInterval(() => {
+      void host.call('screen_locked').then((is) => {
+        if (!here || is) return;
+        setLocked(false);
+        setAsking(null);
+      }, () => {});
+    }, OFTEN);
+    return () => {
+      here = false;
+      clearInterval(again);
+    };
+  }, [on, locked, unlocking]);
 
   const unlock = async (pin?: string, remember = false) => {
     if (unlocking) return;
@@ -244,7 +264,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
             ) : null}
           </View>
         )}
-        {on && desktop && empty && !seen ? (
+        {on && desktop && empty && !seen && !locked ? (
           <View style={styles.over}>
             <Faint centre>Your phone hasn’t shown a desktop. Not every phone has one of its own, but you can still open an app here.</Faint>
             <OpenApp />
