@@ -643,7 +643,7 @@ In TypeScript it's `stored: (ask) => [storedItem(…)]` in the card's options. I
 
 ### Access keys
 
-For a web card that's private. You give each person a key, they put it in Leaf once, and from then on everything between Leaf and your server is encrypted with it, pictures too. The key itself is never sent, so it's safe over plain `http` at home.
+For a web card that's private. They're optional: without them, your server is open to anyone who can reach it. You give each person a key, they put it in Leaf once, and from then on everything between Leaf and your server is encrypted with it, pictures too. The key itself is never sent, so it's safe over plain `http` at home.
 
 ```bash
 pip install "./tools/card-kits/python[keys]"
@@ -664,7 +664,7 @@ def bank(ask):
 
 ```
 
-- **Keys are for the whole server.** Without one, it says nothing at all, not even which cards it has. When someone adds the address, Leaf asks them for their key first. For cards anyone can have, run a second server at another address.
+- **Keys are for the whole server.** Without one, it says nothing at all, not even which cards it has. When someone adds the address, Leaf asks them for their key first. For cards anyone can have, run a second server at another address, or [another path on the same port](../tools/card-kits/README.md#several-servers-on-one-port).
 - **`ask.person`** is whose key it is. Cards can show each person something different, or turn them away with `not_for_you()`.
 - **To take a key back**, remove it from the list. `keys` can also be a function that looks one up by name, for a database.
 - **Keep keys out of your code and out of git.** Anyone with a key is that person.

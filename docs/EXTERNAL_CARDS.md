@@ -2,7 +2,7 @@
 
 **Status: in Leaf since 1.17.0, as CardKit 3 (section 10).** To try them: `tools/remote-cards/server.ts`, `tools/remote-cards/news.ts` and `tools/app-cards/`.
 
-**Making a card? Start with [MAKING_CARDS.md](MAKING_CARDS.md), which has kits that write the XML for you.** This is the full reference.
+**Making a card? Start with [MAKING_CARDS.md](MAKING_CARDS.md), which has kits that write the XML for you.** This is the full reference. For how Leaf does it inside, see [EXTERNAL_CARDS_CODE.md](EXTERNAL_CARDS_CODE.md).
 
 Cards on Root whose content comes from outside Leaf. The outside describes the card in XML; Leaf draws it with its own parts and styles.
 
@@ -407,8 +407,6 @@ Adding makes a card available in Add widget. Putting it on Root is a separate st
 
 ## 8. Limits and safety
 
-First numbers, to adjust once there are real cards.
-
 | Limit | Value |
 |---|---|
 | Answer size | 256 KB |
@@ -417,6 +415,12 @@ First numbers, to adjust once there are real cards.
 | One text | 2,000 characters |
 | Values in a chart | 200 |
 | `state` | 4 KB |
+| Cards from one source | 20 |
+| Settings on a card | 40, with 60 options each |
+| Pages sent along with a card | 10 |
+| Items in a list, with everything loaded | 500 |
+| At a Glance items from a card | 5 |
+| Assistant actions on a card | 30, with 10 phrases each |
 | Shortest `refreshAfter` | 60 s; anything shorter is raised to it. An app can say when it has news instead (section 9) |
 | Images in a view, counting those in lists | 40, at most 2 MB each |
 
@@ -485,7 +489,7 @@ with the text `leaf1 request` as additional data. Inside is the usual JSON with 
 | 409 | Too old, already seen, or sent to another address |
 
 - With a key saved, Leaf never asks that server anything unsealed, and never uses an unsealed answer.
-- A key is for the whole server. One that gives out keys answers 401 to everything without one, `describe` included. Cards for anyone go on a server of their own.
+- Keys are optional: a server that doesn't use them is open to anyone who can reach it. One that does answers 401 to everything without a key, `describe` included. Cards for anyone go on a server of their own, which can be another path on the same port.
 - Pictures are asked for at the server's own address with `{"ask": "picture", "src": "/a.png"}`, and the answer is the file, sealed.
 - **What it doesn't hide:** the addresses, the name in the key, and how big and how often. **What it can't do:** if a key is stolen, whoever recorded earlier traffic can read it. Over the internet, use `https` as well, which covers both.
 - A server running as several processes has to share the list of seen nonces between them.
@@ -531,7 +535,7 @@ An exported content provider with the `CARDS` action is all it takes:
 }
 ```
 
-- `path` is the address from section 1 without the source's own part: an empty string for `describe`, then `parcels`, `parcels/ataglance`, `parcels/assistant` and `parcels/data`. The request and the answer are the same text a server would get and give.
+- `path` is the address from section 1 without the source's own part: an empty string for `describe`, then `parcels`, `parcels/page`, `parcels/more`, `parcels/options`, `parcels/ataglance`, `parcels/assistant` and `parcels/data`. The request and the answer are the same text a server would get and give.
 - Android starts the app to answer if it isn't running. `call` runs on a background thread. Leaf gives up on an answer after 5 seconds, and asks an app at most 4 things at once.
 - When there's something new, call `getContentResolver().notifyChange(uri, null)` with `content://<authority>/parcels` (or `/parcels/ataglance`, `/parcels/assistant`, or `content://<authority>` for the list of cards). If the card can be seen, Leaf asks again straight away, or 10 seconds after its last answer if that's later. Otherwise it asks the next time the card is seen. An app that does this needs no `refreshAfter`. Don't call it just for being asked.
 - Any app can call an exported provider. One that shows something private should check that `getCallingPackage()` is `com.harshpatel.leaf` and that its signature is Leaf's.
@@ -555,23 +559,7 @@ The format is **CardKit**, and its version is counted apart from Leaf's (`CARDKI
 
 ## 11. Fitting it into Leaf
 
-- A `WidgetType` for each kind of source, `remote` and `app`, so each can be switched off on its own. The card's data holds the server, kind and settings. `registry.ts` stays a fixed list; Add widget adds one entry for each card that is set up.
-- The last answer and its `state` are saved apart from the card (`answers.ts`), because Leaf Assistant searches card data.
-- One persisted store holds the sources (servers and apps alike) and the cards switched on from each. An app is trusted on this phone only: a backup brings back its cards, not the trust.
-- `src/external/`: `xml.ts` (a small strict XML reader), `format.ts` (types and the parser every answer goes through), `ask.ts` (requests within the limits), `answers.ts` (what was last said, and when to ask again, for cards and their pages), `places.ts` (which page you're on), `glance.ts` (At a Glance), `assistant.ts` and `phrases.ts` (Leaf Assistant), `store.ts` (servers and apps), `apps.ts` (trust, and news from apps), `Parts.tsx` and `Shapes.tsx` (draw the parts), `iconList.ts` and `icons.ts` (icon names, and the icons).
-- `tools/card-kits/`: the kits that write the XML in Python, TypeScript and Kotlin. A new part or field goes in all three. `tools/check-cards.ts` runs `format.ts` with `withNotes`, so it can't disagree with Leaf. The card itself is `src/root/widgets/RemoteWidget.tsx`.
-- Every request to a server goes in the Connection log, without bodies or keys.
-- `pruneRemovedCards.ts` must leave `external` cards alone when their source is only missing.
-
-### Order of work
-
-1. **Format and remote cards:** the parser, parts, settings fields, Advanced switches and add flow. `http` needs a new build, because release builds block it (`plugins/withHttp.js`).
-2. **Access keys:** `seal.ts` (the encryption, by `expo-crypto`) and `keys.ts` (kept by `expo-secure-store`, out of backups through `plugins/withoutKeysInBackup.js`).
-3. **App cards:** a native module (`modules/appcards-module`) and the trust flow. Built before step 2. Tried with `tools/app-cards/`; TransTrack's own card stays.
-
-### Checked for step 1
-
-Read in Expo 57's source, not yet seen on a phone: `expo/fetch` can refuse to follow a redirect, and gives an answer piece by piece, so one that is too big is stopped while it arrives. That is why `ask.ts` imports it by name.
+How it works inside Leaf, file by file, with what has to stay true and how to add a part, is in [EXTERNAL_CARDS_CODE.md](EXTERNAL_CARDS_CODE.md).
 
 ## 12. Decisions
 
@@ -581,8 +569,9 @@ Agreed 2026-12-25.
 2. **A URL can offer several cards**, the same as an app.
 3. **Every app gets the trust question**, even one by Leaf's own developer.
 4. **Answers are XML, requests are JSON**, and one answer holds every view.
-5. **Every card has its own addresses** under the source's: itself, `/ataglance`, `/assistant` and `/data`.
-6. **An access key encrypts, and is never sent.** One key per person, so the server also knows who's asking.
+5. **Every card has its own addresses** under the source's: itself, `/page`, `/more`, `/options`, `/ataglance`, `/assistant` and `/data`.
+6. **An access key encrypts, and is never sent.** One key per person, so the server also knows who's asking. Each server chooses whether it uses keys, and they're for the whole server, not one card.
 7. **Leaf knows where you are, the source knows what's there.** The trail of pages is never sent or shared, only the page's name.
 8. **A card for a newer CardKit is off until you say otherwise.** An older card is always fine.
 9. **A card says what it keeps**, and can be told to erase it, like Leaf's own cards.
+10. **A card can change its own settings, only in answer to a tap.** Never another card's, and never Leaf's.
