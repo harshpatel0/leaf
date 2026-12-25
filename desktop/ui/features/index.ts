@@ -3,7 +3,7 @@ import type { WindowFeature } from '../link/feature';
 import { apps } from './apps';
 import { assistant } from './assistant';
 import { cable } from './cable';
-import { cards } from './cards';
+import { cards, pins } from './cards';
 import { clipboard } from './clipboard';
 import { files } from './files';
 import { glance } from './glance';
@@ -19,7 +19,7 @@ import { shown } from './shown';
 import { status } from './status';
 import { transfers } from './transfers';
 
-export const FEATURES: WindowFeature[] = [shown, look, status, glance, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, apps, photos, files, screen, cable, assistant, transfers, guard];
+export const FEATURES: WindowFeature[] = [shown, look, status, pins, glance, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, apps, photos, files, screen, cable, assistant, transfers, guard];
 
 /** Those in the window that comes up from the tray, which shows their panels in this order. */
-export const IN_TRAY: WindowFeature[] = [shown, look, status, glance, clipboard, notifications, serviceKeys, phoneCalls, cards, guard];
+export const IN_TRAY: WindowFeature[] = [shown, look, status, pins, glance, clipboard, notifications, serviceKeys, phoneCalls, cards, guard];

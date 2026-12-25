@@ -53,7 +53,7 @@ function Tray() {
     return (
       <>
         {here ? null : <Elsewhere title="Not connected">Your cards are as they were. The rest comes back with your phone.</Elsewhere>}
-        {panels('left', 'middle')}
+        {panels('top', 'left', 'middle')}
       </>
     );
   };

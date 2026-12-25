@@ -24,7 +24,7 @@ Each side is a small core that knows about connections, and features that don't:
 
 To add something: put its messages in `format.ts`, write a feature on each side, and list it in that side's `features/index.ts`. The core checks permissions, starts and stops it, and joins several changes into one message. A new permission also needs adding to `DeskPermission` in `src/native/desk` and a switch in `src/app/desk.tsx`.
 
-A window feature can also have a place on the first page (`home`: left, middle or right), a page of its own, a button in the title bar, and something drawn over everything. The window lays out whatever is listed, so none of them know about each other.
+A window feature can also have a place on the first page (`home`: top, left, middle or right), a page of its own, a button in the title bar, and something drawn over everything. The window lays out whatever is listed, so none of them know about each other.
 
 ### The window
 
@@ -72,9 +72,13 @@ News, scores, forecasts and posters are fetched by the computer, from Rust (`fea
 
 ### Adding, moving and archiving
 
-`arrange` adds, archives, orders and groups cards, and switches them off or on. The window shows it at once and puts it back if the phone says no. An archived card's data is kept on the phone, as when you archive it there.
+`arrange` adds, archives, orders, groups and pins cards, and switches them off or on. The window shows it at once and puts it back if the phone says no. An archived card's data is kept on the phone, as when you archive it there.
 
 The window shows the last card first, as Root opens at its end, unless you choose otherwise in LeafDesk's settings (`cardOrder`, `ui/features/cards/order.ts`). That's only how it's drawn: `order` and `arrange` are always Root's own, top to bottom.
+
+**Pinned cards** come with `cards` as `pins`: which ones, in Tiles' order, and `onlyThere` if the phone shows pinned cards on Tiles alone (LeafDesk then leaves them out of its cards too). They go across the top of the first page (`ui/features/cards/Pins.tsx`), drawn by the phone's own pin code. Clicking one opens its card, unless the click is on a button of the pin's. A Leaf that sends no `pins` is too old to pin from the window, which says so.
+
+**A full screen card** is a pane the size of a phone, over the window, because those views are made for a phone. `src/root/FullscreenPlace.tsx` is where the phone puts one, and `desktop/shims/FullscreenPlace.tsx` is LeafDesk's. `CardFrame`'s `alone` draws only the full screen view, which is how a pin opens.
 
 ### Cards from outside Leaf
 

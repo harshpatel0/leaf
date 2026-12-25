@@ -1,9 +1,11 @@
+import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
+import { useUiStore } from '@/data/uiStore';
 import { arrange } from '@/desk/cards/arrange';
 import { applyAct, applyEdit, type Refusal } from '@/desk/cards/edit';
 import { kindOf, watchExtras } from '@/desk/cards/kinds';
 import { LOOK_ONLY, type DeskFeature } from '@/desk/feature';
-import type { DeskCard, ToDesk } from '@/desk/format';
+import type { DeskCard, DeskPins, ToDesk } from '@/desk/format';
 import { cardTitle, WIDGETS } from '@/root/registry';
 
 /** Words about a card. It may be of a type this Leaf doesn't know, or hold odd data from long ago. */
@@ -27,12 +29,20 @@ function forDesk(card: RootCard, extra: unknown): DeskCard {
   };
 }
 
-/** The cards on Root. */
+const pinsNow = (): DeskPins => ({ cards: usePinnedStore.getState().items.flatMap((item) => (item.kind === 'card' ? [item.cardId] : [])), onlyThere: !useUiStore.getState().showPinnedInRoot });
+
+/** The cards on Root, and which are pinned to Tiles. */
 export const cards: DeskFeature = {
   watch: (changed) => {
     const stops = [
       useRootStore.subscribe((state, before) => {
         if (state.cards !== before.cards || state.disabledWidgets !== before.disabledWidgets) changed();
+      }),
+      usePinnedStore.subscribe((state, before) => {
+        if (state.items !== before.items) changed();
+      }),
+      useUiStore.subscribe((state, before) => {
+        if (state.showPinnedInRoot !== before.showPinnedInRoot) changed();
       }),
       watchExtras(changed),
     ];
@@ -41,8 +51,8 @@ export const cards: DeskFeature = {
   join: (send) => {
     /** Each card as it was when it was sent. */
     let told = new Map<string, { card: RootCard; extra: unknown }>();
-    /** Null until the first list, so an empty one is sent too. */
-    let toldOrder: string | null = null;
+    /** All but the cards themselves. Null until the first list, so an empty one is sent too. */
+    let toldRest: string | null = null;
     return () => {
       const { cards: all, disabledWidgets } = useRootStore.getState();
       const now = new Map(
@@ -50,10 +60,12 @@ export const cards: DeskFeature = {
       );
       const changed = [...now].filter(([id, { card, extra }]) => told.get(id)?.card !== card || told.get(id)?.extra !== extra);
       const order = [...now.keys()];
-      if (changed.length === 0 && toldOrder === [...order, '', ...disabledWidgets].join()) return;
-      if (!send({ t: 'cards', order, changed: changed.map(([, { card, extra }]) => forDesk(card, extra)), off: disabledWidgets })) return;
+      const pins = pinsNow();
+      const rest = JSON.stringify([order, disabledWidgets, pins]);
+      if (changed.length === 0 && toldRest === rest) return;
+      if (!send({ t: 'cards', order, changed: changed.map(([, { card, extra }]) => forDesk(card, extra)), off: disabledWidgets, pins })) return;
       told = now;
-      toldOrder = [...order, '', ...disabledWidgets].join();
+      toldRest = rest;
     };
   },
 };

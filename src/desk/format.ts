@@ -62,6 +62,8 @@ export interface DeskLook {
   compactCards: boolean;
   /** The cheekier lines for when there are no messages. Not from an older Leaf. */
   cheekyEmpty?: boolean;
+  /** Pinned cards take less height. Not from an older Leaf. */
+  slimPinned?: boolean;
   /** The picture Leaf has behind everything, to ask for with `image`. Another picture has another address. Null: none, or none it can share. */
   wallpaper: string | null;
 }
@@ -235,8 +237,8 @@ export type ToDesk =
   | { t: 'changed'; what: DeskChange[] }
   /** Something to tell the person at the computer. */
   | { t: 'notice'; message: string }
-  /** `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. `off`: types you've switched off. */
-  | { t: 'cards'; order: string[]; changed: DeskCard[]; off: string[] }
+  /** `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. `off`: types you've switched off. `pins` isn't from an older Leaf. */
+  | { t: 'cards'; order: string[]; changed: DeskCard[]; off: string[]; pins?: DeskPins }
   | { t: 'reply'; id: string; ok: true; value: unknown }
   /** `waitMs`: not to be asked again sooner than this. */
   | { t: 'reply'; id: string; ok: false; message: string; waitMs?: number }
@@ -273,6 +275,12 @@ export interface DeskAct {
 /** Where cards' calls get their news from. */
 export type DeskChange = 'notifications' | 'media' | 'transtrack' | 'apps';
 
+/** The cards pinned to Tiles, in order. `onlyThere`: you've chosen to leave them out of Root. */
+export interface DeskPins {
+  cards: string[];
+  onlyThere: boolean;
+}
+
 /** A change to which cards are on Root, or where. */
 export type DeskArrange = { t: 'arrange'; id: string } & (
   /** `card`: a new id, which it keeps. */
@@ -283,6 +291,8 @@ export type DeskArrange = { t: 'arrange'; id: string } & (
   | { do: 'order'; order: string[] }
   | { do: 'group'; card: string; group: string | null }
   | { do: 'power'; card: string; on: boolean }
+  /** To Tiles. */
+  | { do: 'pin'; card: string; on: boolean }
   /** Brings back one of the `sets` an added card was offered. */
   | { do: 'restore'; card: string; set: string }
 );

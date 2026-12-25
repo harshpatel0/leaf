@@ -1,7 +1,9 @@
+import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type ArchiveSet, type RootCard, type WidgetType } from '@/data/rootStore';
 import type { DeskArrange } from '@/desk/format';
 import { isAllowed, useRemoteStore } from '@/external/store';
 import { activateCard, deactivateCard } from '@/root/cardActivity';
+import { pinCard } from '@/root/pinCard';
 import { isWidgetEnabled, WIDGETS } from '@/root/registry';
 import { retireCard } from '@/root/retireCard';
 
@@ -64,6 +66,11 @@ export function arrange(asked: DeskArrange): Refusal | ArchiveSet[] | null {
       if (asked.on) activateCard(card);
       else deactivateCard(card);
       return null;
+    case 'pin': {
+      const refused = asked.on ? pinCard(card) : null;
+      if (!asked.on) usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id });
+      return refused ? no(refused) : null;
+    }
     case 'restore':
       store.restoreArchive(card.id, asked.set);
       return null;

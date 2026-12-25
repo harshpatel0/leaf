@@ -20,8 +20,8 @@ export function usePanels(features: WindowFeature[]): (...places: Place[]) => Re
   return (...places) =>
     features.flatMap(({ name, home, page }) => {
       if (!home || !places.includes(home.place)) return [];
-      // Cards can be seen while the phone's away.
-      if ((home.place !== 'middle' && !here) || (home.roomy && narrow) || (home.wifi && !quick) || (home.permission && !may.includes(home.permission))) return [];
+      // Cards can be seen while the phone's away, and so can pins.
+      if ((home.place !== 'middle' && home.place !== 'top' && !here) || (home.roomy && narrow) || (home.wifi && !quick) || (home.permission && !may.includes(home.permission))) return [];
       return home.lock && isShut(home.lock, guard) ? <Plate key={name} style={styles.locked}><Locked area={home.lock} title={page?.label ?? name} /></Plate> : <Guarded key={name}><home.Panel /></Guarded>;
     });
 }

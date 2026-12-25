@@ -30,11 +30,12 @@ import { Faint, Title } from '../../parts/Words';
 import { WithMenu } from './CardMenu';
 import { drawingFor } from './kinds';
 import { lastFirst } from './order';
+import { CardPane, openCard } from './Pins';
 import { settle, useCards } from './sync';
 
 /** The cards, laid out as Root has them: groups together, and half-width ones side by side. The last is at the top, unless you've chosen otherwise. */
 export function Cards() {
-  const { list, clashes } = useCards();
+  const { list, clashes, hidden } = useCards();
   const here = useLink(connected);
   const mayEdit = useLink((link) => link.may.includes('edit'));
   const cards = useRootStore((state) => state.cards);
@@ -49,7 +50,7 @@ export function Cards() {
   const items = useMemo(() => {
     const drawn = new Map(cards.map((card) => [card.id, card]));
     // Leaf's store has your changes that the phone hasn't got yet. A card it doesn't have takes a full row.
-    const all = list.map((card) => drawn.get(card.id) ?? ({ ...card, data: {} } as RootCard)).filter((card) => !off.includes(card.type) && drawingFor(known.get(card.id) ?? (card as DeskCard)).by !== 'none');
+    const all = list.map((card) => drawn.get(card.id) ?? ({ ...card, data: {} } as RootCard)).filter((card) => !off.includes(card.type) && !hidden.includes(card.id) && drawingFor(known.get(card.id) ?? (card as DeskCard)).by !== 'none');
     const seen = new Set<string>();
     const rows = all.flatMap((card) => {
       if (!card.group) return [card];
@@ -59,7 +60,7 @@ export function Cards() {
       return [{ header: card.group, count: together.length }, ...(folded.includes(card.group) ? [] : together)];
     });
     return layoutRows(rows, (card) => drawn.has(card.id) && supportsHalf(card));
-  }, [list, known, cards, off, folded]);
+  }, [list, known, cards, off, folded, hidden]);
   useEffect(() => publishPairs(items), [items]);
 
   const draw = (card: RootCard, fill = false) => {
@@ -112,6 +113,7 @@ export function Cards() {
       </Glide>
       {upsideDown ? null : <RideCards />}
       {items.length === 0 && here ? <Plate style={styles.panel}><Faint>{list.length === 0 ? 'No cards on your phone’s Root yet.' : 'The cards on your phone’s Root can only be shown there.'}</Faint></Plate> : null}
+      <CardPane />
       <AddWidgetSheet />
       <RestoreArchiveSheet />
     </UpsideDownContext.Provider>
@@ -125,12 +127,16 @@ function useFocus() {
   const focus = useRootStore((state) => state.focusCardId);
   useEffect(() => {
     if (!focus) return;
-    const { cards, foldedGroups, toggleGroup } = useRootStore.getState();
+    const { cards, foldedGroups, toggleGroup, setFocusCard } = useRootStore.getState();
+    if (useCards.getState().hidden.includes(focus)) {
+      openCard(focus);
+      return setFocusCard(null);
+    }
     const group = cards.find((card) => card.id === focus)?.group;
     if (group && foldedGroups.includes(group)) toggleGroup(group);
     const soon = setTimeout(() => {
       document.getElementById(idOf(focus))?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      useRootStore.getState().setFocusCard(null);
+      setFocusCard(null);
     }, 250);
     return () => clearTimeout(soon);
   }, [focus]);

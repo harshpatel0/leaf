@@ -1,16 +1,20 @@
-import { Archive, ArrowDown, ArrowUp, FolderInput, MoreHorizontal, Power, Settings } from 'lucide-react-native';
+import { Archive, ArrowDown, ArrowUp, FolderInput, Maximize2, MoreHorizontal, Pin, PinOff, Power, Settings } from 'lucide-react-native';
 import { useContext, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { activateCard, canDeactivate, deactivateCard } from '@/root/cardActivity';
 import { usePairStore } from '@/root/halfPairs';
+import { pinCard } from '@/root/pinCard';
 import { retireCard } from '@/root/retireCard';
 import { UpsideDownContext } from '@/root/UpsideDownContext';
 
 import { IconButton } from '../../parts/IconButton';
 import { openMenu, type MenuItem } from '../../parts/Menu';
 import { mouse, type Mouse } from '../../parts/mouse';
+
+import { openCard } from './Pins';
 
 /** Groups there are, to move a card into. Making and naming them is in the card's own settings. */
 function groupItems(card: RootCard): MenuItem[] {
@@ -34,7 +38,13 @@ export function WithMenu({ card, children }: { card: RootCard; children: ReactNo
     const at = cards.findIndex((c) => c.id === card.id);
     const up = upsideDown ? 1 : -1;
     const may = (by: number) => cards[at + by] !== undefined;
+    const { items, unpinTarget } = usePinnedStore.getState();
+    const pinned = items.some((item) => item.kind === 'card' && item.cardId === card.id);
     openMenu(event, [
+      { label: 'Open by itself', Icon: Maximize2, onPress: () => openCard(card.id) },
+      pinned
+        ? { label: 'Unpin', Icon: PinOff, onPress: () => unpinTarget({ kind: 'card', cardId: card.id }) }
+        : { label: 'Pin', Icon: Pin, onPress: () => void pinCard(card) },
       { label: 'Settings', Icon: Settings, onPress: () => usePairStore.setState({ settingsFor: card.id }) },
       ...(may(up) ? [{ label: 'Move up', Icon: ArrowUp, onPress: () => moveCard(card.id, up) }] : []),
       ...(may(-up) ? [{ label: 'Move down', Icon: ArrowDown, onPress: () => moveCard(card.id, up === 1 ? -1 : 1) }] : []),

@@ -16,7 +16,8 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
 import { activateCard, deactivateCard, setViewing, touchCard } from '@/root/cardActivity';
 import { createFullPage, FullPageContext } from '@/root/fullPage';
-import { isNavigating } from '@/root/widgets/gps/nav/navStore';
+import { FullscreenPlace } from '@/root/FullscreenPlace';
+import { pinCard } from '@/root/pinCard';
 import { toast } from '@/ui/toast';
 import { CARD_HOLD_CLAIM_MS, CardGestureContext, CardHoldGuardContext } from '@/root/CardGestureContext';
 import { UpsideDownContext } from '@/root/UpsideDownContext';
@@ -27,7 +28,6 @@ import { supportsHalf } from '@/root/halfSupport';
 import { WidthRow } from '@/root/WidthRow';
 import { cardName, cardTitle, defaultCardTitle, WIDGETS } from '@/root/registry';
 import { Chip, ChipRow, SettingRow, SmallButton, useSaveOnClose } from '@/root/settingsParts';
-import { Portal } from '@/ui/Portal';
 import { retireCard } from '@/root/retireCard';
 import { OnCardContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
 import { formatStamp } from '@/utils/formatTime';
@@ -73,8 +73,10 @@ const CARD_HOLD_MS = 420;
  * delete. They fit the card's height as it is now: one column when there's
  * room, wrapping into more columns for a short (collapsed) card. Rightward, because leftward is how you page back to Tiles. Settings
  * open inside the card itself; full screen gives the widget the whole display.
+ *
+ * `alone`: only its full screen, open from the start, for a card that isn't in a list. Called once it has closed.
  */
-export const CardFrame = memo(function CardFrame({ card, fill = false, capped = false }: { card: RootCard; fill?: boolean; capped?: boolean }) {
+export const CardFrame = memo(function CardFrame({ card, fill = false, capped = false, alone }: { card: RootCard; fill?: boolean; capped?: boolean; alone?: () => void }) {
   const def = WIDGETS[card.type];
   const colors = useColors();
   const fonts = useFontFamily();
@@ -98,7 +100,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
     if (usePairStore.getState().settingsFor === card.id) usePairStore.setState({ settingsFor: null });
   };
   const [settingsFull, setSettingsFull] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(alone !== undefined);
   // Holding it full screen is use, so the idle timer leaves it be.
   useEffect(() => {
     if (!fullscreen) return;
@@ -202,21 +204,15 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
   }));
 
   const togglePin = () => {
-    // A drive being guided stays on Root: the GPS card can't be pinned until it ends.
-    if (card.type === 'gps' && !isPinned && isNavigating()) {
-      toast('Can’t pin the GPS card while it’s navigating');
-      close();
-      return;
+    if (isPinned) {
+      usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id });
+    } else {
+      const refused = pinCard(card);
+      if (refused) toast(refused);
+      // A little ghost of it flies off toward Tiles.
+      else setGhostRun((n) => n + 1);
     }
-    const target = { kind: 'card', cardId: card.id } as const;
-    const store = usePinnedStore.getState();
-    // Pinning: a little ghost of it flies off toward Tiles.
-    if (!isPinned) setGhostRun((n) => n + 1);
-    // Pinning a switched-off card turns it on first (a pin of an off card would draw nothing).
-    if (!isPinned && card.deactivated) activateCard(card);
     touchCard(card.id);
-    if (isPinned) store.unpinTarget(target);
-    else store.pin(target);
     close();
   };
 
@@ -227,6 +223,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
       return;
     }
     haptics.success();
+    if (alone) return retireCard(card);
     setRemoving(true);
     setIsOpen(false);
     leaving.value = 1;
@@ -476,6 +473,37 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
           }
         : undefined;
 
+  const full = (
+    <>
+      <FullscreenCard
+        card={card}
+        actions={fullActions}
+        visible={fullscreen}
+        onClose={() => {
+          setFullscreen(false);
+          // Archive tapped once in here doesn't count as the first of two taps later.
+          setConfirmDelete(false);
+          def.onFullscreenClose?.(card, update);
+          if (alone) setTimeout(alone, FULL_CLOSE_MS + 40);
+        }}
+      />
+      <FullscreenShell visible={settingsFull} onClose={() => setSettingsFull(false)} showClose={false}>
+        <CardSettings
+          card={card}
+          title={title}
+          update={update}
+          expanded
+          onToggleExpanded={() => setSettingsFull(false)}
+          onDone={() => {
+            setSettingsFull(false);
+            closeSettings();
+          }}
+        />
+      </FullscreenShell>
+    </>
+  );
+  if (alone) return full;
+
   return (
     <Animated.View
       style={[styles.wrap, stretch && styles.grow, wrapStyle]}
@@ -572,30 +600,7 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
       </GestureDetector>
 
       {ghostRun > 0 ? <PinGhost key={ghostRun} title={title} onDone={endGhost} /> : null}
-      <FullscreenCard
-        card={card}
-        actions={fullActions}
-        visible={fullscreen}
-        onClose={() => {
-          setFullscreen(false);
-          // Archive tapped once in here doesn't count as the first of two taps later.
-          setConfirmDelete(false);
-          def.onFullscreenClose?.(card, update);
-        }}
-      />
-      <FullscreenShell visible={settingsFull} onClose={() => setSettingsFull(false)} showClose={false}>
-        <CardSettings
-          card={card}
-          title={title}
-          update={update}
-          expanded
-          onToggleExpanded={() => setSettingsFull(false)}
-          onDone={() => {
-            setSettingsFull(false);
-            closeSettings();
-          }}
-        />
-      </FullscreenShell>
+      {full}
     </Animated.View>
   );
 });
@@ -1037,8 +1042,12 @@ function FullscreenShell({
   if (!present) return null;
 
   return (
-    // Portal, not Modal: same window, so the keyboard and blur target reach it.
-    <Portal>
+    <FullscreenPlace
+      visible={visible}
+      onBack={() => {
+        if (!page.back()) page.close();
+      }}
+    >
       <Animated.View style={[StyleSheet.absoluteFill, pageStyle]} pointerEvents={visible ? 'auto' : 'none'}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.backgroundSolid }]} pointerEvents="none" />
       {behind ? <View style={StyleSheet.absoluteFill} pointerEvents="none">{behind}</View> : null}
@@ -1096,7 +1105,7 @@ function FullscreenShell({
       </SafeAreaView>
       )}
       </Animated.View>
-    </Portal>
+    </FullscreenPlace>
   );
 }
 

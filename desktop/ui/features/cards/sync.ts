@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 
-import { usePinnedStore } from '@/data/pinnedStore';
+import { usePinnedStore, type PinnedItem } from '@/data/pinnedStore';
 import { useRootSheetStore, useRootStore, type RootCard } from '@/data/rootStore';
-import { sameData, type DeskArrange, type DeskCard, type ToDesk } from '@/desk/format';
+import { sameData, type DeskArrange, type DeskCard, type DeskPins, type ToDesk } from '@/desk/format';
 import { cardTitle } from '@/root/registry';
 import { isExternal } from '@/external/store';
 
@@ -32,9 +32,11 @@ interface CardsShown {
   list: DeskCard[];
   /** Cards changed in both places. */
   clashes: { card: string; title: string }[];
+  /** Pinned cards you've left out of Root. */
+  hidden: string[];
 }
 
-export const useCards = create<CardsShown>()(() => ({ list: [], clashes: [] }));
+export const useCards = create<CardsShown>()(() => ({ list: [], clashes: [], hidden: [] }));
 
 /** What a card draws from besides its data, as src/desk/cards/kind.ts gives it. */
 export const useCardExtra = (id: string): unknown => useCards((state) => state.list.find((card) => card.id === id)?.extra);
@@ -47,6 +49,8 @@ const drafts = new Map<string, Draft>();
 let order: string[] = [];
 /** Types that are switched off on the phone. */
 let off: string[] = [];
+/** Null: the phone's Leaf is from before LeafDesk knew of pins. */
+let pins: DeskPins | null = null;
 /** Connected, and everything the phone has is here. */
 let synced = false;
 /** The store is being filled from here, so a change in it isn't yours. */
@@ -65,6 +69,8 @@ function forLeaf(card: DeskCard, before: RootCard | undefined): RootCard {
   };
 }
 
+const pinnedIn = (items: PinnedItem[]): string[] => items.flatMap((item) => (item.kind === 'card' ? [item.cardId] : []));
+
 function draw() {
   const before = new Map(useRootStore.getState().cards.map((card) => [card.id, card]));
   const list = order.flatMap((id) => cards.get(id) ?? []);
@@ -73,8 +79,10 @@ function draw() {
     cards: list.filter((card) => drawingFor(card).by === 'leaf').map((card) => forLeaf(card, before.get(card.id))),
     disabledWidgets: off as RootCard['type'][],
   });
+  const pinned = pins?.cards ?? [];
+  if (pinned.join() !== pinnedIn(usePinnedStore.getState().items).join()) usePinnedStore.setState({ items: pinned.map((cardId) => ({ id: cardId, kind: 'card', cardId })) });
   drawing = false;
-  useCards.setState({ list, clashes: [...drafts].filter(([, d]) => d.clashed).map(([id]) => ({ card: id, title: titleOf(id) })) });
+  useCards.setState({ list, clashes: [...drafts].filter(([, d]) => d.clashed).map(([id]) => ({ card: id, title: titleOf(id) })), hidden: pins?.onlyThere ? pinned : [] });
 }
 
 const titleOf = (id: string) => cards.get(id)?.title ?? 'A card';
@@ -150,13 +158,15 @@ export function settle(card: string, keep: 'phone' | 'computer') {
   draw();
 }
 
-export function hearCards({ order: now, changed, off: switchedOff }: Pick<Extract<ToDesk, { t: 'cards' }>, 'order' | 'changed'> & { off?: string[] }) {
+export function hearCards({ order: now, changed, off: switchedOff, pins: nowPinned }: Pick<Extract<ToDesk, { t: 'cards' }>, 'order' | 'changed' | 'pins'> & { off?: string[] }) {
   // What you've just added or archived here, the phone may not have got to yet.
   const waiting = [...arranging.values()];
   const added = waiting.flatMap((asked) => (asked.do === 'add' && !now.includes(asked.card) ? [asked.card] : []));
   const archived = new Set(waiting.flatMap((asked) => (asked.do === 'archive' ? [asked.card] : [])));
   order = [...now.filter((id) => !archived.has(id)), ...added];
   off = switchedOff ?? [];
+  pins = nowPinned ?? null;
+  for (const asked of waiting) if (asked.do === 'pin') withPin(asked.card, asked.on);
   const here = new Set(order);
   const before = new Map(cards);
   for (const card of changed) cards.set(card.id, card);
@@ -244,11 +254,13 @@ export function clear() {
   drafts.clear();
   order = [];
   off = [];
+  pins = null;
   draw();
 }
 
 interface Kept {
   off?: string[];
+  pins?: DeskPins | null;
   list: DeskCard[];
   sources: KeptSources;
 }
@@ -256,16 +268,17 @@ interface Kept {
 export function keep(): Kept {
   const list = order.flatMap((id) => cards.get(id) ?? []);
   // A kit card's extra is only news.
-  return { list: list.map((card) => (card.by === 'kit' ? { ...card, extra: undefined } : card)), off, sources: keepSources(list) };
+  return { list: list.map((card) => (card.by === 'kit' ? { ...card, extra: undefined } : card)), off, pins, sources: keepSources(list) };
 }
 
 export function restore(kept: unknown) {
-  const { list, sources, off: switchedOff } = kept as Partial<Kept>;
+  const { list, sources, off: switchedOff, pins: pinned } = kept as Partial<Kept>;
   // Kept by a LeafDesk from before this shape.
   if (!list || !sources) return;
   restoreSources(sources);
   order = list.map((card) => card.id);
   off = switchedOff ?? [];
+  pins = pinned ?? null;
   for (const card of list) cards.set(card.id, card);
   draw();
 }
@@ -332,6 +345,12 @@ function arrange(now: RootCard[], old: Map<string, RootCard>): void {
   ask({ do: 'order', order: mine });
 }
 
+function withPin(card: string, on: boolean): void {
+  if (!pins) return;
+  const others = pins.cards.filter((id) => id !== card);
+  pins = { ...pins, cards: on ? [...others, card] : others };
+}
+
 function archive(id: string): void {
   cards.delete(id);
   drafts.delete(id);
@@ -385,10 +404,19 @@ export function watchEdits() {
     if (!drawing && state.cards !== before.cards) onChange(state.cards, before.cards);
     if (!state.restoreOffer && Object.keys(state.archived).length > 0) queueMicrotask(() => useRootStore.setState({ archived: {} }));
   });
-  usePinnedStore.subscribe((state) => {
-    if (state.items.length === 0) return;
-    queueMicrotask(() => usePinnedStore.setState({ items: [] }));
-    tell('Cards are pinned to Tiles on your phone.');
+  usePinnedStore.subscribe((state, before) => {
+    if (drawing) return;
+    const [now, old] = [pinnedIn(state.items), pinnedIn(before.items)];
+    if (!pins) tell('Update Leaf on your phone to pin cards from here.');
+    else if (canArrange()) {
+      const changes = [...now.filter((id) => !old.includes(id)).map((card) => ({ card, on: true })), ...old.filter((id) => !now.includes(id)).map((card) => ({ card, on: false }))];
+      for (const { card, on } of changes) {
+        withPin(card, on);
+        ask({ do: 'pin', card, on });
+      }
+      keepSoon();
+    }
+    queueMicrotask(draw);
   });
   useRootSheetStore.subscribe((state) => {
     if (!state.androidPickerOpen) return;

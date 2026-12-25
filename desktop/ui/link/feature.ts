@@ -5,8 +5,8 @@ import type { DeskPermission, ToDesk } from '@/desk/format';
 
 import type { Area, HostEvent } from './host';
 
-/** Where on the first page: beside the cards on a wide window, and above them or left out on a narrow one. */
-export type Place = 'left' | 'middle' | 'right';
+/** Where on the first page: across the top, beside the cards on a wide window, and above them or left out on a narrow one. */
+export type Place = 'top' | 'left' | 'middle' | 'right';
 
 /**
  * One thing LeafDesk does, on the computer's side (src/desk/feature.ts is the phone's). A new one is a folder in features/,

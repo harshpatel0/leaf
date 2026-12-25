@@ -15,8 +15,8 @@ function wallpaper(): string | null {
 }
 
 function now(): DeskLook {
-  const { theme, accent, accentTone, surfaceStyle, fontFamily, blurEnabled, compactCards, cheekyEmpty } = useUiStore.getState();
-  return { theme, accent, accentTone, surfaceStyle, fontFamily, blurEnabled, compactCards, cheekyEmpty, seed: useBackgroundStore.getState().seed ?? null, wallpaper: wallpaper() };
+  const { theme, accent, accentTone, surfaceStyle, fontFamily, blurEnabled, compactCards, cheekyEmpty, slimPinned } = useUiStore.getState();
+  return { theme, accent, accentTone, surfaceStyle, fontFamily, blurEnabled, compactCards, cheekyEmpty, slimPinned, seed: useBackgroundStore.getState().seed ?? null, wallpaper: wallpaper() };
 }
 
 /** The first message: what the computer may do, and Leaf's look, so LeafDesk's is the same. */

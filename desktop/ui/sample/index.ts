@@ -1,4 +1,4 @@
-import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskPhoneStatus, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
+import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, DeskPins, type DeskPhoneStatus, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
 import type { Commands, Guard, Host, HostEvent, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
 
@@ -12,6 +12,7 @@ import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, t
 const PHONE = { id: 'sample', name: 'Pixel (sample)' };
 const cards = new Map([...KIT_CARDS, ...CARDS].map((card) => [card.id, card]));
 let order = [...cards.keys()];
+let pins: DeskPins = { cards: ['sample_countdown', 'sample_timer', 'sample_weather', 'sample_remote'], onlyThere: false };
 let notifications = NOTIFICATIONS;
 let look = LOOK;
 let glance = GLANCE;
@@ -28,7 +29,7 @@ const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as 
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
-const sayCards = (changed: DeskCard[]) => say({ t: 'cards', order, changed, off: [] });
+const sayCards = (changed: DeskCard[]) => say({ t: 'cards', order, changed, off: [], pins });
 
 async function sayAll() {
   const list = await sources();
@@ -209,6 +210,7 @@ const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) =>
     } else if (card && asked.do === 'power') {
       cards.set(card.id, { ...card, deactivated: asked.on ? undefined : { at: Date.now(), auto: false, pinned: false } });
     }
+    if (asked.do === 'pin') pins = { ...pins, cards: [...pins.cards.filter((id) => id !== asked.card), ...(asked.on ? [asked.card] : [])] };
     const now = 'card' in asked ? cards.get(asked.card) : undefined;
     sayCards(now ? [now] : []);
     say({ t: 'result', id: asked.id, ok: true });
@@ -375,6 +377,10 @@ const samplePhone = {
   },
   askForFiles: () => void (filesAllowed = false),
   drop: () => heard({ event: 'dropped' }),
+  pinsOnlyThere: (onlyThere: boolean) => {
+    pins = { ...pins, onlyThere };
+    sayCards([]);
+  },
   /** As if this window was put away, or came back. */
   show: (on: boolean) => heard({ event: 'shown', on }),
   file: (file: Transfer) => heard({ event: 'file', file }),

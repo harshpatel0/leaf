@@ -82,17 +82,20 @@ function Home({ here, keptAt }: { here: boolean; keptAt: number | null }) {
   const away = here ? null : <Away keptAt={keptAt} />;
   if (width < NARROW) {
     // Photos and files are a press away.
-    return <Column style={styles.fill}>{away}{panels('left', 'middle')}</Column>;
+    return <Column style={styles.fill}>{away}{panels('top', 'left', 'middle')}</Column>;
   }
   const left = panels('left');
   const right = panels('right');
   const side = [...left, ...(width < WIDE ? right : [])];
   return (
-    <View style={styles.columns}>
-      {side.length > 0 ? <Column style={styles.side}>{side}</Column> : null}
-      <Column style={styles.cards}>{away}{panels('middle')}</Column>
-      {width >= WIDE && right.length > 0 ? <Column style={styles.side}>{right}</Column> : null}
-    </View>
+    <>
+      <View style={styles.above}>{panels('top')}</View>
+      <View style={styles.columns}>
+        {side.length > 0 ? <Column style={styles.side}>{side}</Column> : null}
+        <Column style={styles.cards}>{away}{panels('middle')}</Column>
+        {width >= WIDE && right.length > 0 ? <Column style={styles.side}>{right}</Column> : null}
+      </View>
+    </>
   );
 }
 
@@ -113,6 +116,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, minHeight: 0, paddingHorizontal: 12, paddingBottom: 12 },
   middle: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   box: { width: '100%', maxWidth: 520, padding: 24 },
+  above: { width: '100%', maxWidth: 1496, alignSelf: 'center', paddingHorizontal: 16, paddingBottom: 8 },
   columns: { flex: 1, minHeight: 0, flexDirection: 'row', justifyContent: 'center', paddingHorizontal: 8 },
   side: { flex: 1, maxWidth: 410 },
   cards: { flex: 1.5, maxWidth: 660 },

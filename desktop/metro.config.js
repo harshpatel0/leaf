@@ -9,6 +9,7 @@ const file = (name) => ({ type: 'sourceFile', filePath: path.join(shims, name) }
 // Leaf's own native modules, and the few libraries with no web version, are answered from shims/.
 const STAND_INS = {
   '@/root/widgets/notes/NoteEditor': 'NoteEditor.tsx',
+  '@/root/FullscreenPlace': 'FullscreenPlace.tsx',
   '@/ui/Portal': 'Portal.tsx',
   '@/ui/Sheet': 'Sheet.tsx',
   '@/ui/toast': 'toast.ts',
