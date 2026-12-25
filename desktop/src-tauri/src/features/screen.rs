@@ -233,6 +233,8 @@ pub async fn start_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, 
     let found = screens.adb.phones().await?.into_iter().find(|phone| phone.hardware == hardware && phone.state == PhoneState::Ready);
     let serial = found.ok_or_else(|| format!("{name} isn’t connected. Is it on, and near?"))?.serial;
     let server = std::fs::read(&screens.server).map_err(|_| "This LeafDesk has no scrcpy in it. Install it again".to_string())?;
+    // scrcpy cuts each side of a desktop to this by itself, which would squash it. The window asks for one that's small enough (desktop.ts).
+    let size = if desktop.is_some() { 0 } else { size };
     let options = Options { size, rate: rate.clamp(1, 50) * 1_000_000, sound, desktop };
     let screen = Screen::open(&screens.adb, &serial, &server, &options).await?;
     let control = screen.control.clone();

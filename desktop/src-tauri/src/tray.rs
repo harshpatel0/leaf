@@ -137,7 +137,9 @@ fn make(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
         .title("LeafDesk")
         .inner_size(WIDTH, HEIGHT)
-        .resizable(false)
+        // Windows paints the frame around a window with a shadow white, unless it's one you can resize. It's put back each time it opens.
+        .resizable(cfg!(windows))
+        .min_inner_size(300.0, 300.0)
         .decorations(false)
         .shadow(true)
         .always_on_top(true)

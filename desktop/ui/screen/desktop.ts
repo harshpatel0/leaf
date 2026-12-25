@@ -1,20 +1,28 @@
 import { useEffect, type RefObject } from 'react';
 
 import type { ScreenDesktop } from '../link/host';
+import type { Prefs } from '../link/prefs';
 
 import { send } from './input';
 
 /** Its size only changes once you've stopped dragging: the phone starts its picture again each time. */
 const SETTLED = 250;
-/** Longer than this, and phones give up on making a picture of it. */
-const LONGEST = 3840;
+/** Its longer side, in pixels, when it fills this screen. Phones give up on making a picture of anything longer than the first. */
+const LONGEST: Record<Prefs['screen']['quality'], number> = { sharp: 3840, balanced: 1920, light: 1280 };
 
-/** As big as the space there is for it, with one of its pixels to each of this screen's, or fewer (`sharp`: false). */
-export function desktopIn(space: HTMLElement, sharp: boolean): ScreenDesktop {
+const least = (length: number) => Math.max(200, Math.round(length));
+
+/** How many of its pixels go to one of the window's. For the whole of this screen from the start, as what's on it can't change size later. */
+function scaleFor(quality: Prefs['screen']['quality']): number {
+  const { width, height } = window.screen;
+  return Math.min(quality === 'sharp' ? window.devicePixelRatio : 1, LONGEST[quality] / Math.max(width, height, 1));
+}
+
+/** As big as the space there is for it. */
+export function desktopIn(space: HTMLElement, quality: Prefs['screen']['quality']): ScreenDesktop {
   const { width, height } = space.getBoundingClientRect();
-  const scale = Math.min(sharp ? window.devicePixelRatio : 1, LONGEST / Math.max(width, height, 1));
-  const pixels = (length: number) => Math.max(200, Math.round(length * scale));
-  return { width: pixels(width), height: pixels(height), dpi: Math.round(160 * scale) };
+  const scale = scaleFor(quality);
+  return { width: least(width * scale), height: least(height * scale), dpi: Math.round(160 * scale) };
 }
 
 /** Keeps the desktop as big as its space, for as long as it's `on`. */
@@ -27,9 +35,9 @@ export function useFilling(space: RefObject<HTMLElement | null>, began: RefObjec
     const follow = () => {
       if (!last) return;
       const { width, height } = within.getBoundingClientRect();
-      // Its pixels stay the size they began.
-      const scale = Math.min(last.dpi / 160, LONGEST / Math.max(width, height, 1));
-      const now = { ...last, width: Math.max(200, Math.round(width * scale)), height: Math.max(200, Math.round(height * scale)) };
+      // Its pixels stay the size they began, but for a window over several screens. Both sides alike, or it'd be stretched.
+      const scale = Math.min(last.dpi / 160, LONGEST.sharp / Math.max(width, height, 1));
+      const now = { ...last, width: least(width * scale), height: least(height * scale) };
       if (now.width === last.width && now.height === last.height) return;
       last = now;
       send({ do: 'size', width: now.width, height: now.height });

@@ -52,8 +52,13 @@ type Handlers = { [E in keyof HTMLElementEventMap]?: (event: HTMLElementEventMap
 
 /** Where on the picture that is. */
 function placeOn(canvas: HTMLCanvasElement, real: Size | null, event: MouseEvent): ScreenAt | null {
-  const shown = canvas.getBoundingClientRect();
-  if (!real || shown.width === 0) return null;
+  const room = canvas.getBoundingClientRect();
+  if (!real || room.width === 0) return null;
+  // Never stretched: when its shape isn't the canvas's, such as while a desktop is changing size, there's room beside it.
+  const scale = Math.min(room.width / real.width, room.height / real.height);
+  const shown = { width: real.width * scale, height: real.height * scale, left: 0, top: 0 };
+  shown.left = room.left + (room.width - shown.width) / 2;
+  shown.top = room.top + (room.height - shown.height) / 2;
   const along = (from: number, length: number, most: number) => Math.min(most - 1, Math.max(0, Math.round((from / length) * most)));
   return { x: along(event.clientX - shown.left, shown.width, real.width), y: along(event.clientY - shown.top, shown.height, real.height), ...real };
 }

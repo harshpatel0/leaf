@@ -24,7 +24,7 @@ const HEAD: usize = 12;
 const LARGEST: usize = 32 * 1024 * 1024;
 
 pub struct Options {
-    /// Longest side of the picture, in pixels.
+    /// Longest side of the picture, in pixels. 0 for any, as a desktop needs: its sides would be cut one by one.
     pub size: u16,
     /// Bits a second.
     pub rate: u32,

@@ -113,7 +113,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
         setHow({ is: 'on' });
       } else if (piece) picture.take(piece);
     };
-    began.current = desktop && space.current ? desktopIn(space.current, usePrefs.getState().screen.quality === 'sharp') : null;
+    began.current = desktop && space.current ? desktopIn(space.current, usePrefs.getState().screen.quality) : null;
     host.watchScreen(hear, end, began.current).catch((e: unknown) => end(String(e)));
     return () => {
       here = false;
@@ -198,7 +198,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
         </View>
       )}
       <View ref={space as unknown as RefObject<View>} style={styles.screen}>
-        {createElement('canvas', { ref: canvas, 'aria-label': `${about.name}’s screen`, style: { ...(desktop ? { width: '100%', height: '100%' } : { maxWidth: '100%', maxHeight: '100%' }), touchAction: 'none', visibility: on ? 'visible' : 'hidden', borderRadius: full || desktop ? 0 : 14 } })}
+        {createElement('canvas', { ref: canvas, 'aria-label': `${about.name}’s screen`, style: { ...(desktop ? { width: '100%', height: '100%', objectFit: 'contain' } : { maxWidth: '100%', maxHeight: '100%' }), touchAction: 'none', visibility: on ? 'visible' : 'hidden', borderRadius: full || desktop ? 0 : 14 } })}
         {on ? null : (
           <View style={styles.over}>
             <Faint centre>{how.is === 'ended' ? how.why : 'Connecting to your phone…'}</Faint>
