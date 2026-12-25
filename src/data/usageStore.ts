@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { create } from 'zustand';
 
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
+import { useUiStore } from '@/data/uiStore';
 import { getUsageMinutes, hasUsageAccess } from '@/native/usageStats';
 
 const REFRESH_MS = 2 * 60 * 1000;
@@ -59,6 +60,10 @@ export function startUsageSync(): () => void {
   };
 
   if (AppState.currentState === 'active') start();
+  // Demo mode has a day of its own.
+  const demoUnsub = useUiStore.subscribe((state, prev) => {
+    if (state.demoMode !== prev.demoMode) run();
+  });
   const appStateSub = AppState.addEventListener('change', (state) => (state === 'active' ? start() : stop()));
   // First app list can land after start - refresh once it does.
   const appsUnsub = useInstalledAppsStore.subscribe((state, prev) => {
@@ -69,6 +74,7 @@ export function startUsageSync(): () => void {
     stop();
     appStateSub.remove();
     appsUnsub();
+    demoUnsub();
   };
 }
 

@@ -3,6 +3,8 @@
  *
  *   node tools/demo-phone/leafdesk.js <web export of desktop/> <folder of photos> <wallpaper.jpg> <output folder>
  *
+ * The folder also has `faces/`: `mia.jpg`, `messages.png` and `mail.png`, for the notifications.
+ *
  * Needs playwright and ffmpeg. The page's clock is stepped a frame at a time, so a slow computer still gives a smooth clip.
  */
 const { execFileSync } = require('child_process');
@@ -28,6 +30,7 @@ const base64 = (file) => fs.readFileSync(file).toString('base64');
 const files = fs.readdirSync(photoFolder).filter((f) => f.endsWith('.jpg')).sort();
 const photos = { wallpaper: base64(wallpaper) };
 for (let i = 0; i < 30; i++) photos[`p${i}`] = base64(path.join(photoFolder, files[(i * 7) % files.length]));
+for (const face of fs.readdirSync(path.join(photoFolder, 'faces'))) photos[path.parse(face).name] = base64(path.join(photoFolder, 'faces', face));
 
 /** Runs in the page: a phone someone lives with. */
 function pose() {
@@ -52,8 +55,8 @@ function pose() {
       { id: 'wx:uv', source: 'weather', title: 'UV 11 today in Perth', text: 'Sunscreen and a hat', card: 'sample_weather' },
     ],
     notifications: [
-      { key: 'chat', app: 'Messages', title: 'Mia', text: 'Shall I bring the esky?', time: now - 2 * minute, canReply: true, actions: [{ index: 1, title: 'Mark as read' }], messages: [{ sender: 'Mia', text: 'Still on for Rotto?', time: now - 6 * minute }, { sender: null, text: 'Yep, 11 o’clock ferry', time: now - 5 * minute }, { sender: 'Mia', text: 'Shall I bring the esky?', time: now - 2 * minute }] },
-      { key: 'mail', app: 'Gmail', title: 'Your ferry booking', text: 'Rottnest Island, today at 11:00', time: now - 50 * minute, canReply: false, actions: [] },
+      { key: 'chat', app: 'Messages', title: 'Mia', icon: 'file:///messages.png', picture: 'file:///mia.jpg', text: 'Shall I bring the esky?', time: now - 2 * minute, canReply: true, actions: [{ index: 1, title: 'Mark as read' }], messages: [{ sender: 'Mia', text: 'Still on for Rotto?', time: now - 6 * minute }, { sender: null, text: 'Yep, 11 o’clock ferry', time: now - 5 * minute }, { sender: 'Mia', text: 'Shall I bring the esky?', time: now - 2 * minute }] },
+      { key: 'mail', app: 'Gmail', title: 'Your ferry booking', icon: 'file:///mail.png', text: 'Rottnest Island, today at 11:00', time: now - 50 * minute, canReply: false, actions: [] },
     ],
   });
   phone.wear({ surfaceStyle: 'glass', theme: 'dark', accent: '#8FD3FF' });
@@ -90,7 +93,7 @@ async function open(browser) {
   return page;
 }
 
-/** Films a page: each step is so many frames. */
+/** Films a page: each step is so many frames. `left` aims that far from a thing's left edge, not at its middle. */
 async function film(page, name, act) {
   const frames = fs.mkdtempSync(path.join(out, 'frames-'));
   let n = 0;
@@ -107,9 +110,9 @@ async function film(page, name, act) {
     wait: async (seconds) => {
       for (let i = 0; i < seconds * FPS; i++) await frame();
     },
-    to: async (target, seconds = 0.8) => {
+    to: async (target, seconds = 0.8, left = null) => {
       const box = await target.boundingBox();
-      const end = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const end = { x: left === null ? box.x + box.width / 2 : box.x + left, y: box.y + box.height / 2 };
       const start = at;
       const steps = Math.round(seconds * FPS);
       for (let i = 1; i <= steps; i++) {
@@ -165,7 +168,7 @@ server.listen(0, '127.0.0.1', async () => {
       await f.press('Enter');
       await f.note('sent again');
       await f.wait(1);
-      await f.to(page.getByText('Pick up the cake'), 0.9);
+      await f.to(page.getByText('Pick up the cake'), 0.9, -22);
       await f.wait(0.2);
       await f.note('tick');
       await f.click();

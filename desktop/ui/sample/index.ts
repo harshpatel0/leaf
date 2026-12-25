@@ -417,7 +417,12 @@ export const sampleHost: Host = {
     heard = listener;
     Object.assign(globalThis, { samplePhone });
   },
-  address: (kind) => (kind === 'video' ? 'data:video/mp4,none' : `data:image/jpeg;base64,${picture('p2', 300)}`),
+  address: (kind, what) => {
+    if (kind === 'video') return 'data:video/mp4,none';
+    // "file:///mia.jpg" is the real photo called "mia", when it has one.
+    const name = 'uri' in what ? /([^/]+)\.\w+$/.exec(String(what.uri))?.[1] : undefined;
+    return `data:image/jpeg;base64,${(name && realPhotos[name]) || picture('p2', 300)}`;
+  },
   frame: { minimise: () => {}, maximise: () => {}, close: () => {} },
   // `?screen` or `?tray` in the address: the other windows.
   window: (['screen', 'tray'] as const).find((name) => globalThis.location?.search.includes(name)) ?? 'main',
