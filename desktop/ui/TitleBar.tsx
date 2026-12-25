@@ -1,4 +1,4 @@
-import { Bluetooth, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Settings2, Smartphone, Square, X } from 'lucide-react-native';
+import { Bluetooth, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Settings as Gear, Smartphone, Square, X } from 'lucide-react-native';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
@@ -22,12 +22,12 @@ export const TITLE_HEIGHT = 52;
 const drag = { dataSet: { tauriDragRegion: 'deep' } } as object;
 
 /** LeafDesk draws its own frame. On a Mac the system's buttons stay, over the left end. */
-export function TitleBar({ pairing, onPair }: { pairing: boolean; onPair: () => void }) {
+export function TitleBar({ running, pairing, onPair }: { /** Started, and not locked. */ running: boolean; pairing: boolean; onPair: () => void }) {
   const link = useLink();
   const { open } = usePages();
   const { width } = useWindowDimensions();
   const phone = link.phones.find((p) => p.id === link.phone);
-  const here = connected(link);
+  const here = running && connected(link);
   const pages = here && !pairing ? FEATURES.flatMap(({ name, page }) => (page && link.may.includes(page.permission) ? [{ name, ...page }] : [])) : [];
 
   const phoneMenu = (event: Mouse) => {
@@ -35,6 +35,7 @@ export function TitleBar({ pairing, onPair }: { pairing: boolean; onPair: () => 
     openMenu(event, [
       ...link.phones.map((p) => ({ label: p.name, Icon: Smartphone, chosen: p.id === phone.id, onPress: () => void show(p.id) })),
       { label: 'Pair another phone', Icon: Plus, onPress: onPair },
+      { label: 'LeafDesk settings', Icon: Gear, onPress: openSettings },
       {
         label: `Unpair ${phone.name}`,
         Icon: Link2Off,
@@ -51,9 +52,9 @@ export function TitleBar({ pairing, onPair }: { pairing: boolean; onPair: () => 
   return (
     <View {...drag} style={[styles.bar, !host.frame && styles.mac]}>
       <View style={styles.side}>
-        {phone ? <PhoneName name={phone.name} here={here} nearby={here && !fast(link)} onPress={phoneMenu} /> : <TitleText strong>LeafDesk</TitleText>}
+        {phone && running ? <PhoneName name={phone.name} here={here} nearby={here && !fast(link)} onPress={phoneMenu} /> : <TitleText strong>LeafDesk</TitleText>}
         {here && width >= WIDE ? FEATURES.map(({ name, Status }) => (Status ? <Status key={name} /> : null)) : null}
-        {phone && !here && width >= NARROW ? <TitleText>Not connected</TitleText> : null}
+        {phone && running && !here && width >= NARROW ? <TitleText>Not connected</TitleText> : null}
       </View>
       {pages.length > 0 ? (
         <View style={styles.pages}>
@@ -72,7 +73,7 @@ export function TitleBar({ pairing, onPair }: { pairing: boolean; onPair: () => 
       ) : null}
       <View style={[styles.side, styles.end]}>
         {here && !pairing ? FEATURES.map(({ name, Tool }) => (Tool ? <Tool key={name} /> : null)) : null}
-        <IconButton bare Icon={Settings2} label="LeafDesk settings" onPress={openSettings} />
+        {running ? <IconButton bare Icon={Gear} label="LeafDesk settings" onPress={openSettings} /> : null}
         {host.frame ? (
           <>
             <IconButton bare Icon={Minus} label="Minimise" onPress={host.frame.minimise} />

@@ -3,6 +3,7 @@
 
 pub mod copies;
 pub mod files;
+pub mod guard;
 pub mod notify;
 pub mod phones;
 pub mod servers;

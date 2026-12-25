@@ -28,6 +28,27 @@ export interface Transfer {
   message: string | null;
 }
 
+/** What can be locked with Windows Hello (`Area` in src-tauri/src/locks.rs). */
+export type Area = 'app' | 'photos' | 'files' | 'screen';
+
+export interface Locks {
+  on: Area[];
+  /** On, and closed right now. */
+  shut: Area[];
+}
+
+/** `Guard` in src-tauri/src/features/guard.rs. */
+export interface Guard {
+  locks: Locks;
+  /** Why Windows Hello can't be used here. Null: it can. */
+  unable: string | null;
+  /** LeafDesk's keys are in a plain file, which you accepted. */
+  unprotected: boolean;
+}
+
+/** `Begun` in src-tauri/src/running.rs. `noKeys`: the system's keychain can't be used. */
+export type Begun = { state: 'ready' } | { state: 'locked' } | { state: 'noKeys' | 'broken'; why: string };
+
 /** `Answer` in src-tauri/src/features/servers.rs. */
 export interface ServerAnswer {
   status: number;
@@ -65,7 +86,16 @@ export interface Addresses {
 
 /** What the Rust side can be asked: a command of src-tauri/src, what it takes and what it gives. A feature adds its own here. */
 export interface Commands {
-  /** Fails when LeafDesk couldn't start, with why. */
+  /** Starts everything, or says what's in the way. Can wait on the system's keychain. */
+  begin: () => Begun;
+  guard: () => Guard;
+  /** Asks Windows Hello, then opens it for a while. False: you said no. */
+  unlock: (args: { area: Area }) => boolean;
+  /** Asks Windows Hello first, whichever way. */
+  set_lock: (args: { area: Area; on: boolean }) => boolean;
+  /** Keeps LeafDesk's keys in a plain file. `accepted`: what you typed. */
+  leave_keychain: (args: { accepted: string }) => void;
+  use_keychain: () => void;
   phones: () => Phone[];
   /** `qr`: an SVG. It holds a secret. */
   begin_pairing: () => { qr: string; seconds: number };
@@ -112,6 +142,7 @@ export type HostEvent =
   | { event: 'disconnected' | 'unpaired'; phone: string }
   | { event: 'message'; phone: string; message: ToDesk }
   | { event: 'copied'; text: string }
+  | { event: 'locks'; locks: Locks }
   | { event: 'file'; file: Transfer }
   /** Files were dropped on the window. */
   | { event: 'dropped' };

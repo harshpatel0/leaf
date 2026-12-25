@@ -200,11 +200,15 @@ Rules:
 ## Where keys and cards are kept
 
 - Phone: its key is encrypted by a key in the Android Keystore.
-- Computer: its key and the cache's key are in the system keychain. If that can't be opened, LeafDesk doesn't run. `phones.json` holds phones' names and public keys. The last cards from each phone are encrypted with XChaCha20-Poly1305 and deleted when it's unpaired.
-- **Keys for services** (Settings → Connections) are kept by the computer in the system keychain and nowhere else, with no other place to fall back to. Rust takes them out of the phone's message, so the window only gets a stand-in for each, which becomes the key in a request to that service and no other (`service_keys.rs`). They're deleted when you unpair or turn the permission off, or when the computer next connects after that. A computer that's been tampered with could still have kept one, so change the key with the service if you're worried.
+- Computer: its key and the cache's key are in the system keychain. If that can't be opened, LeafDesk says so and doesn't run. Someone may keep them in a plain file instead (`unprotected-keys.json`): only after typing that they accept the risks, which Rust checks, and it can be undone (`secrets.rs`). `phones.json` holds phones' names and public keys. The last cards from each phone are encrypted with XChaCha20-Poly1305 and deleted when it's unpaired.
+- **Keys for services** (Settings → Connections) are kept by the computer in the same place as its own. Rust takes them out of the phone's message, so the window only gets a stand-in for each, which becomes the key in a request to that service and no other (`service_keys.rs`). They're deleted when you unpair or turn the permission off, or when the computer next connects after that. A computer that's been tampered with could still have kept one, so change the key with the service if you're worried.
 - **Card servers' access keys** never leave the phone.
 
 This hasn't had an independent security review.
+
+## Locks
+
+What you choose in LeafDesk's settings needs Windows Hello: opening LeafDesk, photos, files. `locks.rs` holds them and refuses what's locked, so nothing locked is even asked of the phone; the window only shows it. With LeafDesk itself locked, its keys aren't read and nothing connects until you've unlocked it. Photos and files lock after 10 minutes without use, everything when the window closes. Changing a lock asks Windows Hello too. `hello.rs` is the only part that's about Windows: another system's way goes there. It keeps out people at the computer, not programs that run as you.
 
 ## Working on it
 

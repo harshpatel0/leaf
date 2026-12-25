@@ -156,7 +156,7 @@ One message format across all transports.
 
 ### Keys at rest
 
-- Desktop: OS keychain, with no fallback.
+- Desktop: OS keychain. A plain file is possible instead, never recommended, and only after the user has typed that they accept the risks (changed 2026-12-25; it was "no fallback").
 - Phone: Android Keystore.
 
 ### Exposure
@@ -210,7 +210,7 @@ Computer trust and network trust are separate.
 
 - Verified working on the phone on 2026-10-03: wake (keyevent 224), swipe, `input text <pin>`, Enter.
 - Prompt for the PIN when unlock is needed, with an optional "remember" in the OS keychain (Windows Credential Manager, macOS Keychain, Linux Secret Service; Rust `keyring` crate).
-- **No fallback:** if there is no secure store, hide "remember" and ask each time (held in memory only, cleared afterwards).
+- **Without a secure store** hide "remember" and ask each time (held in memory only, cleared afterwards).
 - One attempt only, because of lockout risk.
 - Never log the PIN, and never write it into notes or project files.
 

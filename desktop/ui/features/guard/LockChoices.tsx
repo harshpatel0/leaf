@@ -1,0 +1,33 @@
+import { StyleSheet, View } from 'react-native';
+
+import { Row } from '@/ui/Row';
+
+import { setLock, useGuard } from '../../link/guard';
+import type { Area } from '../../link/host';
+import { Faint, Title } from '../../parts/Words';
+
+const AREAS: { area: Area; label: string; about: string }[] = [
+  { area: 'app', label: 'Opening LeafDesk', about: 'It connects to your phone only once you’ve unlocked it, and locks when you close its window' },
+  { area: 'photos', label: 'Photos', about: 'Your phone’s photos, videos and albums. They’re among its files too, so lock those as well' },
+  { area: 'files', label: 'Files', about: 'Looking through your phone’s files, and getting them' },
+];
+
+/** In LeafDesk's settings: what needs Windows Hello. */
+export function LockChoices() {
+  const { locks, unable } = useGuard();
+  return (
+    <View style={styles.all}>
+      <Title>Windows Hello</Title>
+      <Faint>Choose what needs your face, fingerprint or PIN. Photos and files lock again after 10 minutes without use, and everything does when you close the window. This keeps out people at your computer, not programs running on it.</Faint>
+      {unable ? <Faint>{`${unable}.`}</Faint> : null}
+      {AREAS.map(({ area, label, about }) =>
+        // One that's on can always be seen, even where it can't be changed.
+        unable && !locks.on.includes(area) ? null : (
+          <Row key={area} variant="toggle" label={label} description={about} value={locks.on.includes(area)} onValueChange={(on) => void setLock(area, on)} />
+        ),
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ all: { gap: 10 } });

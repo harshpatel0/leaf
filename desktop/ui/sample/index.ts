@@ -1,6 +1,6 @@
 import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
-import type { Commands, Host, HostEvent, Transfer } from '../link/host';
+import type { Commands, Guard, Host, HostEvent, Transfer } from '../link/host';
 
 import { ALBUMS, CARDS, FOLDERS, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, STATUS } from './data';
 import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, throughPhone } from './sources';
@@ -183,8 +183,32 @@ const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) =>
   },
 };
 
+let guard: Guard = { locks: { on: [], shut: [] }, unable: null, unprotected: false };
+if (globalThis.location?.search.includes('locked')) guard.locks = { on: ['app'], shut: ['app'] };
+
+function lock(more: Partial<Guard['locks']>) {
+  guard = { ...guard, locks: { ...guard.locks, ...more } };
+  heard({ event: 'locks', locks: guard.locks });
+}
+
 /** What the Rust side would do. */
 const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => ReturnType<Commands[C]> | Promise<ReturnType<Commands[C]>> } = {
+  begin: () => (guard.locks.shut.includes('app') ? { state: 'locked' } : globalThis.location.search.includes('nokeys') && !guard.unprotected ? { state: 'noKeys', why: 'No keychain in the sample' } : { state: 'ready' }),
+  guard: () => guard,
+  unlock: ({ area }) => {
+    lock({ shut: guard.locks.shut.filter((a) => a !== area) });
+    return true;
+  },
+  set_lock: ({ area, on }) => {
+    const rest = guard.locks.on.filter((a) => a !== area);
+    lock({ on: on ? [...rest, area] : rest });
+    return true;
+  },
+  leave_keychain: ({ accepted }) => {
+    if (accepted.trim() !== 'I accept the risks') throw new Error('Type “I accept the risks” first');
+    guard = { ...guard, unprotected: true };
+  },
+  use_keychain: () => void (guard = { ...guard, unprotected: false }),
   phones: () => (paired ? [{ ...PHONE, connected, fast: connected && fast }] : []),
   begin_pairing: () => ({ qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM3 3h1v1H3z"/></svg>', seconds: 300 }),
   cancel_pairing: () => {},
@@ -232,6 +256,8 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
 };
 
 const samplePhone = {
+  /** As if the window was closed. */
+  shut: () => lock({ shut: guard.locks.on }),
   reach,
   askedOf,
   cards,

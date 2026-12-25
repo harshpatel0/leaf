@@ -1,5 +1,5 @@
-//! Keys for outside services (Leaf's Settings → Connections), as the phone gives them. They're kept in the system's keychain and
-//! nowhere else, and the window never sees one: it gets a stand-in for each, which only becomes the key in a request to
+//! Keys for outside services (Leaf's Settings → Connections), as the phone gives them. They're kept with LeafDesk's
+//! other secrets (secrets.rs), and the window never sees one: it gets a stand-in for each, which only becomes the key in a request to
 //! that service itself (features/web.rs).
 
 use std::{
@@ -8,6 +8,8 @@ use std::{
 };
 
 use serde_json::{json, Value};
+
+use crate::secrets;
 
 /// Each service, and the only places its key may go. A new one is a line here, and in src/desk/features/serviceKeys.ts.
 const SERVICES: &[(&str, &[&str])] = &[
@@ -26,19 +28,16 @@ type Keys = BTreeMap<String, String>;
 #[derive(Default)]
 pub struct ServiceKeys(Mutex<HashMap<String, Keys>>);
 
-fn entry(phone: &str) -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new("LeafDesk", &format!("keys from {phone}"))
+/// What they're called among LeafDesk's secrets.
+pub fn name(phone: &str) -> String {
+    format!("keys from {phone}")
 }
 
-fn save(phone: &str, keys: &Keys) -> keyring::Result<()> {
-    let entry = entry(phone)?;
+fn save(phone: &str, keys: &Keys) -> Result<(), String> {
     if keys.is_empty() {
-        return match entry.delete_credential() {
-            Err(keyring::Error::NoEntry) => Ok(()),
-            done => done,
-        };
+        return secrets::delete(&name(phone));
     }
-    entry.set_secret(&serde_json::to_vec(keys).unwrap_or_default())
+    secrets::set(&name(phone), &serde_json::to_vec(keys).unwrap_or_default())
 }
 
 /// What the window gets instead of a key. Some of Leaf's code tells a service's two kinds of key apart by their look (long, with
@@ -69,9 +68,9 @@ impl ServiceKeys {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Takes a phone's keys out of the keychain. Without them, its cards only lack what needs a key.
+    /// Reads a phone's keys. Without them, its cards only lack what needs a key.
     pub fn load(&self, phone: &str) {
-        if let Some(keys) = entry(phone).and_then(|e| e.get_secret()).ok().and_then(|saved| serde_json::from_slice(&saved).ok()) {
+        if let Some(keys) = secrets::get(&name(phone)).ok().flatten().and_then(|saved| serde_json::from_slice(&saved).ok()) {
             self.lock().insert(phone.into(), keys);
         }
     }

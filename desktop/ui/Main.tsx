@@ -2,10 +2,15 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { FEATURES } from './features';
+import { LeaveKeychain } from './KeyStorage';
 import type { Place } from './link/feature';
-import { connected, fast, useLink } from './link/link';
+import { isShut, useGuard } from './link/guard';
+import type { Area } from './link/host';
+import { begin, connected, fast, useLink } from './link/link';
 import { usePages } from './pages';
 import { AddressRow, Pairing } from './Pairing';
+import { Button } from './parts/Button';
+import { Locked } from './parts/Locked';
 import { NeedsWifi } from './parts/NeedsWifi';
 import { Plate } from './parts/Plate';
 import { NARROW, WIDE } from './parts/widths';
@@ -15,6 +20,7 @@ import { TitleBar } from './TitleBar';
 /** Everything in the window: pairing, or the phone that's shown. */
 export function Main() {
   const link = useLink();
+  const guard = useGuard();
   const { open } = usePages();
   /** How many phones there were when "Pair another" was chosen: one more, and it's done. */
   const [pairing, setPairing] = useState<number | null>(null);
@@ -23,19 +29,37 @@ export function Main() {
   const here = connected(link);
   const current = here ? FEATURES.find((f) => f.name === open && f.page && link.may.includes(f.page.permission))?.page : undefined;
 
+  const { begun } = link;
+  const shut = begun?.state === 'locked' || isShut('app', guard);
+  const running = begun?.state === 'ready' && !shut;
+
   const body = () => {
-    if (link.broken) return <Middle><Problem>{link.broken}</Problem></Middle>;
-    if (!link.started) return <Middle><Faint>Starting… If your system asks to unlock its keychain, allow it: LeafDesk’s key is kept there.</Faint></Middle>;
+    if (shut) return <Middle><Locked area="app" title="LeafDesk" onOpen={() => void begin()} /></Middle>;
+    if (begun?.state === 'broken') return <Middle><Problem>{begun.why}</Problem></Middle>;
+    if (begun?.state === 'noKeys') return <Middle><NoKeys why={begun.why} /></Middle>;
+    if (!begun) return <Middle><Faint>Starting… If your system asks to unlock its keychain, allow it: LeafDesk’s key is kept there.</Faint></Middle>;
     if (adding) return <Middle><Pairing onCancel={phone ? () => setPairing(null) : null} /></Middle>;
-    if (current) return <View style={styles.page}>{current.wifi && !fast(link) ? <NeedsWifi what={current.label} /> : <current.Page />}</View>;
+    if (current) return <View style={styles.page}>{current.wifi && !fast(link) ? <NeedsWifi what={current.label} /> : current.lock && isShut(current.lock, guard) ? <Middle><Locked area={current.lock} title={current.label} /></Middle> : <current.Page />}</View>;
     return <Home here={here} keptAt={link.keptAt} />;
   };
   return (
     <>
-      <TitleBar pairing={adding} onPair={() => setPairing(link.phones.length)} />
+      <TitleBar running={running} pairing={adding} onPair={() => setPairing(link.phones.length)} />
       <View style={styles.fill}>{body()}</View>
-      {here && !adding ? FEATURES.map(({ name, Over }) => (Over ? <Over key={name} /> : null)) : null}
+      {running && here && !adding ? FEATURES.map(({ name, Over }) => (Over ? <Over key={name} /> : null)) : null}
     </>
+  );
+}
+
+/** The system's keychain can't be used, and LeafDesk's keys belong there. */
+function NoKeys({ why }: { why: string }) {
+  return (
+    <View style={styles.stack}>
+      <Title>LeafDesk can’t get to its keys</Title>
+      <Faint>{`They’re kept in your system’s keychain, which couldn’t be opened. Unlock it, then try again. (${why})`}</Faint>
+      <Button main label="Try again" onPress={() => void begin()} />
+      <LeaveKeychain fresh onDone={() => void begin()} />
+    </View>
   );
 }
 
@@ -53,9 +77,10 @@ function Home({ here, keptAt }: { here: boolean; keptAt: number | null }) {
   const { width } = useWindowDimensions();
   const may = useLink((link) => link.may);
   const quick = useLink(fast);
+  const guard = useGuard();
   const panels = (...places: Place[]) =>
-    FEATURES.flatMap(({ name, home }) =>
-      home && places.includes(home.place) && (home.place === 'middle' || here) && (!home.wifi || quick) && (!home.permission || may.includes(home.permission)) ? [<home.Panel key={name} />] : [],
+    FEATURES.flatMap(({ name, home, page }) =>
+      home && places.includes(home.place) && (home.place === 'middle' || here) && (!home.wifi || quick) && (!home.permission || may.includes(home.permission)) ? [home.lock && isShut(home.lock, guard) ? <LockedPanel key={name} area={home.lock} title={page?.label ?? name} /> : <home.Panel key={name} />] : [],
     );
   const away = here ? null : <Away keptAt={keptAt} />;
   if (width < NARROW) {
@@ -74,6 +99,10 @@ function Home({ here, keptAt }: { here: boolean; keptAt: number | null }) {
   );
 }
 
+function LockedPanel({ area, title }: { area: Area; title: string }) {
+  return <Plate style={styles.away}><Locked area={area} title={title} /></Plate>;
+}
+
 function Column({ style, children }: { style: object; children: React.ReactNode }) {
   return <ScrollView style={style} contentContainerStyle={styles.column} showsVerticalScrollIndicator={false}>{children}</ScrollView>;
 }
@@ -90,6 +119,7 @@ function Away({ keptAt }: { keptAt: number | null }) {
 }
 
 const styles = StyleSheet.create({
+  stack: { gap: 14, alignItems: 'flex-start' },
   fill: { flex: 1, minHeight: 0 },
   page: { flex: 1, minHeight: 0, paddingHorizontal: 12, paddingBottom: 12 },
   middle: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },

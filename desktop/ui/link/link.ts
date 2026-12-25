@@ -3,10 +3,12 @@ import { create } from 'zustand';
 import type { DeskAsk, DeskPermission, DeskQuestions, FromDesk, ToDesk } from '@/desk/format';
 
 import type { WindowFeature } from './feature';
-import { host, type HostEvent, type Phone } from './host';
+import { lookAgain } from './guard';
+import { host, type Begun, type HostEvent, type Phone } from './host';
 
 interface Link {
-  started: boolean;
+  /** Null while it's starting. */
+  begun: Begun | null;
   phones: Phone[];
   /** The one that's shown. */
   phone: string | null;
@@ -14,13 +16,11 @@ interface Link {
   may: DeskPermission[];
   /** When what's shown is from, if it isn't from now. */
   keptAt: number | null;
-  /** LeafDesk can't work at all, and why. */
-  broken: string | null;
   /** Something to tell you, once. */
   notice: string | null;
 }
 
-export const useLink = create<Link>()(() => ({ started: false, phones: [], phone: null, may: [], keptAt: null, broken: null, notice: null }));
+export const useLink = create<Link>()(() => ({ begun: null, phones: [], phone: null, may: [], keptAt: null, notice: null }));
 
 export const connected = ({ phones, phone }: Link = useLink.getState()): boolean => phones.some((p) => p.id === phone && p.connected);
 
@@ -59,7 +59,11 @@ export async function ask<Q extends keyof DeskQuestions>(what: Q, details: DeskQ
     setTimeout(() => resolve({ t: 'reply', id, ok: false, message: 'Your phone didn’t answer' }), ANSWER_WITHIN);
   });
   try {
-    if (!(await send({ t: 'ask', id, what, ...details } as DeskAsk))) throw new Refusal('Your phone isn’t connected');
+    const sent = await send({ t: 'ask', id, what, ...details } as DeskAsk).catch((e: unknown) => {
+      // It's locked on this computer.
+      throw new Refusal(String(e));
+    });
+    if (!sent) throw new Refusal('Your phone isn’t connected');
     const said = await reply;
     if (!said.ok) throw new Refusal(said.message, said.waitMs);
     return said.value as DeskQuestions[Q]['gives'];
@@ -161,10 +165,21 @@ export async function start(all: WindowFeature[]): Promise<void> {
     await host.listen((event) => {
       last = last.then(() => onEvent(event)).catch((e: unknown) => console.error(e));
     });
-    const phones = await host.call('phones');
-    useLink.setState({ phones, started: true });
-    await show((phones.find((p) => p.connected) ?? phones[0])?.id ?? null);
+    await begin();
   } catch (e) {
-    useLink.setState({ broken: String(e) });
+    useLink.setState({ begun: { state: 'broken', why: String(e) } });
   }
+}
+
+/** Again, once whatever was in the way has been dealt with. */
+export async function begin(): Promise<void> {
+  const begun = await host.call('begin');
+  // Before anything shows, so nothing locked does.
+  await lookAgain();
+  if (begun.state === 'ready' && useLink.getState().begun?.state !== 'ready') {
+    const phones = await host.call('phones');
+    useLink.setState({ phones });
+    await show((phones.find((p) => p.connected) ?? phones[0])?.id ?? null);
+  }
+  useLink.setState({ begun });
 }

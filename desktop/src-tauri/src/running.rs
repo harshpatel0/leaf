@@ -1,7 +1,8 @@
 use std::{
+    error::Error,
     fs, io,
     path::PathBuf,
-    sync::{Arc, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
     thread,
 };
 
@@ -9,7 +10,13 @@ use leafdesk_core::{Cache, Desk, DeskEvent};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::{features::copies::Copies, keys, service_keys::ServiceKeys};
+use crate::{
+    features::copies::Copies,
+    keys,
+    locks::{Area, Locks},
+    secrets,
+    service_keys::ServiceKeys,
+};
 
 /// Everything the commands work with.
 pub struct Running {
@@ -19,11 +26,27 @@ pub struct Running {
     pub copies: Option<Copies>,
 }
 
-/// Running, or why not: the window says so. Empty while the system asks to unlock its keychain, which can take a while.
-pub type Started = Arc<OnceLock<Result<Running, String>>>;
+/// Empty until it's running: the window asks for that (`begin`), and again after anything that was in the way.
+#[derive(Default)]
+pub struct Started {
+    running: OnceLock<Running>,
+    beginning: Mutex<()>,
+}
+
+/// `Begun` in ui/link/host.ts.
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum Begun {
+    Ready,
+    /// You've asked for Windows Hello before LeafDesk opens. Nothing's been read or connected yet.
+    Locked,
+    /// Its secrets can't be reached, or one made.
+    NoKeys { why: String },
+    Broken { why: String },
+}
 
 pub fn running<'a>(started: &'a State<Started>) -> Result<&'a Running, String> {
-    started.get().ok_or("LeafDesk is still starting")?.as_ref().map_err(Clone::clone)
+    started.running.get().ok_or_else(|| "LeafDesk isn’t running yet".into())
 }
 
 /// Tells the window something (`HostEvent` in ui/link/host.ts).
@@ -31,18 +54,43 @@ pub fn say(app: &AppHandle, event: impl Serialize + Clone) {
     let _ = app.emit_to("main", "desk", event);
 }
 
-/// Not on the main thread: the window would freeze for as long as the keychain takes.
-pub fn start(app: &AppHandle) {
-    let started = Started::default();
-    app.manage(started.clone());
+pub fn set_up(app: &AppHandle) -> Result<(), Box<dyn Error>> {
+    secrets::set_up(&app.path().app_local_data_dir()?);
+    app.manage(Started::default());
+    app.manage(Locks::default());
     app.manage(Arc::new(ServiceKeys::default()));
-    let app = app.clone();
-    thread::spawn(move || started.set(run(&app)));
+    Ok(())
 }
 
-fn run(app: &AppHandle) -> Result<Running, String> {
-    let (identity, cache_key) = keys::load()?;
-    let folder: PathBuf = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+/// Not on the main thread: the window would freeze for as long as the keychain takes to be unlocked.
+pub fn begin(app: &AppHandle) -> Begun {
+    let started = app.state::<Started>();
+    let _one = started.beginning.lock().unwrap_or_else(|e| e.into_inner());
+    let locks = app.state::<Locks>();
+    if started.running.get().is_none() {
+        // Read once: you may have unlocked it since.
+        if !locks.is_loaded() {
+            if let Err(why) = locks.load() {
+                return Begun::NoKeys { why };
+            }
+        }
+        if locks.is_shut(Area::App) {
+            return Begun::Locked;
+        }
+        match run(app) {
+            Ok(running) => {
+                let _ = started.running.set(running);
+            }
+            Err(stopped) => return stopped,
+        }
+    }
+    if locks.is_shut(Area::App) { Begun::Locked } else { Begun::Ready }
+}
+
+fn run(app: &AppHandle) -> Result<Running, Begun> {
+    let broken = |why: String| Begun::Broken { why: format!("LeafDesk couldn’t start: {why}") };
+    let (identity, cache_key) = keys::load().map_err(|why| Begun::NoKeys { why })?;
+    let folder: PathBuf = app.path().app_local_data_dir().map_err(|e| broken(e.to_string()))?;
     let ready = || -> io::Result<_> {
         fs::create_dir_all(&folder)?;
         let cache = Cache::open(&folder.join("cards"), &cache_key)?;
@@ -51,7 +99,7 @@ fn run(app: &AppHandle) -> Result<Running, String> {
         let (desk, events) = tauri::async_runtime::block_on(async { Desk::start(identity, &folder, name) })?;
         Ok((cache, desk, events))
     };
-    let (cache, desk, mut events) = ready().map_err(|e| format!("LeafDesk couldn’t start: {e}"))?;
+    let (cache, desk, mut events) = ready().map_err(|e| broken(e.to_string()))?;
 
     let service_keys = app.state::<Arc<ServiceKeys>>().inner().clone();
     for phone in desk.phones() {

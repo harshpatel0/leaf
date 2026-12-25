@@ -15,10 +15,15 @@ export const photos: WindowFeature = {
       else if (usePhotos.getState().problem) void refresh();
     },
   },
+  event: {
+    locks: ({ locks }) => {
+      if (locks.shut.includes('photos')) forget();
+    },
+  },
   gone: forget,
   allowed: (may) => {
     if (!may.includes('photos')) forget();
   },
-  home: { place: 'right', wifi: true, permission: 'photos', Panel: RecentPhotos },
-  page: { label: 'Photos', wifi: true, Icon: Images, permission: 'photos', Page: Photos },
+  home: { place: 'right', wifi: true, lock: 'photos', permission: 'photos', Panel: RecentPhotos },
+  page: { label: 'Photos', wifi: true, lock: 'photos', Icon: Images, permission: 'photos', Page: Photos },
 };

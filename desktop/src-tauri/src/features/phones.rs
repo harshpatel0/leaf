@@ -6,15 +6,14 @@ use leafdesk_core::{Pairing, PhoneState};
 use serde_json::Value;
 use tauri::State;
 
-use crate::running::{running, Running, Started};
+use crate::{
+    locks::{Area, Locks},
+    running::{running, Running, Started},
+};
 
-/// The window asks for these first, and waits here until LeafDesk is running.
 #[tauri::command]
-pub async fn phones(state: State<'_, Started>) -> Result<Vec<PhoneState>, String> {
-    let started = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || started.wait().as_ref().map(|r| r.desk.phones()).map_err(Clone::clone))
-        .await
-        .map_err(|e| e.to_string())?
+pub fn phones(state: State<Started>) -> Result<Vec<PhoneState>, String> {
+    Ok(running(&state)?.desk.phones())
 }
 
 #[tauri::command]
@@ -36,7 +35,10 @@ pub fn try_address(state: State<Started>, address: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn send(state: State<Started>, phone: &str, message: Value) -> Result<bool, String> {
+pub fn send(state: State<Started>, locks: State<Locks>, phone: &str, message: Value) -> Result<bool, String> {
+    if let Some(area) = Area::of_question(&message) {
+        locks.check(area)?;
+    }
     Ok(running(&state)?.desk.send(phone, message))
 }
 

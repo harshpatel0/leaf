@@ -12,6 +12,7 @@ use tauri::{
 
 use crate::{
     features::web::{Picture, Web},
+    locks::{Area, Locks},
     running::{running, Started},
     service_keys::ServiceKeys,
 };
@@ -94,6 +95,7 @@ async fn video(app: &AppHandle, request: &Request<Vec<u8>>) -> Option<Reply> {
         Some(photo) => question["photo"] = photo.into(),
         None => question["path"] = asked(request, "path")?.into(),
     }
+    app.state::<Locks>().check(Area::of_file(&question)).ok()?;
     let given = ask(app, &phone, question).await?;
     let size = given["size"].as_u64()?;
     let bytes = BASE64_STANDARD.decode(given["data"].as_str()?).ok()?;

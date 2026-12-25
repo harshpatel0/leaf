@@ -4,15 +4,18 @@
 //! the talking to phones.
 
 mod features;
+mod hello;
 mod keys;
+mod locks;
 mod running;
 mod scheme;
+mod secrets;
 mod service_keys;
 mod window;
 
 use std::error::Error;
 
-use features::{copies, files, notify, phones, servers, web};
+use features::{copies, files, guard, notify, phones, servers, web};
 
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
@@ -26,13 +29,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
         .setup(|app| {
             web::set_up(app.handle())?;
-            running::start(app.handle());
+            running::set_up(app.handle())?;
+            guard::set_up(app.handle());
             servers::set_up(app.handle())?;
             window::set_up(app.handle());
             files::set_up(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            guard::begin,
+            guard::guard,
+            guard::unlock,
+            guard::set_lock,
+            guard::leave_keychain,
+            guard::use_keychain,
             phones::phones,
             phones::begin_pairing,
             phones::cancel_pairing,

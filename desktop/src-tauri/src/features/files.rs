@@ -8,7 +8,10 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, DragDropEvent, Manager, State, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::running::{running, say, Running, Started};
+use crate::{
+    locks::{Area, Locks},
+    running::{running, say, Running, Started},
+};
 
 /// What was last dropped on the window, until the window says where it goes.
 #[derive(Default)]
@@ -42,10 +45,11 @@ fn send(started: &State<Started>, phone: &str, paths: Vec<PathBuf>, folder: Opti
 /// Brings a file from the phone to Downloads/LeafDesk, or for pasting elsewhere (`copied`) to a folder in it: those stay too, as a video editor
 /// goes on using a file from where it was. Gives its number. `what` is a `DeskFileRef`: the phone decides whether it may be had.
 #[tauri::command]
-pub fn get_file(app: AppHandle, state: State<Started>, phone: &str, what: Value, copied: bool) -> Result<u32, String> {
+pub fn get_file(app: AppHandle, state: State<Started>, locks: State<Locks>, phone: &str, what: Value, copied: bool) -> Result<u32, String> {
     if !what.is_object() {
         return Err("Which file?".into());
     }
+    locks.check(Area::of_file(&what))?;
     let mut folder = app.path().download_dir().map_err(|e| e.to_string())?.join("LeafDesk");
     if copied {
         folder.push("Copied");
