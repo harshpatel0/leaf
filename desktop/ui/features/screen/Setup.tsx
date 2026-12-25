@@ -25,7 +25,7 @@ const HOW: Record<ScreenPhone['state'], (phone: ScreenPhone) => string> = {
 export function Setup() {
   const { open, kind } = useFinding();
   return (
-    <Sheet visible={open} onClose={close} title={kind === 'desktop' ? 'Desktop view' : 'Your phone’s screen'}>
+    <Sheet visible={open} onClose={close} title={kind === 'desktop' ? 'Desktop view' : 'Phone view'}>
       {open ? <Steps /> : null}
     </Sheet>
   );

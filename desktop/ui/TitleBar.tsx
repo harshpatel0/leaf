@@ -13,7 +13,7 @@ import { openMenu } from './parts/Menu';
 import { pressed, type Mouse } from './parts/mouse';
 import { Tab } from './parts/Tab';
 import { TitleText } from './parts/TitleText';
-import { NARROW, TIGHT, WIDE } from './parts/widths';
+import { NAMED, NARROW, TIGHT, WIDE } from './parts/widths';
 import { openSettings } from './Settings';
 
 export const TITLE_HEIGHT = 52;
@@ -28,7 +28,7 @@ export function TitleBar({ running, pairing, onPair }: { /** Started, and not lo
   const { width } = useWindowDimensions();
   const phone = link.phones.find((p) => p.id === link.phone);
   const here = running && connected(link);
-  const pages = here && !pairing ? FEATURES.flatMap(({ name, page }) => (page && !(page.narrow && width >= NARROW) && (!page.permission || link.may.includes(page.permission)) ? [{ name, ...page }] : [])) : [];
+  const pages = here && !pairing ? FEATURES.flatMap(({ name, page }) => (page && (!page.permission || link.may.includes(page.permission)) ? [{ name, ...page }] : [])) : [];
 
   const phoneMenu = (event: Mouse) => {
     if (!phone) return;
@@ -58,7 +58,7 @@ export function TitleBar({ running, pairing, onPair }: { /** Started, and not lo
       </View>
       {pages.length > 0 ? (
         <View style={styles.pages}>
-          {width >= NARROW ? (
+          {width >= NAMED ? (
             <>
               <Tab label="Home" Icon={LayoutDashboard} on={open === null} onPress={() => openPage(null)} />
               {pages.map((p) => <Tab key={p.name} label={p.label} Icon={p.Icon} on={open === p.name} onPress={() => openPage(p.name)} />)}

@@ -19,8 +19,8 @@ export function ScreenChoices() {
   return (
     <View style={styles.all}>
       <Choices
-        title="Your phone’s screen"
-        about="For the next time you open it, or the desktop view."
+        title="Phone view and desktop view"
+        about="For the next time you open one."
         choices={[
           { id: 'sharp', label: 'Sharp', about: 'As your phone shows it. Best by cable, or on fast WiFi' },
           { id: 'balanced', label: 'Balanced', about: 'Clear enough to read, and quick to respond' },
@@ -33,7 +33,7 @@ export function ScreenChoices() {
         title="Open apps in"
         about="When you press one of your phone’s apps. A right click has the others."
         choices={[
-          { id: 'screen', label: 'Your phone’s screen', about: 'As if you’d opened it on your phone' },
+          { id: 'screen', label: 'Phone view', about: 'As if you’d opened it on your phone' },
           { id: 'desktop', label: 'Desktop view', about: 'Beside what’s on your phone. Not every phone can' },
         ]}
         chosen={opensIn}

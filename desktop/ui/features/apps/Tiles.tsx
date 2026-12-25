@@ -24,7 +24,7 @@ function appMenu(event: Mouse, app: DeskApp) {
     ...(app.web
       ? []
       : [
-          { label: 'Open on your phone’s screen', Icon: MonitorSmartphone, onPress: () => openApp(app, 'screen') },
+          { label: 'Open in phone view', Icon: MonitorSmartphone, onPress: () => openApp(app, 'screen') },
           { label: 'Open in desktop view', Icon: AppWindow, onPress: () => openApp(app, 'desktop') },
         ]),
     ...(may('edit') ? [{ label: 'Open on the phone itself', Icon: Smartphone, onPress: () => openApp(app, 'phone') }] : []),

@@ -15,7 +15,7 @@ import {
   WifiOff,
   type LucideIcon,
 } from 'lucide-react-native';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { create } from 'zustand';
 
 import type { DeskPhoneStatus } from '@/desk/format';
@@ -32,6 +32,8 @@ interface Stat {
   Icon: LucideIcon;
   label: string;
   text?: string;
+  /** Instead of that, where there's less room. */
+  short?: string;
   look?: 'good' | 'bad';
 }
 
@@ -43,6 +45,8 @@ const NETWORK: Record<DeskPhoneStatus['network'], Stat> = {
 };
 
 const LOW = 15;
+/** From this wide, the title bar has room for how long it'll charge. */
+const LONG = 1360;
 
 const timeOf = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`);
 
@@ -56,6 +60,7 @@ function battery(level: number, { charging, charger, minutesToFull }: DeskPhoneS
   return {
     Icon: BatteryCharging,
     text: level >= 100 ? 'Full' : left ? `${level}% · full in ${left}` : `${level}%`,
+    short: level >= 100 ? 'Full' : `${level}%`,
     label: level >= 100 ? 'Battery full, still plugged in' : `Battery ${level}%, ${how}${left ? `, full in about ${left}` : ''}`,
     look: 'good',
   };
@@ -77,13 +82,14 @@ function statsOf(status: DeskPhoneStatus): Stat[] {
 function Status() {
   const { status } = useStatus();
   const colors = useColors();
+  const { width } = useWindowDimensions();
   if (!status) return null;
   return (
     <View style={styles.row}>
-      {statsOf(status).map(({ Icon, label, text, look }) => (
+      {statsOf(status).map(({ Icon, label, text, short, look }) => (
         <View key={label} {...hint(label)} accessible accessibilityLabel={label} style={styles.stat}>
           <Icon size={16} color={look === 'bad' ? colors.danger : look === 'good' ? colors.accent : colors.onPageMuted} />
-          {text ? <TitleText>{text}</TitleText> : null}
+          {text ? <TitleText>{width < LONG && short ? short : text}</TitleText> : null}
         </View>
       ))}
     </View>
