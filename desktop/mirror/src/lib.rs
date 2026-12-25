@@ -1,0 +1,17 @@
+//! The phone's screen on the computer, by way of adb: this is a client of scrcpy's server, which it runs on the phone. It's no part of
+//! the connection Leaf and LeafDesk have; what lets it in is Android's own debugging, which you switch on and allow there.
+
+mod adb;
+mod control;
+mod screen;
+mod setup;
+mod unlock;
+
+pub use adb::{Adb, Found, State};
+pub use control::Input;
+pub use screen::{Control, Options, Screen};
+pub use setup::{pair_by_code, pair_by_qr, PairingCode};
+pub use unlock::{is_locked, unlock, Lock, Unlocked};
+
+/// In words for a person.
+pub type Outcome<T> = Result<T, String>;
