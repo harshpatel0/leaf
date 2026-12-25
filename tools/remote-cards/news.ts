@@ -130,15 +130,29 @@ cards.card(
   },
 );
 
+/** The most Leaf takes. */
 const MOST_BYTES = 2 * 1024 * 1024;
-async function loadPicture(src: string): Promise<{ bytes: Uint8Array; type: string } | null> {
-  const address = pictures.get(src.replace(/^\/picture\//, ''));
-  if (!address) return null;
+
+async function download(address: string): Promise<{ bytes: Uint8Array; type: string } | 'big' | null> {
   const response = await fetch(address, { signal: AbortSignal.timeout(8_000) }).catch(() => null);
   const type = response?.headers.get('content-type') ?? '';
-  if (!response?.ok || !type.startsWith('image/') || Number(response.headers.get('content-length') ?? 0) > MOST_BYTES) return null;
+  if (!response?.ok || !type.startsWith('image/')) return null;
+  if (Number(response.headers.get('content-length') ?? 0) > MOST_BYTES) return 'big';
   const bytes = new Uint8Array(await response.arrayBuffer());
-  return bytes.length > MOST_BYTES ? null : { bytes, type };
+  return bytes.length > MOST_BYTES ? 'big' : { bytes, type };
+}
+
+export async function loadPicture(src: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+  const address = pictures.get(src.replace(/^\/picture\//, ''));
+  if (!address) return null;
+  let found = await download(address);
+  if (found === 'big') {
+    // Many news sites (those on WordPress) make a smaller one when asked.
+    const smaller = new URL(address);
+    smaller.searchParams.set('w', '1080');
+    found = await download(smaller.href);
+  }
+  return found === 'big' ? null : found;
 }
 
 if (import.meta.main) {
