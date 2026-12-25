@@ -1,12 +1,14 @@
-import { Check, Eye, Plus, RefreshCw, Trash2 } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { Check, Eye, KeyRound, Plus, RefreshCw, Trash2 } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { useRootStore } from '@/data/rootStore';
 import { checkAddress, hostOf } from '@/external/address';
-import { loadActions, refreshDescription } from '@/external/answers';
-import { askCard, askDescription } from '@/external/ask';
+import { giveKey, loadActions, refreshDescription, startAfresh } from '@/external/answers';
+import { askCard, AskError, askDescription } from '@/external/ask';
 import { settingValues, viewOf, type CardAnswer, type CardInfo, type Description } from '@/external/format';
+import { KeyField } from '@/external/KeyField';
+import { deleteKey, saveKey, tryKey } from '@/external/keys';
 import { NamedIcon } from '@/external/NamedIcon';
 import { CardParts } from '@/external/Parts';
 import { remoteData, useRemoteStore, type CardServer } from '@/external/store';
@@ -36,7 +38,7 @@ export function confirmRemoteCards(): void {
 export function confirmRemoteHttp(): void {
   Alert.alert(
     'Allow http for remote cards?',
-    'http isn’t encrypted. On your home network, someone else on the same Wi-Fi could read or change what a card shows and what you type in it. Over Tailscale, Tailscale encrypts it for you.\n\nIt only works for addresses on your home network or Tailscale.',
+    'http isn’t encrypted, unless the server has given you an access key. Without one, on your home network, someone else on the same Wi-Fi could read or change what a card shows and what you type in it. Over Tailscale, Tailscale encrypts it for you.\n\nIt only works for addresses on your home network or Tailscale.',
     [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Allow', onPress: () => useRemoteStore.getState().setAllowHttp(true) },
@@ -63,12 +65,26 @@ function ServerBlock({ server }: { server: CardServer }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [checking, setChecking] = useState(false);
+  const [keyOpen, setKeyOpen] = useState(false);
   const cards = useRootStore((state) => state.cards);
   const count = cards.filter((card) => card.type === 'remote' && remoteData(card).server === server.id).length;
   const remove = () =>
     Alert.alert(`Remove ${hostOf(server.url)}?`, count === 0 ? 'Leaf forgets this server.' : `Leaf forgets this server, and ${count === 1 ? 'its card leaves' : `its ${count} cards leave`} Root.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => removeRemoteServer(server.id) },
+    ]);
+  const forgetKey = () =>
+    Alert.alert('Remove the access key?', 'Leaf forgets it, along with what this server’s cards last showed. To use it again, you’ll have to put it in again.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          void deleteKey(server.id);
+          startAfresh(server.id);
+          setKeyOpen(false);
+        },
+      },
     ]);
   return (
     <View style={styles.block}>
@@ -90,10 +106,36 @@ function ServerBlock({ server }: { server: CardServer }) {
         >
           {checking ? <ActivityIndicator size="small" color={colors.textMuted} /> : <RefreshCw size={15} color={colors.text} />}
         </SmallButton>
+        <SmallButton selected={keyOpen} onPress={() => setKeyOpen(!keyOpen)}>
+          <KeyRound size={15} color={keyOpen ? colors.accentInk : server.keyId ? colors.accentText : colors.text} />
+        </SmallButton>
         <SmallButton onPress={remove}>
           <Trash2 size={15} color={colors.danger} />
         </SmallButton>
       </View>
+      {keyOpen ? (
+        <>
+          <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>
+            {server.keyId
+              ? `Leaf has an access key for “${server.keyId}”. Everything to and from this server is encrypted with it.`
+              : 'If whoever runs this server gave you an access key, put it in here. It opens cards that need one, and encrypts everything to and from the server.'}
+          </Text>
+          <KeyField
+            url={server.url}
+            onKey={async (key) => {
+              await giveKey(server.id, server.url, key);
+              setKeyOpen(false);
+            }}
+          />
+          {server.keyId ? (
+            <View style={styles.start}>
+              <SmallButton onPress={forgetKey}>
+                <Text style={[styles.note, { color: colors.danger, fontFamily: fonts.medium }]}>Remove the key</Text>
+              </SmallButton>
+            </View>
+          ) : null}
+        </>
+      ) : null}
       <CardSwitches server={server} />
     </View>
   );
@@ -131,6 +173,8 @@ export function CardSwitches({ server }: { server: CardServer }) {
 
 interface Found {
   url: string;
+  /** An access key it took. */
+  key: string | null;
   description: Description;
 }
 
@@ -142,6 +186,20 @@ function AddServer() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [found, setFound] = useState<Found | null>(null);
+  /** The address that won't say anything without an access key. */
+  const [locked, setLocked] = useState<string | null>(null);
+  /** The address with a key being tried, which has to be let go of if it isn't added. */
+  const tried = useRef<string | null>(null);
+  const letGo = () => {
+    if (tried.current) tryKey(tried.current, null);
+    tried.current = null;
+  };
+  useEffect(
+    () => () => {
+      if (tried.current) tryKey(tried.current, null);
+    },
+    [],
+  );
   // A slow answer about an address that's since been changed says nothing about the one there now.
   const turn = useRef(0);
 
@@ -151,23 +209,33 @@ function AddServer() {
     setBusy(false);
     setProblem(null);
     setFound(null);
+    setLocked(null);
+    letGo();
   };
 
   const find = async () => {
     const checked = checkAddress(address, useRemoteStore.getState().allowHttp);
     if (checked.url === null) return setProblem(checked.problem);
-    const { url } = checked;
+    const { url, key } = checked;
     if (useRemoteStore.getState().servers.some((server) => server.url === url)) return setProblem('You’ve already added that server.');
     turn.current += 1;
     const mine = turn.current;
     setBusy(true);
     setProblem(null);
     setFound(null);
+    setLocked(null);
+    letGo();
+    if (key) {
+      tryKey(url, key);
+      tried.current = url;
+    }
     try {
       const description = await askDescription(url);
-      if (turn.current === mine) setFound({ url, description });
+      if (turn.current === mine) setFound({ url, key, description });
     } catch (e) {
-      if (turn.current === mine) setProblem(e instanceof Error ? e.message : 'Couldn’t reach the server.');
+      if (turn.current !== mine) return;
+      setProblem(e instanceof Error ? e.message : 'Couldn’t reach the server.');
+      if (e instanceof AskError && e.needsKey) setLocked(url);
     } finally {
       if (turn.current === mine) setBusy(false);
     }
@@ -197,20 +265,32 @@ function AddServer() {
         </PressableSurface>
       </View>
       {problem ? <Text style={[styles.note, { color: colors.danger, fontFamily: fonts.regular }]}>{problem}</Text> : null}
-      {found ? <FoundCards key={found.url} found={found} onAdded={() => change('')} /> : null}
+      {locked || (found && !found.key && found.description.cards.some((card) => card.login)) ? (
+        <KeyField
+          url={locked ?? found!.url}
+          onKey={(key, description) => {
+            const url = locked ?? found!.url;
+            tried.current = url;
+            setFound({ url, key, description });
+            setLocked(null);
+            setProblem(null);
+          }}
+        />
+      ) : null}
+      {found ? <FoundCards key={`${found.url} ${!!found.key}`} found={found} onAdded={() => change('')} /> : null}
     </View>
   );
 }
 
 /** What a server offers, before it's added: all ticked, titles to change, and a look at each. */
 function FoundCards({ found, onAdded }: { found: Found; onAdded: () => void }) {
-  const { url, description } = found;
+  const { url, key, description } = found;
   const colors = useColors();
   const fonts = useFontFamily();
   const [on, setOn] = useState(() => description.cards.map((card) => card.kind));
   const [titles, setTitles] = useState<Record<string, string>>({});
 
-  const add = () => {
+  const add = async () => {
     haptics.success();
     const typed = Object.fromEntries(
       description.cards.flatMap((card) => {
@@ -219,7 +299,15 @@ function FoundCards({ found, onAdded }: { found: Found; onAdded: () => void }) {
       }),
     );
     // The phrases for Leaf Assistant follow by themselves.
-    void loadActions(useRemoteStore.getState().addServer({ url, on, titles: typed }, description));
+    const id = useRemoteStore.getState().addServer({ url, on, titles: typed }, description);
+    if (key) {
+      const kept = await saveKey(id, key).then(
+        () => true,
+        () => false,
+      );
+      if (!kept) toast('The phone wouldn’t save the access key. Put it in again next to the server.');
+    }
+    void loadActions(id);
     toast(on.length === 1 ? 'Added. It’s in Add widget now.' : 'Added. They’re in Add widget now.');
     onAdded();
   };
@@ -233,6 +321,7 @@ function FoundCards({ found, onAdded }: { found: Found; onAdded: () => void }) {
         <FoundCard
           key={card.kind}
           url={url}
+          keyed={!!key}
           info={card}
           on={on.includes(card.kind)}
           onToggle={() => {
@@ -243,7 +332,7 @@ function FoundCards({ found, onAdded }: { found: Found; onAdded: () => void }) {
           onTitle={(title) => setTitles((now) => ({ ...now, [card.kind]: title }))}
         />
       ))}
-      <PressableSurface material="accent" radius={20} disabled={on.length === 0} onPress={add} style={[styles.add, on.length === 0 && styles.dim]}>
+      <PressableSurface material="accent" radius={20} disabled={on.length === 0} onPress={() => void add()} style={[styles.add, on.length === 0 && styles.dim]}>
         <Plus size={16} color={colors.accentInk} />
         <Text style={[styles.cardName, { color: colors.accentInk, fontFamily: fonts.semibold }]}>{on.length > 1 ? `Add ${on.length} cards` : 'Add'}</Text>
       </PressableSurface>
@@ -251,7 +340,7 @@ function FoundCards({ found, onAdded }: { found: Found; onAdded: () => void }) {
   );
 }
 
-function FoundCard({ url, info, on, onToggle, title, onTitle }: { url: string; info: CardInfo; on: boolean; onToggle: () => void; title: string; onTitle: (title: string) => void }) {
+function FoundCard({ url, keyed, info, on, onToggle, title, onTitle }: { url: string; keyed: boolean; info: CardInfo; on: boolean; onToggle: () => void; title: string; onTitle: (title: string) => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const [preview, setPreview] = useState<CardAnswer | 'loading' | { problem: string } | null>(null);
@@ -266,7 +355,8 @@ function FoundCard({ url, info, on, onToggle, title, onTitle }: { url: string; i
       setPreview({ problem: e instanceof Error ? e.message : 'Couldn’t reach the server.' });
     }
   };
-  const extras = info.glance && info.assistant ? 'Also in At a Glance and Leaf Assistant' : info.glance ? 'Also in At a Glance' : info.assistant ? 'Also in Leaf Assistant' : null;
+  const needsKey = info.login && !keyed;
+  const extras = needsKey ? 'Only for people with an access key' : info.glance && info.assistant ? 'Also in At a Glance and Leaf Assistant' : info.glance ? 'Also in At a Glance' : info.assistant ? 'Also in Leaf Assistant' : null;
   const note = [styles.note, { color: colors.textMuted, fontFamily: fonts.regular }];
 
   return (
@@ -312,6 +402,7 @@ const styles = StyleSheet.create({
   block: { gap: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fill: { flex: 1 },
+  start: { alignSelf: 'flex-start' },
   name: { fontSize: 17 },
   sub: { fontSize: 12 },
   cardName: { fontSize: 15 },

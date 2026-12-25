@@ -70,6 +70,7 @@ Run it, and check it with `bun tools/check-cards.ts http://localhost:18081` if y
 | `ask.action` | What was tapped, or `None` |
 | `ask.value` | The `value` of the button, or where a switch, slider, stepper or choice was put |
 | `ask.inputs` | What was typed, by each field's id |
+| `ask.person` | Whose access key it came with, or `None` |
 | `ask.settings` | The card's settings |
 | `ask.state_or(start)` | The `state=` you last gave `card()`, or `start` the first time |
 
@@ -102,16 +103,38 @@ def drank(ask):  # what's in a {blank} can be anything, so check it
     return f"That's {glasses}."
 ```
 
+### What you keep
+
+If you store anything, tell Leaf, and it's listed under Settings → Card data with a Clear button:
+
+```python
+from leafcards import stored_item
+
+@water.stores
+def kept(ask):
+    global glasses
+    if "glasses" in ask.clear:  # erase it first
+        glasses = 0
+    return [stored_item("glasses", "Glasses of water", f"{glasses} today")] if glasses else []
+```
+
 ### With Flask, FastAPI or anything else
 
-`cards.answer(path, body)` gives the XML for one question, or `None` for a 404:
+`cards.handle(path, body, key)` answers one question, sealed or not:
 
 ```python
 @app.post("/leaf/", defaults={"path": ""})
 @app.post("/leaf/<path:path>")
 def leaf(path):
-    xml = cards.answer(path, request.get_json())
-    return (xml, 200, {"Content-Type": "application/xml"}) if xml else ("No card here", 404)
+    status, kind, answer = cards.handle(path, request.get_data(), request.headers.get("Leaf-Key"))
+    return answer, status, {"Content-Type": kind}
 ```
 
-`cards.run()` is for your own network: it has no login, and anyone who can reach it can use it.
+### Private cards
+
+```bash
+pip install "./tools/card-kits/python[keys]"
+python -m leafcards sam     # makes an access key for Sam
+```
+
+`Cards("My server", keys=["leaf1_sam_…"])` makes every card need a key, and encrypts everything both ways with it. `ask.person` is `"sam"`. [The guide](../../../docs/MAKING_CARDS.md#access-keys) has the rest. Without keys, anyone who can reach your server can use its cards.

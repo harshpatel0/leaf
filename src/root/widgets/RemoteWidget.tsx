@@ -7,8 +7,9 @@ import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { AppIcon } from '@/external/AppIcon';
-import { answerFor, askFor, forgetAnswers, newEvent, nextAskAt, useAnswer } from '@/external/answers';
+import { answerFor, askFor, forgetAnswers, giveKey, newEvent, nextAskAt, useAnswer } from '@/external/answers';
 import { settingValue, settingValues, viewOf, type CardInfo, type SettingField, type SettingValue } from '@/external/format';
+import { KeyField } from '@/external/KeyField';
 import { NamedIcon } from '@/external/NamedIcon';
 import { CardParts } from '@/external/Parts';
 import { remoteData, sourceIn, sourceName, sourceOf, useRemoteStore, type CardServer, type RemoteCardData, type RemoteGap } from '@/external/store';
@@ -113,11 +114,11 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
       {header}
       {body ? (
         <CardParts
-          key={state.done}
           body={body}
           server={server.url}
           live={live}
           sending={state.sending}
+          done={state.done}
           onEvent={(action, value, inputs) => void askFor(card.id, newEvent(action, value, inputs))}
         />
       ) : null}
@@ -144,6 +145,7 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
           </SmallButton>
         </View>
       ) : null}
+      {state.failure?.needsKey && !server.app ? <KeyField url={server.url} onKey={(key) => giveKey(server.id, server.url, key)} /> : null}
       <From server={server} onRefresh={(expanded || fullscreen) && !state.failure && !state.sending ? again : undefined} />
     </View>
   );

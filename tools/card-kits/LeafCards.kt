@@ -3,6 +3,8 @@
 //   class MyCards : LeafCardProvider() {
 //     override fun cards() = listOf(LeafCard("hello", title = "Hello", icon = "smile"))
 //     override fun draw(kind: String, ask: Ask) = card(summary = "Hello") { text("Hello!", style = Style.Big) }
+//     override fun stored(kind: String) = emptyList<Stored>()
+//     override fun clear(kind: String, id: String) = Unit
 //   }
 //
 // and in the manifest, inside <application>:
@@ -17,7 +19,9 @@ package com.harshpatel.leafcards
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import org.json.JSONObject
 
@@ -169,6 +173,9 @@ object Setting {
 fun glanceItem(id: String, title: String, words: String? = null, icon: String? = null, at: Long? = null, until: Long? = null, button: String? = null, action: String? = null, value: Any? = null) =
   Element("item", listOf("id" to id, "title" to title, "icon" to icon, "at" to at, "until" to until, "button" to button, "action" to action, "value" to value), listOf(words))
 
+/** Something you keep, for Leaf's Settings → Card data. [size]: bytes, if you know. [clearable] false: it can't be erased from Leaf. */
+class Stored(val id: String, val title: String, val detail: String? = null, val size: Long? = null, val clearable: Boolean = true)
+
 /** Something to say to Leaf Assistant. [confirm]: asked before it's done. */
 class Phrase(val id: String, val label: String, vararg val say: String, val confirm: String? = null)
 
@@ -192,6 +199,18 @@ abstract class LeafCardProvider : ContentProvider() {
   /** How a card looks now. With an [Ask.action], do that first. */
   abstract fun draw(kind: String, ask: Ask): Element
 
+  /** Everything you keep because of a card: counts, lists, history, a signed-in account. Nothing? An empty list. */
+  abstract fun stored(kind: String): List<Stored>
+
+  /** Erase one of those, for good. */
+  abstract fun clear(kind: String, id: String)
+
+  /**
+   * True: only Leaf itself, as its maker signed it, gets an answer. Any app can call a provider, so switch this on for anything
+   * private. Before Android 9 it can't be checked, so nobody gets one.
+   */
+  open val onlyLeaf = false
+
   /** What's worth a glance, usually nothing. For cards with `glance = true`. */
   open fun glance(kind: String, ask: Ask): List<Element> = emptyList()
 
@@ -199,7 +218,7 @@ abstract class LeafCardProvider : ContentProvider() {
   open fun said(kind: String, ask: Ask): List<String> = listOf("Done.")
 
   override fun call(method: String, path: String?, extras: Bundle?): Bundle? {
-    if (method != "leaf") return null
+    if (method != "leaf" || (onlyLeaf && !isLeaf())) return null
     val xml = answer(path.orEmpty(), JSONObject(extras?.getString("json") ?: "{}")) ?: return null
     return Bundle().apply { putString("xml", xml.toString()) }
   }
@@ -232,6 +251,12 @@ abstract class LeafCardProvider : ContentProvider() {
     when (part) {
       "" -> draw(card.kind, ask)
       "ataglance" -> Element("ataglance", listOf("version" to 1), glance(card.kind, ask))
+      "data" -> {
+        val ids = sent.optJSONArray("clear")
+        val known = stored(card.kind).filter { it.clearable }.map { it.id }
+        for (i in 0 until (ids?.length() ?: 0)) ids?.optString(i)?.takeIf { it in known }?.let { clear(card.kind, it) }
+        Element("data", listOf("version" to 1), stored(card.kind).map { Element("item", listOf("id" to it.id, "title" to it.title, "size" to it.size, "clear" to it.clearable), listOf(it.detail)) })
+      }
       "assistant" -> if (sent.optString("ask") == "actions") {
         Element("assistant", listOf("version" to 1), card.phrases.map { phrase -> Element("action", listOf("id" to phrase.id, "label" to phrase.label, "confirm" to phrase.confirm), phrase.say.map { Element("say", children = listOf(it)) }) })
       } else {
@@ -243,9 +268,15 @@ abstract class LeafCardProvider : ContentProvider() {
 
   private fun describe(card: LeafCard) = Element(
     "card",
-    listOf("kind" to card.kind, "title" to card.title, "icon" to card.icon, "about" to card.about, "half" to card.half, "ataglance" to card.glance, "assistant" to card.phrases.isNotEmpty()),
+    listOf("kind" to card.kind, "title" to card.title, "icon" to card.icon, "about" to card.about, "half" to card.half, "ataglance" to card.glance, "assistant" to card.phrases.isNotEmpty(), "data" to true),
     card.settings,
   )
+
+  private fun isLeaf(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || callingPackage != LEAF) return false
+    val certificate = LEAF_CERTIFICATE.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    return requireNotNull(context).packageManager.hasSigningCertificate(LEAF, certificate, PackageManager.CERT_INPUT_SHA256)
+  }
 
   /** Kept in storage, as Android can stop the app between a tap and its retry. */
   private fun isRepeat(id: String): Boolean = synchronized(LOCK) {
@@ -271,6 +302,8 @@ abstract class LeafCardProvider : ContentProvider() {
 
   companion object {
     private val LOCK = Any()
+    private const val LEAF = "com.harshpatel.leaf"
+    private const val LEAF_CERTIFICATE = "254963c261745e154cc7dbb96659e988ebce4f76d0959283639fcafd9ef181d6"
 
     /** Call when a card has something new, and Leaf asks for it again. [authority]: the provider's, from the manifest. */
     fun changed(context: Context, authority: String, kind: String) {

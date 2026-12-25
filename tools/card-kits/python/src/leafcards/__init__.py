@@ -14,15 +14,19 @@ Text is escaped for you, None and False are left out (so `late and badge("Late")
 error here instead of something Leaf quietly ignores. What each part looks like: docs/MAKING_CARDS.md in the Leaf repo.
 """
 
+import base64
 import json
 import re
+import secrets
+import threading
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from time import time as time_now
 
 __all__ = [
     "Ask", "Cards", "Element", "badge", "box", "button", "card", "chart", "choice", "choice_setting", "column",
-    "divider", "field", "glance_item", "grid", "icon", "image", "item", "link", "number_setting", "progress", "ring",
-    "row", "rows", "slider", "stat", "stepper", "switch", "switch_setting", "text", "text_setting", "time",
+    "divider", "field", "glance_item", "grid", "icon", "image", "item", "link", "make_key", "not_for_you", "number_setting", "progress", "ring",
+    "row", "rows", "slider", "stat", "stepper", "stored_item", "switch", "switch_setting", "text", "text_setting", "time",
 ]
 
 STYLES = ("body", "big", "title", "small", "mono")
@@ -183,14 +187,59 @@ def glance_item(id, title, words=None, *, icon=None, at=None, until=None, button
     return Element("item", [words], id=id, title=title, icon=icon, at=at, until=until, button=button, action=action, value=value)
 
 
+# ---------------------------------------------------------------- stored data
+
+def stored_item(id, title, words=None, *, size=None, clear=None):
+    """One thing you keep. `size`: bytes, if you know. `clear=False`: it can't be erased from Leaf."""
+    return Element("item", [words], id=id, title=title, size=size, clear=clear)
+
+
+# ---------------------------------------------------------------- access keys
+
+_KEY = re.compile("leaf1_([a-z0-9-]{1,32})_([A-Za-z0-9_-]{43})")
+_NONCE = 12
+_OLDEST_MS = 5 * 60_000  # A sealed question this old, or already seen, isn't answered: someone may be playing back what they overheard.
+
+
+def make_key(id):
+    """A new access key for one person. `id` is your own name for them, which isn't secret; the whole key is."""
+    key = f"leaf1_{id}_{base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip('=')}"
+    if not _KEY.fullmatch(key):
+        raise ValueError("A key's name can only have small letters, digits and -")
+    return key
+
+
+def _cipher(key):
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ImportError:
+        raise RuntimeError('Access keys need the cryptography package: pip install "leafcards[keys]"') from None
+    return AESGCM(base64.urlsafe_b64decode(_KEY.fullmatch(key)[2] + "="))
+
+
+class Refused(Exception):
+    """Why a question isn't answered, as an http status."""
+
+    def __init__(self, status):
+        super().__init__(status)
+        self.status = status
+
+
+def not_for_you():
+    """`raise not_for_you()` for a card, or a part of one, that isn't for `ask.person`."""
+    return Refused(403)
+
+
 # ---------------------------------------------------------------- answering Leaf
 
 class Ask:
     """What Leaf sent. `action` is None unless someone tapped something (or said it)."""
 
-    def __init__(self, sent):
+    def __init__(self, sent, person=None):
         event = sent.get("event") or {}
         self.sent = sent
+        self.person = person  # Whose access key it came with; None: nobody's.
+        self.clear = [str(id) for id in sent.get("clear") or []]  # In @hello.stores: what to erase first.
         self.card = sent.get("card")
         self.settings = sent.get("settings") or {}
         self.state = sent.get("state")
@@ -205,14 +254,19 @@ class Ask:
 
 
 class Card:
-    def __init__(self, draw, fields, settings):
-        self.draw, self.fields, self.settings = draw, fields, settings
-        self.draw_glance, self.phrases = None, []
+    def __init__(self, draw, fields, settings, login):
+        self.draw, self.fields, self.settings, self.login = draw, fields, settings, login
+        self.draw_glance, self.tell_stored, self.phrases = None, None, []
 
     def glance(self, draw):
         """@hello.glance: return a list of `glance_item`s, usually an empty one."""
         self.draw_glance = draw
         return draw
+
+    def stores(self, tell):
+        """@hello.stores: erase what's in `ask.clear`, then return a `stored_item` for each thing you keep."""
+        self.tell_stored = tell
+        return tell
 
     def says(self, *phrases, label, confirm=None):
         """@hello.says("say hello to {name}", label="Say hello"): return what Leaf should say, or [that, line, line…]."""
@@ -223,28 +277,45 @@ class Card:
 
 
 class Cards:
-    def __init__(self, name):
-        self.name, self.cards = name, {}
+    def __init__(self, name, *, keys=None, picture=None):
+        """`keys`: the access keys you've given out (`make_key`), or a function from a key's name to the key. With any, every card
+        takes one unless it's `login=False`. `picture(src, person)`: the bytes of a picture your cards show, for people with a key."""
+        self.name, self.cards, self.picture = name, {}, picture
+        self._key_of = keys
+        if keys is not None and not callable(keys):
+            known = {found[1]: key for key in keys if (found := _KEY.fullmatch(key))}
+            if len(known) < len(keys):
+                raise ValueError("Each access key has to be a whole one from make_key, with a name of its own")
+            self._key_of = known.get
+        self._seen, self._lock = {}, threading.Lock()
         self._done = deque(maxlen=500)
 
-    def card(self, kind, *, title, icon=None, about=None, half=None, settings=()):
+    def card(self, kind, *, title, icon=None, about=None, half=None, settings=(), login=None):
+        """`login=False`: anyone can have this card, even once you give out access keys."""
         if not re.fullmatch("[A-Za-z0-9_-]+", kind):
             raise ValueError("A card's kind can only have letters, digits, - and _")
 
         def add(draw):
-            self.cards[kind] = Card(draw, dict(kind=kind, title=title, icon=icon, about=about, half=half), settings)
+            self.cards[kind] = Card(draw, dict(kind=kind, title=title, icon=icon, about=about, half=half), settings, login)
             return self.cards[kind]
         return add
 
-    def answer(self, path, sent):
-        """The XML for one of Leaf's questions, or None if there's nothing at that address. For use with any web framework."""
+    def _locked(self, card):
+        return self._key_of is not None if card.login is None else card.login
+
+    def answer(self, path, sent, person=None):
+        """The XML for one of Leaf's questions, or None if there's nothing at that address. `person`: whose key it came with."""
         kind, _, part = path.strip("/").partition("/")
         if not kind:
+            if person is None and self.cards and all(map(self._locked, self.cards.values())):
+                raise Refused(401)
             return str(Element("cards", [self._describe(card) for card in self.cards.values()], version=1, name=self.name))
         card = self.cards.get(kind)
         if not card:
             return None
-        ask = Ask(sent)
+        if person is None and self._locked(card):
+            raise Refused(401)
+        ask = Ask(sent, person)
         if not ask.id or part == "assistant":
             return self._part(card, part, ask)
         # Try again sends the same id: it's been done, so only show how things are now.
@@ -263,13 +334,52 @@ class Cards:
             return str(card.draw(ask))
         if part == "ataglance" and card.draw_glance:
             return str(Element("ataglance", card.draw_glance(ask) or [], version=1))
+        if part == "data" and card.tell_stored:
+            return str(Element("data", card.tell_stored(ask) or [], version=1))
         if part == "assistant" and card.phrases:
             return str(self._assist(card, ask))
         return None
 
-    @staticmethod
-    def _describe(card):
-        return Element("card", card.settings, **card.fields, ataglance=bool(card.draw_glance) or None, assistant=bool(card.phrases) or None)
+    def handle(self, path, body, key=None):
+        """For use with any web framework: the path after your address, the raw body, and the `Leaf-Key` header if there is one.
+        Returns the status, the content type and the bytes to answer with."""
+        path = path.strip("/")
+        try:
+            if key is not None:
+                return 200, "application/leaf-sealed", self._answer_sealed(path, body, key)
+            xml = self.answer(path, json.loads(body))
+            return (404, "text/plain", b"No card here.") if xml is None else (200, "application/xml; charset=utf-8", xml.encode())
+        except Refused as no:
+            return no.status, "text/plain", b"No."
+
+    def _answer_sealed(self, path, body, id):
+        """A question sealed with someone's key. Whatever is wrong with it, all that's said is no."""
+        key = self._key_of(id) if self._key_of else None
+        found = key and _KEY.fullmatch(key)
+        if not found or found[1] != id:
+            raise Refused(401)
+        cipher, nonce = _cipher(key), body[:_NONCE]
+        try:
+            sent = json.loads(cipher.decrypt(nonce, body[_NONCE:], b"leaf1 request"))
+        except Exception:
+            raise Refused(401) from None
+        now = time_now() * 1000
+        with self._lock:
+            self._seen = {old: at for old, at in self._seen.items() if now - at <= 2 * _OLDEST_MS}
+            if sent.get("to") != path or abs(now - sent.get("time", 0)) > _OLDEST_MS or (id, nonce) in self._seen:
+                raise Refused(409)
+            self._seen[id, nonce] = now
+        if sent.get("ask") == "picture" and not path:
+            answer = self.picture(str(sent.get("src")), id) if self.picture else None
+        else:
+            answer = self.answer(path, sent, id)
+        if answer is None:
+            raise Refused(404)
+        fresh = secrets.token_bytes(_NONCE)
+        return fresh + cipher.encrypt(fresh, answer.encode() if isinstance(answer, str) else answer, b"leaf1 answer " + nonce)
+
+    def _describe(self, card):
+        return Element("card", card.settings, **card.fields, data=bool(card.tell_stored) or None, login=self._locked(card) or None, ataglance=bool(card.draw_glance) or None, assistant=bool(card.phrases) or None)
 
     @staticmethod
     def _assist(card, ask):
@@ -287,22 +397,24 @@ class Cards:
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 path = self.path.partition("?")[0]
+                if not path.startswith(base):
+                    return self._send(404, "No card here.")
                 try:
                     size = int(self.headers.get("Content-Length") or 0)
-                    sent = json.loads(self.rfile.read(min(size, 1_000_000)))
-                    found = cards.answer(path[len(base):], sent) if path.startswith(base) else None
+                    body = self.rfile.read(min(size, 1_000_000))
+                    status, type, answer = cards.handle(path[len(base):], body, self.headers.get("Leaf-Key"))
                 except Exception as problem:
                     self.log_error("%s: %r", path, problem)
                     return self._send(500, "Something went wrong. The server's own log says what.")
-                self._send(200, found, "application/xml") if found else self._send(404, "No card here.")
+                self._send(status, answer, type)
 
             def do_GET(self):
                 self._send(200, "Cards for Leaf. Add this address in Leaf.")
 
             def _send(self, status, body, type="text/plain"):
-                data = body.encode()
+                data = body.encode() if isinstance(body, str) else body
                 self.send_response(status)
-                self.send_header("Content-Type", f"{type}; charset=utf-8")
+                self.send_header("Content-Type", type)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)

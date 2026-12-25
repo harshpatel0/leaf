@@ -24,6 +24,8 @@ export interface CardServer {
   /** An app's is `app://` and its package. */
   url: string;
   app?: SourceApp;
+  /** Whose access key Leaf has for it (seal.ts). The key itself is kept in keys.ts. */
+  keyId?: string | null;
   /** What it calls itself. */
   name: string | null;
   /** Every card it offered when last asked. */
@@ -62,6 +64,7 @@ interface RemoteState {
   setAllowHttp: (allowHttp: boolean) => void;
   addServer: (server: Pick<CardServer, 'url' | 'on' | 'titles' | 'app'>, description: Description) => string;
   setApp: (id: string, app: Partial<SourceApp>) => void;
+  setKeyId: (id: string, keyId: string | null) => void;
   /** What it offers now; kinds that are gone stay switched on, in case they come back. */
   redescribe: (id: string, description: Description) => void;
   setActions: (id: string, kind: string, actions: AssistantAction[]) => void;
@@ -92,6 +95,7 @@ export const useRemoteStore = create<RemoteState>()(
       redescribe: (id, description) => set((state) => ({ servers: patch(state.servers, id, () => ({ ...description, describedAt: Date.now() })) })),
       setActions: (id, kind, actions) => set((state) => ({ servers: patch(state.servers, id, (server) => ({ actions: { ...server.actions, [kind]: actions } })) })),
       setApp: (id, app) => set((state) => ({ servers: patch(state.servers, id, (server) => (server.app ? { app: { ...server.app, ...app } } : {})) })),
+      setKeyId: (id, keyId) => set((state) => ({ servers: patch(state.servers, id, () => ({ keyId })) })),
       setKindOn: (id, kind, on) =>
         set((state) => ({ servers: patch(state.servers, id, (server) => ({ on: on ? [...server.on.filter((k) => k !== kind), kind] : server.on.filter((k) => k !== kind) })) })),
       removeServer: (id) => set((state) => ({ servers: state.servers.filter((server) => server.id !== id) })),

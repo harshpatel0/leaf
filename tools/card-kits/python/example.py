@@ -6,7 +6,7 @@
 Then add this computer's address in Leaf, such as 192.168.1.20:18081.
 """
 
-from leafcards import Cards, button, card, field, glance_item, item, number_setting, progress, ring, row, rows, text
+from leafcards import Cards, button, card, field, glance_item, item, number_setting, progress, ring, row, rows, stored_item, text
 
 cards = Cards("Shopping server")
 shopping = {"Milk": False, "Bread": True, "Fish & chips": False}  # what to buy, and whether it's in the trolley
@@ -50,6 +50,14 @@ def nudge(ask):
     if len(left) < ask.settings.get("nudge", 3):
         return []
     return [glance_item("shop", f"{len(left)} things to buy", ", ".join(left[:3]), icon="shopping-cart")]
+
+
+# Listed under Settings → Card data in Leaf, where Clear empties it.
+@draw.stores
+def kept(ask):
+    if "list" in ask.clear:
+        shopping.clear()
+    return [stored_item("list", "Shopping list", f"{len(shopping)} things")] if shopping else []
 
 
 # "Put eggs on my shopping list", said to Leaf Assistant.

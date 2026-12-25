@@ -22,6 +22,8 @@ interface CardGlance {
   next: number;
   /** The settings it was asked with. */
   asked: string;
+  /** Whose access key it was asked with. What one key opened isn't shown once it's gone. */
+  keyId: string | null;
   failures: number;
 }
 
@@ -47,10 +49,11 @@ async function ask(cardId: string, event?: GlanceRequest['event']): Promise<void
   asking.add(cardId);
   const context = contextOf(card, info);
   const asked = JSON.stringify(context.settings);
+  const keyId = server.keyId ?? null;
   try {
     const answer = await askGlance(server.url, info.kind, context, event);
     const at = Date.now();
-    save(cardId, { answer, at, next: at + answer.refreshAfter * 1000, asked, failures: 0 });
+    save(cardId, { answer, at, next: at + answer.refreshAfter * 1000, asked, keyId, failures: 0 });
     if (event && answer.message) toast(answer.message);
     refreshIfOld(server);
   } catch (e) {
@@ -58,11 +61,18 @@ async function ask(cardId: string, event?: GlanceRequest['event']): Promise<void
     const known = useGlanceStore.getState().cards[cardId];
     const failures = (known?.failures ?? 0) + 1;
     const wait = Math.max(e instanceof AskError ? e.waitMs : 0, Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** (failures - 1)));
-    save(cardId, { answer: known?.answer ?? null, at: known?.at ?? 0, next: Date.now() + wait, asked, failures });
+    save(cardId, { answer: known?.keyId === keyId ? known.answer : null, at: known?.at ?? 0, next: Date.now() + wait, asked, keyId, failures });
   } finally {
     asking.delete(cardId);
   }
 }
+
+/** Its data was cleared: what it said before goes. */
+export const forgetGlance = (cardId: string): void =>
+  useGlanceStore.setState((state) => {
+    const { [cardId]: _gone, ...cards } = state.cards;
+    return { cards };
+  });
 
 /** An app says it has something new for a glance. */
 export function markGlanceOutdated(cardId: string): void {
@@ -109,18 +119,18 @@ export function useRemoteGlance(live: boolean, wanted: boolean, now: number): Re
 
   useEffect(() => {
     if (!live) return;
-    for (const { card, info } of sources) {
+    for (const { card, server, info } of sources) {
       const last = useGlanceStore.getState().cards[card.id];
       // Due, or its settings have changed since.
-      if (!last || Date.now() >= last.next || last.asked !== JSON.stringify(contextOf(card, info).settings)) void ask(card.id);
+      if (!last || last.keyId !== (server.keyId ?? null) || Date.now() >= last.next || last.asked !== JSON.stringify(contextOf(card, info).settings)) void ask(card.id);
     }
     // `known`: an app with news is due at once.
   }, [live, sources, now, known]);
 
   return useMemo(() => {
     const out = sources.flatMap(({ card, server }) => {
-      const { answer, at = 0 } = known[card.id] ?? {};
-      if (!answer || now > at + answer.refreshAfter * 1000 + STALE_MS) return [];
+      const { answer, at = 0, keyId } = known[card.id] ?? {};
+      if (!answer || keyId !== (server.keyId ?? null) || now > at + answer.refreshAfter * 1000 + STALE_MS) return [];
       return answer.items
         .filter((entry) => entry.until === null || entry.until > now)
         .map((entry): RemoteGlance => {

@@ -123,7 +123,15 @@
       "./plugins/withHttp",
       "expo-asset",
       "@react-native-community/datetimepicker",
-      "expo-video"
+      "expo-video",
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false,
+          "faceIDPermission": false
+        }
+      ],
+      "./plugins/withoutKeysInBackup"
     ],
     "experiments": {
       "reactCompiler": true

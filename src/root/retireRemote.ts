@@ -1,6 +1,7 @@
 import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { forgetAnswers } from '@/external/answers';
+import { deleteKey } from '@/external/keys';
 import { isExternal, remoteData, useRemoteStore } from '@/external/store';
 
 /** Deletes an external card for good. (`retireCard` does the same through the registry, which the card's own file can't import.) */
@@ -15,5 +16,6 @@ export function removeRemoteServer(serverId: string): void {
   for (const card of useRootStore.getState().cards) {
     if (isExternal(card) && remoteData(card).server === serverId) retireRemote(card);
   }
+  void deleteKey(serverId);
   useRemoteStore.getState().removeServer(serverId);
 }

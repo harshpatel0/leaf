@@ -23,6 +23,7 @@ export const LIMITS = {
   settings: 30,
   chartValues: 200,
   options: 12,
+  storedItems: 30,
   glanceItems: 5,
   actions: 30,
   phrases: 10,
@@ -98,6 +99,18 @@ export interface RunRequest extends AboutCard {
   inputs: Record<string, string>;
 }
 
+/** To `/{kind}/data`: what it keeps, after erasing anything in `clear` (the ids it gave). */
+export interface StoredRequest extends Request {
+  ask: 'data';
+  clear: string[];
+}
+
+/** To a server's own address, only with an access key: one of its pictures, which a plain GET would show to everyone on the way. */
+export interface PictureRequest extends Request {
+  ask: 'picture';
+  src: string;
+}
+
 // ------------------------------------------------------------------ what comes back
 
 const KEYBOARDS = ['text', 'number', 'email', 'url'] as const;
@@ -125,12 +138,27 @@ export interface CardInfo {
   glance: boolean;
   /** It answers Leaf Assistant (`/{kind}/assistant`). */
   assistant: boolean;
+  /** It's only for people the server has given an access key. */
+  login: boolean;
+  /** It says what it keeps, and can clear it (`/{kind}/data`). */
+  stores: boolean;
   settings: SettingField[];
 }
 
 export interface Description {
   name: string | null;
   cards: CardInfo[];
+}
+
+/** Something a card keeps, for Settings → Card data. */
+export interface StoredItem {
+  id: string;
+  title: string;
+  text: string | null;
+  /** Bytes, when it says. */
+  size: number | null;
+  /** False: it's only telling you. */
+  clearable: boolean;
 }
 
 export interface GlanceEntry {
@@ -438,7 +466,7 @@ export function parseDescription(xml: string): Description {
       keys.add(field.key);
       return [field];
     });
-    return [{ kind, title, icon: attr(el, 'icon', 60), about: attr(el, 'about', 300), half: flag(el, 'half'), glance: flag(el, 'ataglance'), assistant: flag(el, 'assistant'), settings }];
+    return [{ kind, title, icon: attr(el, 'icon', 60), about: attr(el, 'about', 300), half: flag(el, 'half'), glance: flag(el, 'ataglance'), assistant: flag(el, 'assistant'), login: flag(el, 'login'), stores: flag(el, 'data'), settings }];
   });
   if (cards.length === 0) throw new FormatError('It answered, but it doesn’t offer any cards.');
   return { name: attr(root, 'name', 80), cards };
@@ -480,12 +508,17 @@ function countPart(count: Count): void {
   if (count.parts > LIMITS.parts) throw new FormatError(`One of its views has more than ${LIMITS.parts} parts.`);
 }
 
-const parseParts = (elements: XmlElement[], place: string, depth: number, count: Count): Part[] =>
-  elements.flatMap((child, i) => {
-    const part = parsePart(child, `${place}.${i}`, depth, count);
+function parseParts(elements: XmlElement[], place: string, depth: number, count: Count): Part[] {
+  const seen = new Map<string, number>();
+  return elements.flatMap((child) => {
+    // The second text stays the second text when a badge turns up between them.
+    const nth = seen.get(child.name) ?? 0;
+    seen.set(child.name, nth + 1);
+    const part = parsePart(child, `${place}.${child.name}${nth}`, depth, count);
     if (!part && !flag(child, 'hidden')) note(child, child.name in NEEDS ? `<${child.name}> is left out: it needs ${NEEDS[child.name]}` : `Leaf doesn’t know <${child.name}>`);
     return part ?? [];
   });
+}
 
 /** What a part can't be drawn without. */
 const NEEDS: Record<string, string> = {
@@ -771,6 +804,23 @@ export function parseGlance(xml: string): GlanceAnswer {
     return [{ id, title, text: inside(el, 200), icon: attr(el, 'icon', 60), at: number(el, 'at'), until: number(el, 'until'), button: tap && label ? { label, tap } : null }];
   });
   return { items: items.slice(0, LIMITS.glanceItems), refreshAfter: refreshAfter(root) ?? GLANCE_REFRESH, message: attr(root, 'message', 300) };
+}
+
+export function parseStored(xml: string): StoredItem[] {
+  const seen = new Set<string>();
+  return open(xml, 'data')
+    .children.flatMap((el): StoredItem[] => {
+      const id = attr(el, 'id', 100);
+      const title = attr(el, 'title', 80);
+      if (el.name !== 'item' || !id || !title || seen.has(id)) {
+        note(el, 'This is left out: stored data is an <item> with a title, and an id of its own');
+        return [];
+      }
+      seen.add(id);
+      const size = number(el, 'size');
+      return [{ id, title, text: inside(el, 200), size: size !== null && size >= 0 ? size : null, clearable: raw(el, 'clear') === undefined || flag(el, 'clear') }];
+    })
+    .slice(0, LIMITS.storedItems);
 }
 
 export function parseActions(xml: string): AssistantAction[] {

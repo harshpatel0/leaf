@@ -136,10 +136,70 @@ export const setting = {
 
 export const glanceItem = (id: string, title: string, words?: Child, look: { icon?: string; at?: number; until?: number; button?: string } & Tap = {}) => new Element('item', { id, title, ...look }, [words]);
 
+// ------------------------------------------------------------------ stored data
+
+/** One thing you keep. `size`: bytes, if you know. `clear: false`: it can't be erased from Leaf. */
+export const storedItem = (id: string, title: string, words?: Child, look: { size?: number; clear?: boolean } = {}) => new Element('item', { id, title, ...look }, [words]);
+
+// ------------------------------------------------------------------ access keys
+
+const LABEL = { request: 'leaf1 request', answer: 'leaf1 answer ' };
+const NONCE = 12;
+/** A sealed question this old, or already seen, isn't answered: someone may be playing back what they overheard. */
+const OLDEST_MS = 5 * 60_000;
+
+const bytesOf = (text: string) => new TextEncoder().encode(text);
+function joined(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.length;
+  }
+  return all;
+}
+const secretOf = (key: string) => crypto.subtle.importKey('raw', Uint8Array.from(atob(key.slice(-43).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+const KEY = /^leaf1_([a-z0-9-]{1,32})_[A-Za-z0-9_-]{43}$/;
+
+/** A new access key for one person. `id` is your own name for them, which isn't secret; the whole key is. */
+export function makeKey(id: string): string {
+  const secret = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const key = `leaf1_${id}_${secret}`;
+  if (!KEY.test(key)) throw new Error('A key’s name can only have small letters, digits and -');
+  return key;
+}
+
+/** Leaf's half, for trying a server out: seals a question, and opens the answer to it. */
+export async function sealed(key: string, to: string, request: object, time = Date.now()) {
+  const secret = await secretOf(key);
+  const nonce = crypto.getRandomValues(new Uint8Array(NONCE));
+  const inside = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: bytesOf(LABEL.request) }, secret, bytesOf(JSON.stringify({ ...request, to, time })));
+  return {
+    headers: { 'Content-Type': 'application/leaf-sealed', 'Leaf-Key': KEY.exec(key)?.[1] ?? '' },
+    body: joined(nonce, new Uint8Array(inside)),
+    open: async (answer: Uint8Array) =>
+      new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: answer.slice(0, NONCE), additionalData: joined(bytesOf(LABEL.answer), nonce) }, secret, answer.slice(NONCE))),
+  };
+}
+
+/** Why a question isn't answered, as an http status. */
+class Refused extends Error {
+  constructor(readonly status: 401 | 403 | 404 | 409) {
+    super(`Refused (${status})`);
+  }
+}
+
+/** Throw this for a card, or a part of one, that isn't for this person. */
+export const notForYou = () => new Refused(403);
+
 // ------------------------------------------------------------------ answering Leaf
 
 /** What Leaf sent. */
 export interface Ask<State = unknown> {
+  /** Whose access key it came with; null: nobody's. */
+  person: string | null;
+  /** In `stored`: what to erase first, by the ids you gave. Empty when Leaf only wants to know. */
+  clear: string[];
   /** Null unless something was tapped (or said). */
   action: string | null;
   value: string | number | boolean | null;
@@ -167,6 +227,10 @@ interface CardOptions {
   about?: string;
   half?: boolean;
   settings?: Element[];
+  /** False: anyone can have this card. Otherwise, once you give out keys, it takes one. */
+  login?: boolean;
+  /** What the card keeps (`storedItem`s), for Leaf's Settings → Card data. Erase what's in `ask.clear` first. */
+  stored?: (ask: Ask) => Answer<Child[]>;
   /** Usually an empty list. */
   glance?: (ask: Ask) => Answer<Child[]>;
   /** What can be said to Leaf Assistant, by your own name for each. */
@@ -179,11 +243,33 @@ export class Cards {
   private readonly cards = new Map<string, Drawn>();
   private readonly done = new Set<string>();
 
+  private readonly seen = new Map<string, number>();
+  private readonly base: string;
+  private readonly keyOf: ((id: string) => Answer<string | null | undefined>) | null;
+  private readonly picture: ((src: string, person: string | null) => Answer<Uint8Array | null>) | null;
+
   constructor(
     readonly name: string,
-    /** The path in the address you add, if any: "/leaf". */
-    readonly base = '',
-  ) {}
+    options: {
+      /** The path in the address you add, if any: "/leaf". */
+      base?: string;
+      /** The access keys you've given out (`makeKey`), or how to look one up by its name. With any, every card takes one unless it's `login: false`. */
+      keys?: string[] | ((id: string) => Answer<string | null | undefined>);
+      /** The bytes of a picture your cards show, for people with a key: those come through here, encrypted. */
+      picture?: (src: string, person: string | null) => Answer<Uint8Array | null>;
+    } = {},
+  ) {
+    const { base = '', keys, picture } = options;
+    this.base = base;
+    this.picture = picture ?? null;
+    if (Array.isArray(keys)) {
+      const known = new Map(keys.map((key) => [KEY.exec(key)?.[1], key]));
+      if (known.has(undefined) || known.size < keys.length) throw new Error('Each access key has to be a whole one from makeKey, with a name of its own');
+      this.keyOf = (id) => known.get(id);
+    } else this.keyOf = keys ?? null;
+  }
+
+  private locked = (card: CardOptions) => card.login ?? this.keyOf !== null;
 
   card(kind: string, options: CardOptions, draw: (ask: Ask) => Answer<Element>): this {
     if (!/^[A-Za-z0-9_-]+$/.test(kind)) throw new Error('A card’s kind can only have letters, digits, - and _');
@@ -191,17 +277,19 @@ export class Cards {
     return this;
   }
 
-  /** The XML for one of Leaf's questions, or null if there's nothing at that address. */
-  async answer(path: string, sent: Record<string, any>): Promise<string | null> {
+  /** The XML for one of Leaf's questions, or null if there's nothing at that address. `person`: whose key it came with. */
+  async answer(path: string, sent: Record<string, any>, person: string | null = null): Promise<string | null> {
     const [kind = '', part, more] = path.replace(/^\/+|\/+$/g, '').split('/');
     if (!kind) {
-      const list = [...this.cards].map(([name, { title, icon, about, half, settings, glance, assistant }]) => new Element('card', { kind: name, title, icon, about, half, ataglance: glance ? true : null, assistant: assistant ? true : null }, settings));
+      if (person === null && this.cards.size > 0 && [...this.cards.values()].every(this.locked)) throw new Refused(401);
+      const list = [...this.cards].map(([name, { title, icon, about, half, settings, glance, assistant, stored, login }]) => new Element('card', { kind: name, title, icon, about, half, ataglance: glance ? true : null, assistant: assistant ? true : null, data: stored ? true : null, login: this.locked({ title, login }) ? true : null }, settings));
       return new Element('cards', { version: 1, name: this.name }, list).toString();
     }
     const card = this.cards.get(kind);
     if (!card || more !== undefined) return null;
+    if (person === null && this.locked(card)) throw new Refused(401);
     const { event } = sent;
-    const ask: Ask = { action: event?.action ?? sent.action ?? null, value: event?.value ?? null, inputs: event?.inputs ?? sent.inputs ?? {}, settings: sent.settings ?? {}, state: readState(sent.state), card: sent.card ?? '' };
+    const ask: Ask = { person, clear: Array.isArray(sent.clear) ? sent.clear.map(String) : [], action: event?.action ?? sent.action ?? null, value: event?.value ?? null, inputs: event?.inputs ?? sent.inputs ?? {}, settings: sent.settings ?? {}, state: readState(sent.state), card: sent.card ?? '' };
     // Try again sends the same id: it's been done, so only show how things are now.
     if (!event?.id) return this.part(card, part, sent, ask);
     if (this.done.has(event.id)) {
@@ -222,6 +310,7 @@ export class Cards {
   private async part(card: Drawn, part: string | undefined, sent: Record<string, any>, ask: Ask): Promise<string | null> {
     if (part === undefined) return (await card.draw(ask)).toString();
     if (part === 'ataglance' && card.glance) return new Element('ataglance', { version: 1 }, await card.glance(ask)).toString();
+    if (part === 'data' && card.stored) return new Element('data', { version: 1 }, await card.stored(ask)).toString();
     if (part !== 'assistant' || !card.assistant) return null;
     if (sent.ask === 'actions') {
       return new Element(
@@ -235,14 +324,45 @@ export class Cards {
     return new Element('reply', { version: 1, say }, lines.map((line) => new Element('line', {}, [line]))).toString();
   }
 
+  /** A question sealed with someone's key. Whatever is wrong with it, all that's said is no. */
+  private async answerSealed(path: string, id: string, body: Uint8Array): Promise<Response> {
+    const key = await this.keyOf?.(id);
+    if (!key || KEY.exec(key)?.[1] !== id) throw new Refused(401);
+    const secret = await secretOf(key);
+    const nonce = body.slice(0, NONCE);
+    let sent: Record<string, any>;
+    try {
+      const inside = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce, additionalData: bytesOf(LABEL.request) }, secret, body.slice(NONCE));
+      sent = JSON.parse(new TextDecoder().decode(inside));
+    } catch {
+      throw new Refused(401);
+    }
+    const now = Date.now();
+    for (const [old, at] of this.seen) if (now - at > 2 * OLDEST_MS) this.seen.delete(old);
+    const once = `${id} ${nonce}`;
+    if (sent.to !== path || !(Math.abs(now - sent.time) <= OLDEST_MS) || this.seen.has(once)) throw new Refused(409);
+    this.seen.set(once, now);
+
+    const answer = sent.ask === 'picture' && path === '' ? await this.picture?.(String(sent.src), id) : await this.answer(path, sent, id);
+    if (answer === null || answer === undefined) throw new Refused(404);
+    const fresh = crypto.getRandomValues(new Uint8Array(NONCE));
+    const inside = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: fresh, additionalData: joined(bytesOf(LABEL.answer), nonce) }, secret, typeof answer === 'string' ? bytesOf(answer) : new Uint8Array(answer));
+    return new Response(joined(fresh, new Uint8Array(inside)), { headers: { 'Content-Type': 'application/leaf-sealed' } });
+  }
+
   /** Answers a web Request. */
   readonly fetch = async (request: Request): Promise<Response> => {
     if (request.method !== 'POST') return new Response('Cards for Leaf. Add this address in Leaf.\n');
     const { pathname } = new URL(request.url);
     try {
-      const xml = pathname.startsWith(this.base) ? await this.answer(pathname.slice(this.base.length), (await request.json()) as Record<string, any>) : null;
+      if (!pathname.startsWith(this.base)) throw new Refused(404);
+      const path = pathname.slice(this.base.length).replace(/^\/+|\/+$/g, '');
+      const id = request.headers.get('Leaf-Key');
+      if (id !== null) return await this.answerSealed(path, id, new Uint8Array(await request.arrayBuffer()));
+      const xml = await this.answer(path, (await request.json()) as Record<string, any>);
       return xml === null ? new Response('No card here.\n', { status: 404 }) : new Response(xml, { headers: { 'Content-Type': 'application/xml; charset=utf-8' } });
     } catch (problem) {
+      if (problem instanceof Refused) return new Response('No.\n', { status: problem.status });
       console.error(pathname, problem);
       return new Response('Something went wrong. The server’s own log says what.\n', { status: 500 });
     }

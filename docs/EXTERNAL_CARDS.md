@@ -1,6 +1,6 @@
 # External cards
 
-**Status: agreed 2026-12-25. Remote cards work, over `https` and local `http`. App cards are written but not yet tried on a phone. Access keys are not built.** To try them: `tools/remote-cards/server.ts` and `tools/app-cards/`.
+**Status: agreed 2026-12-25. Remote cards work, over `https` and local `http`. App cards, access keys and stored data are written but not yet tried on a phone.** To try them: `tools/remote-cards/server.ts` and `tools/app-cards/`.
 
 **Making a card? Start with [MAKING_CARDS.md](MAKING_CARDS.md), which has kits that write the XML for you.** This is the full reference.
 
@@ -210,7 +210,7 @@ An unknown value falls back to its default. Maps, custom colours and fonts, HTML
 
 All have `key`, `label`, `default` and an optional `help` line. Leaf draws them in the card's own settings, below the ones every card has, and saves the values with the card. If a new description drops a field, its value is no longer sent; if a saved value no longer fits, the default is used.
 
-There is deliberately no secret field. A server that needs a key uses the access key in section 7.
+There is deliberately no secret field. A server that has to know who's asking gives out access keys (section 9).
 
 ## 5. At a Glance
 
@@ -302,12 +302,13 @@ Adding makes a card available in Add widget. Putting it on Root is a separate st
 3. Leaf asks for `describe` and lists the cards the server offers, all ticked, each with its title filled in. Titles can be changed, and each card can be previewed (a `render`).
 4. **Add.** The ticked cards are in Add widget. The others can be switched on later in the same place, without the URL.
 
-- If the server answers 401, Leaf shows an **Access key** field and tries again. The key is sent as `Authorization: Bearer …`. (Step 2. Until then Leaf says it can't send one.)
+- If the server answers 401, or lists a card with `login="true"`, Leaf shows a field for an access key and tries it before keeping it. A key can also come with the address, after a `#`: `192.168.1.20:18081#leaf1_sam_…`. That part is never sent.
+- The key button next to a server adds, replaces or removes its key. A card that's turned away for want of a key has the same field on it.
 - If there is no answer, or it isn't a Leaf card, Leaf says which, and nothing is added.
 - The server's host name always shows in small text on the card, its settings, its preview and in full screen. A source can't change or hide it.
 - **Allow http** is a second switch under Remote cards, off by default, with its own warning. With it off, cards from an `http` server stay on Root, say why, and ask for nothing.
 - Turning Remote cards off stops every request and hides the cards. They come back, with their settings, when it is turned on again.
-- One access key covers every card from that URL.
+- One access key covers every card from that URL. Changing or removing it also forgets what those cards last showed.
 - Removing a server in Settings removes all its cards from Root and deletes its access key.
 
 ### App cards
@@ -348,11 +349,11 @@ An answer over a limit or that doesn't parse is a failed answer. It never crashe
 
 **When it fails or is offline.** Leaf keeps the last good card, with a line under it ("Couldn't reach the server. This is from 20min ago.") and Try again. The last good card is saved, so it shows at once on the next start, offline or not. A tap that doesn't get through says so, and Try again sends it. A card that has never had an answer shows only its title, the reason and Try again.
 
-**Addresses.** `https` anywhere. Plain `http` only with **Allow http** on, and only to your own network: private IPs (`10.*`, `172.16.*` to `172.31.*`, `192.168.*`), Tailscale (`100.64.*` to `100.127.*`, `*.ts.net`), `*.local` and bare names such as `homeserver`. Checked before every request (`address.ts`). An access key is never sent over plain `http`.
+**Addresses.** `https` anywhere. Plain `http` only with **Allow http** on, and only to your own network: private IPs (`10.*`, `172.16.*` to `172.31.*`, `192.168.*`), Tailscale (`100.64.*` to `100.127.*`, `*.ts.net`), `*.local` and bare names such as `homeserver`. Checked before every request (`address.ts`). An access key is never sent at all, over `http` or `https`.
 
 **Redirects.** Never followed, so nothing reaches a server that wasn't added. One counts as a failure, and Leaf shows the new address so it can be added on purpose.
 
-**Images.** From a server: the same host as the card's URL (a path on its own will do), as PNG, JPEG, WebP or GIF. Leaf fetches them itself, because the image loader follows redirects and has no size limit. From an app: a full `content://` address of one of the app's own providers. Leaf copies it, so it never hands another app's file to the image loader. Never `file://` or another app's. No access key is sent with image requests, so a private image needs its own unguessable URL.
+**Images.** From a server: the same host as the card's URL (a path on its own will do), as PNG, JPEG, WebP or GIF. Leaf fetches them itself, because the image loader follows redirects and has no size limit. From an app: a full `content://` address of one of the app's own providers. Leaf copies it, so it never hands another app's file to the image loader. Never `file://` or another app's. With an access key, a server's pictures are asked for as a sealed `picture` question instead (section 9).
 
 **Links.** `https` only. Leaf shows the full host and asks before opening the browser. No `intent:`, `tel:` or app links.
 
@@ -360,13 +361,13 @@ An answer over a limit or that doesn't parse is a failed answer. It never crashe
 
 **Leaf Assistant.** It never reads what's on an external card, so text from a source can't steer it. A source is asked something only when one of its own phrases is said (section 6).
 
-**Backups.** The URL, title and settings go in a backup; the last answer doesn't. Access keys and app trust don't: a restored phone asks for both again.
+**Backups.** The URL, title and settings go in a backup; the last answer doesn't, and answers from a server with an access key are never saved to storage at all, only kept until Leaf restarts (so is their `state`). Access keys and app trust don't: a restored phone asks for both again.
 
 ## 9. How requests are carried
 
 ### Servers
 
-One URL per server; its cards' addresses follow from it (section 1). Every request is a `POST` with `Content-Type: application/json`. The answer is `200` with XML. `401` means an access key is needed or wrong; `429` and `503` are respected, with `Retry-After`; anything else is a failure.
+One URL per server; its cards' addresses follow from it (section 1). Every request is a `POST` with `Content-Type: application/json`. The answer is `200` with XML. `401` means an access key is needed or wrong, and `403` that it isn't for this card; `429` and `503` are respected, with `Retry-After`; anything else is a failure.
 
 A whole server can be this small (Bun):
 
@@ -381,6 +382,57 @@ Bun.serve({
   },
 });
 ```
+
+### Access keys
+
+A server can give each person a key, so it knows who's asking and nobody else can read or change what's said. The kits do all of this.
+
+**The key** is `leaf1_<name>_<secret>`. The name is the server's own for that person (`a-z`, `0-9`, `-`, up to 32), and isn't secret. The secret is 32 random bytes in base64url, without padding. Never make one from a password, and don't use one key for two servers.
+
+**A sealed question** goes to the same address as usual, with `Content-Type: application/leaf-sealed` and `Leaf-Key: <name>`. The body is
+
+```
+nonce (12 random bytes) | AES-256-GCM of the question | tag (16 bytes)
+```
+
+with the text `leaf1 request` as additional data. Inside is the usual JSON with two more fields: `to`, the address under the server's own (`water/ataglance`, or empty), and `time`, in milliseconds.
+
+**The server** turns it down unless it opens, `to` is where it arrived, `time` is within 5 minutes of its own clock, and it hasn't seen that name and nonce in the last 10 minutes.
+
+**A sealed answer** is the same shape, with a new nonce. Its additional data is `leaf1 answer ` followed by the question's 12 nonce bytes, so it only opens as the answer to that question.
+
+| Status | Means |
+|---|---|
+| 401 | No key, a key that isn't known, or a question that doesn't open |
+| 403 | The key is fine, but isn't for this card |
+| 409 | Too old, already seen, or sent to another address |
+
+- With a key saved, Leaf never asks that server anything unsealed, and never uses an unsealed answer.
+- `login="true"` on a card in `<cards>` says it needs a key. A server where every card does answers 401 to `describe` too.
+- Pictures are asked for at the server's own address with `{"ask": "picture", "src": "/a.png"}`, and the answer is the file, sealed.
+- **What it doesn't hide:** the addresses, the name in the key, and how big and how often. **What it can't do:** if a key is stolen, whoever recorded earlier traffic can read it. Over the internet, use `https` as well, which covers both.
+- A server running as several processes has to share the list of seen nonces between them.
+
+### Stored data
+
+A card with `data="true"` says what it keeps, and Leaf lists it under Settings → Card data beside its own cards'. Leaf asks `/{kind}/data`, only while that's open:
+
+```json
+{ "version": 1, "locale": "en-AU", "ask": "data", "clear": [] }
+```
+
+```xml
+<data version="1">
+  <item id="glasses" title="Glasses of water" size="120">3 today, and the last 30 days</item>
+  <item id="account" title="Signed in as Sam" clear="false"/>
+</data>
+```
+
+- To clear, Leaf sends the ids in `clear`. Erase those for good, then answer with what's left. Asking twice does no harm.
+- `clear="false"` is for something that can only be erased where the card comes from. `size` is in bytes. At most 30 items.
+- It's about the card's kind, not one copy of it on Root, so it's there even when the card isn't.
+- What Leaf itself keeps for the card (its settings and last answer) is listed and cleared separately.
+- A card without `data` is shown as not saying what it keeps.
 
 ### Apps
 
@@ -402,7 +454,7 @@ An exported content provider with the `CARDS` action is all it takes:
 }
 ```
 
-- `path` is the address from section 1 without the source's own part: an empty string for `describe`, then `parcels`, `parcels/ataglance` and `parcels/assistant`. The request and the answer are the same text a server would get and give.
+- `path` is the address from section 1 without the source's own part: an empty string for `describe`, then `parcels`, `parcels/ataglance`, `parcels/assistant` and `parcels/data`. The request and the answer are the same text a server would get and give.
 - Android starts the app to answer if it isn't running. `call` runs on a background thread. Leaf gives up on an answer after 5 seconds, and asks an app at most 4 things at once.
 - When there's something new, call `getContentResolver().notifyChange(uri, null)` with `content://<authority>/parcels` (or `/parcels/ataglance`, `/parcels/assistant`, or `content://<authority>` for the list of cards). If the card can be seen, Leaf asks again straight away, or 10 seconds after its last answer if that's later. Otherwise it asks the next time the card is seen. An app that does this needs no `refreshAfter`. Don't call it just for being asked.
 - Any app can call an exported provider. One that shows something private should check that `getCallingPackage()` is `com.harshpatel.leaf` and that its signature is Leaf's.
@@ -425,7 +477,7 @@ Within a version, fields, parts and values are only ever added. Unknown ones are
 ### Order of work
 
 1. **Format and remote cards:** the parser, parts, settings fields, Advanced switches and add flow. `http` needs a new build, because release builds block it (`plugins/withHttp.js`).
-2. **Access keys.** They need encrypted storage, so a new build: Leaf's normal storage is neither encrypted nor left out of backups.
+2. **Access keys:** `seal.ts` (the encryption, by `expo-crypto`) and `keys.ts` (kept by `expo-secure-store`, out of backups through `plugins/withoutKeysInBackup.js`).
 3. **App cards:** a native module (`modules/appcards-module`) and the trust flow. Built before step 2. Tried with `tools/app-cards/`; TransTrack's own card stays.
 
 ### Checked for step 1
@@ -440,4 +492,6 @@ Agreed 2026-12-25.
 2. **A URL can offer several cards**, the same as an app.
 3. **Every app gets the trust question**, even one by Leaf's own developer.
 4. **Answers are XML, requests are JSON**, and one answer holds every view.
-5. **Every card has its own addresses** under the source's: itself, `/ataglance` and `/assistant`.
+5. **Every card has its own addresses** under the source's: itself, `/ataglance`, `/assistant` and `/data`.
+6. **An access key encrypts, and is never sent.** One key per person, so the server also knows who's asking.
+7. **A card says what it keeps**, and can be told to erase it, like Leaf's own cards.

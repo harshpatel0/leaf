@@ -10,6 +10,7 @@ import {
   parseDescription,
   parseGlance,
   parseReply,
+  parseStored,
   type ActionsRequest,
   type AssistantAction,
   type AssistantReply,
@@ -20,9 +21,14 @@ import {
   type DescribeRequest,
   type GlanceAnswer,
   type GlanceRequest,
+  type PictureRequest,
   type RunRequest,
+  type StoredItem,
+  type StoredRequest,
 } from '@/external/format';
 import { addressProblem, hostOf, isAppUrl, routeOf } from '@/external/address';
+import { keyFor } from '@/external/keys';
+import { KEY_HEADER, seal } from '@/external/seal';
 import { isTrusted, useRemoteStore, type SourceApp } from '@/external/store';
 import { askApp, copyAppPicture, type AppAnswer } from '@/native/appCards';
 import { withTimeout } from '@/utils/withTimeout';
@@ -43,6 +49,8 @@ export class AskError extends Error {
     message: string,
     /** It asked to be left alone this long. */
     readonly waitMs = 0,
+    /** An access key would help: there's none, or not the right one. */
+    readonly needsKey = false,
   ) {
     super(message);
   }
@@ -56,7 +64,7 @@ function retryAfterMs(header: string | null): number {
   return Number.isFinite(ms) ? Math.min(LIMITS.longestRefresh * 1000, Math.max(0, ms)) : 0;
 }
 
-function checkStatus(response: { status: number; ok: boolean; headers: { get: (name: string) => string | null } }, url: string): void {
+function checkStatus(response: { status: number; ok: boolean; headers: { get: (name: string) => string | null } }, url: string, keyed: boolean): void {
   const { status } = response;
   if (response.ok) return;
   if (status >= 300 && status < 400) {
@@ -68,7 +76,9 @@ function checkStatus(response: { status: number; ok: boolean; headers: { get: (n
     }
     throw new AskError(to ? `The server has moved to ${to}. Add that address if you trust it.` : 'The server sent Leaf somewhere else.');
   }
-  if (status === 401 || status === 403) throw new AskError('The server wants an access key, which Leaf can’t send yet.');
+  if (status === 401) throw new AskError(keyed ? 'The server doesn’t take this access key.' : 'This needs an access key from whoever runs the server.', 0, true);
+  if (status === 403) throw new AskError(keyed ? 'Your access key isn’t for this card.' : 'The server won’t let Leaf in.', 0, keyed);
+  if (status === 409 && keyed) throw new AskError('The server turned that down as too old. Check that the phone and the server both have the right time.');
   if (status === 429 || status === 503) throw new AskError('The server is busy.', retryAfterMs(response.headers.get('retry-after')));
   throw new AskError(`The server answered with an error (${status}).`);
 }
@@ -96,10 +106,16 @@ async function readBytes(response: Awaited<ReturnType<typeof fetch>>, max: numbe
   return all;
 }
 
+const SEALED_TYPE = 'application/leaf-sealed';
+/** What sealing adds: a nonce and a tag. */
+const SEAL_BYTES = 28;
+
 interface Guarded {
   url: string;
   method: 'GET' | 'POST';
-  body?: string;
+  body?: string | Uint8Array<ArrayBuffer>;
+  /** Whose access key the body is sealed with. */
+  keyId?: string;
   accept: string;
   maxBytes: number;
   tooBig: string;
@@ -108,7 +124,7 @@ interface Guarded {
 }
 
 /** One request within the limits. Throws an AskError that says what happened. */
-async function guardedFetch({ url, method, body, accept, maxBytes, tooBig, purpose, polled }: Guarded): Promise<{ bytes: Uint8Array; type: string }> {
+async function guardedFetch({ url, method, body, keyId, accept, maxBytes, tooBig, purpose, polled }: Guarded): Promise<{ bytes: Uint8Array; type: string }> {
   // The build allows http to anywhere, so this is what holds it to your own network, and to being switched on.
   const problem = addressProblem(new URL(url), useRemoteStore.getState().allowHttp);
   if (problem) throw new AskError(problem);
@@ -126,13 +142,13 @@ async function guardedFetch({ url, method, body, accept, maxBytes, tooBig, purpo
         const response = await fetch(url, {
           method,
           body,
-          headers: { Accept: accept, ...(body === undefined ? null : { 'Content-Type': 'application/json' }) },
+          headers: { Accept: accept, ...(keyId ? { 'Content-Type': SEALED_TYPE, [KEY_HEADER]: keyId } : body === undefined ? null : { 'Content-Type': 'application/json' }) },
           credentials: 'omit',
           redirect: 'manual',
           signal: hangUp.signal,
         });
         status = response.status;
-        checkStatus(response, url);
+        checkStatus(response, url, !!keyId);
         return { bytes: await readBytes(response, maxBytes, tooBig), type: response.headers.get('content-type') ?? '' };
       } catch (e) {
         hangUp.abort();
@@ -161,7 +177,7 @@ async function guardedFetch({ url, method, body, accept, maxBytes, tooBig, purpo
   }
 }
 
-type LeafRequest = DescribeRequest | CardRequest | GlanceRequest | ActionsRequest | RunRequest;
+type LeafRequest = DescribeRequest | CardRequest | GlanceRequest | ActionsRequest | RunRequest | StoredRequest | PictureRequest;
 
 const PURPOSE: Record<LeafRequest['ask'], string> = {
   describe: 'Card list',
@@ -170,13 +186,15 @@ const PURPOSE: Record<LeafRequest['ask'], string> = {
   ataglance: 'At a Glance',
   actions: 'Assistant phrases',
   run: 'Assistant action',
+  picture: 'Picture',
+  data: 'Stored data',
 };
 
-type Route = [kind: string, part?: 'assistant' | 'ataglance'];
+type Route = [kind: string, part?: 'assistant' | 'ataglance' | 'data'];
 
 /** Asks a source one thing at one of its addresses (none: its own) and reads the answer. */
 async function ask<T>(source: string, route: Route | null, request: LeafRequest, parse: (xml: string) => T): Promise<T> {
-  const xml = isAppUrl(source) ? await askTrustedApp(source, route?.filter(Boolean).join('/') ?? '', request) : await askServer(route ? routeOf(source, ...route) : source, request);
+  const xml = isAppUrl(source) ? await askTrustedApp(source, route?.filter(Boolean).join('/') ?? '', request) : new TextDecoder().decode(await askServer(source, route, request, LIMITS.answerBytes, 'The server’s answer is too big for a card.'));
   try {
     return parse(xml);
   } catch (e) {
@@ -184,18 +202,28 @@ async function ask<T>(source: string, route: Route | null, request: LeafRequest,
   }
 }
 
-async function askServer(url: string, request: LeafRequest): Promise<string> {
+/** With an access key, everything goes and comes back sealed with it: never in the open, not even when the server would take that. */
+async function askServer(source: string, route: Route | null, request: LeafRequest, maxBytes: number, tooBig: string): Promise<Uint8Array> {
+  const key = await keyFor(source);
+  if (key === 'lost') throw new AskError('This server’s access key isn’t on this phone. Put it in again.', 0, true);
+  const sealed = key ? await seal(key, route?.filter(Boolean).join('/') ?? '', request) : null;
   const { bytes } = await guardedFetch({
-    url,
+    url: route ? routeOf(source, ...route) : source,
     method: 'POST',
-    body: JSON.stringify(request),
-    accept: 'application/xml, text/xml',
-    maxBytes: LIMITS.answerBytes,
-    tooBig: 'The server’s answer is too big for a card.',
+    body: sealed ? new Uint8Array(sealed.body) : JSON.stringify(request),
+    keyId: sealed?.keyId,
+    accept: sealed ? SEALED_TYPE : 'application/xml, text/xml',
+    maxBytes: maxBytes + (sealed ? SEAL_BYTES : 0),
+    tooBig,
     purpose: PURPOSE[request.ask],
-    polled: request.ask === 'render' || request.ask === 'ataglance',
+    polled: request.ask === 'render' || request.ask === 'ataglance' || request.ask === 'picture',
   });
-  return new TextDecoder().decode(bytes);
+  if (!sealed) return bytes;
+  try {
+    return await sealed.open(bytes);
+  } catch {
+    throw new AskError('The answer wasn’t made with your access key, so Leaf didn’t use it.');
+  }
 }
 
 const region = () => Intl.DateTimeFormat().resolvedOptions();
@@ -220,12 +248,22 @@ export const askActions = (server: string, kind: string): Promise<AssistantActio
 export const askRun = (server: string, kind: string, context: CardContext, run: Pick<RunRequest, 'id' | 'action' | 'inputs'>): Promise<AssistantReply> =>
   ask(server, [kind, 'assistant'], { ...about(context), ask: 'run', ...run }, parseReply);
 
+/** What a card keeps where it comes from, once everything in `clear` has been erased there. */
+export const askStored = (server: string, kind: string, clear: string[] = []): Promise<StoredItem[]> => ask(server, [kind, 'data'], { ...hello(), ask: 'data', clear }, parseStored);
+
 const IMAGE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
 /** A picture from the card's own server. Throws for any other server. */
 export async function askImage(server: string, src: string): Promise<{ bytes: Uint8Array; extension: string }> {
   const url = imageUrl(server, src);
   if (!url) throw new AskError('Pictures have to come from the card’s own server.');
+  if (await keyFor(server)) {
+    const { pathname, search } = new URL(url);
+    const sealed = await askServer(server, null, { ...hello(), ask: 'picture', src: pathname + search }, LIMITS.imageBytes, 'That picture is too big.');
+    const kind = kindOfPicture(sealed);
+    if (!kind) throw new AskError('That isn’t a kind of picture Leaf shows.');
+    return { bytes: sealed, extension: kind };
+  }
   const { bytes, type } = await guardedFetch({
     url,
     method: 'GET',
@@ -238,6 +276,15 @@ export async function askImage(server: string, src: string): Promise<{ bytes: Ui
   const extension = IMAGE_TYPES[type.split(';')[0].trim().toLowerCase()];
   if (!extension) throw new AskError('That isn’t a kind of picture Leaf shows.');
   return { bytes, extension };
+}
+
+/** From its first bytes: a sealed picture comes without a type. */
+function kindOfPicture(bytes: Uint8Array): string | null {
+  const start = String.fromCharCode(...bytes.slice(0, 12));
+  if (start.startsWith('\x89PNG')) return 'png';
+  if (start.startsWith('\xff\xd8\xff')) return 'jpg';
+  if (start.startsWith('GIF8')) return 'gif';
+  return start.startsWith('RIFF') && start.endsWith('WEBP') ? 'webp' : null;
 }
 
 /** Where a picture is, or null when it isn't on the card's own server. `src` may be just a path. */

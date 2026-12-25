@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.text.TextUtils;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -20,10 +21,10 @@ public class LeafCards extends ContentProvider {
 
   private static final String DESCRIPTION =
       "<cards version='1'>"
-          + "<card kind='counter' title='Counter' icon='plus' half='true' ataglance='true' assistant='true' about='Counts up. The same number as in the app.'>"
+          + "<card kind='counter' title='Counter' icon='plus' half='true' ataglance='true' assistant='true' data='true' about='Counts up. The same number as in the app.'>"
           + "<setting key='step' type='number' label='Count by' default='1' min='1' max='10' step='1'/>"
           + "</card>"
-          + "<card kind='battery' title='Battery' icon='zap' half='true' assistant='true' about='How charged this phone is.'/>"
+          + "<card kind='battery' title='Battery' icon='zap' half='true' assistant='true' data='true' about='How charged this phone is.'/>"
           + "</cards>";
 
   // ---------------------------------------------------------------- Leaf's questions
@@ -56,6 +57,10 @@ public class LeafCards extends ContentProvider {
         return glance();
       case "counter/assistant":
         return ask.equals("actions") ? COUNTER_PHRASES : counterReply(request);
+      case "counter/data":
+        return stored(request);
+      case "battery/data":
+        return "<data version='1'/>"; // It keeps nothing.
       case "battery":
         return battery();
       case "battery/assistant":
@@ -99,6 +104,14 @@ public class LeafCards extends ContentProvider {
     return "<ataglance version='1' refreshAfter='3600'>"
         + (round ? "<item id='round' icon='star' title='You’ve counted to " + count + "' button='Add one' action='add'>Keep going</item>" : "")
         + "</ataglance>";
+  }
+
+  /** What the counter keeps, for Settings → Card data in Leaf, once it has erased what it's told to. */
+  private String stored(JSONObject request) {
+    JSONArray clear = request.optJSONArray("clear");
+    if (clear != null && clear.toString().contains("\"count\"")) setCount(getContext(), 0);
+    int count = count(getContext());
+    return "<data version='1'>" + (count == 0 ? "" : "<item id='count' title='The count' size='4'>" + count + "</item>") + "</data>";
   }
 
   private static final String COUNTER_PHRASES =

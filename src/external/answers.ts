@@ -3,8 +3,9 @@ import { create } from 'zustand';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { mmkvStorage } from '@/data/storage';
 import { askActions, AskError, askCard, askDescription } from '@/external/ask';
+import { saveKey, tryKey } from '@/external/keys';
 import { LIMITS, settingValues, type CardAnswer, type CardContext, type CardEvent, type CardInfo } from '@/external/format';
-import { isAllowed, remoteData, sourceOf, useRemoteStore, type CardServer } from '@/external/store';
+import { isAllowed, isExternal, remoteData, sourceOf, useRemoteStore, type CardServer } from '@/external/store';
 import { toast } from '@/ui/toast';
 import { newId } from '@/utils/newId';
 
@@ -12,7 +13,7 @@ import { newId } from '@/utils/newId';
  * What servers and apps last said about each external card, and when to ask again. Every request goes through `askFor`.
  *
  * Saved apart from the cards themselves: Leaf Assistant searches a card's data, and what a server writes is not for it to
- * read. The names don't start with `canopy.`, which also keeps them out of backups.
+ * read. Cards from a server with an access key aren't saved at all: that storage isn't encrypted. The names don't start with `canopy.`, which also keeps them out of backups.
  */
 const SAVED = 'remote.answer.';
 /** Goes up when a saved answer from before would no longer draw: it's asked for again instead. */
@@ -31,6 +32,8 @@ interface Failure {
   /** What it was asked for: a changed setting may be tried at once. */
   asked: string;
   waitMs: number;
+  /** An access key would help. */
+  needsKey?: boolean;
 }
 
 export interface AnswerState {
@@ -75,10 +78,11 @@ export const answerFor = (cardId: string): AnswerState => useAnswers.getState().
 
 export const useAnswer = (cardId: string): AnswerState => useAnswers((state) => state.cards[cardId]) ?? readSaved(cardId);
 
-function change(cardId: string, changes: Partial<AnswerState>): void {
+/** `keep` false: for this session only. */
+function change(cardId: string, changes: Partial<AnswerState>, keep = true): void {
   const next = { ...answerFor(cardId), ...changes };
   useAnswers.setState((state) => ({ cards: { ...state.cards, [cardId]: next } }));
-  if (changes.answer) void mmkvStorage.setItem(SAVED + cardId, JSON.stringify({ answer: next.answer, at: next.at, asked: next.asked, shape: SAVED_SHAPE }));
+  if (changes.answer && keep) void mmkvStorage.setItem(SAVED + cardId, JSON.stringify({ answer: next.answer, at: next.at, asked: next.asked, shape: SAVED_SHAPE }));
 }
 
 /** An app says a card has something new: asked for again as soon as it can be seen. */
@@ -158,7 +162,7 @@ export async function askFor(cardId: string, event?: CardEvent): Promise<void> {
       change(cardId, { sending: undefined, unsent: undefined, failure: { text: answer.message ?? 'It says something went wrong.', at: now, count, asked, waitMs: (answer.refreshAfter ?? 0) * 1000 } });
       return;
     }
-    change(cardId, { answer, at: now, asked, failure: undefined, sending: undefined, unsent: undefined, done: event ? done + 1 : done });
+    change(cardId, { answer, at: now, asked, failure: undefined, sending: undefined, unsent: undefined, done: event ? done + 1 : done }, !info.login && !server.keyId);
     if (event && answer.message) toast(answer.message);
     // The card's stamp says when what it shows last changed; this also redraws its title and pinned line.
     if (JSON.stringify(answer) !== JSON.stringify(before)) useRootStore.getState().updateCardData(cardId, {});
@@ -169,11 +173,16 @@ export async function askFor(cardId: string, event?: CardEvent): Promise<void> {
     change(cardId, {
       sending: undefined,
       unsent: event ?? answerFor(cardId).unsent,
-      failure: { text: e instanceof Error ? e.message : 'It couldn’t be reached.', at: Date.now(), count, asked, waitMs: e instanceof AskError ? e.waitMs : 0 },
+      failure: { text: e instanceof Error ? e.message : 'It couldn’t be reached.', at: Date.now(), count, asked, waitMs: e instanceof AskError ? e.waitMs : 0, needsKey: e instanceof AskError && e.needsKey },
     });
   } finally {
     if (turns.get(cardId) === turn) asking.delete(cardId);
   }
+}
+
+/** A server has a new access key, or none any more: what its cards showed with the old one goes, and they're asked for again. */
+export function startAfresh(serverId: string): void {
+  for (const card of useRootStore.getState().cards) if (isExternal(card) && remoteData(card).server === serverId) forgetAnswers(card.id);
 }
 
 export const newEvent = (action: string, value: CardEvent['value'], inputs: Record<string, string>): CardEvent => ({
@@ -216,4 +225,12 @@ export async function refreshDescription(serverId: string): Promise<void> {
   } finally {
     describing.delete(serverId);
   }
+}
+
+/** Saves an access key the server has just taken, and asks its cards again with it. */
+export async function giveKey(serverId: string, url: string, key: string): Promise<void> {
+  await saveKey(serverId, key);
+  tryKey(url, null);
+  startAfresh(serverId);
+  void refreshDescription(serverId);
 }

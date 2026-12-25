@@ -167,7 +167,7 @@ There are two ways. Keep them yourself, as the water card does, or put a little 
 Install the Python kit from a copy of this repo with `pip install ./tools/card-kits/python`, and save this as `water.py`:
 
 ```python
-from leafcards import Cards, button, card, progress, row, text
+from leafcards import Cards, button, card, progress, row, stored_item, text
 
 GOAL = 8
 glasses = 0
@@ -192,6 +192,14 @@ def water(ask):
         collapsed=row(count, add, align="spread"),
         expanded=[count, bar, row(add, button("Reset", "reset", confirm="Start again from zero?"))],
     )
+
+
+@water.stores  # What you keep, for Settings → Card data in Leaf
+def kept(ask):
+    global glasses
+    if "glasses" in ask.clear:
+        glasses = 0
+    return [stored_item("glasses", "Glasses of water", f"{glasses} today")] if glasses else []
 
 
 if __name__ == "__main__":
@@ -310,7 +318,7 @@ bun tools/check-cards.ts http://localhost:18081
 
 - **Use `https`.** Plain `http` only works on your home network and Tailscale: private addresses, `*.local`, `*.ts.net` and bare names.
 - Your address can have a path. With `https://example.com/leaf`, the card is at `https://example.com/leaf/water`.
-- **There's no login yet.** Leaf can't send a password or key, so anyone who finds the address can see the card and use its buttons. Keep anything private on your home network or Tailscale.
+- **Without [access keys](#access-keys), anyone who finds the address can see the card and use its buttons.**
 - Answer directly: Leaf doesn't follow redirects. If you're busy, answer `429` or `503` with `Retry-After`.
 - Pictures have to come from the same host as the card.
 - Answer within 10 seconds, and with no more than 256 KB.
@@ -366,6 +374,14 @@ class WaterCards : LeafCardProvider() {
       }
     }
   }
+
+  /** What you keep, for Settings → Card data in Leaf. */
+  override fun stored(kind: String): List<Stored> {
+    val glasses = glasses(requireNotNull(context))
+    return if (glasses == 0) emptyList() else listOf(Stored("glasses", "Glasses of water", "$glasses today"))
+  }
+
+  override fun clear(kind: String, id: String) = setGlasses(requireNotNull(context), 0)
 
   companion object {
     private const val GOAL = 8
@@ -481,7 +497,7 @@ You can save the XML it prints to a file and [check it](#5-check-it).
 - **Keep signing with the same key.** If the signature changes, Leaf switches your app off and asks for trust again. That includes moving from a debug to a release build.
 - Your app's name and icon always show on the card, as Android gives them.
 - A picture's `src` is a full `content://` address of a provider in your own app.
-- **Any app can call an exported provider.** If your card shows something private, check who's asking first:
+- **Any app can call an exported provider.** If your card shows something private, set `override val onlyLeaf = true` with the kit. Without it, check who's asking first:
 
 ```kotlin
 private fun isLeaf(): Boolean {
@@ -528,6 +544,58 @@ Add `ataglance="true"` to the card in `<cards>`. While Tiles is showing, Leaf as
 
 Most of the time there should be nothing worth interrupting for, so answer `<ataglance version="1"/>`. The button is sent to this same address as an `event`, and you answer with the new `<ataglance>`. Tapping the item opens the card.
 
+### Stored data
+
+If you keep anything because of the card, say so. Leaf lists it under Settings → Card data with a Clear button, the same as for its own cards.
+
+```python
+@water.stores
+def kept(ask):
+    global glasses
+    if "glasses" in ask.clear:  # Clear was tapped: erase it first
+        glasses = 0
+    return [stored_item("glasses", "Glasses of water", f"{glasses} today")] if glasses else []
+```
+
+In TypeScript it's `stored: (ask) => [storedItem(…)]` in the card's options. In Kotlin, every provider has to have `stored` and `clear`. Without a kit, add `data="true"` to the card and answer `/water/data`: see [the reference](EXTERNAL_CARDS.md#stored-data).
+
+### Access keys
+
+For a web card that's private. You give each person a key, they put it in Leaf once, and from then on everything between Leaf and your server is encrypted with it, pictures too. The key itself is never sent, so it's safe over plain `http` at home.
+
+```bash
+pip install "./tools/card-kits/python[keys]"
+python -m leafcards sam     # makes a key for Sam
+```
+
+```python
+import json, os
+from leafcards import Cards, card, not_for_you, text
+
+cards = Cards("My server", keys=json.loads(os.environ["LEAF_KEYS"]))  # ["leaf1_sam_…", "leaf1_kim_…"]
+
+@cards.card("bank", title="Savings")
+def bank(ask):
+    if ask.person != "sam":
+        raise not_for_you()
+    return card(text("Only Sam sees this"))
+
+@cards.card("bins", title="Bin day", login=False)  # anyone can have this one
+def bins(ask):
+    return card(text("Tuesday"))
+```
+
+- **With keys, every card needs one** unless you say `login=False`. `ask.person` is whose it is.
+- **To take a key back**, remove it from the list. `keys` can also be a function that looks one up by name, for a database.
+- **Keep keys out of your code and out of git.** Anyone with a key is that person.
+- **Sending it to someone:** `your.address:18081#leaf1_sam_…` adds the server and the key in one paste. Use something private, like an encrypted chat.
+- **Over the internet, use `https` as well.** The reference says [what a key does and doesn't cover](EXTERNAL_CARDS.md#access-keys).
+- Leaf doesn't save these cards' answers or `state`, so after a restart they're empty until your server answers. Keep anything that matters on the server.
+- Pictures: give `Cards` a `picture=` function that returns a picture's bytes.
+- With another web framework, use `cards.handle(path, body, leaf_key_header)`, which looks after all of this.
+
+**App cards don't need keys**: Android carries the question straight to your app. Your app does its own sign-in on its own screens. For anything private, set `onlyLeaf` to true in the Kotlin kit, so no other app can ask.
+
 ### Leaf Assistant
 
 Add `assistant="true"` to the card in `<cards>`. Leaf asks `/water/assistant` two kinds of question. With `"ask": "actions"`, it wants to know what people can say:
@@ -568,6 +636,7 @@ Leaf skips what it doesn't understand, so an older Leaf can still show a newer c
 ```bash
 bun tools/check-cards.ts http://localhost:18081   # every card, with every question Leaf asks
 bun tools/check-cards.ts card.xml                 # one answer, from a file
+LEAF_KEY=leaf1_… bun tools/check-cards.ts https://…   # with an access key
 ```
 
 ```
@@ -587,7 +656,8 @@ Give it this file and the kit for your language, and ask it to run the checker u
 2. Use only the parts, names and icons listed here. There are no colours, sizes, HTML or scripts.
 3. After a tap, do it and return the whole card as it is now.
 4. Fill in `collapsed`, `expanded`, `pinned` and `summary`. Keep `collapsed` to about two lines.
-5. Never put a password or key in a card, its `state` or its settings.
+5. Never put a password or key in a card, its `state` or its settings. For a private web card, use [access keys](#access-keys).
+6. Say what the card keeps, and erase it when asked ([stored data](#stored-data)).
 
 ## 6. When something's wrong
 
@@ -600,6 +670,8 @@ Give it this file and the kit for your language, and ask it to run the checker u
 | A part doesn't show | [The checker](#5-check-it) says why. The Leaf on your phone may also be older than the part |
 | Your app isn't in App cards | The provider isn't `exported`, or the action isn't exactly `com.harshpatel.leaf.action.CARDS` |
 | "… didn't answer" | `call` threw an error or returned null. Look in Logcat |
+| "The server doesn't take this access key" | It isn't in your server's list, or it was cut short when it was copied |
+| "…turned that down as too old" | The phone's clock and the server's are more than 5 minutes apart |
 | At a Glance or phrases don't show up | Leaf rereads a server's list of cards once a day. Tap refresh next to it in Remote cards, or reopen App cards |
 
 For web cards, switch on the connection log in Settings → Backup & advanced. It lists every request Leaf makes and how it went.

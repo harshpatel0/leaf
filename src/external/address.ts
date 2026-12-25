@@ -1,3 +1,9 @@
+/** An access key: whose it is by the server's own name for them, then 256 random bits. */
+export const ACCESS_KEY = /^leaf1_([a-z0-9-]{1,32})_([A-Za-z0-9_-]{43})$/;
+
+/** The server's own name for whose key it is. Null: that isn't a key. */
+export const keyIdOf = (key: string): string | null => ACCESS_KEY.exec(key)?.[1] ?? null;
+
 /** IPv4 ranges that never leave a home network or a tailnet: first address, and how many leading bits count. */
 const PRIVATE: [number[], number][] = [
   [[10, 0, 0, 0], 8],
@@ -43,8 +49,9 @@ export function addressProblem(url: URL, allowHttp: boolean): string | null {
 }
 
 /** The address of a server of cards, checked: what to ask, or why it can't be. */
-export function checkAddress(typed: string, allowHttp: boolean): { url: string; problem: null } | { url: null; problem: string } {
-  const text = typed.trim();
+export function checkAddress(typed: string, allowHttp: boolean): { url: string; key: string | null; problem: null } | { url: null; problem: string } {
+  // An access key can come along after a #, so there's one thing to paste. That part of an address is never sent.
+  const [text, after = ''] = typed.trim().split('#', 2);
   if (!text) return { url: null, problem: 'Type the address of a server.' };
   try {
     let url: URL;
@@ -56,15 +63,14 @@ export function checkAddress(typed: string, allowHttp: boolean): { url: string; 
     }
     const problem = addressProblem(url, allowHttp);
     if (problem) return { url: null, problem };
-    url.hash = '';
-    return { url: url.href, problem: null };
+    return { url: url.href, key: keyIdOf(after) ? after : null, problem: null };
   } catch {
     return { url: null, problem: 'That isn’t an address.' };
   }
 }
 
 /** Where one of a server's cards is asked for: `https://x/cards?a=b`, "disk", "ataglance" → `https://x/cards/disk/ataglance?a=b`. */
-export function routeOf(server: string, kind: string, part?: 'assistant' | 'ataglance'): string {
+export function routeOf(server: string, kind: string, part?: 'assistant' | 'ataglance' | 'data'): string {
   const url = new URL(server);
   url.pathname = [url.pathname.replace(/\/+$/, ''), kind, ...(part ? [part] : [])].join('/');
   return url.href;
