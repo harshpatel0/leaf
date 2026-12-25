@@ -1,4 +1,3 @@
-import { Download } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
@@ -7,15 +6,18 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { IconButton } from '../../parts/IconButton';
 import { KINDS, kindOf } from '../../parts/kinds';
 import { sizeText } from '../../parts/size';
+import { usePrefs } from '../../link/prefs';
+import { take, WAYS } from '../transfers/take';
 
 import type { Placed } from './store';
 
 const day = (time: number) => new Date(time).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
 
-/** A file in a narrow list: what it is, and copying it. */
-export function FileRow({ file, onCopy }: { file: Placed; onCopy: () => void }) {
+/** A file in a narrow list: what it is, and bringing it here. */
+export function FileRow({ file }: { file: Placed }) {
   const colors = useColors();
   const fonts = useFontFamily();
+  const way = WAYS[usePrefs((state) => state.taking)];
   const { Icon, colour } = KINDS[kindOf(file)];
   return (
     <View style={styles.row}>
@@ -24,7 +26,7 @@ export function FileRow({ file, onCopy }: { file: Placed; onCopy: () => void }) 
         <Text numberOfLines={1} style={[styles.name, { color: colors.text, fontFamily: fonts.medium }]}>{file.name}</Text>
         <Text numberOfLines={1} style={[styles.detail, { color: colors.textMuted, fontFamily: fonts.regular }]}>{`${sizeText(file.size)} · ${day(file.time)}`}</Text>
       </View>
-      <IconButton Icon={Download} label={`Copy ${file.name} to this computer`} onPress={onCopy} />
+      <IconButton Icon={way.Icon} label={`${way.label} ${file.name}`} onPress={() => void take([{ path: file.path }])} />
     </View>
   );
 }

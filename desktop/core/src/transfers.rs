@@ -138,8 +138,8 @@ impl Transfers {
     }
 
     /// Brings a file here. `what` says which, in the phone's own terms.
-    pub fn get(&self, phone: &str, line: Line, what: Value, folder: PathBuf) {
-        self.start(phone, line, String::new(), Work::Get { what, folder });
+    pub fn get(&self, phone: &str, line: Line, what: Value, folder: PathBuf) -> u32 {
+        self.start(phone, line, String::new(), Work::Get { what, folder })
     }
 
     /// Sends a file to a folder on the phone, or without one to where it keeps downloads.
@@ -148,7 +148,7 @@ impl Transfers {
         self.start(phone, line, name, Work::Send { path, to });
     }
 
-    fn start(&self, phone: &str, line: Line, name: String, work: Work) {
+    fn start(&self, phone: &str, line: Line, name: String, work: Work) -> u32 {
         let id = self.0.next.fetch_add(1, Ordering::Relaxed);
         let (steps, received) = mpsc::unbounded_channel();
         lock(&self.0.active).insert(id, Active { phone: phone.into(), steps });
@@ -165,6 +165,7 @@ impl Transfers {
             };
             job.tell();
         });
+        id
     }
 
     pub fn stop(&self, id: u32) {

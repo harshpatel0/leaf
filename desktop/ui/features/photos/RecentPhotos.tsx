@@ -8,7 +8,7 @@ import { Portal } from '../../../shims/Portal';
 import { Viewer } from '../../parts/Viewer';
 import { Faint } from '../../parts/Words';
 import { useReady } from '../ready';
-import { getFile } from '../transfers';
+import { waysToTake } from '../transfers/take';
 
 import { viewed } from './show';
 import { Thumb } from './Thumb';
@@ -39,7 +39,7 @@ export function RecentPhotos() {
             item={viewed(list[at])}
             onPrevious={at > 0 ? () => setOpen(list[at - 1].id) : undefined}
             onNext={at < list.length - 1 ? () => setOpen(list[at + 1].id) : undefined}
-            onCopy={() => getFile({ photo: list[at].id })}
+            actions={waysToTake([{ photo: list[at].id }])}
             onClose={() => setOpen(null)}
           />
         </Portal>

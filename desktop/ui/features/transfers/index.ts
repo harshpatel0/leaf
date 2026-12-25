@@ -1,17 +1,22 @@
 import { create } from 'zustand';
 
-import type { DeskFileRef } from '@/desk/format';
-
 import type { WindowFeature } from '../../link/feature';
 import { host, type Transfer } from '../../link/host';
-import { tell, useLink } from '../../link/link';
+import { useLink } from '../../link/link';
 
+import { ended, problem } from './take';
+import { TakingChoice } from './TakingChoice';
 import { Transfers } from './Transfers';
 
 /** Newest first: those under way, and those that finished since you last cleared them. */
 export const useTransfers = create<{ list: Transfer[] }>()(() => ({ list: [] }));
 
+/** How long one that went well stays in the list. */
+const SHOWN_MS = 12_000;
+
 function heard(file: Transfer) {
+  if (file.state === 'done') setTimeout(() => useTransfers.setState(({ list }) => ({ list: list.filter((t) => t.id !== file.id) })), SHOWN_MS);
+  if (!file.toPhone && !isGoing(file)) ended(file.id, file.state === 'done');
   useTransfers.setState(({ list }) => {
     const others = list.filter((t) => t.id !== file.id);
     if (file.state === 'stopped') return { list: others };
@@ -22,14 +27,6 @@ function heard(file: Transfer) {
 export const isGoing = ({ state }: Transfer): boolean => state === 'waiting' || state === 'moving';
 
 export const clearFinished = (): void => useTransfers.setState(({ list }) => ({ list: list.filter(isGoing) }));
-
-const problem = (e: unknown) => tell(`${e instanceof Error ? e.message : String(e)}.`);
-
-/** Copies a file from the phone to this computer's downloads. */
-export function getFile(what: DeskFileRef): void {
-  const { phone } = useLink.getState();
-  if (phone) host.call('get_file', { phone, what }).catch(problem);
-}
 
 /** Sends files to a folder on the phone, or its downloads: ones you're asked to choose, or that you dropped on the window. */
 export function sendFiles(from: 'chosen' | 'dropped', folder?: string): void {
@@ -42,4 +39,5 @@ export const transfers: WindowFeature = {
   name: 'transfers',
   event: { file: ({ file }) => heard(file) },
   Over: Transfers,
+  Settings: TakingChoice,
 };

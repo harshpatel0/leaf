@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, X, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, unstable_createElement as element, View } from 'react-native-web';
 
@@ -25,7 +25,8 @@ interface Props {
   item: Viewed;
   onPrevious?: () => void;
   onNext?: () => void;
-  onCopy: () => void;
+  /** What can be done with it. */
+  actions: { label: string; Icon: LucideIcon; onPress: () => void }[];
   onClose: () => void;
 }
 
@@ -33,7 +34,7 @@ const SMALL = 320;
 const LARGE = 1920;
 
 /** A photo, video or sound over the whole window. Arrow keys go to the next one, Escape closes it. */
-export function Viewer({ item, onPrevious, onNext, onCopy, onClose }: Props) {
+export function Viewer({ item, onPrevious, onNext, actions, onClose }: Props) {
   const fonts = useFontFamily();
   const plays = item.kind === 'video' || item.kind === 'sound';
   useKeys(({ key }) => {
@@ -50,7 +51,7 @@ export function Viewer({ item, onPrevious, onNext, onCopy, onClose }: Props) {
           <Text numberOfLines={1} style={[styles.name, { fontFamily: fonts.semibold }]}>{item.name}</Text>
           <Text numberOfLines={1} style={[styles.detail, { fontFamily: fonts.regular }]}>{item.detail}</Text>
         </View>
-        <Round Icon={Download} label="Copy to this computer" onPress={onCopy} />
+        {actions.map((action) => <Round key={action.label} {...action} />)}
         <Round Icon={X} label="Close" onPress={onClose} />
       </View>
       <View style={styles.middle}>

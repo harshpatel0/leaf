@@ -2,6 +2,7 @@
 
 use std::{
     error::Error,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
     thread,
 };
@@ -81,7 +82,8 @@ impl Copies {
 
     fn fresh(&self) -> Option<String> {
         let mut shared = self.lock();
-        if !shared.on || !shared.clipboard.has(ContentFormat::Text) {
+        // Files can come with their paths as text, which isn't what was meant.
+        if !shared.on || !shared.clipboard.has(ContentFormat::Text) || shared.clipboard.has(ContentFormat::Files) {
             return None;
         }
         // Can't tell whether it's a secret? Then treat it as one.
@@ -105,6 +107,24 @@ impl Copies {
         }
         shared.last = Some(text.clone());
         shared.clipboard.set_text(text)
+    }
+
+    /// Puts files on this computer's clipboard, to paste. You asked for this here, so it's not a matter of sharing.
+    pub fn put_files(&self, paths: &[PathBuf]) -> Outcome<()> {
+        let files: Vec<String> = paths.iter().filter_map(|p| for_clipboard(p)).collect();
+        if files.is_empty() {
+            return Err("no files".into());
+        }
+        self.lock().clipboard.set_files(files)
+    }
+}
+
+/// As the clipboard wants it: an address on Linux, a path elsewhere.
+fn for_clipboard(path: &Path) -> Option<String> {
+    if cfg!(target_os = "linux") {
+        url::Url::from_file_path(path).ok().map(Into::into)
+    } else {
+        path.to_str().map(Into::into)
     }
 }
 

@@ -41,7 +41,7 @@ function describe({ state, toPhone, bytes, size, message }: Transfer): string {
     case 'moving':
       return `${toPhone ? 'To your phone' : 'To this computer'} · ${sizeText(bytes)} of ${sizeText(size)}`;
     case 'done':
-      return `${toPhone ? 'On your phone' : 'In Downloads/LeafDesk'} · ${sizeText(size)}`;
+      return `${toPhone ? 'On your phone' : 'On this computer'} · ${sizeText(size)}`;
     default:
       return `${message ?? 'That didn’t work'}.`;
   }
@@ -68,7 +68,7 @@ function Item({ transfer: t }: { transfer: Transfer }) {
 }
 
 const styles = StyleSheet.create({
-  card: { position: 'absolute', right: 20, bottom: 20, width: 360, maxWidth: '90%', padding: 18, gap: 12 },
+  card: { position: 'absolute', right: 24, bottom: 88, width: 360, maxWidth: '90%', padding: 18, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fill: { flex: 1, gap: 2 },
   track: { height: 4, borderRadius: 2, marginTop: 6, overflow: 'hidden' },

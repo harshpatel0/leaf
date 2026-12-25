@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, DragDropEvent, Manager, State, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::running::{running, say, Started};
+use crate::running::{running, say, Running, Started};
 
 /// What was last dropped on the window, until the window says where it goes.
 #[derive(Default)]
@@ -39,14 +39,27 @@ fn send(started: &State<Started>, phone: &str, paths: Vec<PathBuf>, folder: Opti
     Ok(())
 }
 
-/// Copies a file from the phone to Downloads/LeafDesk. `what` is a `DeskFileRef`: the phone decides whether it may be had.
+/// Brings a file from the phone to Downloads/LeafDesk, or for pasting elsewhere (`copied`) to a folder in it: those stay too, as a video editor
+/// goes on using a file from where it was. Gives its number. `what` is a `DeskFileRef`: the phone decides whether it may be had.
 #[tauri::command]
-pub fn get_file(app: AppHandle, state: State<Started>, phone: &str, what: Value) -> Result<(), String> {
+pub fn get_file(app: AppHandle, state: State<Started>, phone: &str, what: Value, copied: bool) -> Result<u32, String> {
     if !what.is_object() {
         return Err("Which file?".into());
     }
-    let folder = app.path().download_dir().map_err(|e| e.to_string())?.join("LeafDesk");
-    if running(&state)?.desk.get_file(phone, what, folder) { Ok(()) } else { Err("Your phone isn’t connected".into()) }
+    let mut folder = app.path().download_dir().map_err(|e| e.to_string())?.join("LeafDesk");
+    if copied {
+        folder.push("Copied");
+    }
+    running(&state)?.desk.get_file(phone, what, folder).ok_or_else(|| "Your phone isn’t connected".into())
+}
+
+/// Puts files that came from the phone on the clipboard.
+#[tauri::command]
+pub fn copy_files(state: State<Started>, ids: Vec<u32>) -> Result<(), String> {
+    let Running { desk, copies, .. } = running(&state)?;
+    let paths: Vec<PathBuf> = ids.into_iter().filter_map(|id| desk.saved_file(id)).collect();
+    let copies = copies.as_ref().ok_or("LeafDesk can’t use the clipboard here. The files are in Downloads/LeafDesk/Copied")?;
+    copies.put_files(&paths).map_err(|_| "The clipboard didn’t take that. The files are in Downloads/LeafDesk/Copied".into())
 }
 
 /// Asks which files, and sends them to a folder on the phone (without one, its downloads).

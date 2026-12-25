@@ -158,7 +158,7 @@ Moving a file is between the Rust core and the phone's native code. It never pas
 - Either side can `stop`, and the phone says why. So does 60 seconds of silence, or losing the connection. Nothing picks up where it left off.
 - Half a file is kept under a hidden name and deleted if it's stopped. It gets its real name once it's all there, and never replaces another file: the new one becomes `name (1)`.
 - Names from the other side are cleaned first. On the phone, a path that leads out of its shared storage is refused, links included.
-- The window can't name a file on the computer. You choose them in the system's own dialog or drop them on the window, and what comes from the phone goes to `Downloads/LeafDesk`.
+- The window can't name a file on the computer. You choose them in the system's own dialog or drop them on the window, and what comes from the phone goes to `Downloads/LeafDesk`. What you chose to copy goes to `Copied` in there and onto the clipboard, and is never deleted, as a video editor goes on using a file from where it was. LeafDesk's own settings (`link/prefs.ts`) say which of the two is the usual one.
 - `modules/desk-module`: `DeskTransfers.kt` moves files, `DeskFolder.kt` and `DeskPhotos.kt` are where they come from, and `DeskShare.kt` joins those up and checks permissions. On the computer it's `core/src/transfers.rs`.
 
 ### Playing and showing

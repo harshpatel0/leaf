@@ -33,6 +33,8 @@ export interface WindowFeature {
   Status?: ComponentType;
   /** At the end of the title bar, while it's connected. */
   Tool?: ComponentType;
+  /** Its part of LeafDesk's own settings, phone or no phone. */
+  Settings?: ComponentType;
   /** Over whatever page is open, while it's connected. It places itself. */
   Over?: ComponentType;
   /** On the first page, in the order features are listed. `permission`: only for phones that allow it. `wifi`: too much for Bluetooth. */

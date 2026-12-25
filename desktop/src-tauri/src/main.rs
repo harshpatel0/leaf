@@ -48,6 +48,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             servers::open_link,
             web::web,
             files::get_file,
+            files::copy_files,
             files::send_files,
             files::send_dropped,
             files::stop_file,

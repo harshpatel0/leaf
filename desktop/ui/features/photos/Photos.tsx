@@ -15,7 +15,7 @@ import { Still } from '../../parts/Still';
 import { Trouble } from '../../parts/Trouble';
 import { Viewer } from '../../parts/Viewer';
 import { Faint, Title } from '../../parts/Words';
-import { getFile } from '../transfers';
+import { waysToTake } from '../transfers/take';
 
 import { viewed } from './show';
 import { Thumb } from './Thumb';
@@ -67,7 +67,7 @@ export function Photos() {
                     onMenu={(event) =>
                       openMenu(event, [
                         { label: 'Open', Icon: Eye, onPress: () => setOpen(p.id) },
-                        { label: 'Copy to this computer', Icon: Download, onPress: () => getFile({ photo: p.id }) },
+                        ...waysToTake([{ photo: p.id }]),
                       ])
                     }
                   />
@@ -95,7 +95,7 @@ export function Photos() {
                   }
                 : undefined
             }
-            onCopy={() => getFile({ photo: list[at].id })}
+            actions={waysToTake([{ photo: list[at].id }])}
             onClose={() => setOpen(null)}
           />
         </Portal>

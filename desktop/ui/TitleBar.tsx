@@ -1,4 +1,4 @@
-import { Bluetooth, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Smartphone, Square, X } from 'lucide-react-native';
+import { Bluetooth, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Settings2, Smartphone, Square, X } from 'lucide-react-native';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
@@ -14,6 +14,7 @@ import { openMenu } from './parts/Menu';
 import { pressed, type Mouse } from './parts/mouse';
 import { TitleText } from './parts/TitleText';
 import { NARROW, WIDE } from './parts/widths';
+import { openSettings } from './Settings';
 
 export const TITLE_HEIGHT = 52;
 
@@ -71,6 +72,7 @@ export function TitleBar({ pairing, onPair }: { pairing: boolean; onPair: () => 
       ) : null}
       <View style={[styles.side, styles.end]}>
         {here && !pairing ? FEATURES.map(({ name, Tool }) => (Tool ? <Tool key={name} /> : null)) : null}
+        <IconButton bare Icon={Settings2} label="LeafDesk settings" onPress={openSettings} />
         {host.frame ? (
           <>
             <IconButton bare Icon={Minus} label="Minimise" onPress={host.frame.minimise} />

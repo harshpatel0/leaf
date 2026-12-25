@@ -21,6 +21,7 @@ import { Asking } from './parts/Asking';
 import { loadFont } from './parts/fonts';
 import { MenuHost } from './parts/Menu';
 import { PickTime } from './parts/PickTime';
+import { Settings } from './Settings';
 
 export function App() {
   const colors = useColors();
@@ -49,6 +50,7 @@ export function App() {
             ) : null}
             <BlurTargetContext.Provider value={drawsPicture ? behind : null}>
               <Main />
+              <Settings />
               <PortalHost />
               <PickTime />
               <Asking />

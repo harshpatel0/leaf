@@ -210,10 +210,10 @@ impl Desk {
     }
 
     /// Brings a file from a phone into a folder here. `what` says which, in the phone's own terms. How it goes comes as
-    /// events. False when that phone isn't connected.
-    pub fn get_file(&self, phone: &str, what: Value, folder: PathBuf) -> bool {
+    /// events. Gives its number; none when that phone isn't connected.
+    pub fn get_file(&self, phone: &str, what: Value, folder: PathBuf) -> Option<u32> {
         let line = lock(&self.shared.links).get(phone).map(|link| link.send.downgrade());
-        line.map(|line| self.shared.transfers.get(phone, line, what, folder)).is_some()
+        line.map(|line| self.shared.transfers.get(phone, line, what, folder))
     }
 
     /// Sends a file to a folder on a phone, or without one to where it keeps downloads.

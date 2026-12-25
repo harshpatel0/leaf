@@ -18,7 +18,8 @@ import { Still } from '../../parts/Still';
 import { Trouble } from '../../parts/Trouble';
 import { Viewer } from '../../parts/Viewer';
 import { Faint } from '../../parts/Words';
-import { getFile } from '../transfers';
+import { usePrefs, type Prefs } from '../../link/prefs';
+import { take, WAYS, waysToTake } from '../transfers/take';
 
 import { Places } from './Places';
 import { sortBy, Toolbar } from './Toolbar';
@@ -33,16 +34,20 @@ const VIEWED = ['picture', 'video', 'sound'];
 const day = (time: number) => new Date(time).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const choose = (paths: Iterable<string>) => useFiles.setState({ chosen: new Set(paths) });
 
-function copy(items: Placed[]) {
-  const files = items.filter((item) => !item.folder);
-  files.forEach((file) => getFile({ path: file.path }));
-  if (files.length < items.length) tell(files.length > 0 ? 'Folders weren’t copied: LeafDesk copies files only.' : 'LeafDesk can’t copy whole folders yet. Open it and choose the files.');
+const refs = (items: Placed[]) => items.filter((item) => !item.folder).map(({ path }) => ({ path }));
+
+/** `way`: yours, unless it's said. */
+function bring(items: Placed[], way?: Prefs['taking']) {
+  const files = refs(items);
+  void take(files, way);
+  if (files.length < items.length) tell(files.length > 0 ? 'Folders were left out: LeafDesk only takes files.' : 'LeafDesk can’t take whole folders yet. Open it and choose the files.');
 }
 
 /** The phone's files, as a file manager shows them. */
 export function Files() {
   const { path, items, more, problem, chosen, search } = useFiles();
   const look = useFilesLook();
+  const taking = usePrefs((state) => state.taking);
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState<string | null>(null);
   /** Where a Shift click counts from. */
@@ -60,7 +65,7 @@ export function Files() {
   const enter = (item: Placed) => {
     if (item.folder) openFolder(item.path);
     else if (VIEWED.includes(kindOf(item))) setOpen(item.path);
-    else copy([item]);
+    else bring([item]);
   };
   const click = (event: Mouse, item: Placed) => {
     const { detail, shiftKey, ctrlKey, metaKey } = event.nativeEvent;
@@ -79,7 +84,7 @@ export function Files() {
     const viewed = VIEWED.includes(kindOf(item));
     openMenu(event, [
       ...(these.length === 1 && (item.folder || viewed) ? [{ label: 'Open', Icon: item.folder ? FolderOpen : Eye, onPress: () => enter(item) }] : []),
-      ...(these.some((i) => !i.folder) ? [{ label: these.length > 1 ? `Copy ${these.length} to this computer` : 'Copy to this computer', Icon: Download, onPress: () => copy(these) }] : []),
+      ...(these.some((i) => !i.folder) ? waysToTake(refs(these)) : []),
       ...(path === RECENT ? [{ label: 'Show in its folder', Icon: FolderOpen, onPress: () => openFolder(parentOf(item.path) ?? '') }] : []),
     ]);
   };
@@ -90,6 +95,8 @@ export function Files() {
       (key === 'ArrowLeft' ? goBack : goForward)();
     } else if ((ctrlKey || metaKey) && key.toLowerCase() === 'a') {
       choose(list.map((item) => item.path));
+    } else if ((ctrlKey || metaKey) && key.toLowerCase() === 'c' && picked.length > 0) {
+      bring(picked, 'copy');
     } else if (key === 'Backspace') {
       const parent = parentOf(path);
       if (parent !== null) openFolder(parent);
@@ -97,7 +104,7 @@ export function Files() {
       choose([]);
     } else if (key === 'Enter' && picked.length > 0) {
       if (picked.length === 1) enter(picked[0]);
-      else copy(picked);
+      else bring(picked);
     } else if (key === 'ArrowDown' || key === 'ArrowUp') {
       const now = list.findIndex((item) => item.path === picked.at(key === 'ArrowDown' ? -1 : 0)?.path);
       const next = list[Math.max(0, Math.min(list.length - 1, now + (key === 'ArrowDown' ? 1 : -1)))];
@@ -128,7 +135,7 @@ export function Files() {
           <View style={styles.fill}>
             <Faint>{picked.length > 0 ? `${picked.length} selected${size > 0 ? ` · ${sizeText(size)}` : ''}` : items ? `${list.length} ${list.length === 1 ? 'item' : 'items'}${wide ? ' · Drop files here to send them to your phone' : ''}` : ''}</Faint>
           </View>
-          {picked.some((item) => !item.folder) ? <Button label="Copy to this computer" main onPress={() => copy(picked)} /> : null}
+          {picked.some((item) => !item.folder) ? <Button label={WAYS[taking].label} main onPress={() => bring(picked)} /> : null}
         </View>
       </Plate>
       {at >= 0 ? (
@@ -137,7 +144,7 @@ export function Files() {
             item={{ what: { path: viewable[at].path }, name: viewable[at].name, kind: kindOf(viewable[at]), detail: `${day(viewable[at].time)} · ${sizeText(viewable[at].size)}` }}
             onPrevious={at > 0 ? () => setOpen(viewable[at - 1].path) : undefined}
             onNext={at < viewable.length - 1 ? () => setOpen(viewable[at + 1].path) : undefined}
-            onCopy={() => copy([viewable[at]])}
+            actions={waysToTake(refs([viewable[at]]))}
             onClose={() => setOpen(null)}
           />
         </Portal>

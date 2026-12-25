@@ -93,8 +93,10 @@ export interface Commands {
   web: (args: { question: WebQuestion }) => WebAnswer;
   /** Opens a web page in the browser. */
   open_link: (args: { url: string }) => void;
-  /** Copies a file from the phone to Downloads/LeafDesk. How it goes comes as `file` events. */
-  get_file: (args: { phone: string; what: DeskFileRef }) => void;
+  /** Brings a file from the phone to Downloads/LeafDesk, or its Copied folder. Gives its number; how it goes comes as `file` events. */
+  get_file: (args: { phone: string; what: DeskFileRef; copied: boolean }) => number;
+  /** Puts files that came from the phone on the clipboard, by their numbers. */
+  copy_files: (args: { ids: number[] }) => void;
   /** Asks which files, and sends them to a folder on the phone. Without one, to its downloads. */
   send_files: (args: { phone: string; folder?: string }) => void;
   /** Sends what was last dropped on the window. */

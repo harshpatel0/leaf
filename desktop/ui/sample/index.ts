@@ -23,7 +23,7 @@ let fast = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', links: [] as string[], sharing: false, kept: null as string | null };
+const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], links: [] as string[], sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
@@ -101,6 +101,7 @@ function move(file: Pick<Transfer, 'name' | 'size' | 'toPhone'>) {
   tell({ state: 'waiting', bytes: 0 });
   for (const part of [1, 2, 3, 4]) setTimeout(() => tell({ state: 'moving', bytes: (file.size * part) / 5 }), part * 250);
   setTimeout(() => tell({ state: 'done', bytes: file.size }), 1300);
+  return id;
 }
 
 const SAID: DeskReply = { say: '', lines: [], source: null, card: null, cardLabel: null, go: false, offers: [], also: [] };
@@ -215,8 +216,9 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   open_link: ({ url }) => void done.links.push(url),
   get_file: ({ what }) => {
     done.files.push({ get: what });
-    move({ name: nameOf(what), size: 4_200_000, toPhone: false });
+    return move({ name: nameOf(what), size: 4_200_000, toPhone: false });
   },
+  copy_files: ({ ids }) => void done.pasted.push(ids),
   send_files: ({ folder }) => {
     done.files.push({ from: 'chosen', to: folder });
     move({ name: 'Itinerary.pdf', size: 310_000, toPhone: true });
