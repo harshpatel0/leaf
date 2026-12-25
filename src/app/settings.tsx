@@ -121,7 +121,6 @@ import { DemoContext, DemoStage } from "@/showcase/DemoStage";
 import type { DemoId } from "@/showcase/demos";
 import { OptionSheet, type SheetOption } from "@/ui/OptionSheet";
 import { Row } from "@/ui/Row";
-import { useAssistantNote } from "@/assistant/AssistantSheet";
 import { useAssistantSheet, useAssistantStore, type PullDownMode } from "@/assistant/store";
 import { embeddingState, setEmbeddingModel } from "@/native/assistant";
 import { isWidgetEnabled } from "@/root/registry";
@@ -475,7 +474,6 @@ export default function SettingsScreen() {
   const assistantDeleted = useAssistantStore((state) => state.useDeleted);
   const assistantSpeaks = useAssistantStore((state) => state.speakReplies);
   const assistantEmbedding = useAssistantStore((state) => state.embedding);
-  const assistantNote = useAssistantNote();
   const assistantAnything = useAssistantStore((state) => state.answerAnything);
   // The embedding model ships inside the app and is unpacked only when this is switched on.
   const [embeddingBytes] = useState(() => embeddingState()?.shippedBytes ?? 0);
@@ -688,7 +686,8 @@ export default function SettingsScreen() {
       <SettingsSearchContext.Provider value={settingsQuery}>
       <DemoContext.Provider value={stage ? { demo: stage, show: setDemo } : null}>
         {stage ? (
-          <Animated.View key={page} entering={FadeIn.duration(260)} style={styles.stage}>
+          <Animated.View key={page} entering={FadeIn.duration(260)} style={[styles.stage, sheet !== null && styles.aside]}>
+            {/* A sheet has its own, so this one steps aside. */}
             <DemoStage demo={stage} height={Math.round(height * 0.32)} playing={focused && sheet === null} />
           </Animated.View>
         ) : null}
@@ -1409,7 +1408,7 @@ export default function SettingsScreen() {
             variant="toggle"
             icon={<Sparkles size={18} color={colors.textMuted} />}
             label="Leaf Assistant"
-            description={assistantNote}
+            description="Matches your words to a fixed list of things it can do, on this phone. It isn’t an AI chatbot"
             demo="assistant"
             keywords="assistant ask questions voice help cards next train shopping list leaf ai llm"
             value={assistantOn}
@@ -1698,6 +1697,9 @@ const styles = StyleSheet.create({
   },
   stage: {
     marginTop: 8,
+  },
+  aside: {
+    opacity: 0,
   },
   manage: {
     paddingHorizontal: 16,

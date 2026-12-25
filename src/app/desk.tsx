@@ -16,7 +16,7 @@ import { allowDeskFiles, askDeskNearby, cancelDeskPairing, checkDeskNearby, pair
 import { hasNotificationAccess } from '@/native/notifications';
 import { Clip } from '@/showcase/Clip';
 import { Row } from '@/ui/Row';
-import { PressableSurface, Surface } from '@/ui/Surface';
+import { BlurOverlay, PressableSurface, Surface } from '@/ui/Surface';
 
 const NEARBY_PROBLEM = {
   off: 'Your phone’s Bluetooth is off.',
@@ -84,7 +84,8 @@ export default function DeskScreen() {
   );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <BlurOverlay />
       <View style={styles.topBar}>
         <Text style={[styles.title, { fontFamily: fonts.heavy, color: colors.text }]}>LeafDesk</Text>
         <PressableSurface

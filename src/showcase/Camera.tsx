@@ -33,6 +33,7 @@ export function Camera({
   height,
   viewWidth,
   viewHeight,
+  edge = 'cut',
   children,
 }: {
   shot: Shot;
@@ -40,6 +41,8 @@ export function Camera({
   height: number;
   viewWidth: number;
   viewHeight: number;
+  /** What happens past the view: cut off, cut off with round corners, or let show (when something else covers it). */
+  edge?: 'cut' | 'round' | 'show';
   children: React.ReactNode;
 }) {
   const calm = useReducedMotion();
@@ -61,12 +64,14 @@ export function Camera({
     ],
   }));
   return (
-    <View style={[styles.view, { width: viewWidth, height: viewHeight }]}>
+    <View style={[styles.view, edge === 'show' ? null : styles.cut, edge === 'round' ? styles.round : null, { width: viewWidth, height: viewHeight }]}>
       <Animated.View style={[{ width, height }, style]}>{children}</Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  view: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  view: { alignItems: 'center', justifyContent: 'center' },
+  cut: { overflow: 'hidden' },
+  round: { borderRadius: 30 },
 });

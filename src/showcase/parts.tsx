@@ -48,6 +48,7 @@ export function Appear({
   dy = 0,
   scale = 1,
   spring,
+  late,
   style,
   children,
 }: {
@@ -56,12 +57,14 @@ export function Appear({
   dy?: number;
   scale?: number;
   spring?: { damping: number; stiffness: number; mass: number };
+  /** Only there for the second half, so what's moving out of its place has gone first. */
+  late?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
 }) {
   const shown = useGlide(on ? 1 : 0, spring);
   const moved = useAnimatedStyle(() => ({
-    opacity: Math.min(1, Math.max(0, shown.value * 1.4)),
+    opacity: Math.min(1, Math.max(0, late ? (shown.value - 0.55) * 2.3 : shown.value * 1.4)),
     transform: [{ translateX: (1 - shown.value) * dx }, { translateY: (1 - shown.value) * dy }, { scale: scale + (1 - scale) * shown.value }],
   }));
   return <Animated.View style={[style, moved]}>{children}</Animated.View>;
@@ -134,6 +137,23 @@ const WANTED = [
   'com.android.camera2', 'com.google.android.gm', 'com.google.android.apps.maps', 'com.google.android.apps.photos', 'com.reddit.frontpage',
   'com.netflix.mediaclient', 'com.discord', 'com.google.android.calendar', 'com.android.vending', 'com.android.settings',
 ];
+
+/** What belongs in the Social drawer. */
+const SOCIAL = [
+  'com.whatsapp', 'com.instagram.android', 'com.discord', 'com.reddit.frontpage', 'com.snapchat.android', 'com.zhiliaoapp.musically',
+  'org.telegram.messenger', 'com.facebook.orca', 'com.twitter.android', 'com.facebook.katana', 'com.google.android.apps.messaging',
+  'org.thoughtcrime.securesms', 'com.instagram.barcelona', 'com.linkedin.android', 'com.bereal.ft',
+];
+
+/** The phone's own social apps, up to two rows of them, or a row of whatever it has if there are hardly any. */
+export function useSocialApps(): InstalledApp[] {
+  const apps = useVisibleApps();
+  const some = useDemoApps(5, 3);
+  return useMemo(() => {
+    const social = SOCIAL.map((name) => apps.find((app) => app.packageName === name)).filter((app) => app !== undefined);
+    return social.length < 3 ? some : social.slice(0, 10);
+  }, [apps, some]);
+}
 
 export function useDemoApps(count: number, skip = 0): InstalledApp[] {
   const apps = useVisibleApps();

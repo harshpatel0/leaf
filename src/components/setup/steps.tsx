@@ -338,7 +338,7 @@ export function SwitchesStep({ show }: { show: (demo: DemoId) => void }) {
       <Offer
         Icon={Sparkles}
         title="Leaf Assistant"
-        sub="Not an AI chatbot. It answers from your cards, on this phone"
+        sub="Answers from your cards, on this phone"
         on={assistant}
         onPress={() => {
           useAssistantStore.getState().setEnabled(!assistant);

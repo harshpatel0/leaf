@@ -20,7 +20,7 @@ import { hasUsageAccess } from '@/native/usageStats';
 import { DemoStage } from '@/showcase/DemoStage';
 import { ProgressFill } from '@/ui/ProgressFill';
 import { Row } from '@/ui/Row';
-import { PressableSurface, Surface } from '@/ui/Surface';
+import { BlurOverlay, PressableSurface, Surface } from '@/ui/Surface';
 
 function minutesText(minutes: number): string {
   const whole = Math.round(minutes);
@@ -54,7 +54,8 @@ export default function WellbeingScreen() {
   const ready = usageAccess && limiterAccess;
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <BlurOverlay />
       <View style={styles.topBar}>
         <Text style={[styles.title, { fontFamily: fonts.heavy, color: colors.text }]}>Digital Wellbeing</Text>
         <PressableSurface material="inset" radius={18} onPress={() => router.back()} hitSlop={12} style={styles.close}>

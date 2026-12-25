@@ -5,7 +5,8 @@ import { Backdrop, LookProvider, PHONE, type Look } from '@/showcase/look';
 /** The bezel around a phone's screen, for a clip or a small phone. `height` cuts its foot off, unless that's `whole`. */
 export function PhoneFrame({ width, height, whole, children }: { width: number; height?: number; whole?: boolean; children: React.ReactNode }) {
   const bezel = Math.max(3, width * 0.022);
-  const radius = width * 0.135;
+  // A recording has its status bar right up in the corners, so rounder ones would cut the time off.
+  const radius = width * (whole ? 0.075 : 0.135);
   const cut = height !== undefined && !whole;
   const foot = cut ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0, paddingBottom: 0 } : null;
   return (

@@ -5,9 +5,12 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { Camera, WHOLE } from '@/showcase/Camera';
+import { Camera, WHOLE, type Shot } from '@/showcase/Camera';
 import { CLIPS, type ClipId } from '@/showcase/clips';
 import { PhoneFrame } from '@/showcase/MiniPhone';
+
+/** Air either side of the picture, once it has come in close. */
+const SIDE = 14;
 
 /**
  * A recording of Leaf or LeafDesk, looping without sound in its frame, with the camera moving in on what's happening. Only
@@ -44,9 +47,13 @@ export function Clip({ id, playing, viewWidth, viewHeight }: { id: ClipId; playi
   }, [playing, calm, player]);
 
   const phone = clip.frame === 'phone';
+  const room = viewWidth - SIDE * 2;
   // As big as fits, leaving some air around it.
-  const height = phone ? Math.min(viewHeight - 16, (viewWidth - 48) / clip.ratio) : Math.min(viewHeight - 16, (viewWidth - 32) / clip.ratio);
+  const height = phone ? Math.min(viewHeight - 16, (room - 24) / clip.ratio) : Math.min(viewHeight - 16, room / clip.ratio);
   const width = height * clip.ratio;
+  const to: Shot = started ? clip.shots[now] : WHOLE;
+  // A phone only comes as close as its whole width allows, so nothing at the sides is lost.
+  const shot = phone ? { ...to, zoom: Math.min(to.zoom, (room / width) * 1.05) } : to;
   const film = (
     <>
       <Image source={clip.still} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -69,8 +76,8 @@ export function Clip({ id, playing, viewWidth, viewHeight }: { id: ClipId; playi
     </>
   );
   return (
-    <View accessible accessibilityLabel={clip.label} importantForAccessibility="yes">
-      <Camera shot={started ? clip.shots[now] : WHOLE} width={width} height={height} viewWidth={viewWidth} viewHeight={viewHeight}>
+    <View style={{ width: viewWidth, alignItems: 'center' }} accessible accessibilityLabel={clip.label} importantForAccessibility="yes">
+      <Camera shot={shot} width={width} height={height} viewWidth={room} viewHeight={viewHeight} edge="round">
         {phone ? (
           <PhoneFrame width={width} height={height} whole>
             {film}

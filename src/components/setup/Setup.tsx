@@ -78,7 +78,7 @@ export function Setup({ onBack, onDone }: { onBack: () => void; onDone: () => vo
 
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
-      <DemoStage demo={demo} height={Math.round(height * 0.42)} whole={step.id === 'background' || step.id === 'layout'} />
+      <DemoStage demo={demo} height={Math.round(height * 0.46)} edge="show" whole={step.id === 'background' || step.id === 'layout'} />
       <Surface material="sheet" radius={32} style={styles.panel}>
         <Animated.View key={step.id} exiting={FadeOut.duration(90)} style={styles.fill}>
           <Animated.Text entering={enterFrom(side, 0)} style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }]}>

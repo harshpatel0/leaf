@@ -22,6 +22,7 @@ import {
   T,
   TILE,
   useDemoApps,
+  useSocialApps,
   useGlide,
   useSteps,
 } from '@/showcase/parts';
@@ -82,15 +83,15 @@ export function HomeScene({ vertical, horizontal, drawers = true }: { vertical?:
 }
 
 const OPEN_STEPS = [1000, 260, 2400, 260, 500] as const;
-const GRID = 2 * (TILE.height + TILE.gap);
 
 /** Tap a drawer and its apps are there. */
 export function DrawersScene({ playing }: SceneProps) {
   const step = useSteps(OPEN_STEPS, playing, 2);
   const open = step === 2 || step === 3;
-  const apps = useDemoApps(10, 3);
+  const apps = useSocialApps();
+  const grid = Math.ceil(apps.length / 5) * (TILE.height + TILE.gap);
   const foot = FOOT - DRAWERS.length * NAME;
-  const lift = useGlide(open ? -GRID - 8 : 0);
+  const lift = useGlide(open ? -grid - 8 : 0);
   const name = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value }] }));
   return (
     <>
@@ -101,9 +102,9 @@ export function DrawersScene({ playing }: SceneProps) {
       </Animated.View>
       {apps.map((app, i) => {
         const x = pinX(i % 5);
-        const y = foot + NAME - GRID - 4 + Math.floor(i / 5) * (TILE.height + TILE.gap);
+        const y = foot + NAME - grid - 4 + Math.floor(i / 5) * (TILE.height + TILE.gap);
         return (
-          <Appear key={app.packageName} on={open} dy={-10} style={{ position: 'absolute', left: x, top: y }}>
+          <Appear key={app.packageName} on={open} late dy={-10} style={{ position: 'absolute', left: x, top: y }}>
             <AppTile app={app} x={x} y={y} />
           </Appear>
         );
@@ -115,7 +116,7 @@ export function DrawersScene({ playing }: SceneProps) {
       </View>
       <PinnedRow y={PIN_Y} />
       <Bar />
-      <Finger x={90} y={open ? foot - GRID + 12 : foot + 20} down={step === 1 || step === 3} shown={step === 1 || step === 3} />
+      <Finger x={90} y={open ? foot - grid + 12 : foot + 20} down={step === 1 || step === 3} shown={step === 1 || step === 3} />
     </>
   );
 }
