@@ -58,10 +58,10 @@ export function Chart({ part, color }: { part: ChartPart; color: string }) {
           </Svg>
         ) : null}
       </View>
-      {width > 0 && labels.length > 0 ? (
+      {labels.length > 0 ? (
         <View style={styles.labels}>
           {labels.map((label, i) => {
-            if (i % every !== 0) return null;
+            if (width === 0 || i % every !== 0) return null;
             const room = (width / labels.length) * every;
             // Kept inside the card at both ends.
             const left = Math.min(width - room, Math.max(0, x(i) - room / 2));

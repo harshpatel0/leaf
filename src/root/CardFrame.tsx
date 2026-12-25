@@ -10,6 +10,7 @@ import { usePagerGesture } from '@/context/PagerGestureContext';
 import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
+import { isExternal } from '@/external/store';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNow } from '@/hooks/useNow';
@@ -285,7 +286,8 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
   const onBodyLayout = (e: LayoutChangeEvent) => {
     const h = e.nativeEvent.layout.height;
     if (h <= 0) return;
-    const changed = h !== lastHeight.current;
+    const before = lastHeight.current;
+    const changed = h !== before;
     lastHeight.current = h;
     setBodyHeight(h);
     contentHeight.value = h;
@@ -298,6 +300,12 @@ export const CardFrame = memo(function CardFrame({ card, fill = false, capped = 
       resizeTo(h, resizeGeneration.current);
     } else if (resizing.current && changed) {
       // Still resizing and the content moved again (data arrived): aim there instead.
+      resizeTo(h, resizeGeneration.current);
+    } else if (changed && measured && before > 0 && isExternal(card)) {
+      // A server's or an app's card can be any height after each answer: ease there, so what's below doesn't jump.
+      resizeGeneration.current += 1;
+      resizing.current = true;
+      animHeight.value = before;
       resizeTo(h, resizeGeneration.current);
     }
   };

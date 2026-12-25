@@ -27,6 +27,8 @@ interface PartsContext {
   /** The event on its way, if any: its part spins and the rest wait. */
   sending: CardEvent | undefined;
   /** Null in a preview, where nothing can be tapped. */
+  /** The event on its way has taken long enough to show. */
+  slow: boolean;
   send: ((tap: Tap) => void) | null;
   typed: Record<string, string>;
   type: (id: string, text: string) => void;
@@ -46,21 +48,39 @@ function inputsIn(part: Part, out: Record<string, string> = {}): Record<string, 
   return out;
 }
 
-/** Draws a card's body. Remount it (a new `key`) to clear what's been typed. */
+/** A reply this quick needs no spinner: it would only flicker. */
+const QUICK_MS = 300;
+
+/** Draws a card's body. The same parts stay up from one answer to the next, so only what's different changes. */
 export function CardParts({
   body,
   server,
   live,
   sending,
+  done = 0,
   onEvent,
 }: {
   body: Part;
   server: string;
   live: boolean;
   sending?: CardEvent;
+  /** Goes up with each event that worked, which clears what was typed. */
+  done?: number;
   onEvent: ((action: string, value: SettingValue | null, inputs: Record<string, string>) => void) | null;
 }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
+  const [typedAt, setTypedAt] = useState(done);
+  if (typedAt !== done) {
+    setTypedAt(done);
+    setTyped({});
+  }
+  const [slowId, setSlowId] = useState<string | null>(null);
+  const sendingId = sending?.id;
+  useEffect(() => {
+    if (!sendingId) return;
+    const timer = setTimeout(() => setSlowId(sendingId), QUICK_MS);
+    return () => clearTimeout(timer);
+  }, [sendingId]);
   const send = onEvent
     ? (tap: Tap) => {
         haptics.step();
@@ -70,7 +90,7 @@ export function CardParts({
       }
     : null;
   return (
-    <Context.Provider value={{ server, live, sending, send, typed, type: (id, text) => setTyped((now) => ({ ...now, [id]: text })) }}>
+    <Context.Provider value={{ server, live, sending, slow: !!sendingId && slowId === sendingId, send, typed, type: (id, text) => setTyped((now) => ({ ...now, [id]: text })) }}>
       <PartView part={body} />
     </Context.Provider>
   );
@@ -169,8 +189,8 @@ function PartBody({ part }: { part: Part }) {
     case 'list':
       return (
         <View>
-          {part.items.map((item, i) => (
-            <Item key={i} item={item} first={i === 0} />
+          {keyed(part.items).map(({ item, key }, i) => (
+            <Item key={key} item={item} first={i === 0} />
           ))}
         </View>
       );
@@ -264,11 +284,22 @@ function Picture({ part }: { part: Extract<Part, { type: 'image' }> }) {
   );
 }
 
-/** Whether this tap is the one on its way, and whether it can be tapped at all. */
+/** Whether this tap is the one on its way (and taking a while), and whether it can be tapped at all. */
 function useTap(tap: Tap | null) {
-  const { sending, send } = useParts();
-  const busy = !!tap && !!sending && sending.action === tap.action && sending.value === tap.value;
+  const { sending, slow, send } = useParts();
+  const busy = !!tap && slow && !!sending && sending.action === tap.action && sending.value === tap.value;
   return { busy, off: !tap || !send || !!sending, send };
+}
+
+/** Each thing in a list by what it is, not where: ticking one off or adding one leaves the rest alone. */
+function keyed(items: ListItem[]): { item: ListItem; key: string }[] {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const name = `${item.tap?.action ?? ''}/${item.tap?.value ?? item.title}`;
+    const nth = seen.get(name) ?? 0;
+    seen.set(name, nth + 1);
+    return { item, key: `${name}/${nth}` };
+  });
 }
 
 function Item({ item, first }: { item: ListItem; first: boolean }) {
@@ -280,7 +311,7 @@ function Item({ item, first }: { item: ListItem; first: boolean }) {
       accessibilityRole={item.checked !== null ? 'checkbox' : item.tap ? 'button' : undefined}
       accessibilityState={item.checked !== null ? { checked: item.checked } : undefined}
       onPress={() => item.tap && send?.(item.tap)}
-      style={[styles.item, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
+      style={[styles.item, busy && styles.waiting, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
     >
       {item.checked !== null ? (
         <View style={[styles.tick, { borderColor: item.checked ? colors.accent : colors.borderStrong, backgroundColor: item.checked ? colors.accent : 'transparent' }]}>
@@ -298,7 +329,7 @@ function Item({ item, first }: { item: ListItem; first: boolean }) {
         ) : null}
       </View>
       {item.badge ? <Badge text={item.badge} tone={item.tone === 'normal' ? 'accent' : item.tone} /> : null}
-      {busy ? <ActivityIndicator size="small" color={colors.textMuted} /> : item.trailing ? <PlainText text={item.trailing} style="small" tone="muted" /> : null}
+      {item.trailing ? <PlainText text={item.trailing} style="small" tone="muted" /> : null}
     </Pressable>
   );
 }
@@ -445,7 +476,7 @@ function Amount({ part }: { part: Extract<Part, { type: 'slider' | 'stepper' }> 
   if (part.type === 'slider') {
     return (
       <View
-        style={[styles.inputBox, off && styles.waiting]}
+        style={[styles.inputBox, !send && styles.waiting]}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={part.label ?? undefined}
@@ -462,7 +493,7 @@ function Amount({ part }: { part: Extract<Part, { type: 'slider' | 'stepper' }> 
     );
   }
   const side = (Icon: typeof Plus, name: string, by: number, atEnd: boolean) => (
-    <PressableSurface material="inset" radius={17} disabled={off || atEnd} onPress={() => nudge(by)} accessibilityLabel={name} style={[styles.nudge, (off || atEnd) && styles.waiting]}>
+    <PressableSurface material="inset" radius={17} disabled={off || atEnd} onPress={() => nudge(by)} accessibilityLabel={name} style={[styles.nudge, (!send || atEnd) && styles.waiting]}>
       <Icon size={16} color={colors.text} />
     </PressableSurface>
   );
@@ -497,11 +528,17 @@ function Button({ part }: { part: Extract<Part, { type: 'button' }> }) {
       disabled={off}
       onPress={press}
       accessibilityLabel={part.text || part.icon || undefined}
-      style={[styles.button, off && !busy && styles.waiting]}
+      style={[styles.button, !send && styles.waiting]}
     >
-      {busy ? <ActivityIndicator size="small" color={ink} /> : part.icon ? <NamedIcon name={part.icon} size={15} color={ink} /> : null}
+      {/* Over the label, not beside it, so the button keeps its size. */}
+      {busy ? <ActivityIndicator size="small" color={ink} style={StyleSheet.absoluteFill} /> : null}
+      {part.icon ? (
+        <View style={busy && styles.hidden}>
+          <NamedIcon name={part.icon} size={15} color={ink} />
+        </View>
+      ) : null}
       {part.text ? (
-        <Text style={[styles.buttonText, { color: ink, fontFamily: fonts.semibold }]} numberOfLines={1}>
+        <Text style={[styles.buttonText, busy && styles.hidden, { color: ink, fontFamily: fonts.semibold }]} numberOfLines={1}>
           {part.text}
         </Text>
       ) : null}
@@ -592,6 +629,7 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, lineHeight: 21 },
   small: { fontSize: 12.5, lineHeight: 17 },
   mono: { fontSize: 13, lineHeight: 19 },
+  hidden: { opacity: 0 },
   strike: { textDecorationLine: 'line-through' },
   box: { borderRadius: 14, padding: 12, gap: 6 },
   gridRow: { flexDirection: 'row', alignItems: 'flex-start' },

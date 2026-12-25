@@ -50,7 +50,7 @@ function load(server: string, src: string): Promise<string | null> {
   return entry.file;
 }
 
-/** The picture's file: undefined while it's on its way, null when it can't be had. */
+/** The picture's file: undefined while the first is on its way, null when it can't be had. */
 export function useRemoteImage(server: string, src: string, on: boolean): string | null | undefined {
   const [got, setGot] = useState<{ src: string; uri: string | null }>();
   useEffect(() => {
@@ -63,5 +63,6 @@ export function useRemoteImage(server: string, src: string, on: boolean): string
       gone = true;
     };
   }, [server, src, on]);
-  return got?.src === src ? got.uri : undefined;
+  // A new picture takes over from the old one once it's here, with no gap between them.
+  return got && (got.src === src || got.uri) ? got.uri : undefined;
 }
