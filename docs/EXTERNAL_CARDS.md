@@ -2,6 +2,8 @@
 
 **Status: agreed 2026-12-25. Remote cards work, over `https` and local `http`. App cards are written but not yet tried on a phone. Access keys are not built.** To try them: `tools/remote-cards/server.ts` and `tools/app-cards/`.
 
+**Making a card? Start with [MAKING_CARDS.md](MAKING_CARDS.md).** This is the full reference.
+
 Cards on Root whose content comes from outside Leaf. The outside describes the card in XML; Leaf draws it with its own parts and styles.
 
 | Term | What it is |
