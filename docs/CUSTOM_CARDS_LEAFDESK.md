@@ -1,14 +1,11 @@
 # Custom cards with LeafDesk
 
-**Status: a plan. None of this is built.** It's the custom cards side of the story, written for the session that reconciles it with LeafDesk. LeafDesk's own docs, `LEAFDESK.md` and `LEAFDESK_PROTOCOL.md`, are on the `leafdesk` branch.
-
-Checked against `leafdesk` at `cda38d2` and custom cards at 1.17.0 (`e13cf11`), which that branch already has. `src/external/` is the same on both.
+**Status: merged into the `leafdesk` branch, 25 December 2026, with CardKit 3 and Leaf 1.17.1.** All of it is built except [sending access keys](#access-keys-on-a-computer), and none of it has been on a real phone. How it works now is in [LEAFDESK_PROTOCOL.md](LEAFDESK_PROTOCOL.md#cards-from-outside-leaf), which is right where the two differ. This is why it's that way, and what's left.
 
 Each part below is marked as **decided** (what was asked for) or **suggested** (a way to do it, open to change).
 
 - [Where LeafDesk is](#where-leafdesk-is)
 - [What was decided](#what-was-decided)
-- [What this changes](#what-this-changes)
 - [Leaf as a card server](#leaf-as-a-card-server)
 - [Remote cards](#remote-cards)
 - [App cards](#app-cards)
@@ -20,24 +17,33 @@ Each part below is marked as **decided** (what was asked for) or **suggested** (
 
 ## Where LeafDesk is
 
-As of `2c23f64` on the local `leafdesk` branch, 25 December 2026. Its own account is in `LEAFDESK_PROTOCOL.md`, under Cards from outside Leaf.
-
 | Part | State |
 |---|---|
-| Built-in cards as data | As before. An unused XML version of three is on `leafdesk-builtin-xml` |
-| Drawing custom cards with Leaf's own code | Working in a browser with a made-up phone |
+| Built-in cards as data | Built |
+| Drawing custom cards with Leaf's own code, with a server's name and picture | Built |
 | Asking the phone, by card id | Built (`src/desk/cards/external.ts`) |
-| Asking servers directly, then through the phone, with the same event id | Built, and tried in the browser |
-| Access keys on a computer | **Not built.** Decided since: see below. Until then, cards with a key go through the phone |
-| Any of it on a real phone | Not tried. Android may pause JS timers in the background, so Leaf's own time limits may not run |
+| Asking servers directly, then through the phone, with the same event id | Built |
+| Access keys on a computer | **Not built, and on hold.** Cards with a key go through the phone |
+| Uninstalling an app from Leaf | Built. Its cards leave the computer too |
 
 **It differs from this plan in one way.** After a direct tap, the computer sends the phone the new `state` and any changed settings, not the whole answer. The phone marks the card outdated and asks again (`adoptState`).
 
-**Merging,** tried with this branch in a throwaway copy. It typechecks and the tests pass, apart from 8 that were skipped there for want of Python packages. `desktop/` wasn't checked.
+### Never tried
 
-- `src/external/images.ts` conflicts: keep `Kept`, `TRY_AGAIN_MS` and `load` from here, drop `openFolder` and `download`, and import `download` from `pictureFile.ts`.
-- `docs/EXTERNAL_CARDS_CODE.md` conflicts under What must stay true: point 3 from here, point 4 from there.
-- **Nothing will warn about this one:** add `image` to `DeskSource` (`src/desk/format.ts`) and to `sourceFor` (`src/desk/cards/external.ts`), or servers' own pictures won't show on LeafDesk.
+- **Any of LeafDesk on a real phone.** Start with pairing, a remote card and an app card, then the same with Leaf in the background. Android may pause JS timers there, so `withTimeout` may never fire. LeafDesk gives up by itself after 30 seconds, but a tap made on the phone could stay stuck as `sending`.
+- Remote and app cards in the real desktop app. They've been tried in a browser, with a made-up phone.
+- On the phone, Uninstall in App cards, retrying pictures, and the name and picture under a server's card.
+- LeafDesk on Windows and macOS, and finding the phone by itself.
+
+### When custom cards change
+
+Nothing fails if these are missed:
+
+1. Something new on `CardServer` that a card needs to be drawn: `DeskSource` (`src/desk/format.ts`) and `sourceFor` (`src/desk/cards/external.ts`). Never a key or an app's certificate.
+2. A new kind of question: `Relayed` in `ask.ts`, `readQuestion` in `src/desk/features/cardSources.ts`, and `forPhone` in `desktop/shims/carry.ts`. Otherwise it's refused.
+3. Something new in a card's own data that a computer may change: `editable` in `external.ts`.
+4. A change to `carry.ts` or `pictureFile.ts` probably has to be made in `desktop/shims/` too.
+5. A new phone-only library used by `RemoteWidget`, `Parts` or `SettingFields`: a stand-in in `desktop/shims/`, listed in `desktop/metro.config.js`.
 
 ## What was decided
 
@@ -50,22 +56,6 @@ Leaf also acts as a card server, with LeafDesk as the one asking.
 | From an app (`app`) | From the phone, like a built-in card, as only the phone can reach the app. What comes is the app's XML |
 
 So there are two ways to draw a card: **data for built-in cards, XML for custom ones.** Built-in cards are never turned into XML.
-
-## What this changes
-
-These are written down as rules today, and this plan goes against them. Each needs settling, and its doc and code comments updating.
-
-| Rule today | Where | With this plan |
-|---|---|---|
-| "The phone asks the source; the computer never does" | `LEAFDESK_PROTOCOL.md`, Joining up custom cards, step 3 | The computer asks servers first. The phone asks for apps, and when the computer can't get through |
-| "**Never** anything from `keys.ts`" | The same, step 2 | A key can go to a paired computer, as [below](#access-keys-on-a-computer) |
-| "LeafDesk makes no requests to the internet" | `LEAFDESK_PROTOCOL.md`, Permissions | True except for remote cards. Built-in cards still show what the phone fetched |
-| "The phone fetches and forwards results" | `LEAFDESK.md`, section 5 | The same exception. That section already allows for fetching on the desktop later |
-| Keys are never sent | `EXTERNAL_CARDS_CODE.md`, What must stay true, 7; also `CLAUDE.md` | Never sent, except to a computer you've paired and allowed |
-| Every request goes through `ask.ts` | The same, 1 | On the phone, yes. The computer needs its own, with the same limits |
-| Nothing is asked for in the background | The same, 4 | A card being looked at on a connected computer counts as being seen |
-
-Something to fix whatever is decided: `LEAFDESK_PROTOCOL.md` still speaks of an `external-cards` branch. That's merged.
 
 ## Leaf as a card server
 
@@ -95,7 +85,7 @@ The others show only a title and summary: `calendar`, `transtrack`, `media`, `di
 
 ### What the phone sends
 
-LeafDesk needs these for each source, which today it isn't sent:
+LeafDesk needs these for each source:
 
 - `url`, `name`, `image`, and the card's `CardInfo` (its settings fields, `kit`, and which addresses it has)
 - whether it needs a key (`keyId`), and separately [the key](#access-keys-on-a-computer)
@@ -159,6 +149,8 @@ Two devices can now talk to one server about the same card, so this is where thi
 
 ## Access keys on a computer
 
+**On hold:** decided, then "not yet" when it came to building it. Ask before starting. `CLAUDE.md` and [What must stay true](EXTERNAL_CARDS_CODE.md#what-must-stay-true) say a key is never sent, and change with it.
+
 **Decided:** LeafDesk gets the key from the phone when a server needs one. Their connection is already encrypted, so the key is safe on the way.
 
 What encryption on the way doesn't cover is the computer having the key afterwards:
@@ -180,30 +172,15 @@ A better way later might be a key of its own for each computer, made by the serv
 
 ## What has to be built
 
-**In Leaf** (`src/desk/`, with small changes in `src/external/`)
-
-1. Kinds for `remote` and `app` in `src/desk/cards/`, sending their source and card information, with `edit` held to settings.
-2. A question answered in JS that asks a card's source by card id and gives back XML, for apps and as the fallback. Pictures too.
-3. A way to hand in the answer to a tap made on the computer. `askFor` does all of this in one go today, so the part after the answer arrives needs to be its own function.
-4. A way to follow `answers.ts`, whose store isn't exported.
-5. The permission for keys, its switch, and the question that sends one.
-
-**In LeafDesk** (`desktop/`)
-
-1. Requests to servers in Rust, with sealing and all the limits.
-2. Direct first, then the phone.
-3. A renderer in `DRAWN_BY` using `CardParts`. It leans on `answers.ts`, `places.ts` and `images.ts`, so check early what of that runs in the window as it is.
-4. Keys in the keychain, and their deletion.
-
-**Order suggested:** app cards and everything through the phone first. That shows every custom card, with no keys leaving the phone and no new way out of the computer. Then direct requests without keys, then keys.
+Only access keys: the permission and its switch, and the question that sends one, in Leaf (`src/desk/`). In LeafDesk (`desktop/`): sealing in Rust, keys in the keychain, and deleting them.
 
 ## Still to decide
 
-1. **With the phone away,** a remote card could still load straight from its server. Should it? Refreshing seems fine. Taps go against "no edits while disconnected", and their `state` would reach the phone late. Suggested: refresh only.
-2. **Which phone-only cards may be shown on a computer at all?** Some show other apps' content.
-3. **Should direct requests appear in Leaf's Connection log?** It can't see them unless LeafDesk reports them.
-4. **Does Card data (`/{kind}/data`) belong on the computer?** Suggested: no, leave erasing to the phone.
-5. **At a Glance and Leaf Assistant** for these cards: nothing here covers them. LeafDesk's plan has the phone answer assistant questions, which would include these cards' phrases.
+1. **Which phone-only cards may be shown on a computer at all?** Some show other apps' content.
+2. **Should direct requests appear in Leaf's Connection log?** It can't see them unless LeafDesk reports them.
+3. **At a Glance and Leaf Assistant** for these cards: nothing here covers them. LeafDesk's plan has the phone answer assistant questions, which would include these cards' phrases.
+
+Settled as suggested when it was built: with the phone away, cards refresh but taps are refused, and card data is only erased on the phone.
 
 ## How to check it
 

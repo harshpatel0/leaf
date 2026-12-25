@@ -193,7 +193,7 @@ Answers are kept apart from cards because Leaf Assistant searches card data. `SA
 
 ## What must stay true
 
-Check a change against these. [The plan for LeafDesk](CUSTOM_CARDS_LEAFDESK.md), which isn't built, would change some of them.
+Check a change against these. [Custom cards with LeafDesk](CUSTOM_CARDS_LEAFDESK.md#when-custom-cards-change) says what else to change for LeafDesk.
 
 1. Every answer goes through `format.ts`, and every request through `ask.ts`.
 2. Redirects are never followed, and plain `http` only goes to the home network or Tailscale.
