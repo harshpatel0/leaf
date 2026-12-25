@@ -43,6 +43,7 @@ import { usePageResume } from '@/hooks/usePageResume';
 import { startNotificationBadgeSync } from '@/hooks/usePackagesWithNotifications';
 import { MessagesPane } from '@/components/MessagesPane';
 import { PortalHost } from '@/ui/Portal';
+import { startAppCardsSync } from '@/external/apps';
 import { startFlightCheckinSync } from '@/root/widgets/flight/checkin';
 import { startOwnLiveUpdates } from '@/live/ownLiveUpdates';
 import { startCardActivity } from '@/root/cardActivity';
@@ -110,6 +111,7 @@ export default function RootLayout() {
     startHapticsSync();
     startLiveSync();
     startFlightCheckinSync();
+    startAppCardsSync();
     startOwnLiveUpdates();
     startCardActivity();
     startShortcutPinSync();

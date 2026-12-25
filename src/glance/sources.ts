@@ -2,7 +2,7 @@ import { AppWindow, Globe, CalendarDays, Car, CloudLightning, CloudRain, Footpri
 import type { ComponentType } from 'react';
 
 import type { RootCard } from '@/data/rootStore';
-import { hostOf } from '@/external/address';
+import { sourceName } from '@/external/store';
 import type { RemoteGlance } from '@/external/glance';
 import { iconNamed } from '@/external/icons';
 import { specFor } from '@/live/ownLiveUpdates';
@@ -38,7 +38,7 @@ export const GLANCE_SOURCES = [
   { id: 'live', label: 'Live notifications', description: 'Downloads, timers, rides and other live updates as full cards, with their progress along the bottom. Off: they stay in Root', Icon: Radio },
   { id: 'traffic', label: 'Traffic', description: 'Heavy traffic or a road closure on the route set on your Traffic card', Icon: Car },
   { id: 'media', label: 'Now playing', description: 'What is playing, with its cover: tap for the player, hold to go to the Media card in Root', Icon: Music },
-  { id: 'remote', label: 'Remote cards', description: 'What your remote cards have for you', Icon: Globe },
+  { id: 'remote', label: 'External cards', description: 'What cards from servers and other apps have for you', Icon: Globe },
 ] as const;
 
 export type GlanceSourceId = (typeof GLANCE_SOURCES)[number]['id'];
@@ -368,8 +368,9 @@ const remotes = (i: GlanceInput): GlanceItem[] =>
     id: `remote:${cardId}:${entry.id}`,
     source: 'remote' as const,
     title: entry.title,
-    text: [entry.text, hostOf(server.url)].filter(Boolean).join(' · '),
+    text: [entry.text, sourceName(server)].filter(Boolean).join(' · '),
     Icon: iconNamed(entry.icon),
+    iconUri: server.app ? i.appInfo(server.app.packageName).iconUri : undefined,
     time: entry.at ?? undefined,
     onPress: open,
     done: press && entry.button ? { label: entry.button.label, run: press } : undefined,

@@ -1,4 +1,4 @@
-import { Globe, RefreshCw } from 'lucide-react-native';
+import { AppWindow, Globe, RefreshCw } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -6,12 +6,12 @@ import { PageId } from '@/consts/pages';
 import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { hostOf } from '@/external/address';
+import { AppIcon } from '@/external/AppIcon';
 import { answerFor, askFor, forgetAnswers, newEvent, nextAskAt, useAnswer } from '@/external/answers';
 import { settingValue, settingValues, viewOf, type CardInfo, type SettingField, type SettingValue } from '@/external/format';
 import { NamedIcon } from '@/external/NamedIcon';
 import { CardParts } from '@/external/Parts';
-import { remoteData, sourceIn, sourceOf, useRemoteStore, type CardServer, type RemoteCardData, type RemoteGap } from '@/external/store';
+import { remoteData, sourceIn, sourceName, sourceOf, useRemoteStore, type CardServer, type RemoteCardData, type RemoteGap } from '@/external/store';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -28,7 +28,7 @@ import { haptics } from '@/utils/haptics';
 import { newId } from '@/utils/newId';
 
 /** What a new card of this kind starts with. */
-export const newRemoteCard = (server: CardServer, info: CardInfo): RemoteCardData & Record<string, unknown> => ({
+export const newExternalCard = (server: CardServer, info: CardInfo): RemoteCardData & Record<string, unknown> => ({
   server: server.id,
   kind: info.kind,
   ref: `${newId()}${newId()}`,
@@ -36,10 +36,11 @@ export const newRemoteCard = (server: CardServer, info: CardInfo): RemoteCardDat
 });
 
 const GAP_TEXT: Record<RemoteGap, string> = {
-  'no-server': 'The server this card came from has been removed from Leaf.',
-  'no-kind': 'The server doesn’t offer this card any more.',
+  'no-server': 'Where this card came from has been removed from Leaf.',
+  'no-kind': 'This card isn’t offered any more.',
   http: 'This card uses http, which is switched off in Settings → Backup & advanced.',
-  off: 'This card is switched off in Settings → Cards & data → Remote cards.',
+  off: 'This card is switched off in Settings → Cards & data.',
+  untrusted: 'The app this card comes from is switched off in Settings → Cards & data → App cards.',
 };
 
 /** Asks for a card when it's due, for as long as it can be seen (`askable`). Its pin and its copies share one answer. */
@@ -61,7 +62,7 @@ function useAsking(cardId: string, asked: string, askable: boolean): void {
 }
 
 /**
- * A card a server describes (docs/EXTERNAL_CARDS.md): Leaf asks it for the parts, draws them, and passes taps back. It asks only
+ * A card a server or another app describes (docs/EXTERNAL_CARDS.md): Leaf asks it for the parts, draws them, and passes taps back. It asks only
  * while the card can be seen, and where the card comes from is always written under it, which the server can't change.
  */
 function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }: WidgetBodyProps) {
@@ -90,14 +91,14 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
       <View style={styles.gap}>
         {header}
         <Text style={note}>{GAP_TEXT[gap ?? 'no-server']}</Text>
-        {gap === 'off' || gap === 'http' ? null : (
+        {gap === 'off' || gap === 'http' || gap === 'untrusted' ? null : (
           <View style={styles.start}>
             <SmallButton onPress={() => retireRemote(card)}>
               <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.medium }]}>Remove this card</Text>
             </SmallButton>
           </View>
         )}
-        {server ? <From url={server.url} /> : null}
+        {server ? <From server={server} /> : null}
       </View>
     );
   }
@@ -143,21 +144,21 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
           </SmallButton>
         </View>
       ) : null}
-      <From url={server.url} onRefresh={(expanded || fullscreen) && !state.failure && !state.sending ? again : undefined} />
+      <From server={server} onRefresh={(expanded || fullscreen) && !state.failure && !state.sending ? again : undefined} />
     </View>
   );
 }
 
 /** Where the card comes from: always there, whatever the card itself says. */
-function From({ url, onRefresh }: { url: string; onRefresh?: () => void }) {
+function From({ server, onRefresh }: { server: CardServer; onRefresh?: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
   return (
     <View style={styles.from}>
-      <Globe size={11} color={colors.textFaint} />
-      {/* The end of a long name is what says whose it is ("bank.com.example.net"). */}
-      <Text style={[styles.fromText, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1} ellipsizeMode="head">
-        {hostOf(url)}
+      {server.app ? <AppIcon packageName={server.app.packageName} size={13} color={colors.textFaint} /> : <Globe size={11} color={colors.textFaint} />}
+      {/* The end of a long address is what says whose it is ("bank.com.example.net"). */}
+      <Text style={[styles.fromText, { color: colors.textFaint, fontFamily: fonts.regular }]} numberOfLines={1} ellipsizeMode={server.app ? 'tail' : 'head'}>
+        {sourceName(server)}
       </Text>
       {onRefresh ? (
         <Pressable onPress={onRefresh} hitSlop={12} accessibilityRole="button" accessibilityLabel="Refresh">
@@ -208,7 +209,7 @@ function RemotePinned({ card }: { card: RootCard; update: (patch: Record<string,
             <CardParts body={pinned.row} server={server.url} live={live} sending={sending} onEvent={(action, value, inputs) => void send(newEvent(action, value, inputs))} />
           ) : (
             <Text style={[styles.pinText, slim && styles.pinTextSlim, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
-              {gap ? GAP_TEXT[gap] : (answer?.summary ?? (server ? hostOf(server.url) : ''))}
+              {gap ? GAP_TEXT[gap] : (answer?.summary ?? (server ? sourceName(server) : ''))}
             </Text>
           )}
         </View>
@@ -255,7 +256,7 @@ function RemoteSettings({ card, update }: WidgetSettingsProps) {
       {server ? (
         <SettingRow label="From">
           <Text style={[styles.buttonText, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1} ellipsizeMode="head">
-            {hostOf(server.url)}
+            {sourceName(server)}
           </Text>
         </SettingRow>
       ) : null}
@@ -308,9 +309,11 @@ function Field({ field, value, onChange }: { field: SettingField; value: Setting
   }
 }
 
+const WIDGET_NAME = { remote: 'Remote card', app: 'App card' };
+
 function ownTitle(card: RootCard): string {
   const { server, info } = sourceOf(card);
-  return (info && server?.titles[info.kind]) || answerFor(card.id).answer?.title || info?.title || 'Remote card';
+  return (info && server?.titles[info.kind]) || answerFor(card.id).answer?.title || info?.title || WIDGET_NAME[card.type === 'app' ? 'app' : 'remote'];
 }
 
 /** `cardTitle` without the registry, which imports this file. */
@@ -321,7 +324,7 @@ const cardTitleOf = (card: RootCard): string => {
 
 export const remoteWidget: WidgetDefinition = {
   type: 'remote',
-  name: 'Remote card',
+  name: WIDGET_NAME.remote,
   Icon: Globe,
   // A title you typed (when adding it, or in its settings) wins over whatever the server says.
   title: ownTitle,
@@ -331,7 +334,7 @@ export const remoteWidget: WidgetDefinition = {
   half: (card: RootCard) => sourceOf(card).info?.half ?? false,
   summary: (card: RootCard) => {
     const { server } = sourceOf(card);
-    return answerFor(card.id).answer?.summary ?? (server ? hostOf(server.url) : 'Its server is gone');
+    return answerFor(card.id).answer?.summary ?? (server ? sourceName(server) : 'Where it came from is gone');
   },
   // Its settings are for one server's card: they'd mean nothing to the next remote card added.
   archive: () => null,
@@ -339,6 +342,9 @@ export const remoteWidget: WidgetDefinition = {
   polls: true,
   hiddenFromPicker: true,
 };
+
+/** The same card, from another app on the phone. A kind of its own, so either can be switched off without the other. */
+export const appCardWidget: WidgetDefinition = { ...remoteWidget, type: 'app', name: WIDGET_NAME.app, Icon: AppWindow };
 
 const styles = StyleSheet.create({
   gap: { gap: 12 },

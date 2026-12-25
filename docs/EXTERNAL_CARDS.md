@@ -1,6 +1,6 @@
 # External cards
 
-**Status: agreed 2026-12-25. Step 1 (section 11: remote cards, over `https` and local `http`) is written but not yet tried on a phone. Access keys and app cards are not built.** To try it: `tools/remote-cards/server.ts`.
+**Status: agreed 2026-12-25. Remote cards work, over `https` and local `http`. App cards are written but not yet tried on a phone. Access keys are not built.** To try them: `tools/remote-cards/server.ts` and `tools/app-cards/`.
 
 Cards on Root whose content comes from outside Leaf. The outside describes the card in XML; Leaf draws it with its own parts and styles.
 
@@ -301,19 +301,20 @@ Adding makes a card available in Add widget. Putting it on Root is a separate st
 
 ### App cards
 
-1. An app declares its cards (section 9). It appears under **Settings → Cards → External cards**, switched off. It can't announce itself or switch itself on.
+1. An app offers cards by having a provider for them (section 9). It turns up under **Settings → Cards & data → App cards**, switched off. It can't announce itself or switch itself on.
 2. Switching it on asks once per app:
 
    > **Do you trust Parcels?**
-   > It decides what this card shows, and it can see what you tap, type and set on it. It can't see anything else in Leaf.
+   > It decides what its cards show, and it can see what you tap, type and set on them, and when you use them. It can't see anything else in Leaf.
    > **Not now** / **Trust Parcels**
 
-3. Its cards can then be switched on one by one.
+3. Leaf then asks it which cards it has. All of them are in Add widget, and each can be switched off.
 
-- Until it is trusted, Leaf reads only the app's name, icon and card names from Android, and never starts it.
-- Leaf remembers the app's signing certificate. If it no longer matches, the app is switched off and Leaf asks again.
-- The app's name and icon, as Android gives them, always show on the card.
-- If the app is uninstalled, the card says so and offers to remove itself.
+- Until it is trusted, Leaf reads only the app's name, icon and signing certificate from Android, and never starts it.
+- Leaf remembers the certificate and checks it before every question. If the app is ever signed by someone else, it is switched off and Leaf asks again, saying why. (A key that was properly replaced, which Android can vouch for, is fine.)
+- The app's name and icon, as Android gives them, always show on the card. The `name` in its answer is ignored.
+- Switched off, its cards stay on Root and say so, and it is asked nothing.
+- If the app is uninstalled, its cards say so, and it can be removed in App cards along with them.
 
 ## 8. Limits and safety
 
@@ -326,7 +327,7 @@ First numbers, to adjust once there are real cards.
 | Parts in a view | 200, nested at most 8 deep |
 | One text | 2,000 characters |
 | `state` | 4 KB |
-| Shortest `refreshAfter` | 60 s for a server, 15 s for an app; anything shorter is raised to it |
+| Shortest `refreshAfter` | 60 s; anything shorter is raised to it. An app can say when it has news instead (section 9) |
 | Images in a view | 20, at most 2 MB each |
 
 An answer over a limit or that doesn't parse is a failed answer. It never crashes the card.
@@ -339,7 +340,7 @@ An answer over a limit or that doesn't parse is a failed answer. It never crashe
 
 **Redirects.** Never followed, so nothing reaches a server that wasn't added. One counts as a failure, and Leaf shows the new address so it can be added on purpose.
 
-**Images.** From a server: the same host as the card's URL (a path on its own will do), as PNG, JPEG, WebP or GIF. Leaf fetches them itself, because the image loader follows redirects and has no size limit. From an app: the app's own `content://` authority. Never `file://` or another app's. No access key is sent with image requests, so a private image needs its own unguessable URL.
+**Images.** From a server: the same host as the card's URL (a path on its own will do), as PNG, JPEG, WebP or GIF. Leaf fetches them itself, because the image loader follows redirects and has no size limit. From an app: a full `content://` address of one of the app's own providers. Leaf copies it, so it never hands another app's file to the image loader. Never `file://` or another app's. No access key is sent with image requests, so a private image needs its own unguessable URL.
 
 **Links.** `https` only. Leaf shows the full host and asks before opening the browser. No `intent:`, `tel:` or app links.
 
@@ -371,19 +372,29 @@ Bun.serve({
 
 ### Apps
 
-An exported content provider, the way TransTrack already shares its feed:
+An exported content provider with the `CARDS` action is all it takes:
 
 ```xml
 <provider android:name=".LeafCards" android:authorities="com.example.parcels.leafcards" android:exported="true">
   <intent-filter><action android:name="com.harshpatel.leaf.action.CARDS" /></intent-filter>
-  <meta-data android:name="com.harshpatel.leaf.cards" android:resource="@xml/leaf_cards" />
 </provider>
 ```
 
-- `leaf_cards` lists each card's `kind`, name and icon, so Leaf can list them without starting the app.
-- Leaf calls `call("leaf", path, extras)`, where `path` is `parcels`, `parcels/ataglance` or `parcels/assistant`, with the request as text in `extras["json"]`, and reads the answer from `xml` in the returned bundle.
-- The app calls `notifyChange` on `content://<authority>/<kind>` when it has something new. Leaf then asks again, within the limits above.
-- An app that wants to answer only Leaf checks the caller's package and signature itself.
+```java
+@Override public Bundle call(String method, String path, Bundle extras) {
+  if (!"leaf".equals(method)) return null;
+  String request = extras.getString("json");
+  Bundle answer = new Bundle();
+  answer.putString("xml", cardFor(path, request));
+  return answer;
+}
+```
+
+- `path` is the address from section 1 without the source's own part: an empty string for `describe`, then `parcels`, `parcels/ataglance` and `parcels/assistant`. The request and the answer are the same text a server would get and give.
+- Android starts the app to answer if it isn't running. `call` runs on a background thread. Leaf gives up on an answer after 5 seconds, and asks an app at most 4 things at once.
+- When there's something new, call `getContentResolver().notifyChange(uri, null)` with `content://<authority>/parcels` (or `/parcels/ataglance`, `/parcels/assistant`, or `content://<authority>` for the list of cards). If the card can be seen, Leaf asks again straight away, or 10 seconds after its last answer if that's later. Otherwise it asks the next time the card is seen. An app that does this needs no `refreshAfter`. Don't call it just for being asked.
+- Any app can call an exported provider. One that shows something private should check that `getCallingPackage()` is `com.harshpatel.leaf` and that its signature is Leaf's.
+- `tools/app-cards/` is a small working app.
 
 ## 10. Versions
 
@@ -391,18 +402,18 @@ Within a version, fields, parts and values are only ever added. Unknown ones are
 
 ## 11. Fitting it into Leaf
 
-- A `WidgetType` for each source: `remote` now, another for apps, so each can be switched off on its own. The card's data holds the server, kind and settings. `registry.ts` stays a fixed list; Add widget adds one entry for each card that is set up.
+- A `WidgetType` for each kind of source, `remote` and `app`, so each can be switched off on its own. The card's data holds the server, kind and settings. `registry.ts` stays a fixed list; Add widget adds one entry for each card that is set up.
 - The last answer and its `state` are saved apart from the card (`answers.ts`), because Leaf Assistant searches card data.
-- A new persisted store holds the servers, the cards switched on from each, and trusted apps.
-- `src/external/`: `xml.ts` (a small strict XML reader), `format.ts` (types and the parser every answer goes through), `ask.ts` (requests within the limits), `answers.ts` (what was last said, and when to ask again), `glance.ts` (At a Glance), `assistant.ts` and `phrases.ts` (Leaf Assistant), `store.ts` (servers), `Parts.tsx` (draws the parts). The card itself is `src/root/widgets/RemoteWidget.tsx`.
-- Every request goes in the Connection log, without bodies or keys.
+- One persisted store holds the sources (servers and apps alike) and the cards switched on from each. An app is trusted on this phone only: a backup brings back its cards, not the trust.
+- `src/external/`: `xml.ts` (a small strict XML reader), `format.ts` (types and the parser every answer goes through), `ask.ts` (requests within the limits), `answers.ts` (what was last said, and when to ask again), `glance.ts` (At a Glance), `assistant.ts` and `phrases.ts` (Leaf Assistant), `store.ts` (servers and apps), `apps.ts` (trust, and news from apps), `Parts.tsx` (draws the parts). The card itself is `src/root/widgets/RemoteWidget.tsx`.
+- Every request to a server goes in the Connection log, without bodies or keys.
 - `pruneRemovedCards.ts` must leave `external` cards alone when their source is only missing.
 
 ### Order of work
 
 1. **Format and remote cards:** the parser, parts, settings fields, Advanced switches and add flow. `http` needs a new build, because release builds block it (`plugins/withHttp.js`).
 2. **Access keys.** They need encrypted storage, so a new build: Leaf's normal storage is neither encrypted nor left out of backups.
-3. **App cards:** a new native module, the trust flow, and a simple TransTrack card as the test. TransTrack's own card stays.
+3. **App cards:** a native module (`modules/appcards-module`) and the trust flow. Built before step 2. Tried with `tools/app-cards/`; TransTrack's own card stays.
 
 ### Checked for step 1
 

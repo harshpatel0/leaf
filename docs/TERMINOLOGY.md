@@ -40,6 +40,7 @@ One name per thing, in UI copy, code comments, commits and chat. Agreed 2026-11-
 | **Expanded / collapsed** | A Root card open or folded to its title | `card.collapsed` |
 | **Full screen card** | A Root card given the whole screen | `CardFrame` fullscreen |
 | **Remote card** | A Root card described by a server you've added | `RemoteWidget`, `src/external/` |
+| **App card** | A Root card described by another app you trust | `RemoteWidget` (`appCardWidget`), `src/external/` |
 | **Live card** | The Root card for live notifications (downloads, timers, rides) | |
 
 ## At a Glance

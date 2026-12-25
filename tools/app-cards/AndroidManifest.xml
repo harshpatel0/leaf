@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.harshpatel.leafcards.example" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
+    <application android:label="Card example" android:icon="@android:drawable/sym_def_app_icon" android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- All an app needs to offer Leaf cards. -->
+        <provider android:name=".LeafCards" android:authorities="com.harshpatel.leafcards.example.leafcards" android:exported="true">
+            <intent-filter>
+                <action android:name="com.harshpatel.leaf.action.CARDS" />
+            </intent-filter>
+        </provider>
+    </application>
+</manifest>

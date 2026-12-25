@@ -41,6 +41,9 @@
       ],
       "transtrack-module": [
         "./modules/transtrack-module"
+      ],
+      "appcards-module": [
+        "./modules/appcards-module"
       ]
     }
   },

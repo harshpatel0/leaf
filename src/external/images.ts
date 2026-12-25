@@ -1,12 +1,13 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
 
-import { askImage } from '@/external/ask';
+import { isAppUrl } from '@/external/address';
+import { askImage, copyPicture } from '@/external/ask';
 import { newId } from '@/utils/newId';
 
 /**
- * Pictures in remote cards. Fetched by Leaf itself and then shown from a file: the image loader would follow a redirect to
- * another server, and has no limit on size.
+ * Pictures in external cards. A server's are fetched by Leaf itself and then shown from a file: the image loader would follow a redirect to
+ * another server, and has no limit on size. An app's are copied, so only its own are ever opened.
  */
 const KEEP_MS = 60 * 60_000;
 const MAX_KEPT = 100;
@@ -25,6 +26,10 @@ function openFolder(): Directory {
 
 async function download(server: string, src: string): Promise<string | null> {
   try {
+    if (isAppUrl(server)) {
+      const copy = new File(openFolder(), newId());
+      return (await copyPicture(server, src, copy.uri)) ? copy.uri : null;
+    }
     const { bytes, extension } = await askImage(server, src);
     const file = new File(openFolder(), `${newId()}.${extension}`);
     file.write(bytes);

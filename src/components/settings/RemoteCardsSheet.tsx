@@ -46,7 +46,7 @@ export function confirmRemoteHttp(): void {
 
 /** Settings → Cards & data → Remote cards: the servers you've added, which of their cards are on, and adding another. */
 export function RemoteCardsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const servers = useRemoteStore((state) => state.servers);
+  const servers = useRemoteStore((state) => state.servers).filter((server) => !server.app);
   return (
     <Sheet visible={visible} onClose={onClose} title="Remote cards">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -94,6 +94,17 @@ function ServerBlock({ server }: { server: CardServer }) {
           <Trash2 size={15} color={colors.danger} />
         </SmallButton>
       </View>
+      <CardSwitches server={server} />
+    </View>
+  );
+}
+
+/** Which of a server's or an app's cards Leaf offers. */
+export function CardSwitches({ server }: { server: CardServer }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <>
       {server.cards.map((info) => {
         const on = server.on.includes(info.kind);
         return (
@@ -114,7 +125,7 @@ function ServerBlock({ server }: { server: CardServer }) {
           </Surface>
         );
       })}
-    </View>
+    </>
   );
 }
 

@@ -4,12 +4,12 @@ import { useRootStore, type RootCard } from '@/data/rootStore';
 import { mmkvStorage } from '@/data/storage';
 import { askActions, AskError, askCard, askDescription } from '@/external/ask';
 import { LIMITS, settingValues, type CardAnswer, type CardContext, type CardEvent, type CardInfo } from '@/external/format';
-import { remoteData, sourceOf, useRemoteStore, type CardServer } from '@/external/store';
+import { isAllowed, remoteData, sourceOf, useRemoteStore, type CardServer } from '@/external/store';
 import { toast } from '@/ui/toast';
 import { newId } from '@/utils/newId';
 
 /**
- * What the servers last said about each remote card, and when to ask again. Every request goes through `askFor`.
+ * What servers and apps last said about each external card, and when to ask again. Every request goes through `askFor`.
  *
  * Saved apart from the cards themselves: Leaf Assistant searches a card's data, and what a server writes is not for it to
  * read. The names don't start with `canopy.`, which also keeps them out of backups.
@@ -18,6 +18,8 @@ const SAVED = 'remote.answer.';
 const DESCRIBE_EVERY_MS = 24 * 60 * 60_000;
 const FIRST_WAIT_MS = 60_000;
 const LONGEST_WAIT_MS = 60 * 60_000;
+/** However often an app says there's news, its card isn't asked for more often than this. */
+export const SHORTEST_NEWS_MS = 10_000;
 
 interface Failure {
   text: string;
@@ -40,6 +42,8 @@ export interface AnswerState {
   unsent?: CardEvent;
   /** The event on its way. */
   sending?: CardEvent;
+  /** Its app has said there's something new since the answer. */
+  outdated?: boolean;
   /** Goes up with each event that worked: typed text is cleared then. */
   done: number;
 }
@@ -76,6 +80,9 @@ function change(cardId: string, changes: Partial<AnswerState>): void {
   if (changes.answer) void mmkvStorage.setItem(SAVED + cardId, JSON.stringify({ answer: next.answer, at: next.at, asked: next.asked }));
 }
 
+/** An app says a card has something new: asked for again as soon as it can be seen. */
+export const markOutdated = (cardId: string): void => change(cardId, { outdated: true });
+
 /** Forget everything about a card that's been deleted. */
 export function forgetAnswers(cardId: string): void {
   useAnswers.setState((state) => {
@@ -100,6 +107,7 @@ export function nextAskAt(state: AnswerState, asked: string, now: number, justSh
     return failure.at + Math.max(failure.waitMs, wait);
   }
   if (!answer || state.asked !== asked) return now;
+  if (state.outdated) return state.at + SHORTEST_NEWS_MS;
   if (answer.refreshAfter !== null) return state.at + answer.refreshAfter * 1000;
   return now - state.at >= LIMITS.shortestRefresh * 1000 ? now : null;
 }
@@ -120,9 +128,9 @@ const asking = new Map<string, string>();
  */
 export async function askFor(cardId: string, event?: CardEvent): Promise<void> {
   const card = useRootStore.getState().cards.find((c) => c.id === cardId);
-  if (!card || card.deactivated || !useRemoteStore.getState().enabled) return;
+  if (!card || card.deactivated) return;
   const { server, info, gap } = sourceOf(card);
-  if (!server || !info || gap) return;
+  if (!server || !info || gap || !isAllowed(server, useRemoteStore.getState().enabled)) return;
   const context = contextOf(card, info);
   const asked = JSON.stringify(context.settings);
   // One tap at a time, and nothing else while it's on its way; the same question isn't asked twice at once.
@@ -131,7 +139,9 @@ export async function askFor(cardId: string, event?: CardEvent): Promise<void> {
   const turn = (turns.get(cardId) ?? 0) + 1;
   turns.set(cardId, turn);
   asking.set(cardId, asked);
-  if (event) change(cardId, { sending: event, unsent: undefined, failure: undefined });
+  // News from here on is about something this answer may not have in it.
+  if (event) change(cardId, { sending: event, unsent: undefined, failure: undefined, outdated: false });
+  else if (answerFor(cardId).outdated) change(cardId, { outdated: false });
   // Overtaken by a newer request, or the card was deleted meanwhile: this answer is old news.
   const stale = () => turns.get(cardId) !== turn || !useRootStore.getState().cards.some((c) => c.id === cardId);
 
@@ -144,7 +154,7 @@ export async function askFor(cardId: string, event?: CardEvent): Promise<void> {
     if (answer.status === 'error') {
       // It did answer, so there's nothing to send again; the last good card stays up.
       const count = (answerFor(cardId).failure?.count ?? 0) + 1;
-      change(cardId, { sending: undefined, unsent: undefined, failure: { text: answer.message ?? 'The server says something went wrong.', at: now, count, asked, waitMs: (answer.refreshAfter ?? 0) * 1000 } });
+      change(cardId, { sending: undefined, unsent: undefined, failure: { text: answer.message ?? 'It says something went wrong.', at: now, count, asked, waitMs: (answer.refreshAfter ?? 0) * 1000 } });
       return;
     }
     change(cardId, { answer, at: now, asked, failure: undefined, sending: undefined, unsent: undefined, done: event ? done + 1 : done });
@@ -158,7 +168,7 @@ export async function askFor(cardId: string, event?: CardEvent): Promise<void> {
     change(cardId, {
       sending: undefined,
       unsent: event ?? answerFor(cardId).unsent,
-      failure: { text: e instanceof Error ? e.message : 'Couldn’t reach the server.', at: Date.now(), count, asked, waitMs: e instanceof AskError ? e.waitMs : 0 },
+      failure: { text: e instanceof Error ? e.message : 'It couldn’t be reached.', at: Date.now(), count, asked, waitMs: e instanceof AskError ? e.waitMs : 0 },
     });
   } finally {
     if (turns.get(cardId) === turn) asking.delete(cardId);

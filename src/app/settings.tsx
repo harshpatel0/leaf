@@ -4,6 +4,7 @@ import * as Application from "expo-application";
 import * as IntentLauncher from "expo-intent-launcher";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
+  AppWindow,
   BellRing,
   EyeOff,
   Home,
@@ -73,6 +74,7 @@ import {
 } from "@/components/settings/DrawerPositionSheet";
 import { HapticsSheet } from "@/components/settings/HapticsSheet";
 import { ConnectionLogSheet } from "@/components/settings/ConnectionLogSheet";
+import { AppCardsSheet } from "@/components/settings/AppCardsSheet";
 import { confirmRemoteCards, confirmRemoteHttp, RemoteCardsSheet } from "@/components/settings/RemoteCardsSheet";
 import { SleepCardsSheet } from "@/components/settings/SleepCardsSheet";
 import { HiddenAppsSheet } from "@/components/settings/HiddenAppsSheet";
@@ -119,7 +121,7 @@ import { useAssistantSheet, useAssistantStore, type PullDownMode } from "@/assis
 import { embeddingState, setEmbeddingModel } from "@/native/assistant";
 import { isWidgetEnabled } from "@/root/registry";
 import { toast } from "@/ui/toast";
-import { useRemoteStore } from "@/external/store";
+import { isTrusted, useRemoteStore } from "@/external/store";
 import { CardSettingsPane } from "@/root/CardFrame";
 import { BlurOverlay, PressableSurface, Surface } from "@/ui/Surface";
 
@@ -145,6 +147,7 @@ type SheetId =
   | "pauseIdle"
   | "sleepCards"
   | "remoteCards"
+  | "appCards"
   | "connectionLog";
 
 /** "manage" is a sub-page of Cards & data, so it isn't in PAGES (the list on the front). */
@@ -425,7 +428,8 @@ export default function SettingsScreen() {
   const disabledCards = useRootStore((state) => state.disabledWidgets.filter((type) => type !== "remote").length);
   const remoteOn = useRemoteStore((state) => state.enabled);
   const remoteHttp = useRemoteStore((state) => state.allowHttp);
-  const remoteServers = useRemoteStore((state) => state.servers.length);
+  const remoteServers = useRemoteStore((state) => state.servers.filter((server) => !server.app).length);
+  const cardApps = useRemoteStore((state) => state.servers.filter((server) => server.app && isTrusted(server.app)).length);
   const assistantOn = useAssistantStore((state) => state.enabled);
   const naasChosen = useAssistantStore((state) => state.naas);
   const assistantSearch = useAssistantStore((state) => state.replaceSearch);
@@ -976,6 +980,15 @@ export default function SettingsScreen() {
             value={disabledCards === 0 ? "All on" : `${disabledCards} off`}
             onPress={() => useRootSheetStore.getState().setCardsOpen(true)}
           />
+          <Row
+            variant="nav"
+            icon={<AppWindow size={18} color={colors.textMuted} />}
+            label="App cards"
+            description="Cards from your other apps. Each one is off until you say you trust it"
+            keywords="app cards external other apps trust permission third party"
+            value={cardApps === 0 ? "None" : `${cardApps} app${cardApps === 1 ? "" : "s"}`}
+            onPress={() => setSheet("appCards")}
+          />
           {remoteOn ? (
             <Row
               variant="nav"
@@ -1204,7 +1217,7 @@ export default function SettingsScreen() {
             onValueChange={(on) => useUiStore.getState().setMessageStrip(on)}
           />
           <Row variant="header" label="What shows up" />
-          {GLANCE_SOURCES.filter((source) => source.id !== "remote" || remoteOn).map((source) => (
+          {GLANCE_SOURCES.filter((source) => source.id !== "remote" || remoteOn || cardApps > 0).map((source) => (
             <Row
               key={source.id}
               variant="toggle"
@@ -1570,6 +1583,7 @@ export default function SettingsScreen() {
         onClose={closeSheet}
       />
       <CardDataSheet visible={sheet === "cardData"} onClose={closeSheet} />
+      <AppCardsSheet visible={sheet === "appCards"} onClose={closeSheet} />
       <RemoteCardsSheet visible={sheet === "remoteCards"} onClose={closeSheet} />
     </SafeAreaView>
   );

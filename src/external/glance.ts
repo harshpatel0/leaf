@@ -4,15 +4,15 @@ import { create } from 'zustand';
 import { PageId } from '@/consts/pages';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
-import { contextOf, refreshIfOld } from '@/external/answers';
+import { contextOf, refreshIfOld, SHORTEST_NEWS_MS } from '@/external/answers';
 import { AskError, askGlance } from '@/external/ask';
 import type { GlanceAnswer, GlanceEntry, GlanceRequest } from '@/external/format';
-import { remoteData, sourceIn, sourceOf, useRemoteStore, type CardServer } from '@/external/store';
+import { isAllowed, isExternal, remoteData, sourceIn, sourceOf, useRemoteStore, type CardServer } from '@/external/store';
 import { toast } from '@/ui/toast';
 import { newId } from '@/utils/newId';
 
 /**
- * What remote cards on Root have for At a Glance, each from its own `/{kind}/ataglance`: a handful of lines, so the card itself
+ * What external cards on Root have for At a Glance, each from its own `/{kind}/ataglance`: a handful of lines, so the card itself
  * isn't asked for just to find out. Asked only while Tiles is showing. Kept for the session only: old news isn't worth a glance.
  */
 interface CardGlance {
@@ -64,6 +64,12 @@ async function ask(cardId: string, event?: GlanceRequest['event']): Promise<void
   }
 }
 
+/** An app says it has something new for a glance. */
+export function markGlanceOutdated(cardId: string): void {
+  const known = useGlanceStore.getState().cards[cardId];
+  if (known) save(cardId, { ...known, next: Math.min(known.next, known.at + SHORTEST_NEWS_MS) });
+}
+
 /** One thing to show, and what can be done with it. */
 export interface RemoteGlance {
   cardId: string;
@@ -91,12 +97,12 @@ export function useRemoteGlance(live: boolean, wanted: boolean, now: number): Re
 
   const sources = useMemo(
     () =>
-      !wanted || !enabled
+      !wanted
         ? []
         : cards.flatMap((card) => {
-            if (card.type !== 'remote' || card.deactivated || remoteData(card).glance === false) return [];
+            if (!isExternal(card) || card.deactivated || remoteData(card).glance === false) return [];
             const { server, info, gap } = sourceIn({ servers, allowHttp }, remoteData(card));
-            return server && info?.glance && !gap ? [{ card, server, info }] : [];
+            return server && info?.glance && !gap && isAllowed(server, enabled) ? [{ card, server, info }] : [];
           }),
     [wanted, enabled, cards, servers, allowHttp],
   );
@@ -108,7 +114,8 @@ export function useRemoteGlance(live: boolean, wanted: boolean, now: number): Re
       // Due, or its settings have changed since.
       if (!last || Date.now() >= last.next || last.asked !== JSON.stringify(contextOf(card, info).settings)) void ask(card.id);
     }
-  }, [live, sources, now]);
+    // `known`: an app with news is due at once.
+  }, [live, sources, now, known]);
 
   return useMemo(() => {
     const out = sources.flatMap(({ card, server }) => {

@@ -570,9 +570,10 @@ function readCard(card: RootCard, intent: string): Reply {
       const rough = fix.accuracy != null && fix.accuracy > 150;
       return reply(intent, def.summary(card), { lines: fix.accuracy != null ? [`Accurate to about ${Math.round(fix.accuracy)} m${rough ? ' - that’s only approximate' : ''}`] : [], ...base, act: rough ? preciseAct() : null });
     }
-    // What a server writes isn't the assistant's to repeat: it only finds the card.
+    // What a server or another app writes isn't the assistant's to repeat: it only finds the card.
     case 'remote':
-      return reply(intent, `${title} is a remote card. Open it to see what it says.`, base);
+    case 'app':
+      return reply(intent, `${title} ${card.type === 'app' ? 'comes from another app' : 'is a remote card'}. Open it to see what it says.`, base);
     default:
       break;
   }
@@ -1011,16 +1012,16 @@ function answerFor(question: string): Reply | null {
   return remoteReply(text, true) ?? answer;
 }
 
-/** A remote server's action. `close`: only like one of its phrases, so it asks and never runs by itself. It says whose it is before it runs, and what comes back is shown as the server's words. */
+/** An external card's action. `close`: only like one of its phrases, so it asks and never runs by itself. It says whose it is before it runs, and what comes back is shown as its words. */
 function remoteReply(text: string, close: boolean): Reply | null {
   const found = remoteActionFor(text, close ? ['close'] : ['exact', 'variation']);
   if (!found) return null;
-  const { action, host, said, run } = found;
+  const { action, from, said, run } = found;
   const waits = close || action.confirm !== null;
   return reply('remote_action', action.confirm ?? (close ? `Did you mean “${said}”?` : action.label), {
     lines: close && action.confirm ? [`I took that as “${said}”.`] : [],
     type: 'remote',
-    source: waits ? `Asks ${host} when you tap` : `Press go · asks ${host}`,
+    source: waits ? `Asks ${from} when you tap` : `Press go · asks ${from}`,
     act: {
       label: action.label,
       doneSay: '',
@@ -1030,9 +1031,9 @@ function remoteReply(text: string, close: boolean): Reply | null {
       run: async () => {
         try {
           const { say, lines } = await run();
-          return { say, lines: [...lines, `From ${host}`] };
+          return { say, lines: [...lines, `From ${from}`] };
         } catch (e) {
-          return { say: 'That didn’t go through.', lines: [e instanceof Error ? e.message : `Couldn’t reach ${host}.`] };
+          return { say: 'That didn’t go through.', lines: [e instanceof Error ? e.message : `Couldn’t reach ${from}.`] };
         }
       },
     },

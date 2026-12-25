@@ -70,6 +70,10 @@ export function routeOf(server: string, kind: string, part?: 'assistant' | 'atag
   return url.href;
 }
 
+/** An app as a source of cards. */
+export const appUrl = (packageName: string) => `app://${packageName}`;
+export const isAppUrl = (url: string) => url.startsWith('app://');
+
 export const isHttp = (url: string) => /^http:/i.test(url);
 
 /** The server's name as it's always shown on its cards, port included when it's an unusual one. */

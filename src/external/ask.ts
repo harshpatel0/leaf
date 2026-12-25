@@ -22,12 +22,15 @@ import {
   type GlanceRequest,
   type RunRequest,
 } from '@/external/format';
-import { addressProblem, hostOf, routeOf } from '@/external/address';
-import { useRemoteStore } from '@/external/store';
+import { addressProblem, hostOf, isAppUrl, routeOf } from '@/external/address';
+import { isTrusted, useRemoteStore, type SourceApp } from '@/external/store';
+import { askApp, copyAppPicture, type AppAnswer } from '@/native/appCards';
 import { withTimeout } from '@/utils/withTimeout';
 
 /**
- * Asking a server for its cards. Expo's own fetch, by name and not the global one: these need its `redirect: 'manual'` (a
+ * Asking a source for its cards: a server over the internet, or an app on the phone (at the end).
+ *
+ * For servers: Expo's own fetch, by name and not the global one: these need its `redirect: 'manual'` (a
  * redirect is never followed, so nothing reaches a server that wasn't added) and an answer read piece by piece (so one that's
  * too big is stopped while it arrives). It isn't seen by the Connection log's wrapper, so each is noted by hand.
  */
@@ -169,7 +172,19 @@ const PURPOSE: Record<LeafRequest['ask'], string> = {
   run: 'Assistant action',
 };
 
-async function ask<T>(url: string, request: LeafRequest, parse: (xml: string) => T): Promise<T> {
+type Route = [kind: string, part?: 'assistant' | 'ataglance'];
+
+/** Asks a source one thing at one of its addresses (none: its own) and reads the answer. */
+async function ask<T>(source: string, route: Route | null, request: LeafRequest, parse: (xml: string) => T): Promise<T> {
+  const xml = isAppUrl(source) ? await askTrustedApp(source, route?.filter(Boolean).join('/') ?? '', request) : await askServer(route ? routeOf(source, ...route) : source, request);
+  try {
+    return parse(xml);
+  } catch (e) {
+    throw new AskError(e instanceof FormatError ? e.message : 'The answer couldn’t be read.');
+  }
+}
+
+async function askServer(url: string, request: LeafRequest): Promise<string> {
   const { bytes } = await guardedFetch({
     url,
     method: 'POST',
@@ -180,11 +195,7 @@ async function ask<T>(url: string, request: LeafRequest, parse: (xml: string) =>
     purpose: PURPOSE[request.ask],
     polled: request.ask === 'render' || request.ask === 'ataglance',
   });
-  try {
-    return parse(new TextDecoder().decode(bytes));
-  } catch (e) {
-    throw new AskError(e instanceof FormatError ? e.message : 'The server’s answer couldn’t be read.');
-  }
+  return new TextDecoder().decode(bytes);
 }
 
 const region = () => Intl.DateTimeFormat().resolvedOptions();
@@ -192,22 +203,22 @@ const hello = () => ({ version: FORMAT_VERSION, locale: region().locale });
 const about = (context: CardContext) => ({ ...hello(), timeZone: region().timeZone, ...context });
 
 /** Which cards a server offers. */
-export const askDescription = (server: string): Promise<Description> => ask(server, { ...hello(), ask: 'describe' }, parseDescription);
+export const askDescription = (server: string): Promise<Description> => ask(server, null, { ...hello(), ask: 'describe' }, parseDescription);
 
 /** One card, as it should look now (or after an event). */
 export const askCard = (server: string, kind: string, context: CardContext, event?: CardRequest['event']): Promise<CardAnswer> =>
-  ask(routeOf(server, kind), { ...about(context), ...(event ? { ask: 'event', event } : { ask: 'render' }) }, parseCard);
+  ask(server, [kind], { ...about(context), ...(event ? { ask: 'event', event } : { ask: 'render' }) }, parseCard);
 
 /** What a card has for At a Glance: its own small answer, so the card isn't asked for just to find out. */
 export const askGlance = (server: string, kind: string, context: CardContext, event?: GlanceRequest['event']): Promise<GlanceAnswer> =>
-  ask(routeOf(server, kind, 'ataglance'), { ...about(context), ...(event ? { ask: 'event', event } : { ask: 'ataglance' }) }, parseGlance);
+  ask(server, [kind, 'ataglance'], { ...about(context), ...(event ? { ask: 'event', event } : { ask: 'ataglance' }) }, parseGlance);
 
 /** The phrases a card answers to. */
-export const askActions = (server: string, kind: string): Promise<AssistantAction[]> => ask(routeOf(server, kind, 'assistant'), { ...hello(), ask: 'actions' }, parseActions);
+export const askActions = (server: string, kind: string): Promise<AssistantAction[]> => ask(server, [kind, 'assistant'], { ...hello(), ask: 'actions' }, parseActions);
 
 /** One of them was said. */
 export const askRun = (server: string, kind: string, context: CardContext, run: Pick<RunRequest, 'id' | 'action' | 'inputs'>): Promise<AssistantReply> =>
-  ask(routeOf(server, kind, 'assistant'), { ...about(context), ask: 'run', ...run }, parseReply);
+  ask(server, [kind, 'assistant'], { ...about(context), ask: 'run', ...run }, parseReply);
 
 const IMAGE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
@@ -238,4 +249,49 @@ export function imageUrl(server: string, src: string): string | null {
   } catch {
     return null;
   }
+}
+
+// ------------------------------------------------------------------ apps
+
+const APP_TIMEOUT_MS = 5_000;
+
+const APP_PROBLEM: Record<Exclude<AppAnswer['state'], 'ok'>, (app: string) => string> = {
+  missing: (app) => `${app} isn’t installed any more, or has stopped offering cards.`,
+  changed: (app) => `${app} isn’t from who made it when you trusted it, so it’s been switched off. Look at it in Settings → Cards & data → App cards.`,
+  refused: (app) => `${app} wouldn’t let Leaf in.`,
+  busy: (app) => `${app} still hasn’t answered. Try again in a moment.`,
+  big: (app) => `${app}’s answer is too big for a card.`,
+  failed: (app) => `${app} didn’t answer.`,
+};
+
+/** The app behind a source, only while it's trusted: every question to an app comes through here. */
+function trustedApp(source: string): { id: string; app: SourceApp } {
+  const server = useRemoteStore.getState().servers.find((s) => s.url === source);
+  if (!server?.app || !isTrusted(server.app)) throw new AskError('That app is switched off in Settings → Cards & data → App cards.');
+  return { id: server.id, app: server.app };
+}
+
+/** An app that hangs can't be hung up on, only no longer waited for. */
+function inTime<T>(answer: Promise<T>, late: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const tooLate = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new AskError(late)), APP_TIMEOUT_MS);
+  });
+  return Promise.race([answer, tooLate]).finally(() => clearTimeout(timer));
+}
+
+async function askTrustedApp(source: string, path: string, request: LeafRequest): Promise<string> {
+  const { id, app } = trustedApp(source);
+  const { state, xml } = await inTime(askApp(app, path, JSON.stringify(request), LIMITS.answerBytes), `${app.label} took too long to answer.`);
+  if (state === 'ok' && xml !== null) return xml;
+  const problem = state === 'ok' ? 'failed' : state;
+  // Someone else's app under the same name: off until it's trusted again.
+  if (problem === 'changed') useRemoteStore.getState().setApp(id, { trustedOn: null });
+  throw new AskError(APP_PROBLEM[problem](app.label));
+}
+
+/** Copies one of an app's own pictures to `file`. */
+export async function copyPicture(source: string, src: string, file: string): Promise<boolean> {
+  const { app } = trustedApp(source);
+  return inTime(copyAppPicture(app, src, file, LIMITS.imageBytes), `${app.label} took too long to answer.`);
 }

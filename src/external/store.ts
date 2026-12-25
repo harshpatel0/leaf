@@ -2,15 +2,28 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 import { useRootStore, type RootCard } from '@/data/rootStore';
-import { persistStorage } from '@/data/storage';
-import { isHttp } from '@/external/address';
+import { mmkvStorage, persistStorage } from '@/data/storage';
+import { hostOf, isHttp } from '@/external/address';
 import type { AssistantAction, CardInfo, Description, SettingValue } from '@/external/format';
 import { newId } from '@/utils/newId';
 
-/** A server of cards you've added. */
+/** For a source that's an app on the phone. */
+export interface SourceApp {
+  packageName: string;
+  /** Its name, as Android gives it. */
+  label: string;
+  /** Who signed the app that was trusted. */
+  certificate: string;
+  /** The phone it was trusted on (`thisPhone`), so trust doesn't come along in a backup. Null: switched off. */
+  trustedOn: string | null;
+}
+
+/** A source of cards you've added: a server, or an app (`app`). */
 export interface CardServer {
   id: string;
+  /** An app's is `app://` and its package. */
   url: string;
+  app?: SourceApp;
   /** What it calls itself. */
   name: string | null;
   /** Every card it offered when last asked. */
@@ -47,7 +60,8 @@ interface RemoteState {
   servers: CardServer[];
   setEnabled: (enabled: boolean) => void;
   setAllowHttp: (allowHttp: boolean) => void;
-  addServer: (server: Pick<CardServer, 'url' | 'on' | 'titles'>, description: Description) => string;
+  addServer: (server: Pick<CardServer, 'url' | 'on' | 'titles' | 'app'>, description: Description) => string;
+  setApp: (id: string, app: Partial<SourceApp>) => void;
   /** What it offers now; kinds that are gone stay switched on, in case they come back. */
   redescribe: (id: string, description: Description) => void;
   setActions: (id: string, kind: string, actions: AssistantAction[]) => void;
@@ -77,6 +91,7 @@ export const useRemoteStore = create<RemoteState>()(
       },
       redescribe: (id, description) => set((state) => ({ servers: patch(state.servers, id, () => ({ ...description, describedAt: Date.now() })) })),
       setActions: (id, kind, actions) => set((state) => ({ servers: patch(state.servers, id, (server) => ({ actions: { ...server.actions, [kind]: actions } })) })),
+      setApp: (id, app) => set((state) => ({ servers: patch(state.servers, id, (server) => (server.app ? { app: { ...server.app, ...app } } : {})) })),
       setKindOn: (id, kind, on) =>
         set((state) => ({ servers: patch(state.servers, id, (server) => ({ on: on ? [...server.on.filter((k) => k !== kind), kind] : server.on.filter((k) => k !== kind) })) })),
       removeServer: (id) => set((state) => ({ servers: state.servers.filter((server) => server.id !== id) })),
@@ -96,7 +111,7 @@ export const useRemoteStore = create<RemoteState>()(
 );
 
 /** Why a remote card can't be asked for, whatever its server says. */
-export type RemoteGap = 'no-server' | 'no-kind' | 'off' | 'http';
+export type RemoteGap = 'no-server' | 'no-kind' | 'off' | 'http' | 'untrusted';
 
 export interface RemoteSource {
   server: CardServer | null;
@@ -104,10 +119,34 @@ export interface RemoteSource {
   gap: RemoteGap | null;
 }
 
+const PHONE_KEY = 'remote.phone';
+let phone: string | null = null;
+
+/** A random name for this phone's Leaf. It's never sent anywhere, and (not starting with `canopy.`) isn't in backups. */
+export function thisPhone(): string {
+  phone ??= mmkvStorage.getItem(PHONE_KEY) as string | null;
+  if (!phone) {
+    phone = `${newId()}${newId()}`;
+    void mmkvStorage.setItem(PHONE_KEY, phone);
+  }
+  return phone;
+}
+
+export const isTrusted = (app: SourceApp): boolean => app.trustedOn !== null && app.trustedOn === thisPhone();
+
+/** Whether a source may be asked at all: apps you trust, and servers while Remote cards is on. */
+export const isAllowed = (server: CardServer, remoteOn: boolean): boolean => (server.app ? isTrusted(server.app) : remoteOn);
+
+/** Where a card comes from, as it's always shown: the app's name, or the server's. */
+export const sourceName = (server: CardServer): string => server.app?.label ?? hostOf(server.url);
+
+/** A card from outside Leaf: from a server (`remote`) or an app (`app`). */
+export const isExternal = (card: RootCard): boolean => card.type === 'remote' || card.type === 'app';
+
 export function sourceIn({ servers, allowHttp }: Pick<RemoteState, 'servers' | 'allowHttp'>, data: RemoteCardData): RemoteSource {
   const server = servers.find((s) => s.id === data.server) ?? null;
   const info = server?.cards.find((c) => c.kind === data.kind) ?? null;
-  const gap = !server ? 'no-server' : !info ? 'no-kind' : !server.on.includes(info.kind) ? 'off' : isHttp(server.url) && !allowHttp ? 'http' : null;
+  const gap = !server ? 'no-server' : server.app && !isTrusted(server.app) ? 'untrusted' : !info ? 'no-kind' : !server.on.includes(info.kind) ? 'off' : isHttp(server.url) && !allowHttp ? 'http' : null;
   return { server, info, gap };
 }
 
