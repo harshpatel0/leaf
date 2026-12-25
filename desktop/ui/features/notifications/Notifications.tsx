@@ -5,6 +5,7 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { DeskNotification } from '@/desk/format';
 import { useColors } from '@/hooks/useColors';
 import { useNoMessages } from '@/hooks/useNoMessages';
+import { oneOfEach } from '@/utils/oneOfEach';
 
 import { Button } from '../../parts/Button';
 import { Field } from '../../parts/Field';
@@ -72,7 +73,7 @@ function Item({ notification: n }: { notification: DeskNotification }) {
       {n.canReply ? <Field value={reply} onChange={setReply} onEnter={send} placeholder="Reply" label={`Reply to ${n.title || n.app}`} /> : null}
       <View style={styles.row}>
         {reply.trim() ? <Button label="Send" main onPress={send} /> : null}
-        {n.actions.map((a) => <Button key={a.index} label={a.title} onPress={() => answer({ t: 'answer', key: n.key, do: 'action', index: a.index })} />)}
+        {oneOfEach(n.actions).map((a) => <Button key={a.index} label={a.title} onPress={() => answer({ t: 'answer', key: n.key, do: 'action', index: a.index })} />)}
       </View>
     </View>
   );

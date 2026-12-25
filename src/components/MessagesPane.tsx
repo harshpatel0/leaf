@@ -24,6 +24,7 @@ import { chatPicture, invokeNotificationAction, openNotification, replyToNotific
 import { BlurActiveContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
 import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
+import { oneOfEach } from '@/utils/oneOfEach';
 
 /** Same spring as a card expanding (CardFrame's BODY_SPRING). */
 const SPRING = { duration: 540, dampingRatio: 0.9 };
@@ -476,8 +477,7 @@ const ChatCard = memo(function ChatCard({ chat }: { chat: NativeMessageNotificat
 
             {chat.actions.length > 0 ? (
               <View style={styles.actions}>
-                {/* WhatsApp lists "Mark as read" twice: show each title once. */}
-                {chat.actions.filter((a, i, all) => all.findIndex((o) => o.title === a.title) === i).map((a) => (
+                {oneOfEach(chat.actions).map((a) => (
                   <PressableSurface
                     key={a.index}
                     material="inset"

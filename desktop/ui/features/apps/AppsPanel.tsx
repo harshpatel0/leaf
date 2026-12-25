@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 
 import { openPage } from '../../pages';
 import { Field } from '../../parts/Field';
@@ -8,7 +7,7 @@ import { Panel } from '../../parts/Panel';
 import { Faint } from '../../parts/Words';
 
 import { find, openApp, refresh, useApps, useThose } from './store';
-import { GroupTile, Inside, Pinned, Tiles, type Group } from './Tiles';
+import { Grid, GroupTile, Inside, Pinned, Tiles, type Group } from './Tiles';
 
 const MOST_FOUND = 12;
 
@@ -27,7 +26,7 @@ export function AppsPanel() {
     <Panel title="Apps" action={<Link label="All apps" onPress={() => openPage('apps')} />}>
       <Field value={search} onChange={setSearch} onEnter={() => found[0] && openApp(found[0])} placeholder="Search your apps" label="Search your apps" />
       {wanted && found.length === 0 ? <Faint>No app by that name.</Faint> : null}
-      <View style={styles.tiles}>
+      <Grid>
         {wanted ? (
           <Tiles apps={found.slice(0, MOST_FOUND)} />
         ) : none ? (
@@ -38,10 +37,8 @@ export function AppsPanel() {
             {has.drawers.map((drawer) => <GroupTile key={drawer.id} of={drawer} those={those} onPress={() => setOpen(drawer)} />)}
           </>
         )}
-      </View>
+      </Grid>
       <Inside of={open} those={those} onClose={() => setOpen(null)} />
     </Panel>
   );
 }
-
-const styles = StyleSheet.create({ tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 } });

@@ -1,4 +1,5 @@
 import { AppWindow, MonitorSmartphone, Smartphone } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { DeskApp, DeskApps } from '@/desk/format';
@@ -29,6 +30,11 @@ function appMenu(event: Mouse, app: DeskApp) {
         ]),
     ...(may('edit') ? [{ label: 'Open on the phone itself', Icon: Smartphone, onPress: () => openApp(app, 'phone') }] : []),
   ]);
+}
+
+/** Where they go: as many columns as fit, sharing the width evenly. */
+export function Grid({ children }: { children: ReactNode }) {
+  return <View style={styles.grid}>{children}</View>;
 }
 
 export function Tiles({ apps, onOpen }: { apps: DeskApp[]; onOpen?: () => void }) {
@@ -64,12 +70,15 @@ export function Pinned({ items, those, onFolder }: { items: DeskApps['pinned']; 
 export function Inside({ of, those, onClose }: { of: Group | null; those: Those; onClose: () => void }) {
   return (
     <Sheet visible={of !== null} onClose={onClose} title={of?.name}>
-      <View style={styles.tiles}>{of ? <Tiles apps={those(of.apps)} onOpen={onClose} /> : null}</View>
+      <View style={styles.inside}>
+        <Grid>{of ? <Tiles apps={those(of.apps)} onOpen={onClose} /> : null}</Grid>
+      </View>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))', justifyItems: 'center', gap: 4 } as object,
+  inside: { paddingHorizontal: 14 },
   several: { width: 48, height: 48, flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignContent: 'center', justifyContent: 'center' },
 });

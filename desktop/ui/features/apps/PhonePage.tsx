@@ -13,7 +13,7 @@ import { Faint, Problem } from '../../parts/Words';
 import { Launch } from '../screen/Launch';
 
 import { find, openApp, refresh, useApps, useThose } from './store';
-import { Inside, Pinned, Tiles, type Group } from './Tiles';
+import { Grid, Inside, Pinned, Tiles, type Group } from './Tiles';
 
 /** Your phone in a window, and all its apps: from A to Z, or only what's pinned or in one of your drawers. */
 export function PhonePage() {
@@ -51,10 +51,11 @@ function Apps({ has }: { has: DeskApps }) {
   const [open, setOpen] = useState<Group | null>(null);
   const { wanted, found } = find(has.apps, search);
   const drawer = has.drawers.find(({ id }) => `drawer ${id}` === only);
+  const nothing = wanted !== '' && found.length === 0;
   const pinned = only === PINNED && has.pinned.length > 0;
 
   let shown: ReactNode = <Tiles apps={has.apps} />;
-  if (wanted) shown = found.length > 0 ? <Tiles apps={found} /> : <Faint>No app by that name.</Faint>;
+  if (wanted) shown = <Tiles apps={found} />;
   else if (pinned) shown = <Pinned items={has.pinned} those={those} onFolder={setOpen} />;
   else if (drawer) shown = <Tiles apps={those(drawer.apps)} />;
 
@@ -73,7 +74,7 @@ function Apps({ has }: { has: DeskApps }) {
           <Chip key={id} label={name} Icon={(DRAWER_ICONS as Record<string, LucideIcon | undefined>)[icon]} on={!wanted && drawer?.id === id} onPress={pick(`drawer ${id}`)} />
         ))}
       </View>
-      <Plate style={styles.tiles}>{shown}</Plate>
+      <Plate style={styles.tiles}>{nothing ? <Faint>No app by that name.</Faint> : <Grid>{shown}</Grid>}</Plate>
       <Inside of={open} those={those} onClose={() => setOpen(null)} />
     </>
   );
@@ -83,5 +84,5 @@ const styles = StyleSheet.create({
   all: { width: '100%', maxWidth: 1060, alignSelf: 'center', gap: 14, paddingBottom: 12 },
   none: { padding: 24, gap: 14, alignItems: 'center' },
   pick: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  tiles: { padding: 14, flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  tiles: { padding: 14 },
 });
