@@ -20,6 +20,7 @@ import { Trouble } from '../../parts/Trouble';
 import { Viewer } from '../../parts/Viewer';
 import { Faint } from '../../parts/Words';
 import { usePrefs, type Prefs } from '../../link/prefs';
+import { FreeSpace } from '../status';
 import { dragging, dropOn, useDrag, type Load } from '../transfers/drag';
 import { take, WAYS, waysToTake } from '../transfers/take';
 
@@ -180,6 +181,7 @@ export function Files() {
           <View style={styles.fill}>
             <Faint>{picked.length > 0 ? `${picked.length} selected${size > 0 ? ` · ${sizeText(size)}` : ''}` : items ? `${list.length} ${list.length === 1 ? 'item' : 'items'}${wide ? ' · Drop files here to send them to your phone' : ''}` : ''}</Faint>
           </View>
+          <FreeSpace />
           {picked.some((item) => !item.folder) ? <Button label={WAYS[taking].label} main onPress={() => bring(picked)} /> : null}
         </View>
       </Plate>

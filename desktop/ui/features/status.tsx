@@ -24,6 +24,7 @@ import { useColors } from '@/hooks/useColors';
 import type { WindowFeature } from '../link/feature';
 import { hint } from '../parts/mouse';
 import { TitleText } from '../parts/TitleText';
+import { Faint } from '../parts/Words';
 
 const useStatus = create<{ status: DeskPhoneStatus | null }>()(() => ({ status: null }));
 
@@ -74,8 +75,6 @@ function statsOf(status: DeskPhoneStatus): Stat[] {
   if (status.doNotDisturb) stats.push({ Icon: Moon, label: 'Do Not Disturb is on' });
   else if (status.ringer === 'vibrate') stats.push({ Icon: Vibrate, label: 'On vibrate' });
   else if (status.ringer === 'silent') stats.push({ Icon: BellOff, label: 'On silent' });
-  const free = Math.round(status.freeGb);
-  stats.push({ Icon: HardDrive, text: `${free} GB`, label: `${free} GB of storage free`, look: free < 2 ? 'bad' : undefined });
   return stats;
 }
 
@@ -96,6 +95,21 @@ function Status() {
   );
 }
 
+/** Room left on the phone, for the pages it matters on. */
+export function FreeSpace() {
+  const { status } = useStatus();
+  const colors = useColors();
+  if (!status) return null;
+  const free = Math.round(status.freeGb);
+  const label = `${free} GB of storage free on your phone`;
+  return (
+    <View {...hint(label)} accessible accessibilityLabel={label} style={styles.free}>
+      <HardDrive size={15} color={free < 2 ? colors.danger : colors.textMuted} />
+      <Faint>{`${free} GB free`}</Faint>
+    </View>
+  );
+}
+
 /** Battery, network and so on. */
 export const status: WindowFeature = {
   name: 'status',
@@ -106,5 +120,6 @@ export const status: WindowFeature = {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1, minWidth: 0 },
+  free: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   stat: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, flexShrink: 1, minWidth: 0 },
 });

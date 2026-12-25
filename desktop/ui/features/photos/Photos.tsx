@@ -16,6 +16,7 @@ import { Still } from '../../parts/Still';
 import { Trouble } from '../../parts/Trouble';
 import { Viewer } from '../../parts/Viewer';
 import { Faint, Title } from '../../parts/Words';
+import { FreeSpace } from '../status';
 import { dropOn, useDrag } from '../transfers/drag';
 import { waysToTake } from '../transfers/take';
 
@@ -58,6 +59,7 @@ export function Photos() {
           <View style={styles.fill}>
             <Title>{name}</Title>
           </View>
+          <FreeSpace />
           <IconButton Icon={RefreshCw} label="Refresh" onPress={() => void refresh()} />
         </View>
         <Slide short id={album ?? ''} at={albums.findIndex((a) => a.id === album)}>
