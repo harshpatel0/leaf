@@ -48,4 +48,4 @@ export function RecentPhotos() {
   );
 }
 
-const styles = StyleSheet.create({ grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2%', rowGap: 6 } as object });
+const styles = StyleSheet.create({ grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2%', rowGap: 8 } as object });

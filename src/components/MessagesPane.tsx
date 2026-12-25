@@ -14,6 +14,7 @@ import { dismissGlance, glanceSig, useDismissed } from '@/glance/dismissed';
 import { useGlanceItems } from '@/glance/useGlanceItems';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useNoMessages } from '@/hooks/useNoMessages';
 import { useNow } from '@/hooks/useNow';
 import { useOnResume } from '@/hooks/usePageResume';
 import { LiveFullBody, MediaBackdropFill, MediaFullBody, RideFullBody, useMediaBackdrop } from '@/components/pinned/GlanceStrip';
@@ -27,33 +28,6 @@ import { haptics } from '@/utils/haptics';
 /** Same spring as a card expanding (CardFrame's BODY_SPRING). */
 const SPRING = { duration: 540, dampingRatio: 0.9 };
 const COMMIT_PX = 110;
-
-/** Shown when there's nothing to read; one is picked each time the pane opens. */
-const NO_MESSAGES = [
-  'Nobody’s talking to you. Enjoy it.',
-  'Inbox zero, but make it social.',
-  'Not a peep.',
-  'All quiet on the group chat front.',
-  'Your phone is being suspiciously peaceful.',
-  'Nobody needs you right now. Rare. Treasure it.',
-  'Zero messages. The group chat must be asleep.',
-  'No one’s replying because no one’s asking. Bliss.',
-  'Even the spam is taking a break.',
-  'Nobody is typing...',
-  'Is your phone working?',
-  'You’ve replied to everyone. Terrifyingly efficient.',
-  'Nothing to answer, nobody to ignore.',
-  'No messages. Plausible deniability is intact.',
-  'Nothing new. Check back when someone remembers you exist.',
-  'No messages. Maybe stop using Excel as a messaging app and try an actual one.',
-  '“You’ve got mail,” said no one. Not today.',
-];
-
-/** Only when Settings allows: these poke at you a little. */
-const CHEEKY_NO_MESSAGES = [
-  'No messages. Either you’re very chill or very unpopular. We won’t say which.',
-  'Your friends are busy living, apparently.',
-];
 
 /** The veil's lit edge and the soft feather under it (as Leaf Assistant's pull-down). */
 const GLOW_HEIGHT = 56;
@@ -246,8 +220,7 @@ function PaneBody() {
   const fonts = useFontFamily();
   const insets = useSafeAreaInsets();
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
-  const cheeky = useUiStore((state) => state.cheekyEmpty);
-  const [roll] = useState(() => Math.random());
+  const quip = useNoMessages();
   // Chats as full cards, the rest of At a Glance as small ones, all by time with the newest at the bottom.
   const dismissed = useDismissed((s) => s.sigs);
   const glance = useGlanceItems(true).filter((g) => !dismissed.includes(glanceSig(g)));
@@ -260,8 +233,6 @@ function PaneBody() {
     ];
     return rows.sort((a, b) => a.time - b.time);
   }, [chats, glance, now]);
-  const pool = cheeky ? [...NO_MESSAGES, ...CHEEKY_NO_MESSAGES] : NO_MESSAGES;
-  const quip = pool[Math.floor(roll * pool.length)];
   return (
     <View style={[styles.pane, { paddingTop: insets.top + 8 }]}>
       <Text style={[styles.heading, { color: colors.onPage, fontFamily: fonts.heavy }]} numberOfLines={1}>

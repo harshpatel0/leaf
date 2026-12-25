@@ -4,6 +4,7 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import type { DeskNotification } from '@/desk/format';
 import { useColors } from '@/hooks/useColors';
+import { useNoMessages } from '@/hooks/useNoMessages';
 
 import { Button } from '../../parts/Button';
 import { Field } from '../../parts/Field';
@@ -28,10 +29,15 @@ export function Notifications() {
   if (few && list.length === 0) return null;
   return (
     <Panel title="Notifications" action={few && list.length > FEW ? <Link label={all ? 'Show fewer' : `Show all ${list.length}`} onPress={() => setAll(!all)} /> : null}>
-      {list.length === 0 ? <Faint>Nothing new.</Faint> : null}
+      {list.length === 0 ? <Nothing /> : null}
       {(few && !all ? list.slice(0, FEW) : list).map((n) => <Item key={n.key} notification={n} />)}
     </Panel>
   );
+}
+
+/** Another line each time it's emptied. */
+function Nothing() {
+  return <Faint>{useNoMessages()}</Faint>;
 }
 
 function Item({ notification: n }: { notification: DeskNotification }) {
@@ -73,7 +79,7 @@ function Item({ notification: n }: { notification: DeskNotification }) {
 }
 
 const styles = StyleSheet.create({
-  item: { gap: 5, borderTopWidth: 1, paddingTop: 8 },
+  item: { gap: 7, borderTopWidth: 1, paddingTop: 12 },
   top: { flexDirection: 'row', alignItems: 'center' },
   fill: { flex: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },

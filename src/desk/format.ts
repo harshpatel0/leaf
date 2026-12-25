@@ -60,6 +60,8 @@ export interface DeskLook {
   /** Frosted surfaces, over the picture behind everything. */
   blurEnabled: boolean;
   compactCards: boolean;
+  /** The cheekier lines for when there are no messages. Not from an older Leaf. */
+  cheekyEmpty?: boolean;
   /** The picture Leaf has behind everything, to ask for with `image`. Another picture has another address. Null: none, or none it can share. */
   wallpaper: string | null;
 }

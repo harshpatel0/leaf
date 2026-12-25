@@ -21,6 +21,7 @@ import { Chip } from '../../parts/Chip';
 import { Guarded } from '../../parts/Guarded';
 import { Glide } from '../../parts/Moving';
 import { Plate } from '../../parts/Plate';
+import { useSpacing } from '../../parts/widths';
 import { TitleText } from '../../parts/TitleText';
 import { Faint, Title } from '../../parts/Words';
 
@@ -37,6 +38,7 @@ export function Cards() {
   const off = useRootStore((state) => state.disabledWidgets);
   const folded = useRootStore((state) => state.foldedGroups);
   const settingsFor = usePairStore((state) => state.settingsFor);
+  const spacing = useSpacing();
   useFocus();
 
   const known = useMemo(() => new Map(list.map((card) => [card.id, card])), [list]);
@@ -77,7 +79,7 @@ export function Cards() {
         {here && mayEdit ? <Chip Icon={Plus} label="Add a card" onPress={() => useRootSheetStore.getState().setAddWidgetOpen(true)} /> : null}
       </View>
       {clashes.map(({ card, title }) => <Clash key={card} card={card} title={title} />)}
-      <Glide>
+      <Glide style={{ gap: spacing.cards }}>
         {expandForSettings(items, settingsFor).map((item) => {
           switch (item.kind) {
             case 'header':

@@ -44,4 +44,4 @@ export function AppsPanel() {
   );
 }
 
-const styles = StyleSheet.create({ tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 2 } });
+const styles = StyleSheet.create({ tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 } });

@@ -8,7 +8,7 @@ import { Guarded } from './parts/Guarded';
 import { Locked } from './parts/Locked';
 import { Glide } from './parts/Moving';
 import { Plate } from './parts/Plate';
-import { NARROW } from './parts/widths';
+import { NARROW, useSpacing } from './parts/widths';
 
 /** What the features given have for the first page, at the places asked for: only what this phone allows, and can be had right now. */
 export function usePanels(features: WindowFeature[]): (...places: Place[]) => ReactNode[] {
@@ -27,10 +27,11 @@ export function usePanels(features: WindowFeature[]): (...places: Place[]) => Re
 }
 
 export function Column({ style, children }: { style: object; children: ReactNode }) {
-  return <ScrollView style={style} showsVerticalScrollIndicator={false}><Glide style={styles.column}>{children}</Glide></ScrollView>;
+  const { side, between } = useSpacing();
+  return <ScrollView style={style} showsVerticalScrollIndicator={false}><Glide style={[styles.column, { paddingHorizontal: side, gap: between }]}>{children}</Glide></ScrollView>;
 }
 
 const styles = StyleSheet.create({
   locked: { padding: 20, gap: 12 },
-  column: { paddingHorizontal: 8, paddingTop: 4, paddingBottom: 24, gap: 12 },
+  column: { paddingTop: 6, paddingBottom: 28 },
 });

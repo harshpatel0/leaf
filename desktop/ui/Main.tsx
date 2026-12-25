@@ -113,8 +113,8 @@ const styles = StyleSheet.create({
   page: { flex: 1, minHeight: 0, paddingHorizontal: 12, paddingBottom: 12 },
   middle: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   box: { width: '100%', maxWidth: 520, padding: 24 },
-  columns: { flex: 1, minHeight: 0, flexDirection: 'row', justifyContent: 'center' },
-  side: { flex: 1, maxWidth: 380 },
-  cards: { flex: 1.5, maxWidth: 620 },
+  columns: { flex: 1, minHeight: 0, flexDirection: 'row', justifyContent: 'center', paddingHorizontal: 8 },
+  side: { flex: 1, maxWidth: 410 },
+  cards: { flex: 1.5, maxWidth: 660 },
   away: { padding: 20, gap: 12 },
 });

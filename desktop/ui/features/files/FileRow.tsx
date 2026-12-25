@@ -32,8 +32,8 @@ export function FileRow({ file }: { file: Placed }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 8, paddingVertical: 6 },
-  fill: { flex: 1, minWidth: 0 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 8, paddingVertical: 8 },
+  fill: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontSize: 14 },
   detail: { fontSize: 12 },
 });
