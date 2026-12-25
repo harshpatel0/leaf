@@ -29,7 +29,10 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 /// Before trying a phone that didn't answer to us again at the same place.
 const TRY_AGAIN: Duration = Duration::from_secs(20);
 const PING_EVERY: Duration = Duration::from_secs(20);
-const SILENCE: Duration = Duration::from_secs(60);
+/// Two pings without a word, and it has gone: turning WiFi off says nothing. The sooner that's noticed, the sooner Bluetooth takes over.
+const SILENCE: Duration = Duration::from_secs(35);
+/// Over Bluetooth, where one long message can take a while. Hanging up is something Bluetooth does say. Also for sending, either way.
+const SLOW_SILENCE: Duration = Duration::from_secs(60);
 /// For a phone to answer a question.
 const ANSWER_WITHIN: Duration = Duration::from_secs(30);
 
@@ -341,7 +344,7 @@ async fn pair(shared: &Shared, place: SocketAddr) -> io::Result<(Channel, Phone)
         Heard::Message(message) if message["t"] == "paired" => {}
         _ => return Err(bad("not paired")),
     }
-    let phone = Phone { id: id_of(&key), name: tidy_name(&said), key, nearby: false };
+    let phone = Phone { id: id_of(&key), name: tidy_name(&said), key };
     lock(&shared.phones).put(phone.clone())?;
     let _ = shared.events.send(DeskEvent::Paired { phone: phone.id.clone(), name: phone.name.clone() });
     Ok((channel, phone))
@@ -373,17 +376,18 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
         let _ = shared.events.send(DeskEvent::Connected { phone: phone.id.clone(), name: phone.name.clone() });
     }
 
+    let silence = if fast { SILENCE } else { SLOW_SILENCE };
     let mut ping = tokio::time::interval(PING_EVERY);
     let mut heard = Instant::now();
     loop {
         tokio::select! {
             message = outgoing.recv() => match message {
-                Some(Out::Message(message)) => if !matches!(timeout(SILENCE, channel.send(&message)).await, Ok(Ok(()))) { break },
-                Some(Out::Piece(id, bytes)) => if !matches!(timeout(SILENCE, channel.send_piece(id, &bytes)).await, Ok(Ok(()))) { break },
+                Some(Out::Message(message)) => if !matches!(timeout(SLOW_SILENCE, channel.send(&message)).await, Ok(Ok(()))) { break },
+                Some(Out::Piece(id, bytes)) => if !matches!(timeout(SLOW_SILENCE, channel.send_piece(id, &bytes)).await, Ok(Ok(()))) { break },
                 None => break,
             },
             _ = ping.tick() => {
-                if heard.elapsed() > SILENCE || !matches!(timeout(SILENCE, channel.send(&json!({ "t": "ping" }))).await, Ok(Ok(()))) { break }
+                if heard.elapsed() > silence || !matches!(timeout(silence, channel.send(&json!({ "t": "ping" }))).await, Ok(Ok(()))) { break }
             }
             message = channel.receive() => {
                 let Ok(message) = message else { break };
@@ -399,17 +403,13 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                     continue;
                 }
                 match message["t"].as_str() {
-                    None | Some("pong") => {}
+                    // It says whether Bluetooth is on for it, which may have changed by the time that matters.
+                    None | Some("pong" | "nearby") => {}
                     _ if shared.transfers.heard(&phone.id, &message) => {}
                     Some("unpair") => {
                         let _ = lock(&shared.phones).remove(&phone.id);
                         let _ = shared.events.send(DeskEvent::Unpaired { phone: phone.id.clone() });
                         break;
-                    }
-                    // Whether it can be reached over Bluetooth from now on.
-                    Some("nearby") => {
-                        let _ = lock(&shared.phones).set_nearby(&phone.id, message["on"] == true);
-                        shared.nearby.notify_one();
                     }
                     // Where to find it on the network.
                     Some("wifi") => {

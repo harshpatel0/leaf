@@ -1,5 +1,5 @@
 //! Reaching a phone over Bluetooth, for small things while there's no WiFi between you. The phone says it's nearby and this listens,
-//! but only while a paired phone that does so isn't connected. The other half is DeskNearby.kt in modules/desk-module.
+//! but only while a paired phone isn't connected. The other half is DeskNearby.kt in modules/desk-module.
 
 use std::{
     collections::HashMap,
@@ -60,11 +60,11 @@ fn is_from(phone: &[u8], said: &[u8]) -> bool {
     (now.saturating_sub(TAGS_BACK)..=now + TAGS_AHEAD).any(|quarter| tag(phone, quarter) == said)
 }
 
-/// Phones that can be reached this way and aren't connected.
+/// Phones that aren't connected. Whether any of them does this it can't tell: you may switch it on only once there's no WiFi to say so over.
 fn wanted(shared: &Shared) -> Vec<Phone> {
     let phones = lock(&shared.phones);
     let links = lock(&shared.links);
-    phones.list.iter().filter(|p| p.nearby && !links.contains_key(&p.id)).cloned().collect()
+    phones.list.iter().filter(|p| !links.contains_key(&p.id)).cloned().collect()
 }
 
 /// For as long as LeafDesk runs. No Bluetooth, or none that works, only means there's never anyone there.

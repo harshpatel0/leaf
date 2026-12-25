@@ -42,9 +42,6 @@ pub struct Phone {
     pub name: String,
     #[serde(with = "hex")]
     pub key: Vec<u8>,
-    /// It has said it can be reached over Bluetooth.
-    #[serde(default)]
-    pub nearby: bool,
 }
 
 /// The paired phones, in one file.
@@ -69,14 +66,6 @@ impl Phones {
     pub fn put(&mut self, phone: Phone) -> io::Result<()> {
         self.list.retain(|p| p.id != phone.id);
         self.list.push(phone);
-        self.write()
-    }
-
-    pub fn set_nearby(&mut self, id: &str, on: bool) -> io::Result<()> {
-        match self.list.iter_mut().find(|p| p.id == id) {
-            Some(phone) if phone.nearby != on => phone.nearby = on,
-            _ => return Ok(()),
-        }
         self.write()
     }
 
