@@ -10,7 +10,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** What a computer has to be allowed for each. */
 private const val PHOTOS = "photos"
@@ -20,6 +22,8 @@ private const val ORGANISE = "organise"
 /** Of a video at a time. LeafDesk asks for no more (scheme.rs). */
 private const val PART = 1024 * 1024
 private const val RECENT = 40
+/** For Android to list a new photo. */
+private const val LISTED_S = 5L
 
 /** Of a picture over Bluetooth, in base64: an app's icon, not a wallpaper. */
 private const val SLOW_MOST = 40_000
@@ -55,6 +59,7 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
     "folder" to { asked -> allow(FILES); folder.list(asked.optString("path")) },
     "recent" to { _ -> allow(FILES); recent() },
     "change" to { asked -> allow(ORGANISE); allow(FILES); change(asked) },
+    "addToAlbum" to { asked -> allow(ORGANISE); allow(PHOTOS); addToAlbum(asked) },
     "part" to { asked -> part(asked) },
     // Leaf's own, so not a matter of files: see DeskPictures.
     "image" to { asked -> pictures.read(asked.optString("uri")).also { if (it.optString("data").length > SLOW_MOST) hurry() } },
@@ -80,6 +85,20 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
       "delete" -> folder.delete(paths).let { emptyList<String>() }
       else -> throw DeskRefusal("Update Leaf to do that")
     })
+  }
+
+  /** Gives how many it copied. Those in the album already are left alone. */
+  private fun addToAlbum(asked: JSONObject): Int {
+    val given = asked.getJSONArray("photos")
+    val album = photos.folderOf(asked.getString("album"))
+    val files = List(given.length()) { photos.fileOf(given.getString(it)) }.filter { it.parentFile != album }
+    if (files.isEmpty()) return 0
+    val made = folder.copy(files.map(folder::pathTo), folder.pathTo(album))
+    // Until Android has listed them, the album doesn't have them.
+    val listed = CountDownLatch(made.size)
+    MediaScannerConnection.scanFile(context, made.map { folder.seek(it).path }.toTypedArray(), null) { _, _ -> listed.countDown() }
+    listed.await(LISTED_S, TimeUnit.SECONDS)
+    return made.size
   }
 
   /** Part of a video or sound, for playing it from here. */

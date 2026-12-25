@@ -170,6 +170,14 @@ From the computer:
 
 LeafDesk asks for it (`glance`) once a minute, and when something changes, but only while a window that shows it can be seen. The phone puts it together then, from the same sources as on Tiles and with what you've switched off left out (`src/desk/features/readGlance.ts`). It asks nothing of the internet for this. Messages, missed calls, parcels and other apps aren't in it, since LeafDesk has those as notifications. Codes, live notifications and what's playing need the `notifications` permission. Dismissing one, which needs `edit`, takes it off the phone's too.
 
+### Dragging photos and files
+
+`ui/features/transfers/drag.ts` does all of it, for anything of the phone's: what's dragged says what it is (`Load`), and what letting go over a place in LeafDesk does.
+
+- **Out of the window**, the file is brought to Downloads/LeafDesk/Copied, then the system takes over the drag (`drag_files`, with the `drag` crate), so any app can have it. It's asked for once the mouse has left the window, so a big one has to be held until it's here. Dropping it back on LeafDesk does nothing.
+- **Onto an album**, a photo is copied there (`addToAlbum`), as an album is only a folder. It needs `organise` as well as `photos`.
+- **Onto a folder**, files and folders are moved, or copied with Ctrl held (`change`).
+
 ### Apps
 
 `apps` gives your apps with their names and icons, your pinned tiles and folders, and the drawers on Tiles, for any paired computer. Apps you've hidden aren't in it, nor are shortcuts. LeafDesk asks when it shows them and when the phone says `apps` changed, and keeps none of it. Icons are asked for with `image`, though not over Bluetooth, where there'd be too many. An app opens on the phone's screen or the desktop view, by scrcpy, or on the phone itself with `openApp`, which needs `edit` and is the only way for a web app. The Phone page (`ui/features/apps/PhonePage.tsx`) has all of them, with your pinned tiles and drawers to narrow them down, and a button each for the phone and desktop views. The first page has the pinned ones, except in a narrow window.

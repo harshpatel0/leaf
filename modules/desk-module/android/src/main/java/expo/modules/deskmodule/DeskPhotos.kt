@@ -111,6 +111,19 @@ class DeskPhotos(private val context: Context) {
     } ?: throw DeskRefusal(GONE)
   }
 
+  /** Where one is kept. */
+  @Suppress("DEPRECATION")
+  private fun placeOf(from: Uri, where: String?, values: Array<String>?): File? {
+    val path = MediaStore.MediaColumns.DATA
+    return context.contentResolver.query(from, arrayOf(path), where, values, null)?.use { row -> if (row.moveToFirst()) row.getString(0)?.let(::File) else null }
+  }
+
+  fun fileOf(id: String): File = placeOf(find(id).uri, null, null)?.canonicalFile ?: throw DeskRefusal(GONE)
+
+  /** An album is the folder its photos are in. */
+  fun folderOf(album: String): File =
+    placeOf(files, "$KINDS AND ${MediaStore.Images.ImageColumns.BUCKET_ID} = ?", arrayOf(album))?.canonicalFile?.parentFile ?: throw DeskRefusal("That album is no longer on your phone")
+
   /** A small copy, or a still from a video, as a JPEG in base64: no wider or taller than `size`. */
   fun picture(id: String, size: Int): String {
     val found = find(id)

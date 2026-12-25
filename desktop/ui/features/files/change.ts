@@ -5,6 +5,8 @@ import type { DeskChangeFiles } from '@/desk/format';
 import { ask, may, tell } from '../../link/link';
 import { askYou } from '../../parts/Asking';
 import { askName } from '../../parts/AskName';
+import { kindOf } from '../../parts/kinds';
+import type { Load } from '../transfers/drag';
 import { problem } from '../transfers/take';
 import { sendFiles } from '../transfers';
 
@@ -68,6 +70,39 @@ export function paste(): void {
   // Quick ones need no words.
   const slow = setTimeout(() => tell(held.cut ? `Moving${many}…` : `Copying${many}…`), 1500);
   change({ do: held.cut ? 'move' : 'copy', paths: held.paths, to }).catch(problem).finally(() => clearTimeout(slow));
+}
+
+/** Marks a folder as somewhere to drop things (`dropOn`). */
+export const placeOf = (folder: string): string => `folder:${folder}`;
+
+/** Dragging these: to another folder on the phone, or out to another app. */
+export function carry(items: Placed[]): Load | null {
+  if (items.length === 0) return null;
+  const files = items.filter((item) => !item.folder).map(({ path }) => ({ path }));
+  const pictured = items.find((item) => ['picture', 'video'].includes(kindOf(item)));
+  return {
+    label: items.length === 1 ? items[0].name : `${items.length} items`,
+    files,
+    still: pictured && { path: pictured.path },
+    stays: files.length < items.length ? 'LeafDesk can’t take whole folders yet. Open it and drag the files.' : undefined,
+    onto: (place, copying) => {
+      if (!place.startsWith(placeOf(''))) return null;
+      const to = place.slice(placeOf('').length);
+      // Into itself, or where they all are already.
+      if (items.some((item) => item.folder && (to === item.path || to.startsWith(`${item.path}/`)))) return null;
+      if (!copying && items.every((item) => parentOf(item.path) === to)) return null;
+      const name = to.split('/').at(-1) || 'Your phone';
+      return { words: `${copying ? 'Copy' : 'Move'} to ${name}`, drop: () => shift(items, to, copying) };
+    },
+  };
+}
+
+function shift(items: Placed[], to: string, copying: boolean) {
+  if (!allowed()) return;
+  change({ do: copying ? 'copy' : 'move', paths: items.map((item) => item.path), to }).then(
+    () => tell(`${copying ? 'Copied' : 'Moved'} ${items.length === 1 ? `“${items[0].name}”` : `${items.length} items`} to ${to.split('/').at(-1) || 'Your phone'}.`),
+    problem,
+  );
 }
 
 /** A copy beside each. */

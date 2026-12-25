@@ -65,6 +65,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             web::web,
             files::get_file,
             files::copy_files,
+            files::drag_files,
             files::send_files,
             files::send_dropped,
             files::send_copied,

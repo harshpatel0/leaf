@@ -183,6 +183,8 @@ export interface DeskQuestions {
    * they are now. Nothing's ever replaced: one whose name is taken gets a number after it. What's deleted is gone for good.
    */
   change: { with: DeskChangeFiles; gives: string[] };
+  /** Puts copies of photos in an album, with the `organise` permission as well as `photos`. Gives how many: one that's there already isn't copied. */
+  addToAlbum: { with: { photos: string[]; album: string }; gives: number };
   /** Up to `length` bytes of a video or sound from `from`, for playing it while it's still on the phone. `size`: of all of it. */
   part: { with: DeskFileRef & { from: number; length: number }; gives: DeskBytes & { size: number } };
   /** A picture Leaf made or saved itself, by the `file://` address in something it sent: an app's icon, a song's cover. */

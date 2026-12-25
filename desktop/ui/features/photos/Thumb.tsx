@@ -7,13 +7,15 @@ import { useInset } from '../../parts/Plate';
 import { mouse, type Mouse } from '../../parts/mouse';
 import { Still } from '../../parts/Still';
 import { Faint } from '../../parts/Words';
+import { dragging, type Load } from '../transfers/drag';
 
 import { when } from './show';
 
-export function Thumb({ photo, size, onOpen, onMenu }: { photo: DeskPhoto; size: DimensionValue; onOpen: () => void; onMenu?: (event: Mouse) => void }) {
+export function Thumb({ photo, size, onto, onOpen, onMenu }: { photo: DeskPhoto; size: DimensionValue; /** Where in LeafDesk it can be dragged to. Anywhere outside it's always. */ onto?: Load['onto']; onOpen: () => void; onMenu?: (event: Mouse) => void }) {
   const inset = useInset();
+  const drag = dragging(() => ({ label: photo.name || (photo.video ? 'Video' : 'Photo'), files: [{ photo: photo.id }], still: { photo: photo.id }, onto }));
   return (
-    <View {...(onMenu ? mouse({ onContextMenu: onMenu }) : null)} style={{ width: size }}>
+    <View {...mouse({ onPointerDown: drag, onContextMenu: onMenu })} style={{ width: size }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${photo.video ? 'Video' : 'Photo'}, ${when(photo.time)}`}

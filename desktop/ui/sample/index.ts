@@ -24,7 +24,7 @@ let fast = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
+const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
@@ -93,6 +93,9 @@ function answerTo(asked: Ask): unknown {
       return glance;
     case 'accept':
       return { ...SAID, say: 'Added.' };
+    case 'addToAlbum':
+      done.added.push(asked);
+      return asked.photos.length;
     case 'change':
       return change(asked);
     case 'folder':
@@ -287,6 +290,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     return move({ name: nameOf(what), size: 4_200_000, toPhone: false });
   },
   copy_files: ({ ids }) => void done.pasted.push(ids),
+  drag_files: ({ ids, picture }) => void done.dragged.push({ ids, picture: !!picture }),
   send_files: ({ folder }) => {
     done.files.push({ from: 'chosen', to: folder });
     move({ name: 'Itinerary.pdf', size: 310_000, toPhone: true });

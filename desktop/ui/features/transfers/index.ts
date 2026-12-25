@@ -4,9 +4,10 @@ import type { WindowFeature } from '../../link/feature';
 import { host, type Transfer } from '../../link/host';
 import { useLink } from '../../link/link';
 
+import { forgetFetched } from './drag';
 import { ended, problem } from './take';
 import { TakingChoice } from './TakingChoice';
-import { Transfers } from './Transfers';
+import { Over } from './Over';
 
 /** Newest first: those under way, and those that finished since you last cleared them. */
 export const useTransfers = create<{ list: Transfer[] }>()(() => ({ list: [] }));
@@ -40,6 +41,7 @@ export function sendFiles(from: keyof typeof SEND, folder?: string): void {
 export const transfers: WindowFeature = {
   name: 'transfers',
   event: { file: ({ file }) => heard(file) },
-  Over: Transfers,
+  gone: forgetFetched,
+  Over,
   Settings: TakingChoice,
 };

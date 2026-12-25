@@ -20,12 +20,13 @@ import { Trouble } from '../../parts/Trouble';
 import { Viewer } from '../../parts/Viewer';
 import { Faint } from '../../parts/Words';
 import { usePrefs, type Prefs } from '../../link/prefs';
+import { dragging, dropOn, useDrag, type Load } from '../transfers/drag';
 import { take, WAYS, waysToTake } from '../transfers/take';
 
 import { Places } from './Places';
 import { sortBy, Toolbar } from './Toolbar';
 
-import { duplicate, hold, letGo, newFolder, paste, remove, rename, useHeld } from './change';
+import { carry, duplicate, hold, letGo, newFolder, paste, placeOf, remove, rename, useHeld } from './change';
 import { goBack, goForward, listed, openFolder, parentOf, RECENT, refresh, sendHere, useFiles, useFilesLook, type Placed, type SortBy } from './store';
 
 const WIDE = 820;
@@ -102,6 +103,12 @@ export function Files() {
       { label: 'Delete', Icon: Trash2, danger: true, onPress: () => remove(these) },
     ]);
   };
+  /** What's selected goes along, if it's one of those. */
+  const drag = (item: Placed) => {
+    if (chosen.has(item.path)) return carry(picked);
+    choose([item.path]);
+    return carry([item]);
+  };
   /** Beside what's listed: the folder itself. */
   const folderMenu = (event: Mouse) => {
     choose([]);
@@ -163,7 +170,7 @@ export function Files() {
         {wide && !look.grid && list.length > 0 ? <Heads /> : null}
         <Slide short id={path} at={path === RECENT ? null : path.split('/').filter(Boolean).length}>
           <ScrollView style={styles.fill} contentContainerStyle={styles.list} {...mouse({ onContextMenu: folderMenu })}>
-            <Rows key={`${look.sort} ${look.backwards} ${search}`} list={list} chosen={chosen} cut={held?.cut ? held.paths : NONE} grid={look.grid} wide={wide} onClick={click} onMenu={menu} />
+            <Rows key={`${look.sort} ${look.backwards} ${search}`} list={list} chosen={chosen} cut={held?.cut ? held.paths : NONE} grid={look.grid} wide={wide} onClick={click} onMenu={menu} onDrag={drag} />
             {problem ? <View style={styles.say}><Trouble message={problem} onRetry={() => openFolder(path)} /></View> : null}
             {!problem && (items === null || list.length === 0) ? <View style={styles.say}><Faint>{items === null ? 'Loading…' : search ? 'Nothing here has that in its name.' : 'Nothing here.'}</Faint></View> : null}
             {more ? <View style={styles.say}><Faint>There’s more here than LeafDesk can list.</Faint></View> : null}
@@ -220,16 +227,17 @@ interface RowsProps {
   wide: boolean;
   onClick: (event: Mouse, item: Placed) => void;
   onMenu: (event: Mouse, item: Placed) => void;
+  onDrag: (item: Placed) => Load | null;
 }
 
-function Rows({ list, chosen, cut, grid, wide, onClick, onMenu }: RowsProps) {
+function Rows({ list, chosen, cut, grid, wide, onClick, onMenu, onDrag }: RowsProps) {
   const [shown, setShown] = useState(STEP);
   const Item = grid ? Tile : Row;
   return (
     <>
       <View style={grid ? styles.tiles : undefined} accessibilityRole="list">
         {list.slice(0, shown).map((item) => (
-          <Item key={item.path} item={item} wide={wide} chosen={chosen.has(item.path)} cut={cut.includes(item.path)} onClick={(event) => onClick(event, item)} onMenu={(event) => onMenu(event, item)} />
+          <Item key={item.path} item={item} wide={wide} chosen={chosen.has(item.path)} cut={cut.includes(item.path)} onClick={(event) => onClick(event, item)} onMenu={(event) => onMenu(event, item)} onDrag={() => onDrag(item)} />
         ))}
       </View>
       {shown < list.length ? <Endless key={shown} onNear={() => setShown(shown + STEP)} /> : null}
@@ -244,35 +252,39 @@ interface ItemProps {
   cut: boolean;
   onClick: (event: Mouse) => void;
   onMenu: (event: Mouse) => void;
+  onDrag: () => Load | null;
 }
 
 /** Not a Pressable: that keeps which button and which keys to itself. The arrow keys and Enter work on the list as a whole. */
-function Clickable({ item, chosen, cut, onClick, onMenu, style, children }: Omit<ItemProps, 'wide'> & { style: ViewStyle; children: ReactNode }) {
+function Clickable({ item, chosen, cut, onClick, onMenu, onDrag, style, children }: Omit<ItemProps, 'wide'> & { style: ViewStyle; children: ReactNode }) {
   const colors = useColors();
   const inset = useInset();
   const [over, setOver] = useState(false);
+  const place = item.folder ? placeOf(item.path) : null;
+  const dropping = useDrag((drag) => place !== null && drag.over === place);
   return (
     <View
+      {...(place ? dropOn(place) : null)}
       nativeID={`file:${item.path}`}
       accessibilityRole="button"
       accessibilityLabel={item.name}
       accessibilityState={{ selected: chosen }}
-      {...mouse({ onClick, onContextMenu: onMenu, onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false) })}
-      style={[style, cut && styles.cut, chosen ? { backgroundColor: `${colors.accent}33` } : over && { backgroundColor: inset }]}
+      {...mouse({ onClick, onContextMenu: onMenu, onPointerDown: dragging(onDrag), onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false) })}
+      style={[style, cut && styles.cut, dropping ? { backgroundColor: `${colors.accent}55` } : chosen ? { backgroundColor: `${colors.accent}33` } : over && { backgroundColor: inset }]}
     >
       {children}
     </View>
   );
 }
 
-function Row({ item, wide, chosen, cut, onClick, onMenu }: ItemProps) {
+function Row({ item, wide, chosen, cut, onClick, onMenu, onDrag }: ItemProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const kind = kindOf(item);
   const { Icon, colour, label } = KINDS[kind];
   const small = [styles.small, { color: colors.textMuted, fontFamily: fonts.regular }];
   return (
-    <Clickable item={item} chosen={chosen} cut={cut} onClick={onClick} onMenu={onMenu} style={styles.row}>
+    <Clickable item={item} chosen={chosen} cut={cut} onClick={onClick} onMenu={onMenu} onDrag={onDrag} style={styles.row}>
       <Icon size={20} color={colour} fill={kind === 'folder' ? colour : 'none'} />
       <View style={styles.fill}>
         <Text numberOfLines={1} style={[styles.name, { color: colors.text, fontFamily: fonts.medium }]}>{item.name}</Text>
@@ -289,14 +301,14 @@ function Row({ item, wide, chosen, cut, onClick, onMenu }: ItemProps) {
   );
 }
 
-function Tile({ item, chosen, cut, onClick, onMenu }: ItemProps) {
+function Tile({ item, chosen, cut, onClick, onMenu, onDrag }: ItemProps) {
   const colors = useColors();
   const fonts = useFontFamily();
   const kind = kindOf(item);
   const { Icon, colour } = KINDS[kind];
   const icon = <Icon size={42} strokeWidth={1.4} color={colour} fill={kind === 'folder' ? colour : 'none'} />;
   return (
-    <Clickable item={item} chosen={chosen} cut={cut} onClick={onClick} onMenu={onMenu} style={styles.tile}>
+    <Clickable item={item} chosen={chosen} cut={cut} onClick={onClick} onMenu={onMenu} onDrag={onDrag} style={styles.tile}>
       {kind === 'picture' || kind === 'video' ? <Still what={{ path: item.path }} style={styles.picture} missing={icon} /> : <View style={[styles.picture, styles.centre]}>{icon}</View>}
       <Text numberOfLines={2} style={[styles.small, styles.under, { color: colors.text, fontFamily: fonts.medium }]}>{item.name}</Text>
     </Clickable>

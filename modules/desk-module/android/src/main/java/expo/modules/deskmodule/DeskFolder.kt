@@ -94,6 +94,13 @@ class DeskFolder(root: File, private val changed: (List<File>) -> Unit) {
 
   private fun pathOf(file: File): String = file.path.removePrefix(root.path + File.separator)
 
+  /** The path of a file that Android named. */
+  fun pathTo(file: File): String {
+    val here = file.canonicalFile
+    if (!here.path.startsWith(root.path + File.separator)) throw DeskRefusal("LeafDesk can’t change what’s on a memory card yet")
+    return pathOf(here)
+  }
+
   private fun filesIn(file: File): List<File> = if (file.isDirectory) file.walk().filter { it.isFile }.toList() else listOf(file)
 
   fun makeFolder(path: String, name: String): String {
@@ -146,6 +153,8 @@ class DeskFolder(root: File, private val changed: (List<File>) -> Unit) {
         made.deleteRecursively()
         throw DeskRefusal("Your phone couldn’t copy “${from.name}”")
       }
+      // As old as what it's a copy of: some galleries go by that.
+      if (made.isFile) made.setLastModified(from.lastModified())
       changed(filesIn(made))
       pathOf(made)
     }

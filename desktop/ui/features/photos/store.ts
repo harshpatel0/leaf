@@ -2,8 +2,9 @@ import { create } from 'zustand';
 
 import type { DeskAlbum, DeskPhoto } from '@/desk/format';
 
-import { ask } from '../../link/link';
+import { ask, may, tell } from '../../link/link';
 import { forgetStills } from '../../link/stills';
+import { problem } from '../transfers/take';
 
 interface Shown {
   albums: DeskAlbum[];
@@ -71,4 +72,25 @@ export async function loadRecent(): Promise<void> {
   const now = round;
   const page = await ask('photos', {}).catch(() => null);
   if (page && now === round) useRecentPhotos.setState({ list: page.items.slice(0, FEW) });
+}
+
+/** Copying a long video takes the phone a while. */
+const WITHIN = 10 * 60_000;
+
+/** Puts a copy of a photo in an album. Where it was, it stays. */
+export async function addToAlbum(photo: string, { id, name }: DeskAlbum): Promise<void> {
+  if (!may('organise')) return tell('Your phone doesn’t let this computer change files. You can allow it there, in Leaf’s settings under LeafDesk: “Change files”.');
+  const now = round;
+  try {
+    const added = await ask('addToAlbum', { photos: [photo], album: id }, WITHIN);
+    tell(added > 0 ? `Added to ${name}. It’s still where it was, too.` : `It’s in ${name} already.`);
+    if (added === 0) return;
+    const albums = await ask('albums', {}).catch(() => null);
+    if (!albums || now !== round) return;
+    // All photos has it twice now.
+    if (usePhotos.getState().album === null) void refresh();
+    else usePhotos.setState({ albums });
+  } catch (e) {
+    problem(e);
+  }
 }

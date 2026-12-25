@@ -7,6 +7,7 @@ interface Handlers {
   onClick?: (event: Mouse) => void;
   /** A right click. */
   onContextMenu?: (event: Mouse) => void;
+  onPointerDown?: (event: Mouse) => void;
   onPointerEnter?: () => void;
   onPointerLeave?: () => void;
 }

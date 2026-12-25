@@ -205,6 +205,8 @@ export interface Commands {
   get_file: (args: { phone: string; what: DeskFileRef; copied: boolean }) => number;
   /** Puts files that came from the phone on the clipboard, by their numbers. */
   copy_files: (args: { ids: number[] }) => void;
+  /** Has the system drag them, while the mouse is still held. Ends when they're dropped somewhere or not. `picture`: a PNG in base64, for beside the mouse. */
+  drag_files: (args: { ids: number[]; picture?: string }) => void;
   /** Asks which files, and sends them to a folder on the phone. Without one, to its downloads. */
   send_files: (args: { phone: string; folder?: string }) => void;
   /** Sends what was last dropped on the window. */

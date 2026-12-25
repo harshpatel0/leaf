@@ -9,6 +9,10 @@ import { sizeText } from '../../parts/size';
 import { usePrefs } from '../../link/prefs';
 import { take, WAYS } from '../transfers/take';
 
+import { dragging } from '../transfers/drag';
+import { mouse } from '../../parts/mouse';
+
+import { carry } from './change';
 import type { Placed } from './store';
 
 const day = (time: number) => new Date(time).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
@@ -20,7 +24,7 @@ export function FileRow({ file }: { file: Placed }) {
   const way = WAYS[usePrefs((state) => state.taking)];
   const { Icon, colour } = KINDS[kindOf(file)];
   return (
-    <View style={styles.row}>
+    <View {...mouse({ onPointerDown: dragging(() => carry([file])) })} style={styles.row}>
       <Icon size={20} color={colour} />
       <View style={styles.fill}>
         <Text numberOfLines={1} style={[styles.name, { color: colors.text, fontFamily: fonts.medium }]}>{file.name}</Text>
@@ -32,7 +36,7 @@ export function FileRow({ file }: { file: Placed }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 8, paddingVertical: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 8, paddingVertical: 8, userSelect: 'none' },
   fill: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontSize: 14 },
   detail: { fontSize: 12 },

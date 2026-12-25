@@ -13,43 +13,45 @@ export const WAYS: Record<Way, { label: string; Icon: LucideIcon; about: string 
   download: { label: 'Download', Icon: Download, about: 'Saved to Downloads/LeafDesk.' },
 };
 
-/** Files on their way to the clipboard, which they go on together once they're all here. */
-const batches = new Set<{ left: Set<number>; here: number[] }>();
-
 export const problem = (e: unknown): void => tell(`${e instanceof Error ? e.message : String(e)}.`);
+
+/** How the last few files ended: a small one can be here before its number is known. */
+const early = new Map<number, boolean>();
+const waiting = new Map<number, (well: boolean) => void>();
+
+/** A file from the phone is here, or won't be. */
+export function ended(id: number, well: boolean): void {
+  early.set(id, well);
+  if (early.size > 200) early.delete(early.keys().next().value as number);
+  waiting.get(id)?.(well);
+  waiting.delete(id);
+}
+
+/** Brings files to where copied ones are kept. Gives the numbers of those that came, once they all have or won't. */
+export async function bringHere(files: DeskFileRef[]): Promise<number[]> {
+  const { phone } = useLink.getState();
+  if (!phone) return [];
+  const ids = await Promise.all(files.map((what) => host.call('get_file', { phone, what, copied: true })));
+  const well = await Promise.all(ids.map((id) => early.get(id) ?? new Promise<boolean>((resolve) => waiting.set(id, resolve))));
+  return ids.filter((_, i) => well[i]);
+}
+
+/** Only the last thing you copied counts. */
+let copies = 0;
 
 /** Brings files here from the phone. `way`: as you've chosen in LeafDesk's settings, unless it's said. */
 export async function take(files: DeskFileRef[], way: Way = usePrefs.getState().taking): Promise<void> {
   const { phone } = useLink.getState();
   if (!phone || files.length === 0) return;
   try {
-    const ids = await Promise.all(files.map((what) => host.call('get_file', { phone, what, copied: way === 'copy' })));
-    if (way === 'copy') {
-      // Only the last thing you copied counts.
-      batches.clear();
-      batches.add({ left: new Set(ids), here: [] });
-      early.forEach((state, id) => ended(id, state === 'done'));
-    }
+    if (way === 'download') return void (await Promise.all(files.map((what) => host.call('get_file', { phone, what, copied: false }))));
+    const mine = ++copies;
+    const ids = await bringHere(files);
+    if (mine !== copies || ids.length === 0) return;
+    await host.call('copy_files', { ids });
+    tell(ids.length === 1 ? 'Copied. Paste it where you like.' : `Copied ${ids.length} files. Paste them where you like.`);
   } catch (e) {
     problem(e);
-  }
-}
-
-/** Ended before their numbers were known here: a small file is quick. */
-const early = new Map<number, string>();
-
-/** A file from the phone is here, or won't be. */
-export function ended(id: number, well: boolean): void {
-  early.set(id, well ? 'done' : 'failed');
-  if (early.size > 200) early.delete(early.keys().next().value as number);
-  for (const batch of batches) {
-    if (!batch.left.delete(id)) continue;
-    if (well) batch.here.push(id);
-    if (batch.left.size > 0) continue;
-    batches.delete(batch);
-    if (batch.here.length === 0) continue;
-    const { length } = batch.here;
-    host.call('copy_files', { ids: batch.here }).then(() => tell(length === 1 ? 'Copied. Paste it where you like.' : `Copied ${length} files. Paste them where you like.`), problem);
   }
 }
 

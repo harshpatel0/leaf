@@ -5,6 +5,9 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 
 import { Plate, useInset } from '../../parts/Plate';
+import { dropOn, useDrag } from '../transfers/drag';
+
+import { placeOf } from './change';
 import { openFolder, RECENT, useFiles } from './store';
 
 interface Place {
@@ -43,12 +46,14 @@ function PlaceRow({ place: { label, path, Icon }, chosen }: { place: Place; chos
   const colors = useColors();
   const inset = useInset();
   const fonts = useFontFamily();
+  const over = useDrag((drag) => drag.over === placeOf(path));
   return (
     <Pressable
+      {...(path === RECENT ? null : dropOn(placeOf(path)))}
       accessibilityRole="button"
       accessibilityState={{ selected: chosen }}
       onPress={() => openFolder(path)}
-      style={(state) => [styles.place, (chosen || (state as { hovered?: boolean }).hovered) && { backgroundColor: inset }]}
+      style={(state) => [styles.place, (chosen || (state as { hovered?: boolean }).hovered) && { backgroundColor: inset }, over && { backgroundColor: `${colors.accent}55` }]}
     >
       <Icon size={18} color={chosen ? colors.text : colors.textMuted} />
       <Text style={[styles.label, { color: colors.text, fontFamily: fonts.medium }]}>{label}</Text>

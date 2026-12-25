@@ -16,12 +16,13 @@ import { Still } from '../../parts/Still';
 import { Trouble } from '../../parts/Trouble';
 import { Viewer } from '../../parts/Viewer';
 import { Faint, Title } from '../../parts/Words';
+import { dropOn, useDrag } from '../transfers/drag';
 import { waysToTake } from '../transfers/take';
 
 import { viewed } from './show';
 import { Thumb } from './Thumb';
 
-import { more, openAlbum, refresh, usePhotos } from './store';
+import { addToAlbum, more, openAlbum, refresh, usePhotos } from './store';
 
 const WIDE = 820;
 
@@ -37,13 +38,18 @@ export function Photos() {
   const wide = width >= WIDE;
   const at = list?.findIndex((p) => p.id === open) ?? -1;
   const name = albums.find((a) => a.id === album)?.name ?? 'All photos';
+  /** Any album but the one it's being looked at in. */
+  const onto = (photo: string) => (place: string) => {
+    const to = albums.find(({ id }) => placeOf(id) === place && id !== album);
+    return to ? { words: `Add to ${to.name}`, drop: () => void addToAlbum(photo, to) } : null;
+  };
   return (
     <View style={[styles.page, wide && styles.beside]}>
       {albums.length > 0 ? (
         <Plate style={wide ? styles.albums : undefined}>
           <ScrollView horizontal={!wide} contentContainerStyle={wide ? styles.tall : styles.flat}>
             <Album name="All photos" cover={albums[0].cover} chosen={album === null} wide={wide} onPress={() => openAlbum(null)} />
-            {albums.map((a) => <Album key={a.id} {...a} chosen={a.id === album} wide={wide} onPress={() => openAlbum(a.id)} />)}
+            {albums.map((a) => <Album key={a.id} {...a} place={placeOf(a.id)} chosen={a.id === album} wide={wide} onPress={() => openAlbum(a.id)} />)}
           </ScrollView>
         </Plate>
       ) : null}
@@ -65,6 +71,7 @@ export function Photos() {
                       key={p.id}
                       photo={p}
                       size={wide ? 148 : 104}
+                      onto={onto(p.id)}
                       onOpen={() => setOpen(p.id)}
                       onMenu={(event) =>
                         openMenu(event, [
@@ -107,6 +114,8 @@ export function Photos() {
   );
 }
 
+const placeOf = (album: string) => `album:${album}`;
+
 function byMonth(list: DeskPhoto[]): { month: string; photos: DeskPhoto[] }[] {
   const months = new Map<string, DeskPhoto[]>();
   for (const photo of list) {
@@ -118,16 +127,18 @@ function byMonth(list: DeskPhoto[]): { month: string; photos: DeskPhoto[] }[] {
   return [...months].map(([month, photos]) => ({ month, photos }));
 }
 
-function Album({ name, cover, count, chosen, wide, onPress }: Omit<DeskAlbum, 'id' | 'count'> & { count?: number; chosen: boolean; wide: boolean; onPress: () => void }) {
+function Album({ name, cover, count, place, chosen, wide, onPress }: Omit<DeskAlbum, 'id' | 'count'> & { count?: number; /** For dragging a photo here. */ place?: string; chosen: boolean; wide: boolean; onPress: () => void }) {
   const colors = useColors();
   const inset = useInset();
   const fonts = useFontFamily();
+  const over = useDrag((drag) => place !== undefined && drag.over === place);
   return (
     <Pressable
+      {...(place ? dropOn(place) : null)}
       accessibilityRole="button"
       accessibilityState={{ selected: chosen }}
       onPress={onPress}
-      style={(state) => [styles.album, !wide && styles.short, (chosen || (state as { hovered?: boolean }).hovered) && { backgroundColor: inset }]}
+      style={(state) => [styles.album, !wide && styles.short, (chosen || (state as { hovered?: boolean }).hovered) && { backgroundColor: inset }, over && { backgroundColor: `${colors.accent}55` }]}
     >
       <Still what={{ photo: cover }} style={styles.cover} />
       <View style={wide ? styles.fill : undefined}>
