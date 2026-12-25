@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.deskmodule'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.deskmodule"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // Signal's copy of noise-java: the Noise protocol, so Leaf writes no cryptography of its own.
+  implementation 'org.signal.forks:noise-java:0.1.1'
+  implementation 'org.java-websocket:Java-WebSocket:1.6.1'
+}

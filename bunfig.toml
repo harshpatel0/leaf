@@ -1,0 +1,3 @@
+# Workspaces make Bun link packages in isolation, which React Native builds do not expect. Keep the plain layout.
+[install]
+linker = "hoisted"

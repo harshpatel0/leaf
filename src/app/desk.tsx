@@ -1,0 +1,144 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { Monitor, X } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { BOTTOM_BAR_SPACE } from '@/consts/layout';
+import { useDeskStore } from '@/desk/store';
+import { useColors } from '@/hooks/useColors';
+import { useFontFamily } from '@/hooks/useFontFamily';
+import { cancelDeskPairing, pairDesk, setDeskCanEdit, startDesk, stopDesk, unpairDesk, type DeskComputer } from '@/native/desk';
+import { Row } from '@/ui/Row';
+import { PressableSurface, Surface } from '@/ui/Surface';
+
+const PROBLEM_TEXT = {
+  wifi: 'LeafDesk needs WiFi. It turns off when your phone leaves the network it was turned on in.',
+  failed: 'LeafDesk couldn’t start. Try again.',
+} as const;
+
+/**
+ * LeafDesk: turn it on for a while, pair a computer, and see or end the pairings. LeafDesk's QR code (leaf://desk?…) opens
+ * this, and pairing is only possible from here. Any web page could hold such a link, so nothing happens until you say so.
+ */
+export default function DeskScreen() {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const params = useLocalSearchParams<{ v?: string; k?: string; s?: string }>();
+  const { on, address, pairing, problem, computers } = useDeskStore();
+  const [canEdit, setCanEdit] = useState(true);
+  const [badCode, setBadCode] = useState(false);
+  /** The scanned code that has been dealt with, so it isn't offered again. */
+  const [usedCode, setUsedCode] = useState<string | null>(null);
+  const scanned = params.k && params.s && params.s !== usedCode ? { version: params.v, key: params.k, secret: params.s } : null;
+  const faint = { fontFamily: fonts.regular, color: colors.textMuted };
+
+  // Leaving this screen ends pairing, so a computer can't slip in later.
+  useEffect(() => cancelDeskPairing, []);
+
+  const pair = ({ key, secret }: { key: string; secret: string }) => {
+    setBadCode(!pairDesk(key, secret, canEdit));
+    setUsedCode(secret);
+  };
+
+  const confirmUnpair = (computer: DeskComputer) =>
+    Alert.alert(`Unpair ${computer.name}?`, 'It can’t connect again until you pair it again. Nothing on your phone changes.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Unpair', style: 'destructive', onPress: () => unpairDesk(computer.id) },
+    ]);
+
+  const button = (label: string, onPress: () => void, main: boolean, disabled = false) => (
+    <PressableSurface
+      material={main ? 'accent' : 'inset'}
+      radius={22}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.button, disabled && styles.disabled]}
+    >
+      <Text style={[styles.buttonText, { fontFamily: fonts.medium, color: main ? colors.accentInk : colors.text }]}>{label}</Text>
+    </PressableSurface>
+  );
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.backgroundSolid }]} edges={['top', 'bottom']}>
+      <View style={styles.topBar}>
+        <Text style={[styles.title, { fontFamily: fonts.heavy, color: colors.text }]}>LeafDesk</Text>
+        <PressableSurface
+          material="inset"
+          radius={18}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          hitSlop={12}
+          style={styles.close}
+          accessibilityLabel="Close"
+        >
+          <X size={18} color={colors.text} />
+        </PressableSurface>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        {scanned ? (
+          <Surface material="inset" radius={20} style={styles.panel}>
+            <Text style={[styles.heading, { fontFamily: fonts.bold, color: colors.text }]}>Pair this computer?</Text>
+            <Text style={[styles.body, faint]}>
+              {scanned.version === '1'
+                ? 'It will see the cards on Root, notes included, whenever LeafDesk is on. Only go on if you just scanned this code from LeafDesk on your own computer, and not in a public place.'
+                : 'That code is from a newer LeafDesk. Update Leaf first.'}
+            </Text>
+            {scanned.version === '1' ? <Row variant="toggle" label="Let it change cards" value={canEdit} onValueChange={setCanEdit} /> : null}
+            <View style={styles.buttons}>
+              {scanned.version === '1' ? button('Pair', () => pair(scanned), true) : null}
+              {button('Cancel', () => setUsedCode(scanned.secret), false)}
+            </View>
+          </Surface>
+        ) : null}
+
+        <Surface material="inset" radius={20} style={styles.panel}>
+          <View style={styles.computer}>
+            <Monitor size={20} color={on ? colors.accentText : colors.textMuted} />
+            <Text style={[styles.heading, styles.fill, { fontFamily: fonts.bold, color: colors.text }]}>
+              {pairing ? 'Looking for your computer…' : on ? 'LeafDesk is on' : 'LeafDesk is off'}
+            </Text>
+          </View>
+          <Text style={[styles.body, faint]}>
+            {on
+              ? `Your paired computers can connect on this WiFi. It turns off after 10 minutes with none connected. If LeafDesk can’t find your phone, type ${address} there.`
+              : 'Turn it on to use your cards on a paired computer on the same WiFi. Nothing listens while it’s off.'}
+          </Text>
+          <View style={styles.buttons}>{on ? button('Turn off', stopDesk, false) : button('Turn on', startDesk, computers.length > 0)}</View>
+        </Surface>
+        {problem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{PROBLEM_TEXT[problem]}</Text> : null}
+        {badCode ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>That isn’t a LeafDesk code.</Text> : null}
+
+        {computers.map((computer) => (
+          <Surface key={computer.id} material="inset" radius={20} style={styles.panel}>
+            <Text style={[styles.heading, { fontFamily: fonts.bold, color: colors.text }]}>{computer.name}</Text>
+            <Text style={[styles.body, faint]}>{computer.connected ? 'Connected' : 'Not connected'}</Text>
+            <Row variant="toggle" label="Can change cards" value={computer.canEdit} onValueChange={(value) => setDeskCanEdit(computer.id, value)} />
+            <View style={styles.buttons}>{button('Unpair', () => confirmUnpair(computer), false)}</View>
+          </Surface>
+        ))}
+
+        {scanned ? null : (
+          <Text style={[styles.body, faint]}>To pair a computer, open LeafDesk on it and scan the code it shows with your phone’s camera app.</Text>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  fill: { flex: 1 },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14 },
+  title: { fontSize: 28 },
+  close: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  content: { paddingHorizontal: 16, paddingBottom: BOTTOM_BAR_SPACE, gap: 14 },
+  panel: { padding: 18, gap: 12 },
+  computer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  heading: { fontSize: 18 },
+  body: { fontSize: 14, lineHeight: 20 },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  button: { height: 44, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { fontSize: 15 },
+  disabled: { opacity: 0.5 },
+});

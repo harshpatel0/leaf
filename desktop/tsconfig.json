@@ -1,0 +1,11 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "@/*": ["../src/*"],
+      "*-module": ["../modules/*-module"]
+    }
+  },
+  "include": ["index.ts", "ui", "shims"]
+}

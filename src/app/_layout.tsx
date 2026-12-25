@@ -34,6 +34,7 @@ import { useUiStore } from '@/data/uiStore';
 import { setSmsCodes } from '@/native/notifications';
 import { startUsageSync } from '@/data/usageStore';
 import { startWellbeingSync } from '@/data/wellbeingStore';
+import { startDeskSync } from '@/desk/sync';
 import { startDragResetSync } from '@/drag/dragActions';
 import { DragLayer } from '@/drag/DragLayer';
 import { CloseAnimation } from '@/launch/CloseAnimation';
@@ -116,6 +117,7 @@ export default function RootLayout() {
     startLaunchReturnSync(() => Dimensions.get('window'));
     startDragResetSync();
     showChangelogAfterUpdate();
+    startDeskSync();
     const stopUsage = startUsageSync();
     const stopWellbeing = startWellbeingSync();
     return () => {

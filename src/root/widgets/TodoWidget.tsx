@@ -36,7 +36,7 @@ export interface TodoList {
   items: TodoItem[];
 }
 
-interface TodoData {
+export interface TodoData {
   /** Before lists: the one list. Read as list 1. */
   items?: TodoItem[];
   lists?: TodoList[];

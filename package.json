@@ -67,6 +67,9 @@
     "serve-builds": "bun scripts/serve-builds.mjs"
   },
   "private": true,
+  "workspaces": [
+    "desktop"
+  ],
   "trustedDependencies": [
     "unrs-resolver"
   ],

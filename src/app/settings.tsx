@@ -35,6 +35,7 @@ import {
   Power,
   Clock,
   ListChecks,
+  Monitor,
   ScrollText,
   Ban,
   Sparkles,
@@ -158,7 +159,7 @@ const PAGES: {
   { id: "apps", title: "Apps & access", description: "Hidden apps, Digital Wellbeing, permissions", Icon: EyeOff },
   { id: "assistant", title: "Leaf Assistant", description: "Voice, search, pull down and lookups", Icon: Sparkles },
   { id: "glance", title: "At a Glance", description: "The card on Tiles, what shows up in it and the pulled-down list", Icon: Layers },
-  { id: "backup", title: "Backup & advanced", description: "Back up, restore and the connection log", Icon: Database },
+  { id: "backup", title: "Backup & advanced", description: "Back up, restore, LeafDesk and the connection log", Icon: Database },
   { id: "about", title: "About Leaf", description: "What’s new, tour, restart", Icon: History },
 ];
 
@@ -1254,6 +1255,16 @@ export default function SettingsScreen() {
             description="Replaces your setup with a backup, then restarts Leaf"
             keywords="restore import backup file"
             onPress={confirmRestore}
+          />
+
+          <Row variant="header" label="Computer" />
+          <Row
+            variant="nav"
+            icon={<Monitor size={18} color={colors.textMuted} />}
+            label="LeafDesk"
+            description="Your cards on your computer, over your home network"
+            keywords="leafdesk desktop computer pc mac windows linux pair connect sync"
+            onPress={() => router.push("/desk")}
           />
 
           <Row variant="header" label="Advanced" />

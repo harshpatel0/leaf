@@ -15,7 +15,7 @@ import { EdgePulse } from '@/ui/micro';
 import { cancelTimerAlarm, scheduleTimerAlarm } from '@/utils/timerAlarm';
 import { pad } from '@/utils/formatTime';
 
-interface TimerData {
+export interface TimerData {
   /** The length it starts from. */
   durationMs?: number;
   /** Running: when it hits zero. */

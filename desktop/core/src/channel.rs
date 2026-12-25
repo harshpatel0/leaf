@@ -1,0 +1,173 @@
+use std::{io, net::SocketAddr, time::Duration};
+
+use futures_util::{SinkExt, StreamExt};
+use serde_json::Value;
+use snow::{Builder, HandshakeState, TransportState};
+use tokio::{net::TcpStream, time::timeout};
+use tokio_tungstenite::{client_async_with_config, tungstenite::{protocol::WebSocketConfig, Message}, WebSocketStream};
+
+const NOISE: &str = "Noise_IK_25519_ChaChaPoly_SHA256";
+/// Noise's own limit on one message, and what fits in it: 16 bytes of proof, and one of ours saying whether more follows.
+const FRAME: usize = 65_535;
+const PIECE: usize = FRAME - 16 - 1;
+const LAST: u8 = 0;
+const MORE: u8 = 1;
+/// Put back together. Files will go in pieces of their own, not as one of these.
+const LONGEST: usize = 16 * 1024 * 1024;
+const CONNECT: Duration = Duration::from_secs(4);
+const HANDSHAKE: Duration = Duration::from_secs(8);
+
+/// What a connection is for. Part of the handshake itself, so one can't be passed off as the other.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Pair,
+    Session,
+}
+
+impl Mode {
+    pub fn path(self) -> &'static str {
+        match self {
+            Mode::Pair => "/pair",
+            Mode::Session => "/session",
+        }
+    }
+
+    fn prologue(self) -> &'static [u8] {
+        match self {
+            Mode::Pair => b"leafdesk 1 pair",
+            Mode::Session => b"leafdesk 1 session",
+        }
+    }
+}
+
+pub(crate) fn bad(what: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, what)
+}
+
+fn builder(mode: Mode, key: &[u8]) -> Result<Builder<'_>, snow::Error> {
+    Builder::new(NOISE.parse()?).local_private_key(key)?.prologue(mode.prologue())
+}
+
+pub(crate) fn new_keypair() -> io::Result<snow::Keypair> {
+    let params = NOISE.parse().map_err(bad)?;
+    Builder::new(params).generate_keypair().map_err(bad)
+}
+
+/// A proved, encrypted conversation with one phone.
+pub struct Channel {
+    socket: WebSocketStream<TcpStream>,
+    noise: TransportState,
+    /// Pieces of a message still arriving. Kept here so that giving up a wait half-way loses nothing.
+    arriving: Vec<u8>,
+}
+
+impl Channel {
+    async fn dial(address: SocketAddr, mode: Mode) -> io::Result<WebSocketStream<TcpStream>> {
+        let socket = timeout(CONNECT, TcpStream::connect(address)).await??;
+        socket.set_nodelay(true)?;
+        let config = WebSocketConfig::default().max_message_size(Some(FRAME)).max_frame_size(Some(FRAME));
+        let url = format!("ws://{address}{}", mode.path());
+        Ok(client_async_with_config(url, socket, Some(config)).await.map_err(bad)?.0)
+    }
+
+    /// To a phone that has been paired. Only it can read the first message, and it answers only a computer it knows.
+    pub async fn session(address: SocketAddr, key: &[u8], phone: &[u8]) -> io::Result<Self> {
+        timeout(HANDSHAKE, async {
+            let noise = builder(Mode::Session, key).and_then(|b| b.remote_public_key(phone)).and_then(|b| b.build_initiator()).map_err(bad)?;
+            let mut socket = Self::dial(address, Mode::Session).await?;
+            let mut noise = noise;
+            say(&mut socket, &mut noise, b"").await?;
+            hear(&mut socket, &mut noise).await?;
+            Self::ready(socket, noise)
+        })
+        .await?
+    }
+
+    /// To a phone that has just read this computer's QR code. It speaks first: it knows our key, and we don't know its yet.
+    /// Gives the channel, the phone's key and what it said, which must hold the QR code's secret.
+    pub async fn pair(address: SocketAddr, key: &[u8], check: impl FnOnce(&Value) -> bool, answer: &Value) -> io::Result<(Self, Vec<u8>, Value)> {
+        timeout(HANDSHAKE, async {
+            let mut noise = builder(Mode::Pair, key).and_then(|b| b.build_responder()).map_err(bad)?;
+            let mut socket = Self::dial(address, Mode::Pair).await?;
+            let said: Value = serde_json::from_slice(&hear(&mut socket, &mut noise).await?)?;
+            if !check(&said) {
+                return Err(io::Error::new(io::ErrorKind::PermissionDenied, "wrong secret"));
+            }
+            let phone = noise.get_remote_static().ok_or_else(|| bad("no key"))?.to_vec();
+            say(&mut socket, &mut noise, &serde_json::to_vec(answer)?).await?;
+            Ok((Self::ready(socket, noise)?, phone, said))
+        })
+        .await?
+    }
+
+    fn ready(socket: WebSocketStream<TcpStream>, noise: HandshakeState) -> io::Result<Self> {
+        Ok(Self { socket, noise: noise.into_transport_mode().map_err(bad)?, arriving: Vec::new() })
+    }
+
+    pub async fn send(&mut self, message: &Value) -> io::Result<()> {
+        let content = serde_json::to_vec(message)?;
+        if content.len() > LONGEST {
+            return Err(bad("message too big"));
+        }
+        let mut pieces = content.chunks(PIECE).peekable();
+        while let Some(piece) = pieces.next() {
+            let mut plain = Vec::with_capacity(piece.len() + 1);
+            plain.push(if pieces.peek().is_some() { MORE } else { LAST });
+            plain.extend_from_slice(piece);
+            let mut sealed = vec![0; plain.len() + 16];
+            let length = self.noise.write_message(&plain, &mut sealed).map_err(bad)?;
+            sealed.truncate(length);
+            self.socket.feed(Message::Binary(sealed.into())).await.map_err(bad)?;
+        }
+        self.socket.flush().await.map_err(bad)
+    }
+
+    /// The next message. Safe to stop waiting for at any point.
+    pub async fn receive(&mut self) -> io::Result<Value> {
+        loop {
+            let sealed = next_binary(&mut self.socket).await?;
+            let mut plain = vec![0; sealed.len()];
+            // A frame changed, dropped, repeated or out of order fails here, and ends the connection.
+            let length = self.noise.read_message(&sealed, &mut plain).map_err(bad)?;
+            let Some((more, piece)) = plain[..length].split_first() else { return Err(bad("empty")) };
+            if self.arriving.len() + piece.len() > LONGEST {
+                return Err(bad("message too big"));
+            }
+            self.arriving.extend_from_slice(piece);
+            if *more == LAST {
+                return Ok(serde_json::from_slice(&std::mem::take(&mut self.arriving))?);
+            }
+        }
+    }
+
+    pub async fn close(mut self) {
+        let _ = timeout(Duration::from_secs(1), self.socket.close(None)).await;
+    }
+}
+
+async fn say(socket: &mut WebSocketStream<TcpStream>, noise: &mut HandshakeState, payload: &[u8]) -> io::Result<()> {
+    let mut message = vec![0; payload.len() + 256];
+    let length = noise.write_message(payload, &mut message).map_err(bad)?;
+    message.truncate(length);
+    socket.send(Message::Binary(message.into())).await.map_err(bad)
+}
+
+async fn hear(socket: &mut WebSocketStream<TcpStream>, noise: &mut HandshakeState) -> io::Result<Vec<u8>> {
+    let message = next_binary(socket).await?;
+    let mut payload = vec![0; message.len()];
+    let length = noise.read_message(&message, &mut payload).map_err(bad)?;
+    payload.truncate(length);
+    Ok(payload)
+}
+
+async fn next_binary(socket: &mut WebSocketStream<TcpStream>) -> io::Result<Vec<u8>> {
+    loop {
+        match socket.next().await {
+            Some(Ok(Message::Binary(content))) => return Ok(content.to_vec()),
+            // Pings are answered by the library.
+            Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+            Some(Ok(_)) | None => return Err(io::ErrorKind::ConnectionAborted.into()),
+            Some(Err(e)) => return Err(bad(e)),
+        }
+    }
+}

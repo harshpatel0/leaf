@@ -41,11 +41,18 @@
       ],
       "transtrack-module": [
         "./modules/transtrack-module"
+      ],
+      "desk-module": [
+        "./modules/desk-module"
       ]
     }
   },
   "include": [
     "**/*.ts",
     "**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    "desktop"
   ]
 }

@@ -1,0 +1,325 @@
+use std::{
+    collections::{HashMap, HashSet},
+    io,
+    net::{IpAddr, SocketAddr},
+    path::Path,
+    sync::{Arc, Mutex, MutexGuard},
+    time::{Duration, Instant},
+};
+
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use mdns_sd::{ServiceDaemon, ServiceEvent};
+use serde::Serialize;
+use serde_json::{json, Value};
+use tokio::{sync::{mpsc, Notify}, time::timeout};
+
+use crate::{
+    channel::{bad, Channel},
+    phones::{id_of, Identity, Phone, Phones},
+    PROTOCOL_VERSION,
+};
+
+const SERVICE: &str = "_leafdesk._tcp.local.";
+const PAIRING_LASTS: Duration = Duration::from_secs(5 * 60);
+/// How often to look over what's been found again. Finding something new is acted on at once.
+const LOOK_EVERY: Duration = Duration::from_secs(3);
+/// Before trying a phone that didn't answer to us again at the same place.
+const TRY_AGAIN: Duration = Duration::from_secs(20);
+const PING_EVERY: Duration = Duration::from_secs(20);
+const SILENCE: Duration = Duration::from_secs(60);
+
+/// What to show so a phone can pair.
+#[derive(Clone, Serialize)]
+pub struct Pairing {
+    /// As a QR code, in SVG. It holds a secret: show it, never log it.
+    pub qr: String,
+    #[serde(skip)]
+    pub link: String,
+    pub seconds: u64,
+}
+
+#[derive(Clone, Serialize)]
+pub struct PhoneState {
+    pub id: String,
+    pub name: String,
+    pub connected: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "event", rename_all = "camelCase")]
+pub enum DeskEvent {
+    Paired { phone: String, name: String },
+    Connected { phone: String, name: String },
+    Disconnected { phone: String },
+    /// Ended by either side.
+    Unpaired { phone: String },
+    Message { phone: String, message: Value },
+}
+
+struct Code {
+    secret: Vec<u8>,
+    until: Instant,
+}
+
+struct Shared {
+    identity: Identity,
+    name: String,
+    phones: Mutex<Phones>,
+    code: Mutex<Option<Code>>,
+    links: Mutex<HashMap<String, mpsc::UnboundedSender<Value>>>,
+    /// Attempts under way, so nothing is tried twice at once.
+    trying: Mutex<HashSet<(SocketAddr, String)>>,
+    /// Found on the network, by service name.
+    found: Mutex<HashMap<String, Vec<SocketAddr>>>,
+    /// When each (place, phone) was last tried and didn't work.
+    tried: Mutex<HashMap<(SocketAddr, String), Instant>>,
+    look: Notify,
+    events: mpsc::UnboundedSender<DeskEvent>,
+}
+
+/// Keeps this computer connected to its phones, whenever they're serving. It never listens for connections itself.
+#[derive(Clone)]
+pub struct Desk {
+    shared: Arc<Shared>,
+}
+
+/// A panic elsewhere while holding a lock leaves nothing half-written here, so carry on.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// In the "trying" and "tried" lists, for pairing.
+const NEW_PHONE: &str = "";
+
+impl Desk {
+    /// Must be called on a tokio runtime, and lasts as long as that does.
+    pub fn start(identity: Identity, folder: &Path, name: String) -> io::Result<(Self, mpsc::UnboundedReceiver<DeskEvent>)> {
+        let (events, received) = mpsc::unbounded_channel();
+        let shared = Arc::new(Shared {
+            identity,
+            name,
+            phones: Mutex::new(Phones::open(folder)?),
+            code: Mutex::default(),
+            links: Mutex::default(),
+            trying: Mutex::default(),
+            found: Mutex::default(),
+            tried: Mutex::default(),
+            look: Notify::new(),
+            events,
+        });
+        tokio::spawn(browse(shared.clone()));
+        tokio::spawn(seek(shared.clone()));
+        Ok((Self { shared }, received))
+    }
+
+    pub fn phones(&self) -> Vec<PhoneState> {
+        let phones = lock(&self.shared.phones).list.clone();
+        let links = lock(&self.shared.links);
+        phones.into_iter().map(|p| PhoneState { connected: links.contains_key(&p.id), id: p.id, name: p.name }).collect()
+    }
+
+    /// Makes a new code. Any earlier one stops working.
+    pub fn begin_pairing(&self) -> io::Result<Pairing> {
+        let mut secret = vec![0u8; 16];
+        getrandom::fill(&mut secret).map_err(io::Error::other)?;
+        let link = format!(
+            "leaf://desk?v={PROTOCOL_VERSION}&k={}&s={}",
+            URL_SAFE_NO_PAD.encode(&self.shared.identity.public),
+            URL_SAFE_NO_PAD.encode(&secret)
+        );
+        let qr = qrcode::QrCode::new(link.as_bytes()).map_err(|e| bad(e.to_string()))?;
+        let qr = qr.render::<qrcode::render::svg::Color>().min_dimensions(240, 240).build();
+        *lock(&self.shared.code) = Some(Code { secret, until: Instant::now() + PAIRING_LASTS });
+        self.look_now();
+        Ok(Pairing { qr, link, seconds: PAIRING_LASTS.as_secs() })
+    }
+
+    pub fn cancel_pairing(&self) {
+        *lock(&self.shared.code) = None;
+    }
+
+    /// Try everything again now.
+    pub fn look_now(&self) {
+        lock(&self.shared.tried).clear();
+        self.shared.look.notify_one();
+    }
+
+    /// For networks where phones can't be found: the address Leaf shows, typed in.
+    pub fn try_address(&self, address: SocketAddr) {
+        lock(&self.shared.found).insert("typed".into(), vec![address]);
+        self.look_now();
+    }
+
+    /// False when that phone isn't connected.
+    pub fn send(&self, phone: &str, message: Value) -> bool {
+        lock(&self.shared.links).get(phone).is_some_and(|link| link.send(message).is_ok())
+    }
+
+    /// Forgets a phone, telling it if it's there.
+    pub fn unpair(&self, phone: &str) -> io::Result<()> {
+        lock(&self.shared.phones).remove(phone)?;
+        // With its sender gone, the link ends once this has been sent.
+        if let Some(link) = lock(&self.shared.links).remove(phone) {
+            let _ = link.send(json!({ "t": "unpair" }));
+        }
+        let _ = self.shared.events.send(DeskEvent::Unpaired { phone: phone.to_string() });
+        Ok(())
+    }
+}
+
+async fn browse(shared: Arc<Shared>) {
+    // No mDNS here (blocked, or no network yet)? Try again later; typed addresses still work.
+    loop {
+        if let Ok(daemon) = ServiceDaemon::new() {
+            if let Ok(events) = daemon.browse(SERVICE) {
+                while let Ok(event) = events.recv_async().await {
+                    match event {
+                        ServiceEvent::ServiceResolved(service) => {
+                            let port = service.port;
+                            let places = service.addresses.iter().map(|a| a.to_ip_addr()).filter(IpAddr::is_ipv4).map(|ip| SocketAddr::new(ip, port)).collect();
+                            lock(&shared.found).insert(service.fullname.clone(), places);
+                            shared.look.notify_one();
+                        }
+                        ServiceEvent::ServiceRemoved(_, name) => {
+                            lock(&shared.found).remove(&name);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            let _ = daemon.shutdown();
+        }
+        tokio::time::sleep(Duration::from_secs(30)).await;
+    }
+}
+
+async fn seek(shared: Arc<Shared>) {
+    loop {
+        let places: HashSet<SocketAddr> = lock(&shared.found).values().flatten().copied().collect();
+        let mut wanted: Vec<String> = {
+            let phones = lock(&shared.phones);
+            let links = lock(&shared.links);
+            phones.list.iter().map(|p| p.id.clone()).filter(|id| !links.contains_key(id)).collect()
+        };
+        if secret(&shared).is_some() {
+            wanted.push(NEW_PHONE.into());
+        }
+        lock(&shared.tried).retain(|_, at| at.elapsed() < TRY_AGAIN);
+        for place in places {
+            for phone in &wanted {
+                let attempt = (place, phone.clone());
+                if lock(&shared.tried).contains_key(&attempt) || !lock(&shared.trying).insert(attempt.clone()) {
+                    continue;
+                }
+                let shared = shared.clone();
+                tokio::spawn(async move {
+                    let made = if attempt.1 == NEW_PHONE { pair(&shared, place).await } else { reconnect(&shared, place, &attempt.1).await };
+                    lock(&shared.trying).remove(&attempt);
+                    match made {
+                        Ok((channel, phone)) => talk(channel, phone, &shared).await,
+                        Err(_) => {
+                            lock(&shared.tried).insert(attempt, Instant::now());
+                        }
+                    }
+                });
+            }
+        }
+        let _ = timeout(LOOK_EVERY, shared.look.notified()).await;
+    }
+}
+
+/// The current code's secret, if there is one.
+fn secret(shared: &Shared) -> Option<Vec<u8>> {
+    let mut code = lock(&shared.code);
+    if code.as_ref().is_some_and(|c| c.until <= Instant::now()) {
+        *code = None;
+    }
+    code.as_ref().map(|c| c.secret.clone())
+}
+
+/// Uses the code up, if this is its secret: in one step, so it can only ever let one phone in. Compared without
+/// stopping at the first difference.
+fn use_secret(shared: &Shared, given: &str) -> bool {
+    let given = URL_SAFE_NO_PAD.decode(given).unwrap_or_default();
+    let mut code = lock(&shared.code);
+    let good = code.as_ref().is_some_and(|c| {
+        c.until > Instant::now() && c.secret.len() == given.len() && c.secret.iter().zip(&given).fold(0, |d, (a, b)| d | (a ^ b)) == 0
+    });
+    if good {
+        *code = None;
+    }
+    good
+}
+
+fn tidy_name(message: &Value) -> String {
+    let name: String = message["name"].as_str().unwrap_or_default().chars().filter(|c| !c.is_control()).take(60).collect();
+    if name.trim().is_empty() { "Phone".into() } else { name }
+}
+
+async fn pair(shared: &Shared, place: SocketAddr) -> io::Result<(Channel, Phone)> {
+    let answer = json!({ "name": shared.name });
+    let check = |said: &Value| said["version"] == PROTOCOL_VERSION && use_secret(shared, said["secret"].as_str().unwrap_or_default());
+    let (mut channel, key, said) = Channel::pair(place, &shared.identity.private, check, &answer).await?;
+    // Saved only once the phone has shown it finished too, so neither is left paired with a stranger to it.
+    if timeout(Duration::from_secs(8), channel.receive()).await??["t"] != "paired" {
+        return Err(bad("not paired"));
+    }
+    let phone = Phone { id: id_of(&key), name: tidy_name(&said), key };
+    lock(&shared.phones).put(phone.clone())?;
+    let _ = shared.events.send(DeskEvent::Paired { phone: phone.id.clone(), name: phone.name.clone() });
+    Ok((channel, phone))
+}
+
+async fn reconnect(shared: &Shared, place: SocketAddr, id: &str) -> io::Result<(Channel, Phone)> {
+    let phone = lock(&shared.phones).list.iter().find(|p| p.id == id).cloned().ok_or(io::ErrorKind::NotFound)?;
+    let channel = Channel::session(place, &shared.identity.private, &phone.key).await?;
+    Ok((channel, phone))
+}
+
+/// Until either side hangs up.
+async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
+    let (send, mut outgoing) = mpsc::unbounded_channel::<Value>();
+    {
+        let phones = lock(&shared.phones);
+        let mut links = lock(&shared.links);
+        // Unpaired while connecting, or already connected another way (a phone can have two addresses).
+        if !phones.list.iter().any(|p| p.id == phone.id) || links.contains_key(&phone.id) {
+            return;
+        }
+        links.insert(phone.id.clone(), send);
+        let _ = shared.events.send(DeskEvent::Connected { phone: phone.id.clone(), name: phone.name.clone() });
+    }
+
+    let mut ping = tokio::time::interval(PING_EVERY);
+    let mut heard = Instant::now();
+    loop {
+        tokio::select! {
+            message = outgoing.recv() => match message {
+                Some(message) => if !matches!(timeout(SILENCE, channel.send(&message)).await, Ok(Ok(()))) { break },
+                None => break,
+            },
+            _ = ping.tick() => {
+                if heard.elapsed() > SILENCE || !matches!(timeout(SILENCE, channel.send(&json!({ "t": "ping" }))).await, Ok(Ok(()))) { break }
+            }
+            message = channel.receive() => {
+                let Ok(message) = message else { break };
+                heard = Instant::now();
+                match message["t"].as_str() {
+                    None | Some("pong") => {}
+                    Some("unpair") => {
+                        let _ = lock(&shared.phones).remove(&phone.id);
+                        let _ = shared.events.send(DeskEvent::Unpaired { phone: phone.id.clone() });
+                        break;
+                    }
+                    Some(_) => { let _ = shared.events.send(DeskEvent::Message { phone: phone.id.clone(), message }); }
+                }
+            }
+        }
+    }
+    channel.close().await;
+    if lock(&shared.links).remove(&phone.id).is_some() {
+        let _ = shared.events.send(DeskEvent::Disconnected { phone: phone.id });
+    }
+    // It may be right back (its WiFi blinked, say).
+    shared.look.notify_one();
+}

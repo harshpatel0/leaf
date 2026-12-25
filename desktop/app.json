@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "LeafDesk",
+    "slug": "leafdesk",
+    "platforms": ["web"],
+    "userInterfaceStyle": "automatic",
+    "web": { "bundler": "metro", "output": "single" }
+  }
+}
