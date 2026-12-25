@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 
-import { useRootStore } from '@/data/rootStore';
+import { useRootStore, type RootCard } from '@/data/rootStore';
 import { mmkvStorage } from '@/data/storage';
-import { AskError, askCard, askDescription } from '@/external/ask';
-import { LIMITS, settingValues, type CardAnswer, type CardEvent } from '@/external/format';
-import { remoteData, sourceOf, useRemoteStore } from '@/external/store';
+import { askActions, AskError, askCard, askDescription } from '@/external/ask';
+import { LIMITS, settingValues, type CardAnswer, type CardContext, type CardEvent, type CardInfo } from '@/external/format';
+import { remoteData, sourceOf, useRemoteStore, type CardServer } from '@/external/store';
 import { toast } from '@/ui/toast';
 import { newId } from '@/utils/newId';
 
@@ -57,7 +57,7 @@ function readSaved(cardId: string): AnswerState {
     const raw = mmkvStorage.getItem(SAVED + cardId) as string | null;
     const saved = raw ? (JSON.parse(raw) as { answer: CardAnswer; at: number; asked: string }) : null;
     // Without views it's from before there were any.
-    if (saved?.answer?.views) state = { ...EMPTY, ...saved };
+    if (saved?.answer?.views) state = { ...EMPTY, ...saved, answer: { ...saved.answer, pinned: saved.answer.pinned ?? null } };
   } catch {
     // Asked for again instead.
   }
@@ -104,6 +104,13 @@ export function nextAskAt(state: AnswerState, asked: string, now: number, justSh
   return now - state.at >= LIMITS.shortestRefresh * 1000 ? now : null;
 }
 
+/** What goes with every question to a card. */
+export const contextOf = (card: RootCard, info: CardInfo): CardContext => ({
+  card: remoteData(card).ref ?? card.id,
+  settings: settingValues(info.settings, remoteData(card).settings ?? {}),
+  state: answerFor(card.id).answer?.state ?? null,
+});
+
 const turns = new Map<string, number>();
 const asking = new Map<string, string>();
 
@@ -116,9 +123,8 @@ export async function askFor(cardId: string, event?: CardEvent): Promise<void> {
   if (!card || card.deactivated || !useRemoteStore.getState().enabled) return;
   const { server, info, gap } = sourceOf(card);
   if (!server || !info || gap) return;
-  const data = remoteData(card);
-  const settings = settingValues(info.settings, data.settings ?? {});
-  const asked = JSON.stringify(settings);
+  const context = contextOf(card, info);
+  const asked = JSON.stringify(context.settings);
   // One tap at a time, and nothing else while it's on its way; the same question isn't asked twice at once.
   if (answerFor(cardId).sending || (!event && asking.get(cardId) === asked)) return;
 
@@ -131,14 +137,7 @@ export async function askFor(cardId: string, event?: CardEvent): Promise<void> {
 
   try {
     const { answer: before } = answerFor(cardId);
-    const answer = await askCard(server.url, {
-      ask: event ? 'event' : 'render',
-      card: data.ref ?? cardId,
-      kind: info.kind,
-      settings,
-      state: before?.state ?? null,
-      ...(event ? { event } : null),
-    });
+    const answer = await askCard(server.url, info.kind, context, event);
     if (stale()) return;
     const now = Date.now();
     const done = answerFor(cardId).done;
@@ -152,7 +151,7 @@ export async function askFor(cardId: string, event?: CardEvent): Promise<void> {
     if (event && answer.message) toast(answer.message);
     // The card's stamp says when what it shows last changed; this also redraws its title and pinned line.
     if (JSON.stringify(answer) !== JSON.stringify(before)) useRootStore.getState().updateCardData(cardId, {});
-    if (now - server.describedAt > DESCRIBE_EVERY_MS) void refreshDescription(server.id);
+    refreshIfOld(server);
   } catch (e) {
     if (stale()) return;
     const count = (answerFor(cardId).failure?.count ?? 0) + 1;
@@ -175,6 +174,24 @@ export const newEvent = (action: string, value: CardEvent['value'], inputs: Reco
 
 const describing = new Set<string>();
 
+const HOUR_MS = 60 * 60_000;
+
+/** Once a day, a server that's answering is also asked whether what it offers has changed; within the hour if its phrases didn't come. */
+export function refreshIfOld(server: CardServer): void {
+  const incomplete = server.cards.some((info) => info.assistant && !server.actions[info.kind]);
+  if (Date.now() - server.describedAt > (incomplete ? HOUR_MS : DESCRIBE_EVERY_MS)) void refreshDescription(server.id);
+}
+
+/** Asks a server's cards for the phrases they answer to, one card at a time. Any that can't be had just now stay as they were. */
+export async function loadActions(serverId: string): Promise<void> {
+  const server = useRemoteStore.getState().servers.find((s) => s.id === serverId);
+  for (const info of server?.cards ?? []) {
+    if (!server || !info.assistant) continue;
+    const actions = await askActions(server.url, info.kind).catch(() => null);
+    if (actions) useRemoteStore.getState().setActions(serverId, info.kind, actions);
+  }
+}
+
 /** Asks a server again what it offers. Quietly keeps what's known if it doesn't answer. */
 export async function refreshDescription(serverId: string): Promise<void> {
   const server = useRemoteStore.getState().servers.find((s) => s.id === serverId);
@@ -182,6 +199,7 @@ export async function refreshDescription(serverId: string): Promise<void> {
   describing.add(serverId);
   try {
     useRemoteStore.getState().redescribe(serverId, await askDescription(server.url));
+    await loadActions(serverId);
   } catch {
     // Tried again after the next card that does arrive.
   } finally {

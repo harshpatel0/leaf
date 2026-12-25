@@ -3,11 +3,13 @@ import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
-import type { RootCard } from '@/data/rootStore';
+import { usePinnedStore } from '@/data/pinnedStore';
+import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import { hostOf } from '@/external/address';
 import { answerFor, askFor, forgetAnswers, newEvent, nextAskAt, useAnswer } from '@/external/answers';
 import { settingValue, settingValues, viewOf, type CardInfo, type SettingField, type SettingValue } from '@/external/format';
+import { NamedIcon } from '@/external/NamedIcon';
 import { CardParts } from '@/external/Parts';
 import { remoteData, sourceIn, sourceOf, useRemoteStore, type CardServer, type RemoteCardData, type RemoteGap } from '@/external/store';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -18,6 +20,9 @@ import { retireRemote } from '@/root/retireRemote';
 import { Chip, ChipRow, SettingRow, SmallButton, TextSetting } from '@/root/settingsParts';
 import { SETTLE_DELAY } from '@/root/settleDelay';
 import type { WidgetBodyProps, WidgetDefinition, WidgetSettingsProps } from '@/root/types';
+import { ProgressFill } from '@/ui/ProgressFill';
+import { Surface } from '@/ui/Surface';
+import { toast } from '@/ui/toast';
 import { formatAgo } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
 import { newId } from '@/utils/newId';
@@ -37,6 +42,24 @@ const GAP_TEXT: Record<RemoteGap, string> = {
   off: 'This card is switched off in Settings → Cards & data → Remote cards.',
 };
 
+/** Asks for a card when it's due, for as long as it can be seen (`askable`). Its pin and its copies share one answer. */
+function useAsking(cardId: string, asked: string, askable: boolean): void {
+  const state = useAnswer(cardId);
+  const justShown = useRef(false);
+  useEffect(() => {
+    justShown.current = askable;
+  }, [askable]);
+  useEffect(() => {
+    if (!askable) return;
+    const at = nextAskAt(answerFor(cardId), asked, Date.now(), justShown.current);
+    justShown.current = false;
+    if (at === null) return;
+    const timer = setTimeout(() => void askFor(cardId), Math.max(SETTLE_DELAY.remote, at - Date.now()));
+    return () => clearTimeout(timer);
+    // `state`: each answer or failure sets the next time.
+  }, [askable, asked, state, cardId]);
+}
+
 /**
  * A card a server describes (docs/EXTERNAL_CARDS.md): Leaf asks it for the parts, draws them, and passes taps back. It asks only
  * while the card can be seen, and where the card comes from is always written under it, which the server can't change.
@@ -55,20 +78,7 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings }
   const onRoot = useUiStore((s) => s.settledPage === PageId.Root);
   const appActive = useAppActive();
   const live = appActive && (fullscreen || onRoot);
-  const askable = live && !gap;
-  const justShown = useRef(false);
-  useEffect(() => {
-    justShown.current = askable;
-  }, [askable]);
-  useEffect(() => {
-    if (!askable) return;
-    const at = nextAskAt(answerFor(card.id), asked, Date.now(), justShown.current);
-    justShown.current = false;
-    if (at === null) return;
-    const timer = setTimeout(() => void askFor(card.id), Math.max(SETTLE_DELAY.remote, at - Date.now()));
-    return () => clearTimeout(timer);
-    // `state`: each answer or failure sets the next time.
-  }, [askable, asked, state, card.id]);
+  useAsking(card.id, asked, live && !gap);
 
   const { answer } = state;
   // Every view came in the one answer, so opening and closing the card asks for nothing.
@@ -158,6 +168,62 @@ function From({ url, onRefresh }: { url: string; onRefresh?: () => void }) {
   );
 }
 
+/**
+ * Pinned to Tiles: always one row, led by the card's title so it's clear whose it is, then the server's own small parts - or its
+ * summary, if it has none. It asks while Tiles is showing, so it's current even when the card is hidden from Root.
+ */
+function RemotePinned({ card }: { card: RootCard; update: (patch: Record<string, unknown>) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const slim = useUiStore((s) => s.slimPinned);
+  const servers = useRemoteStore((s) => s.servers);
+  const allowHttp = useRemoteStore((s) => s.allowHttp);
+  const data = remoteData(card);
+  const { server, info, gap } = sourceIn({ servers, allowHttp }, data);
+  const { answer, sending } = useAnswer(card.id);
+  const onTiles = useUiStore((s) => s.settledPage === PageId.Tiles);
+  const live = useAppActive() && onTiles;
+  useAsking(card.id, JSON.stringify(info ? settingValues(info.settings, data.settings ?? {}) : null), live && !gap);
+  const pinned = gap ? null : answer?.pinned;
+  const send = async (event: ReturnType<typeof newEvent>) => {
+    await askFor(card.id, event);
+    if (answerFor(card.id).unsent?.id === event.id) toast('That didn’t go through. The card on Root can try it again.');
+  };
+  return (
+    <Surface material="card" radius={slim ? 14 : 18} style={styles.pin}>
+      <Pressable
+        onPress={() => touchPinned(card.id)}
+        onLongPress={() => {
+          haptics.grow();
+          usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id });
+        }}
+        style={[styles.pinRow, slim && styles.pinRowSlim]}
+      >
+        <NamedIcon name={info?.icon ?? null} size={slim ? 16 : 20} color={colors.text} />
+        <Text style={[styles.pinTitle, slim && styles.pinTextSlim, { color: colors.text, fontFamily: fonts.bold }]} numberOfLines={1}>
+          {cardTitleOf(card)}
+        </Text>
+        <View style={styles.pinParts}>
+          {pinned?.row && server ? (
+            <CardParts body={pinned.row} server={server.url} live={live} sending={sending} onEvent={(action, value, inputs) => void send(newEvent(action, value, inputs))} />
+          ) : (
+            <Text style={[styles.pinText, slim && styles.pinTextSlim, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
+              {gap ? GAP_TEXT[gap] : (answer?.summary ?? (server ? hostOf(server.url) : ''))}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+      {pinned && pinned.fraction !== null ? <ProgressFill fraction={pinned.fraction} color={colors.accent} style={styles.pinBar} /> : null}
+    </Surface>
+  );
+}
+
+/** A tap on the pin: to the card on Root. */
+function touchPinned(cardId: string): void {
+  useRootStore.getState().setFocusCard(cardId);
+  useUiStore.getState().setCurrentPage(PageId.Root);
+}
+
 function RemoteSettings({ card, update }: WidgetSettingsProps) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -166,6 +232,8 @@ function RemoteSettings({ card, update }: WidgetSettingsProps) {
   const allowHttp = useRemoteStore((state) => state.allowHttp);
   const { server, info } = sourceIn({ servers, allowHttp }, data);
   const saved = data.settings ?? {};
+  // One for each thing it can do, its blanks as dots (“turn on the … lights”).
+  const phrases = (info && server?.actions[info.kind]) ? server.actions[info.kind].map((action) => action.phrases[0].replace(/\{\w+\}/g, '…')) : [];
   const set = (key: string, value: SettingValue) => update({ settings: { ...saved, [key]: value } });
   return (
     <>
@@ -175,6 +243,15 @@ function RemoteSettings({ card, update }: WidgetSettingsProps) {
           {field.help ? <Text style={[styles.help, { color: colors.textFaint, fontFamily: fonts.regular }]}>{field.help}</Text> : null}
         </View>
       ))}
+      {info?.glance ? (
+        <Field field={{ ...SWITCH, key: 'glance', label: 'Show in At a Glance' }} value={data.glance !== false} onChange={(on) => update({ glance: on })} />
+      ) : null}
+      {info?.assistant ? (
+        <Field field={{ ...SWITCH, key: 'assistant', label: 'Answer Leaf Assistant' }} value={data.assistant !== false} onChange={(on) => update({ assistant: on })} />
+      ) : null}
+      {info?.assistant && data.assistant !== false && phrases.length > 0 ? (
+        <Text style={[styles.help, { color: colors.textFaint, fontFamily: fonts.regular }]}>{`Say ${phrases.map((phrase) => `“${phrase}”`).join(', ')}`}</Text>
+      ) : null}
       {server ? (
         <SettingRow label="From">
           <Text style={[styles.buttonText, { color: colors.textMuted, fontFamily: fonts.medium }]} numberOfLines={1} ellipsizeMode="head">
@@ -185,6 +262,8 @@ function RemoteSettings({ card, update }: WidgetSettingsProps) {
     </>
   );
 }
+
+const SWITCH = { type: 'switch', help: null, default: true } as const;
 
 function Field({ field, value, onChange }: { field: SettingField; value: SettingValue; onChange: (value: SettingValue) => void }) {
   const colors = useColors();
@@ -229,17 +308,26 @@ function Field({ field, value, onChange }: { field: SettingField; value: Setting
   }
 }
 
+function ownTitle(card: RootCard): string {
+  const { server, info } = sourceOf(card);
+  return (info && server?.titles[info.kind]) || answerFor(card.id).answer?.title || info?.title || 'Remote card';
+}
+
+/** `cardTitle` without the registry, which imports this file. */
+const cardTitleOf = (card: RootCard): string => {
+  const { name } = card.data as { name?: unknown };
+  return (typeof name === 'string' && name.trim()) || ownTitle(card);
+};
+
 export const remoteWidget: WidgetDefinition = {
   type: 'remote',
   name: 'Remote card',
   Icon: Globe,
   // A title you typed (when adding it, or in its settings) wins over whatever the server says.
-  title: (card: RootCard) => {
-    const { server, info } = sourceOf(card);
-    return (info && server?.titles[info.kind]) || answerFor(card.id).answer?.title || info?.title || 'Remote card';
-  },
+  title: ownTitle,
   Body: RemoteBody,
   Settings: RemoteSettings,
+  Pinned: RemotePinned,
   half: (card: RootCard) => sourceOf(card).info?.half ?? false,
   summary: (card: RootCard) => {
     const { server } = sourceOf(card);
@@ -254,6 +342,14 @@ export const remoteWidget: WidgetDefinition = {
 
 const styles = StyleSheet.create({
   gap: { gap: 12 },
+  pin: { marginHorizontal: 4, overflow: 'hidden' },
+  pinRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 18 },
+  pinRowSlim: { minHeight: 42, paddingHorizontal: 14, gap: 10 },
+  pinTitle: { fontSize: 16, flexShrink: 1, maxWidth: '45%' },
+  pinParts: { flex: 1, overflow: 'hidden' },
+  pinText: { fontSize: 13 },
+  pinTextSlim: { fontSize: 12 },
+  pinBar: { position: 'absolute', left: 0, bottom: 0, height: 3 },
   start: { alignSelf: 'flex-start' },
   fill: { flex: 1 },
   note: { fontSize: 13, lineHeight: 18 },

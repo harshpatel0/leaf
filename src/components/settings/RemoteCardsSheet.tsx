@@ -4,7 +4,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Te
 
 import { useRootStore } from '@/data/rootStore';
 import { checkAddress, hostOf } from '@/external/address';
-import { refreshDescription } from '@/external/answers';
+import { loadActions, refreshDescription } from '@/external/answers';
 import { askCard, askDescription } from '@/external/ask';
 import { settingValues, viewOf, type CardAnswer, type CardInfo, type Description } from '@/external/format';
 import { NamedIcon } from '@/external/NamedIcon';
@@ -207,7 +207,8 @@ function FoundCards({ found, onAdded }: { found: Found; onAdded: () => void }) {
         return title && title !== card.title ? [[card.kind, title]] : [];
       }),
     );
-    useRemoteStore.getState().addServer(url, description, on, typed);
+    // The phrases for Leaf Assistant follow by themselves.
+    void loadActions(useRemoteStore.getState().addServer({ url, on, titles: typed }, description));
     toast(on.length === 1 ? 'Added. It’s in Add widget now.' : 'Added. They’re in Add widget now.');
     onAdded();
   };
@@ -249,11 +250,12 @@ function FoundCard({ url, info, on, onToggle, title, onTitle }: { url: string; i
     if (preview) return setPreview(null);
     setPreview('loading');
     try {
-      setPreview(await askCard(url, { ask: 'render', card: newId(), kind: info.kind, settings: settingValues(info.settings, {}), state: null }));
+      setPreview(await askCard(url, info.kind, { card: newId(), settings: settingValues(info.settings, {}), state: null }));
     } catch (e) {
       setPreview({ problem: e instanceof Error ? e.message : 'Couldn’t reach the server.' });
     }
   };
+  const extras = info.glance && info.assistant ? 'Also in At a Glance and Leaf Assistant' : info.glance ? 'Also in At a Glance' : info.assistant ? 'Also in Leaf Assistant' : null;
   const note = [styles.note, { color: colors.textMuted, fontFamily: fonts.regular }];
 
   return (
@@ -279,6 +281,7 @@ function FoundCard({ url, info, on, onToggle, title, onTitle }: { url: string; i
         </SmallButton>
       </View>
       {info.about ? <Text style={note}>{info.about}</Text> : null}
+      {extras ? <Text style={note}>{extras}</Text> : null}
       {preview && preview !== 'loading' ? (
         'problem' in preview ? (
           <Text style={[styles.note, { color: colors.danger, fontFamily: fonts.regular }]}>{preview.problem}</Text>

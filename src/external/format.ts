@@ -1,3 +1,4 @@
+import { usablePhrase } from './phrases';
 import { parseXml, XmlError, type XmlElement } from './xml';
 
 /**
@@ -5,7 +6,7 @@ import { parseXml, XmlError, type XmlElement } from './xml';
  * every answer goes through. Nothing from a server reaches the screen without passing it: unknown parts are dropped, unknown
  * names fall back to the default, and anything over a limit fails the whole answer.
  *
- * No imports but the XML reader: this file is the contract, and can be run on its own against a server's answers.
+ * No imports but the XML reader and the phrases: this file is the contract, and can be run on its own against a server's answers.
  */
 export const FORMAT_VERSION = 1;
 
@@ -20,6 +21,11 @@ export const LIMITS = {
   state: 4_096,
   cards: 20,
   settings: 30,
+  glanceItems: 5,
+  actions: 30,
+  phrases: 10,
+  replyLines: 6,
+  pinnedParts: 5,
   /** Seconds. */
   shortestRefresh: 60,
   longestRefresh: 86_400,
@@ -41,22 +47,53 @@ export interface CardEvent {
   inputs: Record<string, string>;
 }
 
-export interface DescribeRequest {
+interface Request {
   version: number;
-  ask: 'describe';
   locale: string;
 }
 
-export interface CardRequest {
-  version: number;
-  ask: 'render' | 'event';
+/** To the server's own address: which cards it offers. */
+export interface DescribeRequest extends Request {
+  ask: 'describe';
+}
+
+/** What every question to a card (`/{kind}`, `/{kind}/ataglance`, `/{kind}/assistant`) carries. */
+export interface CardContext {
+  /** A random id for this one card. */
   card: string;
-  kind: string;
-  locale: string;
-  timeZone: string;
   settings: Record<string, SettingValue>;
+  /** The `<state>` from its last answer. */
   state: string | null;
+}
+
+interface AboutCard extends Request, CardContext {
+  timeZone: string;
+}
+
+/** To `/{kind}`: how it should look, or a tap on it. */
+export interface CardRequest extends AboutCard {
+  ask: 'render' | 'event';
   event?: CardEvent;
+}
+
+/** To `/{kind}/ataglance`: what's worth a glance, or a tap on one of its buttons. */
+export interface GlanceRequest extends AboutCard {
+  ask: 'ataglance' | 'event';
+  event?: CardEvent & { item: string };
+}
+
+/** To `/{kind}/assistant`: the phrases it answers to. */
+export interface ActionsRequest extends Request {
+  ask: 'actions';
+}
+
+/** To `/{kind}/assistant`: one of them was said. */
+export interface RunRequest extends AboutCard {
+  ask: 'run';
+  id: string;
+  action: string;
+  /** What filled the phrase's blanks. */
+  inputs: Record<string, string>;
 }
 
 // ------------------------------------------------------------------ what comes back
@@ -82,12 +119,50 @@ export interface CardInfo {
   icon: string | null;
   about: string | null;
   half: boolean;
+  /** It has things for At a Glance (`/{kind}/ataglance`). */
+  glance: boolean;
+  /** It answers Leaf Assistant (`/{kind}/assistant`). */
+  assistant: boolean;
   settings: SettingField[];
 }
 
 export interface Description {
   name: string | null;
   cards: CardInfo[];
+}
+
+export interface GlanceEntry {
+  id: string;
+  title: string;
+  text: string | null;
+  icon: string | null;
+  /** When it's about (epoch ms). */
+  at: number | null;
+  /** Gone by itself after this. */
+  until: number | null;
+  button: { label: string; tap: Tap } | null;
+}
+
+export interface GlanceAnswer {
+  items: GlanceEntry[];
+  /** Seconds. */
+  refreshAfter: number;
+  message: string | null;
+}
+
+/** Something Leaf Assistant can ask the server to do. */
+export interface AssistantAction {
+  id: string;
+  /** What it does, in a few words: "Turn on the lights". */
+  label: string;
+  phrases: string[];
+  /** Asked first when set; otherwise it runs as soon as it's said. */
+  confirm: string | null;
+}
+
+export interface AssistantReply {
+  say: string;
+  lines: string[];
 }
 
 const STYLES = ['body', 'big', 'title', 'small'] as const;
@@ -156,6 +231,8 @@ export interface CardAnswer {
   message: string | null;
   /** One look for each way the card can be shown; null: that view is meant to be empty. Missing ones borrow (`viewOf`). */
   views: Partial<Record<ViewName, Part | null>>;
+  /** Pinned to Tiles: one row, and how full the bar along its bottom edge is. Null: icon, title and summary. */
+  pinned: { row: Part | null; fraction: number | null } | null;
 }
 
 /** Whose look a view borrows when it has none of its own, nearest first. */
@@ -255,6 +332,9 @@ function parseField(el: XmlElement): SettingField | null {
   }
 }
 
+/** It's part of an address, so only what needs no escaping there. */
+const KIND = /^[A-Za-z0-9_-]+$/;
+
 export function parseDescription(xml: string): Description {
   const root = open(xml, 'cards');
   const list = root.children.filter((el) => el.name === 'card');
@@ -263,7 +343,7 @@ export function parseDescription(xml: string): Description {
   const cards = list.flatMap((el): CardInfo[] => {
     const kind = attr(el, 'kind', 60);
     const title = attr(el, 'title', 80);
-    if (!kind || !title || seen.has(kind)) return [];
+    if (!kind || !KIND.test(kind) || !title || seen.has(kind)) return [];
     seen.add(kind);
     const keys = new Set<string>();
     const settings = el.children.slice(0, LIMITS.settings).flatMap((child) => {
@@ -272,7 +352,7 @@ export function parseDescription(xml: string): Description {
       keys.add(field.key);
       return [field];
     });
-    return [{ kind, title, icon: attr(el, 'icon', 60), about: attr(el, 'about', 300), half: flag(el, 'half'), settings }];
+    return [{ kind, title, icon: attr(el, 'icon', 60), about: attr(el, 'about', 300), half: flag(el, 'half'), glance: flag(el, 'ataglance'), assistant: flag(el, 'assistant'), settings }];
   });
   if (cards.length === 0) throw new FormatError('It answered, but it doesn’t offer any cards.');
   return { name: attr(root, 'name', 80), cards };
@@ -410,27 +490,96 @@ function parseView(elements: XmlElement[]): Part | null {
   return column(parseParts(elements, '0', 1, { parts: 0, images: 0, ids: new Set() }), { key: '0', grow: false });
 }
 
+/** The pin's one row: small parts only, each on one line, and at most one button, which has to be an icon. */
+function parsePinned(el: XmlElement): CardAnswer['pinned'] {
+  let fraction: number | null = null;
+  let button: Part | null = null;
+  const small: Part[] = [];
+  for (const part of parseParts(el.children, 'pin', 1, { parts: 0, images: 0, ids: new Set() })) {
+    if (part.type === 'progress') fraction ??= part.value;
+    else if (part.type === 'button' && part.icon) button ??= { ...part, text: '', grow: false };
+    else if (part.type === 'text') small.push({ ...part, style: 'body', lines: 1 });
+    else if (part.type === 'time') small.push({ ...part, style: 'body' });
+    else if (part.type === 'icon') small.push({ ...part, size: 'small' });
+  }
+  const children = [...small.slice(0, LIMITS.pinnedParts), ...(button ? [button] : [])];
+  if (children.length === 0 && fraction === null) return null;
+  const row: Part | null = children.length > 0 ? { key: 'pin', grow: false, type: 'row', children, gap: 'small', align: 'start', wrap: false } : null;
+  return { row, fraction };
+}
+
 export function parseCard(xml: string): CardAnswer {
   const root = open(xml, 'card');
   const views: CardAnswer['views'] = {};
   const loose: XmlElement[] = [];
   let state: string | null = null;
+  let pinned: CardAnswer['pinned'] = null;
   for (const el of root.children) {
     const view = VIEWS.find((name) => name === el.name);
     if (view) views[view] = parseView(el.children);
+    else if (el.name === 'pinned') pinned = parsePinned(el);
     else if (el.name === 'state') state = inside(el, LIMITS.state);
     else loose.push(el);
   }
   // Parts straight inside <card>: one look for every view.
   if (Object.keys(views).length === 0 && loose.length > 0) views.expanded = parseView(loose);
-  const after = number(root, 'refreshAfter');
   return {
     status: oneOf(STATUSES, root, 'status'),
     title: attr(root, 'title', 80),
     summary: attr(root, 'summary', 200),
     state,
-    refreshAfter: after !== null && after > 0 ? Math.min(LIMITS.longestRefresh, Math.max(LIMITS.shortestRefresh, after)) : null,
+    refreshAfter: refreshAfter(root),
     message: attr(root, 'message', 300),
     views,
+    pinned,
   };
+}
+
+/** Seconds, held within the limits; null when it doesn't say. */
+function refreshAfter(root: XmlElement): number | null {
+  const after = number(root, 'refreshAfter');
+  return after !== null && after > 0 ? Math.min(LIMITS.longestRefresh, Math.max(LIMITS.shortestRefresh, after)) : null;
+}
+
+// ------------------------------------------------------------------ At a Glance and Leaf Assistant
+
+const GLANCE_REFRESH = 900;
+
+export function parseGlance(xml: string): GlanceAnswer {
+  const root = open(xml, 'ataglance');
+  const seen = new Set<string>();
+  const items = root.children.flatMap((el): GlanceEntry[] => {
+    const id = attr(el, 'id', 100);
+    const title = attr(el, 'title', 80);
+    if (el.name !== 'item' || !id || !title || seen.has(id)) return [];
+    seen.add(id);
+    const tap = tapOf(el);
+    const label = attr(el, 'button', 40);
+    return [{ id, title, text: inside(el, 200), icon: attr(el, 'icon', 60), at: number(el, 'at'), until: number(el, 'until'), button: tap && label ? { label, tap } : null }];
+  });
+  return { items: items.slice(0, LIMITS.glanceItems), refreshAfter: refreshAfter(root) ?? GLANCE_REFRESH, message: attr(root, 'message', 300) };
+}
+
+export function parseActions(xml: string): AssistantAction[] {
+  const seen = new Set<string>();
+  return open(xml, 'assistant')
+    .children.flatMap((el): AssistantAction[] => {
+      const id = attr(el, 'id', 100);
+      const label = attr(el, 'label', 80);
+      const phrases = el.children
+        .filter((child) => child.name === 'say')
+        .slice(0, LIMITS.phrases)
+        .flatMap((child) => inside(child, 100) ?? [])
+        .filter(usablePhrase);
+      if (el.name !== 'action' || !id || !label || phrases.length === 0 || seen.has(id)) return [];
+      seen.add(id);
+      return [{ id, label, phrases, confirm: attr(el, 'confirm', 300) }];
+    })
+    .slice(0, LIMITS.actions);
+}
+
+export function parseReply(xml: string): AssistantReply {
+  const root = open(xml, 'reply');
+  const lines = root.children.flatMap((el) => (el.name === 'line' ? (inside(el, 200) ?? []) : []));
+  return { say: attr(root, 'say', 300) ?? 'Done.', lines: lines.slice(0, LIMITS.replyLines) };
 }

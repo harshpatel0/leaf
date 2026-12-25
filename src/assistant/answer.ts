@@ -18,6 +18,7 @@ import { dictionaryLookup, isNeeds, lookupFor, webLookup, youtubeLookup, youtube
 import { addReminder, addTitle, clearDoneTasks, daysUntil, findTask, findTitle, moveTitle, popcornTitles, removeTask, removeTitle, setProgress, setTaskDone, stopwatchAction, stopwatchRunning, timerAction, timerState } from '@/assistant/doers';
 import { journeysLookup, placeIn, placeLookup, routeLookup } from '@/transtrack/lookups';
 import { nextOf, stepEpisode } from '@/root/widgets/PopcornWidget';
+import { remoteActionFor } from '@/external/assistant';
 import { topicFor, topicsFor } from '@/assistant/topics';
 import { cardSearchQuery, searchCards } from '@/assistant/search';
 import { syncEmbedding, understand, type AssistantMatch } from '@/native/assistant';
@@ -998,11 +999,40 @@ function answerFor(question: string): Reply | null {
     const typed = cardCommand(text);
     if (typed) return commandReply(typed, false);
   }
+  // A phrase a server listed, said word for word: more exact than anything the engine could make of it.
+  const remote = remoteReply(text);
+  if (remote) return remote;
   const answer = answerFromModel(text);
   if (answer && answer.understood && !answer.unresolved) return answer;
   // Not something the assistant could place: the command line may still know it.
   const command = cardCommand(text);
   return command ? commandReply(command, false) : answer;
+}
+
+/** A remote server's action. It says whose it is before it runs, and what comes back is shown as the server's words. */
+function remoteReply(text: string): Reply | null {
+  const found = remoteActionFor(text);
+  if (!found) return null;
+  const { action, host, run } = found;
+  return reply('remote_action', action.confirm ?? action.label, {
+    type: 'remote',
+    source: action.confirm ? `Asks ${host} when you tap` : `Press go · asks ${host}`,
+    act: {
+      label: action.label,
+      doneSay: '',
+      auto: action.confirm === null,
+      closes: false,
+      shows: true,
+      run: async () => {
+        try {
+          const { say, lines } = await run();
+          return { say, lines: [...lines, `From ${host}`] };
+        } catch (e) {
+          return { say: 'That didn’t go through.', lines: [e instanceof Error ? e.message : `Couldn’t reach ${host}.`] };
+        }
+      },
+    },
+  });
 }
 
 /** The command line's own forms - things only it spoke until now - that are never a question: a keyword, then what it's about. */

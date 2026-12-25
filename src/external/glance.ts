@@ -1,0 +1,132 @@
+import { useEffect, useMemo } from 'react';
+import { create } from 'zustand';
+
+import { PageId } from '@/consts/pages';
+import { useRootStore, type RootCard } from '@/data/rootStore';
+import { useUiStore } from '@/data/uiStore';
+import { contextOf, refreshIfOld } from '@/external/answers';
+import { AskError, askGlance } from '@/external/ask';
+import type { GlanceAnswer, GlanceEntry, GlanceRequest } from '@/external/format';
+import { remoteData, sourceIn, sourceOf, useRemoteStore, type CardServer } from '@/external/store';
+import { toast } from '@/ui/toast';
+import { newId } from '@/utils/newId';
+
+/**
+ * What remote cards on Root have for At a Glance, each from its own `/{kind}/ataglance`: a handful of lines, so the card itself
+ * isn't asked for just to find out. Asked only while Tiles is showing. Kept for the session only: old news isn't worth a glance.
+ */
+interface CardGlance {
+  answer: GlanceAnswer | null;
+  at: number;
+  /** Not asked again before this. */
+  next: number;
+  /** The settings it was asked with. */
+  asked: string;
+  failures: number;
+}
+
+const FIRST_WAIT_MS = 60_000;
+const LONGEST_WAIT_MS = 60 * 60_000;
+/** A server that has gone quiet: what it last said is dropped this long after it was due again. */
+const STALE_MS = 60 * 60_000;
+
+const useGlanceStore = create<{ cards: Record<string, CardGlance> }>()(() => ({ cards: {} }));
+const asking = new Set<string>();
+
+const save = (cardId: string, glance: CardGlance) => useGlanceStore.setState((state) => ({ cards: { ...state.cards, [cardId]: glance } }));
+
+/** Never throws; a tap that doesn't get through says so. */
+async function ask(cardId: string, event?: GlanceRequest['event']): Promise<void> {
+  const card = useRootStore.getState().cards.find((c) => c.id === cardId);
+  const { server, info, gap } = card ? sourceOf(card) : { server: null, info: null, gap: null };
+  if (!card || !server || !info || gap) return;
+  if (asking.has(cardId)) {
+    if (event) toast('Still busy with the last one. Try again in a moment.');
+    return;
+  }
+  asking.add(cardId);
+  const context = contextOf(card, info);
+  const asked = JSON.stringify(context.settings);
+  try {
+    const answer = await askGlance(server.url, info.kind, context, event);
+    const at = Date.now();
+    save(cardId, { answer, at, next: at + answer.refreshAfter * 1000, asked, failures: 0 });
+    if (event && answer.message) toast(answer.message);
+    refreshIfOld(server);
+  } catch (e) {
+    if (event) return toast('That didn’t go through. Try again in a moment.');
+    const known = useGlanceStore.getState().cards[cardId];
+    const failures = (known?.failures ?? 0) + 1;
+    const wait = Math.max(e instanceof AskError ? e.waitMs : 0, Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** (failures - 1)));
+    save(cardId, { answer: known?.answer ?? null, at: known?.at ?? 0, next: Date.now() + wait, asked, failures });
+  } finally {
+    asking.delete(cardId);
+  }
+}
+
+/** One thing to show, and what can be done with it. */
+export interface RemoteGlance {
+  cardId: string;
+  server: CardServer;
+  entry: GlanceEntry;
+  /** Goes to its card on Root. */
+  open: () => void;
+  press?: () => void;
+}
+
+const NOTHING: RemoteGlance[] = [];
+
+const openCard = (card: RootCard) => {
+  useRootStore.getState().setFocusCard(card.id);
+  useUiStore.getState().setCurrentPage(PageId.Root);
+};
+
+/** Everything remote cards have for a glance now; asks the ones that are due while `live`. `now`: the minute clock. */
+export function useRemoteGlance(live: boolean, wanted: boolean, now: number): RemoteGlance[] {
+  const enabled = useRemoteStore((state) => state.enabled);
+  const allowHttp = useRemoteStore((state) => state.allowHttp);
+  const servers = useRemoteStore((state) => state.servers);
+  const known = useGlanceStore((state) => state.cards);
+  const cards = useRootStore((state) => state.cards);
+
+  const sources = useMemo(
+    () =>
+      !wanted || !enabled
+        ? []
+        : cards.flatMap((card) => {
+            if (card.type !== 'remote' || card.deactivated || remoteData(card).glance === false) return [];
+            const { server, info, gap } = sourceIn({ servers, allowHttp }, remoteData(card));
+            return server && info?.glance && !gap ? [{ card, server, info }] : [];
+          }),
+    [wanted, enabled, cards, servers, allowHttp],
+  );
+
+  useEffect(() => {
+    if (!live) return;
+    for (const { card, info } of sources) {
+      const last = useGlanceStore.getState().cards[card.id];
+      // Due, or its settings have changed since.
+      if (!last || Date.now() >= last.next || last.asked !== JSON.stringify(contextOf(card, info).settings)) void ask(card.id);
+    }
+  }, [live, sources, now]);
+
+  return useMemo(() => {
+    const out = sources.flatMap(({ card, server }) => {
+      const { answer, at = 0 } = known[card.id] ?? {};
+      if (!answer || now > at + answer.refreshAfter * 1000 + STALE_MS) return [];
+      return answer.items
+        .filter((entry) => entry.until === null || entry.until > now)
+        .map((entry): RemoteGlance => {
+          const { button } = entry;
+          return {
+            cardId: card.id,
+            server,
+            entry,
+            open: () => openCard(card),
+            press: button ? () => void ask(card.id, { id: `${newId()}${newId()}`, item: entry.id, action: button.tap.action, value: button.tap.value, inputs: {} }) : undefined,
+          };
+        });
+    });
+    return out.length > 0 ? out : NOTHING;
+  }, [sources, known, now]);
+}

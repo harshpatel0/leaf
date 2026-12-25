@@ -1,8 +1,28 @@
 import { fetch } from 'expo/fetch';
 
 import { recordRequest, snapshotContext } from '@/data/requestLog';
-import { FORMAT_VERSION, FormatError, LIMITS, parseCard, parseDescription, type CardAnswer, type CardRequest, type Description, type DescribeRequest } from '@/external/format';
-import { addressProblem, hostOf } from '@/external/address';
+import {
+  FORMAT_VERSION,
+  FormatError,
+  LIMITS,
+  parseActions,
+  parseCard,
+  parseDescription,
+  parseGlance,
+  parseReply,
+  type ActionsRequest,
+  type AssistantAction,
+  type AssistantReply,
+  type CardAnswer,
+  type CardContext,
+  type CardRequest,
+  type Description,
+  type DescribeRequest,
+  type GlanceAnswer,
+  type GlanceRequest,
+  type RunRequest,
+} from '@/external/format';
+import { addressProblem, hostOf, routeOf } from '@/external/address';
 import { useRemoteStore } from '@/external/store';
 import { withTimeout } from '@/utils/withTimeout';
 
@@ -138,7 +158,18 @@ async function guardedFetch({ url, method, body, accept, maxBytes, tooBig, purpo
   }
 }
 
-async function ask<T>(url: string, request: DescribeRequest | CardRequest, parse: (xml: string) => T): Promise<T> {
+type LeafRequest = DescribeRequest | CardRequest | GlanceRequest | ActionsRequest | RunRequest;
+
+const PURPOSE: Record<LeafRequest['ask'], string> = {
+  describe: 'Card list',
+  render: 'Card',
+  event: 'Tap',
+  ataglance: 'At a Glance',
+  actions: 'Assistant phrases',
+  run: 'Assistant action',
+};
+
+async function ask<T>(url: string, request: LeafRequest, parse: (xml: string) => T): Promise<T> {
   const { bytes } = await guardedFetch({
     url,
     method: 'POST',
@@ -146,8 +177,8 @@ async function ask<T>(url: string, request: DescribeRequest | CardRequest, parse
     accept: 'application/xml, text/xml',
     maxBytes: LIMITS.answerBytes,
     tooBig: 'The server’s answer is too big for a card.',
-    purpose: request.ask === 'describe' ? 'Card list' : request.ask === 'event' ? 'Card tap' : 'Card',
-    polled: request.ask === 'render',
+    purpose: PURPOSE[request.ask],
+    polled: request.ask === 'render' || request.ask === 'ataglance',
   });
   try {
     return parse(new TextDecoder().decode(bytes));
@@ -157,16 +188,26 @@ async function ask<T>(url: string, request: DescribeRequest | CardRequest, parse
 }
 
 const region = () => Intl.DateTimeFormat().resolvedOptions();
+const hello = () => ({ version: FORMAT_VERSION, locale: region().locale });
+const about = (context: CardContext) => ({ ...hello(), timeZone: region().timeZone, ...context });
 
 /** Which cards a server offers. */
-export const askDescription = (url: string): Promise<Description> =>
-  ask(url, { version: FORMAT_VERSION, ask: 'describe', locale: region().locale }, parseDescription);
+export const askDescription = (server: string): Promise<Description> => ask(server, { ...hello(), ask: 'describe' }, parseDescription);
 
 /** One card, as it should look now (or after an event). */
-export function askCard(url: string, request: Omit<CardRequest, 'version' | 'locale' | 'timeZone'>): Promise<CardAnswer> {
-  const { locale, timeZone } = region();
-  return ask(url, { version: FORMAT_VERSION, locale, timeZone, ...request }, parseCard);
-}
+export const askCard = (server: string, kind: string, context: CardContext, event?: CardRequest['event']): Promise<CardAnswer> =>
+  ask(routeOf(server, kind), { ...about(context), ...(event ? { ask: 'event', event } : { ask: 'render' }) }, parseCard);
+
+/** What a card has for At a Glance: its own small answer, so the card isn't asked for just to find out. */
+export const askGlance = (server: string, kind: string, context: CardContext, event?: GlanceRequest['event']): Promise<GlanceAnswer> =>
+  ask(routeOf(server, kind, 'ataglance'), { ...about(context), ...(event ? { ask: 'event', event } : { ask: 'ataglance' }) }, parseGlance);
+
+/** The phrases a card answers to. */
+export const askActions = (server: string, kind: string): Promise<AssistantAction[]> => ask(routeOf(server, kind, 'assistant'), { ...hello(), ask: 'actions' }, parseActions);
+
+/** One of them was said. */
+export const askRun = (server: string, kind: string, context: CardContext, run: Pick<RunRequest, 'id' | 'action' | 'inputs'>): Promise<AssistantReply> =>
+  ask(routeOf(server, kind, 'assistant'), { ...about(context), ask: 'run', ...run }, parseReply);
 
 const IMAGE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 

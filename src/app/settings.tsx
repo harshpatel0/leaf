@@ -1204,7 +1204,7 @@ export default function SettingsScreen() {
             onValueChange={(on) => useUiStore.getState().setMessageStrip(on)}
           />
           <Row variant="header" label="What shows up" />
-          {GLANCE_SOURCES.map((source) => (
+          {GLANCE_SOURCES.filter((source) => source.id !== "remote" || remoteOn).map((source) => (
             <Row
               key={source.id}
               variant="toggle"

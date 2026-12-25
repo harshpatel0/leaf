@@ -4,7 +4,7 @@ import { persist } from 'zustand/middleware';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { persistStorage } from '@/data/storage';
 import { isHttp } from '@/external/address';
-import type { CardInfo, Description, SettingValue } from '@/external/format';
+import type { AssistantAction, CardInfo, Description, SettingValue } from '@/external/format';
 import { newId } from '@/utils/newId';
 
 /** A server of cards you've added. */
@@ -19,6 +19,8 @@ export interface CardServer {
   on: string[];
   /** Titles you've typed over the server's own, by kind. */
   titles: Record<string, string>;
+  /** What Leaf Assistant can ask each card to do, by kind. */
+  actions: Record<string, AssistantAction[]>;
   /** When it was last asked what it offers. */
   describedAt: number;
 }
@@ -30,6 +32,9 @@ export interface RemoteCardData {
   /** The random id the server knows this card by. */
   ref?: string;
   settings?: Record<string, SettingValue>;
+  /** False: kept out of At a Glance / Leaf Assistant (its settings). */
+  glance?: boolean;
+  assistant?: boolean;
 }
 
 export const remoteData = (card: RootCard): RemoteCardData => card.data as RemoteCardData;
@@ -42,9 +47,10 @@ interface RemoteState {
   servers: CardServer[];
   setEnabled: (enabled: boolean) => void;
   setAllowHttp: (allowHttp: boolean) => void;
-  addServer: (url: string, description: Description, on: string[], titles: Record<string, string>) => void;
+  addServer: (server: Pick<CardServer, 'url' | 'on' | 'titles'>, description: Description) => string;
   /** What it offers now; kinds that are gone stay switched on, in case they come back. */
   redescribe: (id: string, description: Description) => void;
+  setActions: (id: string, kind: string, actions: AssistantAction[]) => void;
   setKindOn: (id: string, kind: string, on: boolean) => void;
   removeServer: (id: string) => void;
 }
@@ -64,12 +70,13 @@ export const useRemoteStore = create<RemoteState>()(
         // Like any kind of card that's switched off, its cards leave Root (and keep their settings) until it's back on.
         useRootStore.getState().setWidgetEnabled('remote', enabled);
       },
-      addServer: (url, description, on, titles) =>
-        set((state) => ({
-          servers: [...state.servers, { id: newId(), url, name: description.name, cards: description.cards, on, titles, describedAt: Date.now() }],
-        })),
-      redescribe: (id, description) =>
-        set((state) => ({ servers: patch(state.servers, id, () => ({ name: description.name, cards: description.cards, describedAt: Date.now() })) })),
+      addServer: (server, description) => {
+        const id = newId();
+        set((state) => ({ servers: [...state.servers, { ...server, ...description, id, actions: {}, describedAt: Date.now() }] }));
+        return id;
+      },
+      redescribe: (id, description) => set((state) => ({ servers: patch(state.servers, id, () => ({ ...description, describedAt: Date.now() })) })),
+      setActions: (id, kind, actions) => set((state) => ({ servers: patch(state.servers, id, (server) => ({ actions: { ...server.actions, [kind]: actions } })) })),
       setKindOn: (id, kind, on) =>
         set((state) => ({ servers: patch(state.servers, id, (server) => ({ on: on ? [...server.on.filter((k) => k !== kind), kind] : server.on.filter((k) => k !== kind) })) })),
       removeServer: (id) => set((state) => ({ servers: state.servers.filter((server) => server.id !== id) })),
@@ -77,6 +84,12 @@ export const useRemoteStore = create<RemoteState>()(
     {
       name: 'canopy.remoteCards.v1',
       storage: persistStorage(),
+      // Servers saved before cards had At a Glance and Leaf Assistant are asked again soon what they offer.
+      merge: (saved, current) => {
+        const old = (saved ?? {}) as Partial<RemoteState>;
+        const servers = (old.servers ?? []).map((server) => (server.actions ? server : { ...server, actions: {}, describedAt: 0 }));
+        return { ...current, ...old, servers };
+      },
       partialize: (state) => ({ enabled: state.enabled, allowHttp: state.allowHttp, servers: state.servers }),
     },
   ),

@@ -63,6 +63,13 @@ export function checkAddress(typed: string, allowHttp: boolean): { url: string; 
   }
 }
 
+/** Where one of a server's cards is asked for: `https://x/cards?a=b`, "disk", "ataglance" → `https://x/cards/disk/ataglance?a=b`. */
+export function routeOf(server: string, kind: string, part?: 'assistant' | 'ataglance'): string {
+  const url = new URL(server);
+  url.pathname = [url.pathname.replace(/\/+$/, ''), kind, ...(part ? [part] : [])].join('/');
+  return url.href;
+}
+
 export const isHttp = (url: string) => /^http:/i.test(url);
 
 /** The server's name as it's always shown on its cards, port included when it's an unusual one. */

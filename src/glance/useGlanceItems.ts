@@ -7,6 +7,7 @@ import { useMessagesStore } from '@/data/messagesStore';
 import { useRootStore } from '@/data/rootStore';
 import { useCurrentMedia, useLivePolling, useVisibleLive } from '@/data/liveStore';
 import { useUiStore } from '@/data/uiStore';
+import { useRemoteGlance } from '@/external/glance';
 import { buildGlance, type GlanceItem } from '@/glance/sources';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useNow } from '@/hooks/useNow';
@@ -27,7 +28,7 @@ function steady(next: GlanceItem[]): GlanceItem[] {
     next.length === previous.length &&
     next.every((n, i) => {
       const p = previous[i];
-      return n.id === p.id && n.source === p.source && n.title === p.title && n.text === p.text && n.code === p.code && n.time === p.time && n.iconUri === p.iconUri && n.chat === p.chat && n.live === p.live && n.ride === p.ride && n.media === p.media;
+      return n.id === p.id && n.source === p.source && n.title === p.title && n.text === p.text && n.code === p.code && n.time === p.time && n.iconUri === p.iconUri && n.chat === p.chat && n.live === p.live && n.ride === p.ride && n.Icon === p.Icon && n.done?.label === p.done?.label && n.media === p.media;
     });
   if (!same) previous = next;
   return previous;
@@ -83,6 +84,7 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
   const wantsRides = !off.includes('leave') && transTrackOn;
   useTransTrackWatch(live && wantsRides);
   const journeys = useTransTrackStore((s) => (wantsRides ? s.answer : null));
+  const remote = useRemoteGlance(live, !off.includes('remote'), now);
   useEffect(() => {
     if (live && wantsCalendar) void refreshCalendarCache(hiddenCalendars ?? [], !!hideAllDay);
   }, [live, wantsCalendar, hiddenCalendars, hideAllDay, now]);
@@ -112,9 +114,10 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
           toast('Code copied');
         },
         rides: currentRides(journeys, now),
+        remote,
         leave: currentLeave(journeys, now),
         open: (key) => void openNotification(key),
       })),
-    [now, off, cards, events, notifs, smsCodes, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed, journeys],
+    [now, off, cards, events, notifs, smsCodes, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed, journeys, remote],
   );
 }
