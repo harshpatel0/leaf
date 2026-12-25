@@ -23,9 +23,11 @@ Leaf also acts as a card server, with LeafDesk as the one asking.
 
 | Card | Where LeafDesk gets it |
 |---|---|
-| Built in (`weather`, `notes`…) | From the phone, which serves it with its state, settings and everything else it needs |
+| Built in (`weather`, `notes`…) | From the phone, as **data**: its state, settings and everything else it needs. LeafDesk draws it with Leaf's own card code, as it does now |
 | From a server (`remote`) | From the server's own address. If it needs an access key, LeafDesk gets that from Leaf. If it doesn't load, the phone asks for it instead and passes on the answer |
-| From an app (`app`) | From the phone, like a built-in card. Only the phone can reach the app |
+| From an app (`app`) | From the phone, like a built-in card, as only the phone can reach the app. What comes is the app's XML |
+
+So there are two ways to draw a card: **data for built-in cards, XML for custom ones.** Built-in cards are never turned into XML.
 
 ## What this changes
 
@@ -61,14 +63,9 @@ Most of it is there already under other names:
 
 ### What a built-in card is sent as
 
-A built-in card could be sent in one of two ways:
+**Decided:** its own data, through what LeafDesk already has. Nothing new is needed for the 21 types it draws today.
 
-- **Its own data**, as LeafDesk does today for 21 types. LeafDesk draws it with the card's own code, so it looks and works the same.
-- **Card format XML**, as a server would send. Leaf would need a second version of the card written in the format, and anything the format has no part for would be lost.
-
-**Suggested:** keep sending data for the 21 types that work. Use XML for those that show only a title and summary now, where it makes sense: `calendar`, `transtrack`, `media`, `dictionary`, `screentime`, `pocket`, `messagereminders`. They depend on the phone, so their own code can't run on a computer, but the phone could describe what they show. Some were left out because they show other apps' content, so each is a privacy decision as well. `android` and `gps` stay as they are.
-
-This way LeafDesk has two ways to draw a card, whatever its source: Leaf's own card code for data, and `CardParts` for XML.
+The others show only a title and summary: `calendar`, `transtrack`, `media`, `dictionary`, `screentime`, `pocket`, `messagereminders`, `gps` and `android`. To show more of one, give it a kind in `src/desk/cards/`, with `extra` for what it reads from the phone. They were left out because they need the phone itself or show other apps' content, so each is a choice about privacy too.
 
 ## Remote cards
 
@@ -168,7 +165,6 @@ A better way later might be a key of its own for each computer, made by the serv
 3. A way to hand in the answer to a tap made on the computer. `askFor` does all of this in one go today, so the part after the answer arrives needs to be its own function.
 4. A way to follow `answers.ts`, whose store isn't exported.
 5. The permission for keys, its switch, and the question that sends one.
-6. XML for the built-in cards that get it.
 
 **In LeafDesk** (`desktop/`)
 
@@ -177,17 +173,16 @@ A better way later might be a key of its own for each computer, made by the serv
 3. A renderer in `DRAWN_BY` using `CardParts`. It leans on `answers.ts`, `places.ts` and `images.ts`, so check early what of that runs in the window as it is.
 4. Keys in the keychain, and their deletion.
 
-**Order suggested:** app cards and everything through the phone first. That shows every custom card, with no keys leaving the phone and no new way out of the computer. Then direct requests without keys, then keys, then XML for built-in cards.
+**Order suggested:** app cards and everything through the phone first. That shows every custom card, with no keys leaving the phone and no new way out of the computer. Then direct requests without keys, then keys.
 
 ## Still to decide
 
 1. **Do keys go to a computer by default, or only once switched on?** Suggested: only once switched on.
 2. **With the phone away,** a remote card could still load straight from its server. Should it? Refreshing seems fine. Taps go against "no edits while disconnected", and their `state` would reach the phone late. Suggested: refresh only.
-3. **Built-in cards: data, XML or both?** Suggested: both, as [above](#what-a-built-in-card-is-sent-as).
-4. **Which phone-only cards may be shown on a computer at all?** Some show other apps' content.
-5. **Should direct requests appear in Leaf's Connection log?** It can't see them unless LeafDesk reports them.
-6. **Does Card data (`/{kind}/data`) belong on the computer?** Suggested: no, leave erasing to the phone.
-7. **At a Glance and Leaf Assistant** for these cards: nothing here covers them. LeafDesk's plan has the phone answer assistant questions, which would include these cards' phrases.
+3. **Which phone-only cards may be shown on a computer at all?** Some show other apps' content.
+4. **Should direct requests appear in Leaf's Connection log?** It can't see them unless LeafDesk reports them.
+5. **Does Card data (`/{kind}/data`) belong on the computer?** Suggested: no, leave erasing to the phone.
+6. **At a Glance and Leaf Assistant** for these cards: nothing here covers them. LeafDesk's plan has the phone answer assistant questions, which would include these cards' phrases.
 
 ## How to check it
 
