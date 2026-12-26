@@ -26,6 +26,7 @@ export const CHANGELOG: Release[] = [
     changes: [
       { kind: 'new', text: 'A new welcome: see what Leaf does, try Leaf Assistant, add some cards, then make it yours with a small phone that shows each choice as you make it. Settings → About Leaf → Take the tour.' },
       { kind: 'new', text: 'Settings show you what they do. A small phone at the top acts out each one, in your own colours, font and icons.' },
+      { kind: 'new', text: 'Credits for the icons, photos, fonts and services Leaf uses, at the end of the tour and in Settings → About Leaf.' },
       { kind: 'improved', text: 'LeafDesk and Digital Wellbeing have their own places in Settings.' },
       { kind: 'improved', text: 'Digital Wellbeing: a calmer screen when an app is paused, over your own background.' },
       { kind: 'new', text: 'LeafDesk: notifications on your computer show who they’re from, with their buttons and replies.' },

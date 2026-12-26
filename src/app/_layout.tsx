@@ -13,6 +13,7 @@ import { CardsSheet } from '@/root/CardsSheet';
 import { AssistantSheet } from '@/assistant/AssistantSheet';
 import { PullDownInvoke } from '@/assistant/PullDownInvoke';
 import { ChangelogSheet, showChangelogAfterUpdate } from '@/components/ChangelogSheet';
+import { CreditsSheet } from '@/components/CreditsSheet';
 import { ExploreSettingsSheet } from '@/components/ExploreSettingsSheet';
 import { SuperchargeSheet } from '@/assistant/SuperchargeSheet';
 import { pruneRemovedCards } from '@/root/pruneRemovedCards';
@@ -176,6 +177,8 @@ export default function RootLayout() {
               <RestoreArchiveSheet />
               {/* What's new: from Settings, and once after an update. */}
               <ChangelogSheet />
+              {/* Whose work Leaf uses: from the end of the tour, and Settings. */}
+              <CreditsSheet />
               {/* The one-time "explore settings" prompt after an update to 1.5. */}
               <ExploreSettingsSheet />
               {/* The one-time "supercharge Leaf Assistant" prompt after an update to 1.6, for people already using it. */}

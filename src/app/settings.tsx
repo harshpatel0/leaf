@@ -50,6 +50,7 @@ import {
   Vibrate,
   Wallpaper,
   X,
+  HeartHandshake,
 } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -107,6 +108,7 @@ import { PRESET_BACKGROUNDS } from "@/consts/backgrounds";
 import { useBackgroundStore } from "@/data/backgroundStore";
 import { SERVICES, useConnectionsStore } from "@/data/connectionsStore";
 import { useChangelogStore } from "@/components/ChangelogSheet";
+import { useCreditsStore } from "@/components/CreditsSheet";
 import { useRootSheetStore, useRootStore } from "@/data/rootStore";
 import { useHiddenAppsStore } from "@/data/hiddenAppsStore";
 import { useIconPackStore } from "@/data/iconPackStore";
@@ -200,7 +202,7 @@ const GROUPS: { title: string; items: (Page | Place)[] }[] = [
       { id: "cards", title: "Cards & data", description: "Which cards are on, their keys and what they’ve saved", Icon: ListChecks },
       { id: "apps", title: "Apps & access", description: "Hidden apps and permissions", Icon: EyeOff },
       { id: "backup", title: "Backup & advanced", description: "Back up, restore, remote cards, connection log", Icon: Database },
-      { id: "about", title: "About Leaf", description: "What’s new, the tour, restart", Icon: History },
+      { id: "about", title: "About Leaf", description: "What’s new, the tour, credits, restart", Icon: History },
     ],
   },
 ];
@@ -1545,6 +1547,13 @@ export default function SettingsScreen() {
             label="Set Leaf up again"
             keywords="overview onboarding setup tour intro welcome walkthrough"
             onPress={() => router.push("/onboarding")}
+          />
+          <Row
+            variant="nav"
+            icon={<HeartHandshake size={18} color={colors.textMuted} />}
+            label="Credits"
+            keywords="credits thanks licences licenses attribution delta icons photos unsplash fonts open source"
+            onPress={() => useCreditsStore.getState().setOpen(true)}
           />
           <Row
             variant="toggle"

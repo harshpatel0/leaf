@@ -9,6 +9,7 @@ import { AddCardsDemo } from '@/showcase/AddCards';
 import { AssistantDemo } from '@/showcase/AssistantDemo';
 import { Clip } from '@/showcase/Clip';
 import type { ClipId } from '@/showcase/clips';
+import { Thanks } from '@/showcase/Thanks';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 
@@ -18,7 +19,7 @@ interface Chapter {
   sub: string;
   /** A recording, or something drawn as you watch. */
   clip?: ClipId;
-  live?: 'add' | 'assistant';
+  live?: 'add' | 'assistant' | 'thanks';
 }
 
 /** What Leaf does, in the order you'd meet it. A few words each: the picture does the talking. */
@@ -30,6 +31,7 @@ const CHAPTERS: Chapter[] = [
   { id: 'assistant', live: 'assistant', title: 'Just ask', sub: 'Leaf Assistant works on your phone, from your cards.' },
   { id: 'pause', clip: 'pause', title: 'A moment to think', sub: 'Digital Wellbeing asks before the apps that eat your day.' },
   { id: 'desk', clip: 'desk', title: 'On your computer too', sub: 'LeafDesk, for Windows, Mac and Linux.' },
+  { id: 'thanks', live: 'thanks', title: 'With thanks', sub: 'To the people whose work you’ve just seen.' },
 ];
 
 /**
@@ -130,6 +132,7 @@ function Page({ chapter, at, width, scroll, near, playing }: { chapter: Chapter;
       <Animated.View style={[styles.fill, picture]} onLayout={(e: LayoutChangeEvent) => setStage(e.nativeEvent.layout.height)}>
         {near && stage > 0 && chapter.clip ? <Clip id={chapter.clip} playing={playing} viewWidth={width} viewHeight={stage} /> : null}
         {near && stage > 0 && chapter.live === 'add' ? <AddCardsDemo playing={playing} viewWidth={width} viewHeight={stage} /> : null}
+        {near && chapter.live === 'thanks' ? <Thanks /> : null}
         {near && chapter.live === 'assistant' ? <AssistantDemo playing={playing} /> : null}
       </Animated.View>
       <View style={styles.words}>
