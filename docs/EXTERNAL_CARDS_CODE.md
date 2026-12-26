@@ -177,6 +177,10 @@ Leaf fetches them itself and shows them from a file, as the image loader would f
 
 `CARDKIT` in `format.ts` is the format's version, apart from Leaf's own. If a card needs a newer one, `isTooNew` makes its `gap` `'newer'` and it stays off, until someone taps Use it anyway. That's remembered **for that version**, so a card that moves on asks again. An answer that turns out to be newer than the description said switches the card off then (`NewerKitError` → `setKit`).
 
+The rule: anything that adds cards or changes what they do or how they're drawn gets a new CardKit. A change that only helps people write cards, such as a kit's type hints, keeps the same one.
+
+The fixed lists a card picks from (styles, tones, icons and so on) are written once in each kit: `python/src/leafcards/choices.py`, the types at the top of `leafcards.ts`, and the enums in `LeafCards.kt`. `choices.test.ts` holds them to `format.ts` and `iconList.ts`.
+
 ## What's saved, and where
 
 | What | Where | In a backup |

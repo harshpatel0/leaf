@@ -22,8 +22,13 @@ import threading
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from time import time as time_now
+from typing import Optional
+
+from .choices import (ALIGNS, BUTTON_KINDS, GAPS, IMAGE_SHAPES, KEYBOARDS, LIST_LOOKS, SIZES, STATUSES, STYLES, TEXT_ALIGNS, TIME_SHOWS, TONES,
+                      Align, ButtonKind, Gap, Icon, ImageShape, Keyboard, ListLook, Size, Status, Style, TextAlign, TimeShow, Tone)
 
 __all__ = [
+    "Align", "ButtonKind", "Gap", "Icon", "ImageShape", "Keyboard", "ListLook", "Size", "Status", "Style", "TextAlign", "TimeShow", "Tone",
     "Ask", "CARDKIT", "Cards", "Element", "a", "badge", "bold", "box", "button", "button_setting", "card", "chart", "code", "choice", "choice_setting", "column",
     "date_setting", "divider", "field", "found", "glance_item", "grid", "icon", "image", "italic", "item", "link", "list_setting", "make_key", "many_setting", "more", "note", "not_for_you", "number_setting", "option", "page",
     "progress", "ring",
@@ -33,11 +38,6 @@ __all__ = [
 #: The CardKit version this makes cards for. A Leaf with an older one keeps them off until you say otherwise.
 CARDKIT = 3
 
-STYLES = ("body", "big", "title", "small", "mono", "quote")
-TONES = ("normal", "muted", "accent", "good", "warning", "bad")
-SIZES = ("small", "medium", "large")
-GAPS = ("none", "small", "medium", "large")
-ALIGNS = ("start", "centre", "end", "spread")
 _NOT_IN_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff￾￿]")
 
 
@@ -103,62 +103,62 @@ def a(words, *, url=None, open=None):
         raise ValueError("a() needs either a url or a page to open")
     return Element("a", [words], url=url, open=open)
 
-def text(words, *, style=None, tone=None, bold=None, strike=None, align=None, lines=None, grow=None):
-    return Element("text", [words], style=_one_of("style", style, STYLES), tone=_tone(tone), bold=bold, strike=strike, align=_one_of("align", align, ("start", "centre", "end")), lines=lines, grow=grow)
+def text(words, *, style: Optional[Style] = None, tone: Optional[Tone] = None, bold=None, strike=None, align: Optional[TextAlign] = None, lines=None, grow=None):
+    return Element("text", [words], style=_one_of("style", style, STYLES), tone=_tone(tone), bold=bold, strike=strike, align=_one_of("align", align, TEXT_ALIGNS), lines=lines, grow=grow)
 
-def icon(name, *, size=None, tone=None):
+def icon(name: Icon, *, size: Optional[Size] = None, tone: Optional[Tone] = None):
     return Element("icon", name=name, size=_one_of("size", size, SIZES), tone=_tone(tone))
 
-def badge(words, *, tone=None):
+def badge(words, *, tone: Optional[Tone] = None):
     return Element("badge", [words], tone=_tone(tone))
 
-def row(*children, gap=None, align=None, wrap=None, scroll=None, size=None, action=None, value=None, open=None, fullscreen=None, grow=None):
+def row(*children, gap: Optional[Gap] = None, align: Optional[Align] = None, wrap=None, scroll=None, size: Optional[Size] = None, action=None, value=None, open=None, fullscreen=None, grow=None):
     """`scroll`: swiped along, with `size` the width of the boxes, columns and pictures in it."""
     return Element("row", children, gap=_one_of("gap", gap, GAPS), align=_one_of("align", align, ALIGNS), wrap=wrap, scroll=scroll, size=_one_of("size", size, SIZES), action=action, value=value, open=open, fullscreen=fullscreen, grow=grow)
 
-def column(*children, gap=None, align=None, action=None, value=None, open=None, fullscreen=None, grow=None):
+def column(*children, gap: Optional[Gap] = None, align: Optional[Align] = None, action=None, value=None, open=None, fullscreen=None, grow=None):
     return Element("column", children, gap=_one_of("gap", gap, GAPS), align=_one_of("align", align, ALIGNS), action=action, value=value, open=open, fullscreen=fullscreen, grow=grow)
 
-def grid(*children, columns=2, gap=None):
+def grid(*children, columns=2, gap: Optional[Gap] = None):
     return Element("grid", children, columns=columns, gap=_one_of("gap", gap, GAPS))
 
-def box(*children, tone=None, action=None, value=None, open=None, fullscreen=None):
+def box(*children, tone: Optional[Tone] = None, action=None, value=None, open=None, fullscreen=None):
     return Element("box", children, tone=_tone(tone), action=action, value=value, open=open, fullscreen=fullscreen)
 
-def stat(label, value, *, change=None, tone=None, icon=None):
+def stat(label, value, *, change=None, tone: Optional[Tone] = None, icon: Optional[Icon] = None):
     return Element("stat", label=label, value=value, change=change, tone=_tone(tone), icon=icon)
 
-def progress(value, *, tone=None):
+def progress(value, *, tone: Optional[Tone] = None):
     return Element("progress", value=value, tone=_tone(tone))
 
-def ring(value, words=None, *, label=None, size=None, tone=None):
+def ring(value, words=None, *, label=None, size: Optional[Size] = None, tone: Optional[Tone] = None):
     return Element("ring", [words], value=value, label=label, size=_one_of("size", size, SIZES), tone=_tone(tone))
 
-def chart(values, labels=None, *, bars=False, min=None, max=None, size=None, tone=None, alt=None):
+def chart(values, labels=None, *, bars=False, min=None, max=None, size: Optional[Size] = None, tone: Optional[Tone] = None, alt=None):
     names = None if labels is None else ",".join(str(label).replace(",", " ") for label in labels)
     return Element("chart", type="bars" if bars else "line", values=",".join(str(value) for value in values), labels=names, min=min, max=max, size=_one_of("size", size, SIZES), tone=_tone(tone), alt=alt)
 
-def time(at, *, show="countdown", style=None, tone=None):
+def time(at, *, show: TimeShow = "countdown", style: Optional[Style] = None, tone: Optional[Tone] = None):
     """`at`: a datetime, or milliseconds since 1970."""
-    return Element("time", at=int(at.timestamp() * 1000) if hasattr(at, "timestamp") else int(at), show=_one_of("show", show, ("countdown", "ago", "clock")), style=_one_of("style", style, STYLES), tone=_tone(tone))
+    return Element("time", at=int(at.timestamp() * 1000) if hasattr(at, "timestamp") else int(at), show=_one_of("show", show, TIME_SHOWS), style=_one_of("style", style, STYLES), tone=_tone(tone))
 
-def image(src, *, alt, src_dark=None, caption=None, shape=None, ratio=None, action=None, value=None, open=None, fullscreen=None):
-    return Element("image", src=src, src_dark=src_dark, alt=alt, caption=caption, open=open, fullscreen=fullscreen, shape=_one_of("shape", shape, ("card", "round", "plain")), ratio=ratio, action=action, value=value)
+def image(src, *, alt, src_dark=None, caption=None, shape: Optional[ImageShape] = None, ratio=None, action=None, value=None, open=None, fullscreen=None):
+    return Element("image", src=src, src_dark=src_dark, alt=alt, caption=caption, open=open, fullscreen=fullscreen, shape=_one_of("shape", shape, IMAGE_SHAPES), ratio=ratio, action=action, value=value)
 
-def rows(*items, id=None, more=None, look=None):
+def rows(*items, id=None, more=None, look: Optional[ListLook] = None):
     """A list, of `item`s. `more`: it goes on from there (see `@card.more`), and needs an `id`. `look="stories"`: like headlines."""
     if more is not None and not id:
         raise ValueError("A list with more needs an id")
-    return Element("list", items, id=id, more=more, look=_one_of("look", look, ("plain", "stories")))
+    return Element("list", items, id=id, more=more, look=_one_of("look", look, LIST_LOOKS))
 
-def item(title, *, detail=None, trailing=None, icon=None, image=None, checked=None, progress=None, badge=None, tone=None, action=None, value=None, open=None, fullscreen=None):
+def item(title, *, detail=None, trailing=None, icon: Optional[Icon] = None, image=None, checked=None, progress=None, badge=None, tone: Optional[Tone] = None, action=None, value=None, open=None, fullscreen=None):
     return Element("item", [title], open=open, fullscreen=fullscreen, detail=detail, trailing=trailing, icon=icon, image=image, checked=checked, progress=progress, badge=badge, tone=_tone(tone), action=action, value=value)
 
-def button(label, action=None, *, value=None, icon=None, kind=None, confirm=None, open=None, fullscreen=None, copy=None, share=None):
+def button(label, action=None, *, value=None, icon: Optional[Icon] = None, kind: Optional[ButtonKind] = None, confirm=None, open=None, fullscreen=None, copy=None, share=None):
     """Sends `action`, or does something Leaf sees to itself: `open` a page, `fullscreen`, `copy` or `share` some text."""
     if not any((action, open, fullscreen, copy, share)):
         raise ValueError("A button needs something to do: an action, open, fullscreen, copy or share")
-    return Element("button", [label], open=open, fullscreen=fullscreen, copy=copy, share=share, action=action, value=value, icon=icon, kind=_one_of("kind", kind, ("plain", "main", "danger")), confirm=confirm)
+    return Element("button", [label], open=open, fullscreen=fullscreen, copy=copy, share=share, action=action, value=value, icon=icon, kind=_one_of("kind", kind, BUTTON_KINDS), confirm=confirm)
 
 def switch(label, action, on):
     return Element("switch", [label], action=action, on=bool(on))
@@ -174,9 +174,9 @@ def slider(label, action, value, *, min=0, max=100, step=None, unit=None):
 def stepper(label, action, value, *, min=None, max=None, step=None, unit=None):
     return Element("stepper", [label], action=action, value=value, min=min, max=max, step=step, unit=unit)
 
-def field(id, *, label=None, placeholder=None, value=None, action=None, keyboard=None, lines=None, paste=None, grow=None):
+def field(id, *, label=None, placeholder=None, value=None, action=None, keyboard: Optional[Keyboard] = None, lines=None, paste=None, grow=None):
     """Somewhere to type. What's typed comes back in `ask.inputs[id]`. `paste`: with a button for that."""
-    return Element("input", id=id, paste=paste, label=label, placeholder=placeholder, value=value, action=action, keyboard=_one_of("keyboard", keyboard, ("text", "number", "email", "url")), lines=lines, grow=grow)
+    return Element("input", id=id, paste=paste, label=label, placeholder=placeholder, value=value, action=action, keyboard=_one_of("keyboard", keyboard, KEYBOARDS), lines=lines, grow=grow)
 
 def link(words, url):
     return Element("link", [words], url=url)
@@ -184,7 +184,7 @@ def link(words, url):
 def divider():
     return Element("divider")
 
-def card(*parts, summary=None, collapsed=None, half=None, expanded=None, fullscreen=None, pinned=None, title=None, message=None, refresh_after=None, status=None, state=None, pages=None, go=None, save=None):
+def card(*parts, summary=None, collapsed=None, half=None, expanded=None, fullscreen=None, pinned=None, title=None, message=None, refresh_after=None, status: Optional[Status] = None, state=None, pages=None, go=None, save=None):
     """The whole card: a look for each view (a part or a list of them), or just parts, used for every view.
     `pages`: up to 10 to send along, so they open at once: {"story/12": page(...)}. `go`: where to go after a tap: "back", "start" or a page.
     `save`: settings to change after a tap, by key. For one that's a list, all of it: [option("nrl", "NRL")]."""
@@ -193,15 +193,15 @@ def card(*parts, summary=None, collapsed=None, half=None, expanded=None, fullscr
         raise ValueError("Give card() either parts for every view, or a look for each view, not both")
     views = [Element(name, look if isinstance(look, (list, tuple)) else [look]) for name, look in looks.items() if look is not None]
     along = [Element("page", made.children, **{**made.fields, "version": None, "name": name}) for name, made in (pages or {}).items()]
-    return Element("card", [_state(state), _saves(save), views, along, parts], version=CARDKIT, go=go, title=title, summary=summary, message=message, refresh_after=refresh_after, status=_one_of("status", status, ("ok", "needs_setup", "error")))
+    return Element("card", [_state(state), _saves(save), views, along, parts], version=CARDKIT, go=go, title=title, summary=summary, message=message, refresh_after=refresh_after, status=_one_of("status", status, STATUSES))
 
 
 def _state(state):
     return None if state is None else Element("state", [state if isinstance(state, str) else json.dumps(state)])
 
-def page(*parts, title=None, message=None, refresh_after=None, status=None, state=None, go=None, save=None):
+def page(*parts, title=None, message=None, refresh_after=None, status: Optional[Status] = None, state=None, go=None, save=None):
     """One of a card's pages. `title` goes next to Back. `state` replaces the card's."""
-    return Element("page", [_state(state), _saves(save), parts], version=CARDKIT, title=title, message=message, refresh_after=refresh_after, status=_one_of("status", status, ("ok", "needs_setup", "error")), go=go)
+    return Element("page", [_state(state), _saves(save), parts], version=CARDKIT, title=title, message=message, refresh_after=refresh_after, status=_one_of("status", status, STATUSES), go=go)
 
 def more(items, next=None):
     """What comes next in a list. `next`: where to go on from after this; leave it out at the end."""
@@ -221,7 +221,7 @@ def _setting(type, key, label, options=(), chosen=(), **fields):
             one.fields["selected"] = True
     return Element("setting", made, key=key, type=type, label=label, **fields)
 
-def option(value, label, *, detail=None, icon=None, image=None):
+def option(value, label, *, detail=None, icon: Optional[Icon] = None, image=None):
     """One thing a setting can be, with more to show for it than a name."""
     return Element("option", [label], value=value, detail=detail, icon=icon, image=image)
 
@@ -232,8 +232,8 @@ def found(options, message=None):
 def switch_setting(key, label, default=False, *, help=None, when=None):
     return _setting("switch", key, label, default=default, help=help, when=when)
 
-def text_setting(key, label, default="", *, placeholder=None, keyboard=None, help=None, when=None):
-    return _setting("text", key, label, default=default, placeholder=placeholder, keyboard=_one_of("keyboard", keyboard, ("text", "number", "email", "url")), help=help, when=when)
+def text_setting(key, label, default="", *, placeholder=None, keyboard: Optional[Keyboard] = None, help=None, when=None):
+    return _setting("text", key, label, default=default, placeholder=placeholder, keyboard=_one_of("keyboard", keyboard, KEYBOARDS), help=help, when=when)
 
 def number_setting(key, label, default, *, min=None, max=None, step=None, unit=None, help=None, when=None):
     return _setting("number", key, label, default=default, min=min, max=max, step=step, unit=unit, help=help, when=when)
@@ -276,7 +276,7 @@ def _saves(save):
 
 # ---------------------------------------------------------------- At a Glance
 
-def glance_item(id, title, words=None, *, icon=None, at=None, until=None, button=None, action=None, value=None, open=None):
+def glance_item(id, title, words=None, *, icon: Optional[Icon] = None, at=None, until=None, button=None, action=None, value=None, open=None):
     return Element("item", [words], id=id, title=title, open=open, icon=icon, at=at, until=until, button=button, action=action, value=value)
 
 
@@ -410,7 +410,7 @@ class Cards:
         self._seen, self._lock = {}, threading.Lock()
         self._done = deque(maxlen=500)
 
-    def card(self, kind, *, title, icon=None, about=None, half=None, settings=()):
+    def card(self, kind, *, title, icon: Optional[Icon] = None, about=None, half=None, settings=()):
         if not re.fullmatch("[A-Za-z0-9_-]+", kind):
             raise ValueError("A card's kind can only have letters, digits, - and _")
 

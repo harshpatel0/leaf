@@ -45,11 +45,35 @@ const write = (child: Child): string => (Array.isArray(child) ? child.map(write)
 
 // ------------------------------------------------------------------ the parts of a card
 
-export type Tone = 'normal' | 'muted' | 'accent' | 'good' | 'warning' | 'bad';
+// Every value a card picks from a fixed list. Change a list here and every part that takes it follows.
+// These are Leaf's lists. A value an older Leaf doesn't know needs a new CardKit.
 export type Style = 'body' | 'big' | 'title' | 'small' | 'mono' | 'quote';
+export type Tone = 'normal' | 'muted' | 'accent' | 'good' | 'warning' | 'bad';
 export type Size = 'small' | 'medium' | 'large';
 export type Gap = 'none' | 'small' | 'medium' | 'large';
-type Align = 'start' | 'centre' | 'end' | 'spread';
+export type Align = 'start' | 'centre' | 'end' | 'spread';
+export type TextAlign = 'start' | 'centre' | 'end';
+export type ImageShape = 'card' | 'round' | 'plain';
+export type ListLook = 'plain' | 'stories';
+export type ChartType = 'line' | 'bars';
+export type ButtonKind = 'plain' | 'main' | 'danger';
+export type TimeShow = 'countdown' | 'ago' | 'clock';
+export type Keyboard = 'text' | 'number' | 'email' | 'url';
+export type Status = 'ok' | 'needs_setup' | 'error';
+export type Icon =
+  | 'activity' | 'alarm-clock' | 'alert' | 'apple' | 'archive' | 'arrow-down' | 'arrow-left' | 'arrow-right' | 'arrow-up' | 'baby' | 'back' | 'bars' | 'bath' | 'battery' | 'bed'
+  | 'beer' | 'bell' | 'bike' | 'bluetooth' | 'book' | 'bookmark' | 'bot' | 'box' | 'briefcase' | 'bug' | 'bus' | 'calendar' | 'camera' | 'car' | 'cat' | 'chart' | 'check'
+  | 'circle-check' | 'clock' | 'cloud' | 'cloud-sun' | 'code' | 'coffee' | 'compass' | 'copy' | 'cpu' | 'credit-card' | 'crown' | 'database' | 'dog' | 'dollar' | 'door' | 'download'
+  | 'droplet' | 'dumbbell' | 'edit' | 'egg' | 'eye' | 'fan' | 'file' | 'film' | 'filter' | 'flag' | 'flame' | 'flower' | 'fog' | 'folder' | 'footprints' | 'fuel' | 'game' | 'gift'
+  | 'git' | 'globe' | 'grid' | 'hammer' | 'hard-drive' | 'headphones' | 'heart' | 'heater' | 'hourglass' | 'house' | 'image' | 'inbox' | 'info' | 'key' | 'keyboard' | 'lamp'
+  | 'laptop' | 'leaf' | 'lightbulb' | 'lightning' | 'link' | 'list' | 'lock' | 'lock-open' | 'mail' | 'map' | 'map-pin' | 'message' | 'mic' | 'minus' | 'monitor' | 'moon' | 'music'
+  | 'mute' | 'navigation' | 'newspaper' | 'package' | 'paint' | 'parking' | 'pause' | 'percent' | 'phone' | 'pie' | 'piggy' | 'pill' | 'pizza' | 'plane' | 'play' | 'plug' | 'plus'
+  | 'power' | 'printer' | 'question' | 'radio' | 'rain' | 'receipt' | 'recycle' | 'refresh' | 'repeat' | 'router' | 'ruler' | 'scale' | 'school' | 'scissors' | 'search' | 'send'
+  | 'server' | 'settings' | 'share' | 'shield' | 'ship' | 'shopping-cart' | 'signal' | 'skip' | 'smartphone' | 'smile' | 'snow' | 'snowflake' | 'sofa' | 'sparkles' | 'speaker' | 'star'
+  | 'stethoscope' | 'store' | 'sun' | 'sunrise' | 'sunset' | 'tag' | 'target' | 'terminal' | 'thermometer' | 'thumbs' | 'ticket' | 'timer' | 'train' | 'trash' | 'tree'
+  | 'trending-down' | 'trending-up' | 'trophy' | 'truck' | 'tv' | 'umbrella' | 'upload' | 'user' | 'users' | 'utensils' | 'video' | 'volume' | 'wallet' | 'warning' | 'watch'
+  | 'wifi' | 'wifi-off' | 'wind' | 'wrench' | 'x' | 'zap';
+
 type Value = string | number;
 /** What tapping it sends: your own name for it, and anything to go with it. */
 interface Tap {
@@ -65,7 +89,7 @@ type Options = Record<string, string> | readonly string[];
 const optionsOf = (options: Options) =>
   Array.isArray(options) ? options.map((name: string) => new Element('option', { value: name }, [name])) : Object.entries(options).map(([value, name]) => new Element('option', { value }, [name]));
 
-export const text = (words: Child, look: { style?: Style; tone?: Tone; bold?: boolean; strike?: boolean; align?: 'start' | 'centre' | 'end'; lines?: number; grow?: boolean } = {}) => new Element('text', { ...look }, [words]);
+export const text = (words: Child, look: { style?: Style; tone?: Tone; bold?: boolean; strike?: boolean; align?: TextAlign; lines?: number; grow?: boolean } = {}) => new Element('text', { ...look }, [words]);
 /** Words in a `text` that look different: `text(['Read ', bold('this'), ' first'])`. */
 export const bold = (...words: Child[]) => new Element('b', {}, words);
 export const italic = (...words: Child[]) => new Element('i', {}, words);
@@ -73,30 +97,30 @@ export const strike = (...words: Child[]) => new Element('s', {}, words);
 export const code = (...words: Child[]) => new Element('code', {}, words);
 /** A link inside a `text`: to a web page (`url`), or one of the card's own (`open`). */
 export const a = (words: Child, to: { url: string } | { open: string }) => new Element('a', { ...to }, [words]);
-export const icon = (name: string, look: { size?: Size; tone?: Tone } = {}) => new Element('icon', { name, ...look });
+export const icon = (name: Icon, look: { size?: Size; tone?: Tone } = {}) => new Element('icon', { name, ...look });
 export const badge = (words: Child, look: { tone?: Tone } = {}) => new Element('badge', { ...look }, [words]);
 /** `scroll`: swiped along, with `size` the width of the boxes, columns and pictures in it. */
 export const row = (look: { gap?: Gap; align?: Align; wrap?: boolean; scroll?: boolean; size?: Size; grow?: boolean } & Tap, ...children: Child[]) => new Element('row', { ...look }, children);
 export const column = (look: { gap?: Gap; align?: Align; grow?: boolean } & Tap, ...children: Child[]) => new Element('column', { ...look }, children);
 export const grid = (look: { columns?: 1 | 2 | 3 | 4; gap?: Gap }, ...children: Child[]) => new Element('grid', { ...look }, children);
 export const box = (look: { tone?: Tone } & Tap, ...children: Child[]) => new Element('box', { ...look }, children);
-export const stat = (label: string, value: Value, look: { change?: Value; tone?: Tone; icon?: string } = {}) => new Element('stat', { label, value, ...look });
+export const stat = (label: string, value: Value, look: { change?: Value; tone?: Tone; icon?: Icon } = {}) => new Element('stat', { label, value, ...look });
 /** `value`: 0 to 1. */
 export const progress = (value: number, look: { tone?: Tone } = {}) => new Element('progress', { value, ...look });
 /** `value`: 0 to 1. */
 export const ring = (value: number, words?: Child, look: { label?: string; size?: Size; tone?: Tone } = {}) => new Element('ring', { value, ...look }, [words]);
-export const chart = (values: number[], { labels, ...look }: { type?: 'line' | 'bars'; labels?: Value[]; min?: number; max?: number; size?: Size; tone?: Tone; alt?: string } = {}) =>
+export const chart = (values: number[], { labels, ...look }: { type?: ChartType; labels?: Value[]; min?: number; max?: number; size?: Size; tone?: Tone; alt?: string } = {}) =>
   new Element('chart', { values: values.join(','), labels: labels?.map((label) => String(label).replaceAll(',', ' ')).join(','), ...look });
-export const time = (at: Date | number, look: { show?: 'countdown' | 'ago' | 'clock'; style?: Style; tone?: Tone } = {}) => new Element('time', { at: Number(at), ...look });
-export const image = (src: string, alt: string, look: { srcDark?: string; caption?: string; shape?: 'card' | 'round' | 'plain'; ratio?: number } & Tap = {}) => new Element('image', { src, alt, ...look });
+export const time = (at: Date | number, look: { show?: TimeShow; style?: Style; tone?: Tone } = {}) => new Element('time', { at: Number(at), ...look });
+export const image = (src: string, alt: string, look: { srcDark?: string; caption?: string; shape?: ImageShape; ratio?: number } & Tap = {}) => new Element('image', { src, alt, ...look });
 /** A list, of `item`s. */
 export const list = (...items: Child[]) => new Element('list', {}, items);
 /** A list that can go on (`more`: where from, handed to the `more` in your card's options), or looks like headlines (`stories`). */
-export const feed = (id: string, look: { more?: Value | null; look?: 'plain' | 'stories' }, ...items: Child[]) => new Element('list', { id, ...look }, items);
-export const item = (title: Child, look: { detail?: Value; trailing?: Value; icon?: string; image?: string; checked?: boolean; progress?: number; badge?: string; tone?: Tone } & Tap = {}) => new Element('item', { ...look }, [title]);
+export const feed = (id: string, look: { more?: Value | null; look?: ListLook }, ...items: Child[]) => new Element('list', { id, ...look }, items);
+export const item = (title: Child, look: { detail?: Value; trailing?: Value; icon?: Icon; image?: string; checked?: boolean; progress?: number; badge?: string; tone?: Tone } & Tap = {}) => new Element('item', { ...look }, [title]);
 /** A button Leaf sees to itself: open a page, go full screen, copy or share. */
-export const does = (label: Child, what: { open?: string; fullscreen?: boolean; copy?: string; share?: string }, look: { icon?: string; kind?: 'plain' | 'main' | 'danger' } = {}) => new Element('button', { ...what, ...look }, [label]);
-export const button = (label: Child, action: string, look: { value?: Value; icon?: string; kind?: 'plain' | 'main' | 'danger'; confirm?: string } = {}) => new Element('button', { action, ...look }, [label]);
+export const does = (label: Child, what: { open?: string; fullscreen?: boolean; copy?: string; share?: string }, look: { icon?: Icon; kind?: ButtonKind } = {}) => new Element('button', { ...what, ...look }, [label]);
+export const button = (label: Child, action: string, look: { value?: Value; icon?: Icon; kind?: ButtonKind; confirm?: string } = {}) => new Element('button', { action, ...look }, [label]);
 export const toggle = (label: Child, action: string, on: boolean) => new Element('switch', { action, on }, [label]);
 export const choice = (action: string, options: Options, value: string | undefined, look: { label?: string; scroll?: boolean } = {}) => new Element('choice', { action, value, ...look }, optionsOf(options));
 interface Range {
@@ -108,7 +132,7 @@ interface Range {
 export const slider = (label: Child, action: string, value: number, look: Range = {}) => new Element('slider', { action, value, ...look }, [label]);
 export const stepper = (label: Child, action: string, value: number, look: Range = {}) => new Element('stepper', { action, value, ...look }, [label]);
 /** Somewhere to type. What's typed comes back in `ask.inputs[id]`. */
-export const input = (id: string, look: { label?: string; placeholder?: string; value?: string; action?: string; keyboard?: 'text' | 'number' | 'email' | 'url'; lines?: number; paste?: boolean; grow?: boolean } = {}) => new Element('input', { id, ...look });
+export const input = (id: string, look: { label?: string; placeholder?: string; value?: string; action?: string; keyboard?: Keyboard; lines?: number; paste?: boolean; grow?: boolean } = {}) => new Element('input', { id, ...look });
 export const link = (words: Child, url: string) => new Element('link', { url }, [words]);
 export const divider = () => new Element('divider');
 
@@ -119,7 +143,7 @@ interface CardLook {
   message?: string;
   /** Seconds, 60 or more. */
   refreshAfter?: number;
-  status?: 'ok' | 'needs_setup' | 'error';
+  status?: Status;
   /** Handed back next time (`ask.state`). */
   state?: unknown;
   pinned?: Child;
@@ -170,13 +194,13 @@ const settingOptions = (options: SettingOptions, chosen: readonly string[] = [])
   (Array.isArray(options) && options[0] instanceof Element ? (options as Element[]) : optionsOf(options as Options)).map((one) => (chosen.includes(String(one.fields.value)) ? new Element('option', { ...one.fields, selected: true }, one.children) : one));
 
 /** One thing a setting can be, with more to show for it than a name. */
-export const option = (value: string, label: string, look: { detail?: string; icon?: string; image?: string } = {}) => new Element('option', { value, ...look }, [label]);
+export const option = (value: string, label: string, look: { detail?: string; icon?: Icon; image?: string } = {}) => new Element('option', { value, ...look }, [label]);
 /** What a setting can be, for its `options`. `message`: said when there's nothing. */
 export const found = (options: Child[], message?: string) => new Element('options', { version: CARDKIT, message }, options);
 
 export const setting = {
   toggle: (key: string, label: string, start: boolean, look: SettingLook = {}) => new Element('setting', { key, type: 'switch', label, default: start, ...look }),
-  text: (key: string, label: string, start = '', look: SettingLook & { placeholder?: string; keyboard?: 'text' | 'number' | 'email' | 'url' } = {}) => new Element('setting', { key, type: 'text', label, default: start, ...look }),
+  text: (key: string, label: string, start = '', look: SettingLook & { placeholder?: string; keyboard?: Keyboard } = {}) => new Element('setting', { key, type: 'text', label, default: start, ...look }),
   number: (key: string, label: string, start: number, look: SettingLook & Range = {}) => new Element('setting', { key, type: 'number', label, default: start, ...look }),
   choice: (key: string, label: string, options: SettingOptions, start?: string, look: Choices = {}) => new Element('setting', { key, type: 'choice', label, default: start, ...look }, settingOptions(options)),
   /** Any of several. The value is a list. */
@@ -198,7 +222,7 @@ const saves = (save: Record<string, Scalar | Element[]> = {}) => Object.entries(
 
 // ------------------------------------------------------------------ At a Glance
 
-export const glanceItem = (id: string, title: string, words?: Child, look: { icon?: string; at?: number; until?: number; button?: string; action?: string; value?: Value; open?: string } = {}) => new Element('item', { id, title, ...look }, [words]);
+export const glanceItem = (id: string, title: string, words?: Child, look: { icon?: Icon; at?: number; until?: number; button?: string; action?: string; value?: Value; open?: string } = {}) => new Element('item', { id, title, ...look }, [words]);
 
 // ------------------------------------------------------------------ stored data
 
@@ -292,7 +316,7 @@ interface Said {
 }
 interface CardOptions {
   title: string;
-  icon?: string;
+  icon?: Icon;
   about?: string;
   half?: boolean;
   settings?: Element[];
