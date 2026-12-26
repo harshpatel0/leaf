@@ -27,6 +27,8 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useVisibleApps } from '@/hooks/useVisibleApps';
 import { hasNotificationAccess } from '@/native/notifications';
 import { hasUsageAccess } from '@/native/usageStats';
+import { WIDGETS } from '@/root/registry';
+import { ADDABLE, type AddableCard } from '@/showcase/AddCards';
 import type { DemoId } from '@/showcase/demos';
 import { PressableSurface } from '@/ui/Surface';
 import { planCategories } from '@/utils/categorize';
@@ -248,6 +250,47 @@ export function DrawersStep({ value, onChange }: { value: Set<DrawerCategory>; o
   );
 }
 
+export function CardsStep({ already, value, onChange }: { already: AddableCard[]; value: AddableCard[]; onChange: (value: AddableCard[]) => void }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  return (
+    <>
+      <View style={styles.grid}>
+        {ADDABLE.map((type) => {
+          const { name, Icon } = WIDGETS[type];
+          const there = already.includes(type);
+          const on = there || value.includes(type);
+          return (
+            <PressableSurface
+              key={type}
+              material="inset"
+              radius={20}
+              style={styles.drawer}
+              disabled={there}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on, disabled: there }}
+              onPress={() => {
+                haptics.step();
+                onChange(on ? value.filter((other) => other !== type) : [...value, type]);
+              }}
+            >
+              <Icon size={18} color={on ? colors.accentText : colors.textMuted} />
+              <View style={styles.fill}>
+                <Text numberOfLines={1} style={[styles.drawerName, { color: colors.text, fontFamily: fonts.semibold }]}>
+                  {name}
+                </Text>
+                {there ? <Text style={[styles.drawerCount, { color: colors.textMuted, fontFamily: fonts.regular }]}>On Root</Text> : null}
+              </View>
+              <Tick on={on} />
+            </PressableSurface>
+          );
+        })}
+      </View>
+      <Text style={[styles.more, { color: colors.textMuted, fontFamily: fonts.regular }]}>There are plenty more on Root, one swipe from home.</Text>
+    </>
+  );
+}
+
 const DOWN: DrawerVertical[] = ['top', 'middle', 'bottom'];
 const ACROSS: DrawerHorizontal[] = ['left', 'center', 'right'];
 
@@ -399,6 +442,7 @@ const styles = StyleSheet.create({
   drawer: { flexBasis: '46%', flexGrow: 1, height: 64, flexDirection: 'row', alignItems: 'center', gap: 11, paddingLeft: 14, paddingRight: 11 },
   drawerName: { fontSize: 14.5 },
   drawerCount: { fontSize: 12 },
+  more: { fontSize: 13.5 },
   place: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingHorizontal: SIDE - 14 },
   pad: { borderWidth: 1.5, borderRadius: 20, padding: 4 },
   padRow: { flexDirection: 'row' },

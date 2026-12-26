@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { confirmRestore } from '@/data/backup';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
-import { useYourLook } from '@/showcase/look';
+import { DEMO_LOOK } from '@/showcase/look';
 import { MiniPhone } from '@/showcase/MiniPhone';
 import { DrawersScene } from '@/showcase/scenes';
 import { PressableSurface } from '@/ui/Surface';
@@ -19,7 +19,6 @@ const arrive = (order: number) => FadeInDown.springify().damping(18).stiffness(1
 export function Hello({ onLook, onSkip }: { onLook: () => void; onSkip: () => void }) {
   const colors = useColors();
   const fonts = useFontFamily();
-  const look = useYourLook();
   const { width, height } = useWindowDimensions();
   const phone = Math.min(width * 0.74, height * 0.4);
   const rise = useSharedValue(1);
@@ -78,7 +77,7 @@ export function Hello({ onLook, onSkip }: { onLook: () => void; onSkip: () => vo
         </Animated.View>
       </View>
       <Animated.View importantForAccessibility="no-hide-descendants" style={[styles.phone, rising]}>
-        <MiniPhone width={phone} look={look}>
+        <MiniPhone width={phone} look={DEMO_LOOK}>
           <DrawersScene playing />
         </MiniPhone>
       </Animated.View>

@@ -1,9 +1,11 @@
-import { CalendarDays, Clock, Hourglass, ListChecks, Lock, Moon, Music, Package, Sparkles, Timer, type LucideIcon } from 'lucide-react-native';
+import { CalendarDays, Clock, Hourglass, ListChecks, Lock, Moon, Music, Package, Sparkles, Timer, X, type LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
+import { isLightTheme } from '@/consts/colors';
 import { chatPicture } from '@/native/notifications';
 import { Image } from 'expo-image';
+import { useShot, type Shot } from '@/showcase/Camera';
 import { Glass, PHONE, useLook } from '@/showcase/look';
 import {
   Appear,
@@ -26,6 +28,7 @@ import {
   useGlide,
   useSteps,
 } from '@/showcase/parts';
+import { CameraDot, Veil } from '@/showcase/Veil';
 
 /**
  * What a small phone can act out. Each takes `playing` and the setting's value where it has one, uses your own look and
@@ -38,6 +41,8 @@ export interface SceneProps {
 export type Vertical = 'top' | 'middle' | 'bottom';
 export type Horizontal = 'left' | 'center' | 'right';
 
+/** Top of Leaf Assistant's sheet. */
+const ASK_Y = 520;
 const PIN_Y = 622;
 const NAME = 41;
 /** Room for drawers: under the pinned card, above the pinned apps. */
@@ -166,83 +171,113 @@ export function CloseScene({ playing, on }: SceneProps & { on: boolean }) {
 
 const FOLDER_STEPS = [900, 260, 2600] as const;
 
-/** A pinned folder opening each of its three ways. */
+/** Which spot in the row the folder has. */
+const FOLDER_AT = 2;
+const ROW = TILE.height + TILE.gap;
+/** The panel is half the screen, as the real one is. */
+const PANEL = { y: PIN_Y + TILE.height - 390, height: 390 } as const;
+const BUBBLE = 76;
+
+/** Something that glides to its place on the screen. */
+function At({ x, y, children }: { x: number; y: number; children: React.ReactNode }) {
+  const left = useGlide(x);
+  const top = useGlide(y);
+  const style = useAnimatedStyle(() => ({ left: left.value, top: top.value }));
+  return <Animated.View style={[styles.at, style]}>{children}</Animated.View>;
+}
+
+/**
+ * A pinned folder opening each of its three ways. The pinned apps are a grid that wraps and grows upwards (PinnedStrip), so
+ * inline, the folder's apps come right after it and the ones behind it move to a new row.
+ */
 export function FolderScene({ playing, way }: SceneProps & { way: 'full' | 'bubbles' | 'inline' }) {
   const { colors } = useLook();
   const step = useSteps(FOLDER_STEPS, playing, 2);
   const open = step === 2;
   const pinned = useDemoApps(5);
   const inside = useDemoApps(way === 'full' ? 8 : 4, 5);
-  const folderX = pinX(way === 'inline' ? 0 : 2);
-  const push = useGlide(open && way === 'inline' ? 1 : 0);
-  const pushed = useAnimatedStyle(() => ({ transform: [{ translateX: push.value * (PHONE.width - TILE.width) }] }));
-  const folder = (
-    <Glass material="tile" radius={14} x={folderX} y={PIN_Y} style={styles.folder}>
-      <View style={styles.folderIcons}>
-        {inside.slice(0, 4).map((app) => (
-          <AppIcon key={app.packageName} app={app} size={15} />
-        ))}
-      </View>
-      <T size={9.5}>Play</T>
-    </Glass>
-  );
-  const spots = inside.map((_, i) => {
-    if (way === 'full') return { x: pinX(0) + 5 + (i % 4) * 82, y: 500 + Math.floor(i / 4) * 92 };
-    if (way === 'inline') return { x: pinX(i + 1), y: PIN_Y };
-    return { x: [70, 118, 178, 226][i], y: [540, 502, 502, 540][i] };
-  });
+  const inline = open && way === 'inline';
+  const full = open && way === 'full';
+  const rows = inline ? Math.ceil((pinned.length + inside.length) / 5) : 1;
+  /** Where the nth thing in the grid is, now. */
+  const cell = (n: number) => ({ x: pinX(n % 5), y: PIN_Y - (rows - 1 - Math.floor(n / 5)) * ROW });
+  const folder = cell(FOLDER_AT);
+  const from = { x: pinX(FOLDER_AT), y: PIN_Y };
+  const spot = (i: number) => {
+    if (way === 'full') return { x: pinX(i % 5), y: PANEL.y + 58 + Math.floor(i / 5) * ROW };
+    if (way === 'inline') return { x: pinX((FOLDER_AT + 1 + i) % 5), y: PIN_Y - (Math.ceil((pinned.length + inside.length) / 5) - 1 - Math.floor((FOLDER_AT + 1 + i) / 5)) * ROW };
+    return { x: PHONE.width / 2 + (i - inside.length / 2) * BUBBLE, y: PIN_Y - 14 - BUBBLE };
+  };
   return (
     <>
       <StatusBar />
       <Weather />
-      <Appear on={!(open && way === 'full')} style={StyleSheet.absoluteFill}>
-        <Names />
+      <Names foot={full ? PANEL.y - 6 : FOOT - (rows - 1) * ROW} />
+      <Appear on={!full} style={StyleSheet.absoluteFill}>
+        {pinned.map((app, i) => {
+          if (i === FOLDER_AT) return null;
+          const { x, y } = cell(inline && i > FOLDER_AT ? i + inside.length : i);
+          return (
+            <At key={app.packageName} x={x} y={y}>
+              <AppTile app={app} x={x} y={y} />
+            </At>
+          );
+        })}
       </Appear>
-      <Appear on={!(open && way === 'full')} scale={0.96} style={StyleSheet.absoluteFill}>
-        {pinned.map((app, i) =>
-          pinX(i) === folderX ? null : (
-            <Animated.View key={app.packageName} style={[{ position: 'absolute', left: pinX(i), top: PIN_Y }, pushed]}>
-              <AppTile app={app} x={pinX(i)} y={PIN_Y} />
-            </Animated.View>
-          ),
-        )}
-        <View style={{ position: 'absolute', left: folderX, top: PIN_Y }}>{folder}</View>
+      {way === 'bubbles' ? <Appear on={open} style={[StyleSheet.absoluteFill, styles.dim]} /> : null}
+      <Appear on={!full} style={StyleSheet.absoluteFill}>
+        <At x={folder.x} y={folder.y}>
+          <Glass material="tile" radius={14} x={folder.x} y={folder.y} style={[styles.folder, { borderColor: colors.accent }]}>
+            <View style={styles.folderIcons}>
+              {inside.slice(0, 4).map((app) => (
+                <AppIcon key={app.packageName} app={app} size={15} />
+              ))}
+            </View>
+            <T size={9.5}>Play</T>
+          </Glass>
+        </At>
       </Appear>
       {way === 'full' ? (
-        <Appear on={open} dy={60} scale={0.9} style={styles.folderFull}>
-          <Glass material="card" radius={24} x={10} y={452} style={styles.fill}>
-            <T size={17} weight="heavy" style={styles.folderTitle}>
-              Play
-            </T>
+        <Appear on={open} dy={16} scale={0.97} style={styles.folderFull}>
+          <Glass material="card" radius={24} x={10} y={PANEL.y} style={styles.fill}>
+            <View style={styles.folderHead}>
+              <T size={19} weight="heavy" style={styles.grow}>
+                Play
+              </T>
+              <X size={19} color={colors.text} />
+            </View>
           </Glass>
         </Appear>
       ) : null}
-      {inside.map((app, i) => (
-        <Appear
-          key={app.packageName}
-          on={open}
-          dx={folderX + 10 - spots[i].x}
-          dy={PIN_Y - spots[i].y}
-          scale={0.4}
-          spring={way === 'bubbles' ? POP : undefined}
-          style={{ position: 'absolute', left: spots[i].x, top: spots[i].y }}
-        >
-          {way === 'bubbles' ? (
-            <View style={[styles.bubble, { backgroundColor: colors.surfaceElevated }]}>
-              <AppIcon app={app} size={34} />
-            </View>
-          ) : way === 'full' ? (
-            <View style={styles.inFolder}>
-              <AppIcon app={app} size={40} />
-              <T size={10}>{app.label}</T>
-            </View>
-          ) : (
-            <AppTile app={app} x={spots[i].x} y={spots[i].y} />
-          )}
-        </Appear>
-      ))}
+      {inside.map((app, i) => {
+        const { x, y } = spot(i);
+        const bubble = way === 'bubbles';
+        return (
+          <Appear
+            key={app.packageName}
+            on={open}
+            dx={bubble ? from.x - x : 0}
+            dy={bubble ? from.y - y : 0}
+            scale={way === 'full' ? 1 : 0.3}
+            late={way === 'inline'}
+            spring={bubble ? POP : undefined}
+            style={{ position: 'absolute', left: x, top: y }}
+          >
+            {bubble ? (
+              <View style={styles.bubble}>
+                <AppIcon app={app} size={46} />
+                <T size={10} color="#FFFFFF">
+                  {app.label}
+                </T>
+              </View>
+            ) : (
+              <AppTile app={app} x={x} y={y} />
+            )}
+          </Appear>
+        );
+      })}
       <Bar />
-      <Finger x={folderX + 32} y={PIN_Y + 34} down={step === 1} shown={step === 1} />
+      <Finger x={from.x + 32} y={PIN_Y + 36} down={step === 1} shown={step === 1} />
     </>
   );
 }
@@ -292,7 +327,7 @@ export function LockScene({ playing }: SceneProps) {
 }
 
 /** A Root card in a small phone. */
-function RootCard({ y, height, title, value, detail, Icon, compact, children }: { y: number; height: number; title: string; value?: string; detail?: string; Icon?: LucideIcon; compact?: boolean; children?: React.ReactNode }) {
+export function RootCard({ y, height, title, value, detail, Icon, compact, children }: { y: number; height: number; title: string; value?: string; detail?: string; Icon?: LucideIcon; compact?: boolean; children?: React.ReactNode }) {
   const { colors } = useLook();
   const top = useGlide(y);
   const tall = useGlide(height);
@@ -322,7 +357,7 @@ function RootCard({ y, height, title, value, detail, Icon, compact, children }: 
   );
 }
 
-function Tasks({ compact, done = 1 }: { compact?: boolean; done?: number }) {
+export function Tasks({ compact, done = 1 }: { compact?: boolean; done?: number }) {
   const { colors } = useLook();
   return (
     <>
@@ -341,7 +376,7 @@ function Tasks({ compact, done = 1 }: { compact?: boolean; done?: number }) {
 /** Root with a few cards on it. */
 export function RootScene({ compact, from = 40, weather = true }: { compact?: boolean; from?: number; weather?: boolean }) {
   const gap = compact ? 10 : 16;
-  const heights = compact ? [58, 104, 104] : [84, 142, 134];
+  const heights = compact ? [58, 104, 104] : [92, 152, 140];
   const list = from + (weather ? heights[0] + gap : 0);
   return (
     <>
@@ -360,7 +395,7 @@ export function RootScene({ compact, from = 40, weather = true }: { compact?: bo
   );
 }
 
-function UsageBars({ compact }: { compact?: boolean }) {
+export function UsageBars({ compact }: { compact?: boolean }) {
   const { colors } = useLook();
   const apps = useDemoApps(2, 5);
   return (
@@ -541,87 +576,109 @@ export function GlanceScene({ playing, on = true }: SceneProps & { on?: boolean 
   );
 }
 
-const PULL_STEPS = [1200, 200, 700, 3000] as const;
+const PULL_STEPS = [1000, 260, 900, 3200, 500] as const;
+const PULL_FROM = 230;
+const PULL_TO = 500;
 
-/** Pull down for everything waiting. */
+/** Swiping down on Tiles: frost comes down with your finger, with everything At a Glance has on it, newest at the foot. */
 export function PullScene({ playing }: SceneProps) {
-  const { colors } = useLook();
+  const { colors, theme, accentTone } = useLook();
   const step = useSteps(PULL_STEPS, playing, 3);
-  const open = step >= 2;
+  const down = useGlide(step === 2 ? PULL_TO - PULL_FROM : step === 3 ? PHONE.height : 0);
+  useShot(step === 0 || step === 1 ? { x: 0.5, y: 0.3, zoom: 1.45 } : step === 2 ? { x: 0.5, y: 0.42, zoom: 1.45 } : step === 3 ? { x: 0.5, y: 0.7, zoom: 1.45 } : { x: 0.5, y: 0.3, zoom: 1.45 });
   const chats: [string, string, number][] = [
-    ['Alex', 'Dinner at 7?', 2],
-    ['Flat 4B', 'On my way back from the shops', 1],
     ['Mum', 'Are you coming Sunday?', 0],
+    ['Flat 4B', 'On my way back from the shops', 1],
+    ['Alex', 'Dinner at 7?', 2],
   ];
   return (
     <>
       <StatusBar />
-      <Appear on={!open} dy={260} style={StyleSheet.absoluteFill}>
-        <Weather />
-        <Names />
-        <PinnedRow y={PIN_Y} />
-      </Appear>
-      {chats.map(([name, text, picture], i) => {
-        const y = 90 + i * 108;
-        return (
-          <Appear key={name} on={open} dy={-160 - i * 50} style={[styles.card, { top: y, height: 96 }]}>
-            <Glass material="card" radius={22} x={10} y={y} style={[styles.fill, styles.chat]}>
-              <View style={styles.cardHead}>
-                <Image source={chatPicture(`demo:avatar:${picture}`)} style={styles.face} />
-                <View style={styles.grow}>
-                  <T size={14} weight="bold">
-                    {name}
-                  </T>
-                  <T size={12} weight="regular" color={colors.textMuted}>
-                    {text}
-                  </T>
+      <Weather />
+      <Names />
+      <PinnedRow y={PIN_Y} />
+      <Veil down={down} shown edge={isLightTheme(theme, accentTone) ? '#000000' : '#FFFFFF'} shade={colors.backgroundSolid}>
+        <T size={29} weight="heavy" onPage style={styles.glanceTitle}>
+          At a Glance
+        </T>
+        <GlanceCard y={316} picture={<View style={[styles.round, { backgroundColor: colors.accent }]}><Package size={14} color={colors.accentInk} /></View>} title="Out for delivery" detail="Today between 1 and 4 pm" />
+        {chats.map(([name, text, picture], i) => {
+          const y = 384 + i * 106;
+          return (
+            <View key={name} style={[styles.card, { top: y, height: 96 }]}>
+              <Glass material="card" radius={22} x={10} y={y} style={[styles.fill, styles.chat]}>
+                <View style={styles.cardHead}>
+                  <Image source={chatPicture(`demo:avatar:${picture}`)} style={styles.face} />
+                  <View style={styles.grow}>
+                    <T size={14} weight="bold">
+                      {name}
+                    </T>
+                    <T size={12} weight="regular" color={colors.textMuted}>
+                      {text}
+                    </T>
+                  </View>
                 </View>
-              </View>
-              <Glass material="inset" radius={13} style={styles.reply}>
-                <T size={11.5} weight="regular" color={colors.textFaint}>
-                  Reply
-                </T>
+                <Glass material="inset" radius={13} style={styles.reply}>
+                  <T size={11.5} weight="regular" color={colors.textFaint}>
+                    Reply
+                  </T>
+                </Glass>
               </Glass>
-            </Glass>
-          </Appear>
-        );
-      })}
+            </View>
+          );
+        })}
+      </Veil>
       <Bar />
-      <Finger x={180} y={open ? 430 : 200} down={step === 2} shown={step === 1 || step === 2} />
+      <Finger x={180} y={step === 2 ? PULL_TO : PULL_FROM} down={step === 1 || step === 2} shown={step === 1 || step === 2} />
     </>
   );
 }
 
-const ASK_STEPS = [900, 200, 600, 900, 2800] as const;
+const ASK_STEPS = [900, 320, 1100, 480, 700, 1100, 2800] as const;
+const AT_CAMERA: Shot = { x: 0.5, y: 0.2, zoom: 1.6 };
+const AT_ANSWER: Shot = { x: 0.5, y: 0.82, zoom: 1.6 };
 
-/** Pulling Leaf Assistant down from the camera and asking it something. */
-export function AssistantScene({ playing }: SceneProps) {
+/**
+ * Swiping down from the camera: it glows, frost follows your finger, and once you let go it sweeps the screen and Leaf
+ * Assistant is there. With `pull` off it opens without any of that.
+ */
+export function AssistantScene({ playing, pull = true }: SceneProps & { pull?: boolean }) {
   const { colors } = useLook();
-  const step = useSteps(ASK_STEPS, playing, 4);
-  const open = step >= 2;
+  const step = useSteps(ASK_STEPS, playing, pull ? 2 : 6);
+  const pulling = pull && step === 2;
+  const open = step >= 4;
+  const down = useGlide(!pull || step < 2 ? 0 : step === 2 ? 210 : PHONE.height + 90);
+  useShot(pull && step < 4 ? AT_CAMERA : AT_ANSWER);
   return (
     <>
-      <RootScene />
+      <StatusBar />
+      <Weather />
+      <Names />
+      <PinnedRow y={PIN_Y} />
+      <Bar />
+      {pull ? <Veil down={down} shown={step >= 1 && step < 4} edge={colors.accent} shade={colors.backgroundSolid} /> : null}
       <Appear on={open} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim }]} />
-      <Appear on={open} dy={-150} scale={0.4} spring={POP} style={styles.ask}>
-        <Glass material="sheet" radius={26} x={18} y={70} style={styles.askBody}>
-          <View style={styles.cardHead}>
-            <Sparkles size={18} color={colors.accentText} />
-            <T size={14.5} color={step >= 3 ? colors.text : colors.textFaint}>
-              {step >= 3 ? 'What’s on my shopping list?' : 'Ask Leaf Assistant'}
+      <Appear on={open} dy={260} style={styles.ask}>
+        <Glass material="sheet" radius={28} x={0} y={ASK_Y} style={styles.askBody}>
+          <View style={[styles.askGrip, { backgroundColor: colors.borderStrong }]} />
+          <Glass material="inset" radius={20} style={styles.askField}>
+            <Sparkles size={17} color={colors.accentText} />
+            <T size={14} color={step >= 5 ? colors.text : colors.textFaint}>
+              {step >= 5 ? 'What’s on my shopping list?' : 'Ask Leaf Assistant'}
             </T>
-          </View>
-          <Appear on={step >= 4} dy={14} style={styles.answer}>
-            <T size={19} weight="heavy">
+          </Glass>
+          <Appear on={step >= 6} dy={14} style={styles.answer}>
+            <T size={21} weight="heavy">
               2 things left
             </T>
-            <T size={13} color={colors.textMuted}>
+            <T size={13.5} color={colors.textMuted}>
               Sourdough, Mangoes
             </T>
           </Appear>
         </Glass>
       </Appear>
-      <Finger x={180} y={open ? 130 : 20} down={step === 2} shown={step === 1 || step === 2} />
+      {pull ? <CameraDot lit={pulling || step === 3} color={colors.accent} /> : null}
+      {pull ? <Finger x={180} y={pulling ? 210 : 36} down={step === 1 || pulling} shown={step === 1 || pulling} /> : null}
     </>
   );
 }
@@ -668,12 +725,13 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   names: { position: 'absolute', left: 0, right: 0 },
   window: { position: 'absolute', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  folder: { width: TILE.width, height: TILE.height, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  at: { position: 'absolute' },
+  dim: { backgroundColor: 'rgba(0, 0, 0, 0.35)' },
+  folder: { width: TILE.width, height: TILE.height, alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1.5 },
+  folderFull: { position: 'absolute', left: 4, top: PANEL.y, width: PHONE.width - 8, height: PANEL.height },
+  folderHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingTop: 16 },
+  bubble: { width: BUBBLE, alignItems: 'center', gap: 6 },
   folderIcons: { width: 34, flexDirection: 'row', flexWrap: 'wrap', gap: 3, justifyContent: 'center' },
-  folderFull: { position: 'absolute', left: 10, top: 452, width: PHONE.width - 20, height: 244 },
-  folderTitle: { paddingHorizontal: 18, paddingTop: 12 },
-  bubble: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', boxShadow: '0 4 14 rgba(0, 0, 0, 0.35)' },
-  inFolder: { width: 76, alignItems: 'center', gap: 6 },
   trayHandle: { position: 'absolute', left: 155, top: BAR_Y - 14, width: 50, height: 4, borderRadius: 2 },
   off: { backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
   card: { position: 'absolute', left: 10, width: PHONE.width - 20 },
@@ -696,8 +754,11 @@ const styles = StyleSheet.create({
   face: { width: 34, height: 34, borderRadius: 17 },
   chat: { padding: 12, gap: 8 },
   reply: { height: 28, justifyContent: 'center', paddingHorizontal: 14 },
-  ask: { position: 'absolute', left: 18, top: 70, width: PHONE.width - 36 },
-  askBody: { padding: 20, minHeight: 130 },
+  ask: { position: 'absolute', left: 0, top: ASK_Y, width: PHONE.width, height: PHONE.height - ASK_Y + 30 },
+  askBody: { flex: 1, paddingHorizontal: 18, paddingTop: 10 },
+  askGrip: { alignSelf: 'center', width: 34, height: 4, borderRadius: 2, marginBottom: 16 },
+  askField: { height: 46, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14 },
+  glanceTitle: { position: 'absolute', left: 20, top: 40 },
   answer: { gap: 4, marginTop: 18 },
   pause: { alignItems: 'center', justifyContent: 'center', gap: 12 },
   go: { marginTop: 18, height: 44, paddingHorizontal: 26, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

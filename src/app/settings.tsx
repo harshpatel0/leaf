@@ -15,6 +15,7 @@ import {
   KeyRound,
   Layers,
   ChevronLeft,
+  ChevronsDown,
   ChevronsUp,
   Clapperboard,
   LayoutGrid,
@@ -249,13 +250,13 @@ function wakeLabel(minutes: number): string {
 
 const PULL_DOWN_OPTIONS: SheetOption<PullDownMode>[] = [
   { value: "off", label: "Off", description: "No pull-down" },
-  { value: "camera", label: "From the camera", description: "Pull down from just under the camera" },
+  { value: "camera", label: "From the camera", description: "Swipe down from the camera until it glows, then let go" },
 ];
 
 const FOLDER_OPEN_OPTIONS: SheetOption<FolderOpenStyle>[] = [
   { value: "full", label: "Fill the pinned area", description: "The folder takes over the bottom of the screen" },
   { value: "bubbles", label: "Bubbles", description: "Apps spring out above the folder" },
-  { value: "inline", label: "Inline", description: "Apps open beside the folder, pushing the others along" },
+  { value: "inline", label: "Inline", description: "Apps open beside the folder, and the rest move to a new row" },
 ];
 const FOLDER_OPEN_LABEL: Record<FolderOpenStyle, string> = { full: "Fill pinned area", bubbles: "Bubbles", inline: "Inline" };
 
@@ -1287,6 +1288,19 @@ export default function SettingsScreen() {
             value={messageStrip}
             onValueChange={(on) => useUiStore.getState().setMessageStrip(on)}
           />
+          <Row
+            variant="nav"
+            icon={<ChevronsDown size={18} color={colors.textMuted} />}
+            label="Swipe down on Tiles"
+            demo="pull"
+            description="For everything At a Glance has"
+            keywords="at a glance pull down list messages conversations all gesture"
+            onPress={() => {
+              setSettingsQuery("");
+              goTo("glance");
+              setDemo("pull");
+            }}
+          />
           <Row variant="header" label="What shows up" />
           {GLANCE_SOURCES.filter((source) => source.id !== "remote" || remoteOn || cardApps > 0).map((source) => (
             <Row
@@ -1427,7 +1441,7 @@ export default function SettingsScreen() {
                 variant="nav"
                 icon={<Sparkles size={18} color={colors.textMuted} />}
                 label="Pull down to ask"
-            demo="pull"
+            demo="assistant"
                 keywords="assistant pull down swipe camera blob gesture invoke"
                 value={PULL_DOWN_OPTIONS.find((o) => o.value === assistantPullDown)?.label ?? "Off"}
                 onPress={() => setSheet("pullDown")}
@@ -1568,7 +1582,7 @@ export default function SettingsScreen() {
         visible={sheet === "pullDown"}
         onClose={closeSheet}
         title="Pull down to ask"
-        demo="pull"
+        demo="assistant"
         options={PULL_DOWN_OPTIONS}
         selected={assistantPullDown}
         onSelect={(mode) => useAssistantStore.getState().setPullDownMode(mode)}

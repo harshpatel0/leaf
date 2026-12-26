@@ -7,8 +7,8 @@ import { THEME_SHOWS_WALLPAPER, type AccentTone, type ColorPalette, type Surface
 import { FONT_WEIGHTS, type FontFamilyId, type FontWeights } from '@/consts/fonts';
 import { useBackgroundUri } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
-import { paletteFor, useYouSeed } from '@/hooks/useColors';
-import { Drift, FROST_VEIL, paintFor } from '@/ui/Surface';
+import { paletteFor, useIsLightTheme, useYouSeed } from '@/hooks/useColors';
+import { BlurOverlay, Drift, FROST_VEIL, paintFor } from '@/ui/Surface';
 
 /** The size a small phone is laid out at; it's scaled down to fit (MiniPhone). */
 export const PHONE = { width: 360, height: 780 } as const;
@@ -63,6 +63,32 @@ export function useYourLook(over?: Partial<Choices>): Look {
       picture: THEME_SHOWS_WALLPAPER[choices.theme] ? (uri ? { uri } : STAND_IN) : null,
     };
   }, [uri, you, theme, surfaceStyle, accent, accentTone, fontFamily, blurEnabled, over]);
+}
+
+/** The phone the recordings were made on (tools/demo-phone/pose.py). */
+const DEMO_CHOICES: Choices = { theme: 'dark', surfaceStyle: 'glass', accent: '#8FD3FF', accentTone: 'dark', fontFamily: 'jost', blurEnabled: true };
+const DEMO_PICTURE = require('../../assets/showcase/wall.jpg') as number;
+/** The same phone as in the recordings, for what's drawn beside them: the tour is one phone from start to end, not yours halfway through. */
+export const DEMO_LOOK: Look = {
+  ...DEMO_CHOICES,
+  seed: 'dark',
+  colors: paletteFor(DEMO_CHOICES.theme, DEMO_CHOICES.surfaceStyle, DEMO_CHOICES.accent, false, 'dark'),
+  fonts: FONT_WEIGHTS[DEMO_CHOICES.fontFamily],
+  picture: DEMO_PICTURE,
+};
+
+/** Behind the hello and the tour: the demo phone's picture, blurred. Your own takes over once you're setting yours up. */
+export function DemoBackdrop() {
+  const theme = useUiStore((state) => state.theme);
+  const light = useIsLightTheme();
+  // A theme without a picture stays without one.
+  if (!THEME_SHOWS_WALLPAPER[theme]) return <BlurOverlay />;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Image source={DEMO_PICTURE} blurRadius={24} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: light ? 'rgba(248, 248, 246, 0.62)' : 'rgba(10, 10, 10, 0.6)' }]} />
+    </View>
+  );
 }
 
 /** What's behind the pages of a small phone. */

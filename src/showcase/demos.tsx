@@ -1,3 +1,4 @@
+import { useAssistantStore } from '@/assistant/store';
 import { useUiStore } from '@/data/uiStore';
 import type { Shot } from '@/showcase/Camera';
 import {
@@ -100,6 +101,11 @@ function Glance({ playing }: { playing: boolean }) {
   return <GlanceScene playing={playing} on={on} />;
 }
 
+function Assistant({ playing }: { playing: boolean }) {
+  const pull = useAssistantStore((state) => state.pullDownMode !== 'off');
+  return <AssistantScene playing={playing} pull={pull} />;
+}
+
 const HEAD: Shot = { x: 0.5, y: 0.22, zoom: 1.7 };
 const FOOT: Shot = { x: 0.5, y: 0.8, zoom: 1.7 };
 const BODY: Shot = { x: 0.5, y: 0.5, zoom: 1.25 };
@@ -108,7 +114,7 @@ export const DEMOS: Record<DemoId, Demo> = {
   home: { shot: { x: 0.5, y: 0.8, zoom: 1.45 }, Scene: Home },
   drawers: { shot: { x: 0.5, y: 0.66, zoom: 1.5 }, Scene: Drawers },
   close: { shot: BODY, Scene: Close },
-  folder: { shot: FOOT, Scene: Folder },
+  folder: { shot: { x: 0.5, y: 0.75, zoom: 1.35 }, Scene: Folder },
   tuck: { shot: FOOT, Scene: Tuck },
   lock: { shot: BODY, Scene: LockScene },
   strip: { shot: HEAD, Scene: StripDemo },
@@ -118,6 +124,6 @@ export const DEMOS: Record<DemoId, Demo> = {
   live: { shot: HEAD, Scene: Live },
   glance: { shot: FOOT, Scene: Glance },
   pull: { shot: { x: 0.5, y: 0.3, zoom: 1.45 }, Scene: PullScene },
-  assistant: { shot: HEAD, Scene: AssistantScene },
+  assistant: { shot: HEAD, Scene: Assistant },
   pause: { shot: BODY, Scene: PauseScene },
 };

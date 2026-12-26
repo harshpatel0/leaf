@@ -8,6 +8,7 @@ import { Setup } from '@/components/setup/Setup';
 import { FIRST_BACKGROUND } from '@/consts/backgrounds';
 import { useBackgroundStore } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
+import { DemoBackdrop } from '@/showcase/look';
 import { Showcase } from '@/showcase/Showcase';
 import { BlurOverlay } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
@@ -44,6 +45,11 @@ export default function Onboarding() {
     <View style={styles.fill}>
       {/* Your background, blurred, so each choice shows here too. */}
       <BlurOverlay />
+      {part === 'setup' ? null : (
+        <Animated.View exiting={FadeOut.duration(500)} style={StyleSheet.absoluteFill}>
+          <DemoBackdrop />
+        </Animated.View>
+      )}
       <Animated.View key={part} entering={FadeIn.duration(260)} exiting={FadeOut.duration(160)} style={styles.fill}>
         {part === 'hello' ? <Hello onLook={() => setPart('show')} onSkip={() => setPart('setup')} /> : null}
         {part === 'show' ? <Showcase doneLabel="Set it up" onDone={() => setPart('setup')} onBack={() => setPart('hello')} /> : null}

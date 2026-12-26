@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -9,6 +9,14 @@ export interface Shot {
   zoom: number;
 }
 export const WHOLE: Shot = { x: 0.5, y: 0.5, zoom: 1 };
+
+/** Lets a scene say where to look as it goes, when something moves from one end of the screen to the other. */
+export const ShotContext = createContext<((shot: Shot) => void) | null>(null);
+
+export function useShot({ x, y, zoom }: Shot) {
+  const look = useContext(ShotContext);
+  useEffect(() => look?.({ x, y, zoom }), [look, x, y, zoom]);
+}
 
 const MOVE_MS = 950;
 /** Eases away and settles, like someone moving a phone closer. */

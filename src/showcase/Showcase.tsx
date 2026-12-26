@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { AddCardsDemo } from '@/showcase/AddCards';
 import { AssistantDemo } from '@/showcase/AssistantDemo';
 import { Clip } from '@/showcase/Clip';
 import type { ClipId } from '@/showcase/clips';
@@ -15,16 +16,18 @@ interface Chapter {
   id: string;
   title: string;
   sub: string;
-  /** A recording, or (none) Leaf Assistant itself. */
+  /** A recording, or something drawn as you watch. */
   clip?: ClipId;
+  live?: 'add' | 'assistant';
 }
 
 /** What Leaf does, in the order you'd meet it. A few words each: the picture does the talking. */
 const CHAPTERS: Chapter[] = [
   { id: 'tiles', clip: 'tiles', title: 'Your apps, in drawers', sub: 'Tap a name to open it.' },
   { id: 'root', clip: 'root', title: 'Cards for everything else', sub: 'Lists, weather, timers, trains. One swipe from home.' },
+  { id: 'add', live: 'add', title: 'Add one with a tap', sub: 'Pick from over 25, right above the search bar.' },
   { id: 'glance', clip: 'glance', title: 'What matters now', sub: 'Messages, codes and parcels come to you. Reply on the spot.' },
-  { id: 'assistant', title: 'Just ask', sub: 'Leaf Assistant works on your phone, from your cards.' },
+  { id: 'assistant', live: 'assistant', title: 'Just ask', sub: 'Leaf Assistant works on your phone, from your cards.' },
   { id: 'pause', clip: 'pause', title: 'A moment to think', sub: 'Digital Wellbeing asks before the apps that eat your day.' },
   { id: 'desk', clip: 'desk', title: 'On your computer too', sub: 'LeafDesk, for Windows, Mac and Linux.' },
 ];
@@ -125,7 +128,9 @@ function Page({ chapter, at, width, scroll, near, playing }: { chapter: Chapter;
   return (
     <View style={{ width }}>
       <Animated.View style={[styles.fill, picture]} onLayout={(e: LayoutChangeEvent) => setStage(e.nativeEvent.layout.height)}>
-        {near && stage > 0 ? chapter.clip ? <Clip id={chapter.clip} playing={playing} viewWidth={width} viewHeight={stage} /> : <AssistantDemo playing={playing} /> : null}
+        {near && stage > 0 && chapter.clip ? <Clip id={chapter.clip} playing={playing} viewWidth={width} viewHeight={stage} /> : null}
+        {near && stage > 0 && chapter.live === 'add' ? <AddCardsDemo playing={playing} viewWidth={width} viewHeight={stage} /> : null}
+        {near && chapter.live === 'assistant' ? <AssistantDemo playing={playing} /> : null}
       </Animated.View>
       <View style={styles.words}>
         <Animated.Text style={[styles.title, { color: colors.text, fontFamily: fonts.heavy }, title]}>{chapter.title}</Animated.Text>
