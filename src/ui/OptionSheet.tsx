@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { useEffect } from 'react';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -42,6 +43,10 @@ export function OptionSheet<T extends string>({
 }: OptionSheetProps<T>) {
   const colors = useColors();
   const fonts = useFontFamily();
+  // Nothing to type here, and a keyboard left up (from searching settings) would push the list over the demo.
+  useEffect(() => {
+    if (visible) Keyboard.dismiss();
+  }, [visible]);
 
   return (
     <Sheet visible={visible} onClose={onClose} title={title} above={demo ? (height) => <DemoStage demo={demo} height={height} /> : undefined}>

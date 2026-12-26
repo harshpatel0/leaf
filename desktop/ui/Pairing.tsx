@@ -39,7 +39,7 @@ export function Pairing({ onCancel }: { onCancel: (() => void) | null }) {
   return (
     <View style={styles.page}>
       <Text style={[styles.title, { fontFamily: fonts.bold, color: colors.text }]}>Pair your phone</Text>
-      <Faint centre>With your phone on the same WiFi, scan this with its camera app and open the link in Leaf.</Faint>
+      <Faint centre>Put your phone on the same WiFi, or plug it in with USB debugging on. Then scan this with its camera app and open the link in Leaf. You only do this once.</Faint>
       <View style={styles.qr}>
         {code ? <Image source={{ uri: `data:image/svg+xml,${encodeURIComponent(code.qr)}` }} style={styles.code} accessibilityLabel="Pairing code" /> : null}
       </View>

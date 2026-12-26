@@ -8,6 +8,7 @@ mod hello;
 mod keys;
 mod locks;
 mod pins;
+mod printing;
 mod running;
 mod scheme;
 mod secrets;
@@ -17,7 +18,7 @@ mod window;
 
 use std::error::Error;
 
-use features::{cable, copies, files, guard, notify, phones, screen, servers, web};
+use features::{cable, copies, files, guard, notes, notify, phones, screen, servers, web};
 
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
@@ -72,6 +73,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             files::send_copied,
             files::stop_file,
             files::show_file,
+            notes::save_note,
+            notes::save_note_pdf,
             screen::screen_phones,
             screen::screen_code,
             screen::screen_scanned,
@@ -81,6 +84,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             screen::start_screen,
             screen::screen_input,
             screen::screen_app,
+            screen::screen_has_app,
+            screen::screen_app_again,
             screen::screen_locked,
             screen::unlock_screen,
             screen::forget_pin,

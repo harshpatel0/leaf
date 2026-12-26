@@ -30,6 +30,7 @@ import { useDeskStore } from '@/desk/store';
 import { toggleDesk } from '@/desk/turnOn';
 import { useColors, useIsLightTheme } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useKeyboardLift } from '@/hooks/useKeyboardLift';
 import { Appear } from '@/ui/micro';
 import { SurfaceFill } from '@/ui/Surface';
 import { retireCard } from '@/root/retireCard';
@@ -243,6 +244,11 @@ export function BottomBar() {
     });
     return () => change.remove();
   }, []);
+  // Typed into in Settings, the bar itself goes up with the keyboard, or you couldn't see what you type.
+  const [typing, setTyping] = useState(false);
+  const keyboard = useKeyboardLift(isSettings && typing);
+  const resting = insets.bottom + BAR_BOTTOM_GAP;
+  const barStyle = useAnimatedStyle(() => ({ transform: [{ translateY: isSettings && typing ? -Math.max(0, keyboard.value + BAR_BOTTOM_GAP - resting) : 0 }] }));
   const leafBounce = useBounceStyle('leaf');
   const leafStyle = useAnimatedStyle(() => ({
     transform: [{ scale: 1 - openProgress.value * 0.1 }, { rotate: `${openProgress.value * -24}deg` }],
@@ -287,8 +293,9 @@ export function BottomBar() {
           style={[
             styles.bar,
             {
-              bottom: insets.bottom + BAR_BOTTOM_GAP,
+              bottom: resting,
             },
+            barStyle,
           ]}
         >
           <SurfaceFill material="card" borderRadius={BAR_HEIGHT / 2} />
@@ -296,6 +303,8 @@ export function BottomBar() {
             <TextInput
               value={settingsQuery}
               onChangeText={setSettingsQuery}
+              onFocus={() => setTyping(true)}
+              onBlur={() => setTyping(false)}
               placeholder={placeholder}
               placeholderTextColor={colors.textFaint}
               style={[styles.input, { color: colors.text, fontFamily: fonts.regular }]}

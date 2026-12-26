@@ -32,6 +32,8 @@ import java.io.FileOutputStream
 private const val EVENT_NOTIFICATIONS = "onNotificationsChanged"
 private const val EVENT_MEDIA = "onMediaChanged"
 private const val EMIT_DEBOUNCE_MS = 150L
+private const val APP_ICON_DIR = "canopy-app-icons"
+private const val APP_ICON_EDGE = 192
 private const val ICON_DIR = "canopy-live-icons"
 private const val MSG_ICON_DIR = "canopy-message-icons"
 private const val ART_DIR = "canopy-media-art"
@@ -105,6 +107,20 @@ class NotificationsModule : Module() {
     AsyncFunction("getActiveNotifications") {
       if (!hasNotificationAccess()) return@AsyncFunction emptyList<Map<String, Any?>>()
       CanopyNotificationListenerService.snapshot.map(::notificationToMap)
+    }
+
+    // The name and icon (`file://` PNG) of an app that sends notifications but isn't one you'd open: the installed apps don't have it.
+    AsyncFunction("getAppFace") { packageName: String ->
+      val icon = File(File(context.cacheDir, APP_ICON_DIR).apply { mkdirs() }, "$packageName.png")
+      try {
+        if (!icon.exists()) {
+          val drawn = drawableToBitmap(context.packageManager.getApplicationIcon(packageName), APP_ICON_EDGE)
+          if (drawn != null) FileOutputStream(icon).use { drawn.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+      } catch (e: Exception) {
+        // Uninstalled a moment ago, or an icon that won't draw.
+      }
+      mapOf("label" to appLabel(packageName), "iconUri" to if (icon.length() > 0) "file://${icon.absolutePath}" else null)
     }
 
     // The cheap path for a simple "does this app have a notification" badge.

@@ -1,4 +1,8 @@
+import { useAppOverridesStore } from '@/data/appOverridesStore';
+import { useHiddenAppsStore } from '@/data/hiddenAppsStore';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
+import { usePinnedStore } from '@/data/pinnedStore';
+import { useTilesStore } from '@/data/tilesStore';
 import { runCall } from '@/desk/calls';
 import { answering, type DeskFeature } from '@/desk/feature';
 import type { DeskChange } from '@/desk/format';
@@ -20,6 +24,11 @@ export const phoneCalls: DeskFeature = {
       onMediaChanged(heard('media')),
       onFeedChanged(heard('transtrack')),
       useInstalledAppsStore.subscribe((now, before) => now.apps !== before.apps && heard('apps')()),
+      // Rearranged, put in a folder, hidden or given another name.
+      usePinnedStore.subscribe((now, before) => now.items !== before.items && heard('apps')()),
+      useTilesStore.subscribe((now, before) => now.drawers !== before.drawers && heard('apps')()),
+      useHiddenAppsStore.subscribe(heard('apps')),
+      useAppOverridesStore.subscribe(heard('apps')),
     ];
     return () => stops.forEach((stop) => stop());
   },

@@ -22,4 +22,4 @@ import { transfers } from './transfers';
 export const FEATURES: WindowFeature[] = [shown, look, status, pins, glance, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, apps, photos, files, screen, cable, assistant, transfers, guard];
 
 /** Those in the window that comes up from the tray, which shows their panels in this order. */
-export const IN_TRAY: WindowFeature[] = [shown, look, status, packedPins, glance, clipboard, notifications, serviceKeys, phoneCalls, cards, guard];
+export const IN_TRAY: WindowFeature[] = [shown, look, status, packedPins, ready, glance, clipboard, notifications, serviceKeys, phoneCalls, cards, guard];

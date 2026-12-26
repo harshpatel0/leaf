@@ -28,7 +28,8 @@ export const useExportFolderStore = create<ExportFolderState>()(
   ),
 );
 
-type ExportResult = { ok: true; where: string } | { ok: false; reason: string };
+/** `reason` is null when you backed out. */
+type ExportResult = { ok: true; where: string } | { ok: false; reason: string | null };
 
 /** Opens the folder picker and remembers the choice. Resolves false if they backed out. */
 export async function chooseExportFolder(): Promise<boolean> {
@@ -81,7 +82,7 @@ export async function exportNote(title: string, markdown: string): Promise<Expor
       useExportFolderStore.getState().setFolder(null, null);
     }
   }
-  if (!(await chooseExportFolder())) return { ok: false, reason: 'No folder chosen' };
+  if (!(await chooseExportFolder())) return { ok: false, reason: null };
   try {
     const picked = useExportFolderStore.getState();
     return { ok: true, where: writeInto(picked.folderUri as string, picked.folderName, title, markdown) };

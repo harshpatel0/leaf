@@ -1,4 +1,4 @@
-//! By cable: finds Leaf on phones plugged in to this computer, through adb. Only once you've switched it on, as it takes adb running.
+//! By cable: finds Leaf on phones plugged in to this computer, through adb. The best way there is, so a phone on WiFi moves over to it.
 //! From there it's a connection like any other, encrypted and proved the same way (leafdesk-core).
 
 use std::{
@@ -15,6 +15,8 @@ use crate::running::{running, Started};
 
 /// Where Leaf listens on the phone (DeskCable.kt).
 const LEAF: &str = "localabstract:leafdesk";
+/// And only while you're pairing, for that.
+const PAIR: &str = "localabstract:leafdesk-pair";
 const LOOK_EVERY: Duration = Duration::from_secs(3);
 /// Before the same phone is tried again: it may not have Leaf, or the cable switched on there.
 const TRY_AGAIN: Duration = Duration::from_secs(10);
@@ -60,13 +62,22 @@ async fn once(app: &AppHandle, adb: &Adb, tried: &mut HashMap<(String, String), 
     let started = app.state::<Started>();
     let Ok(running) = running(&started) else { return Ok(()) };
     let phones = running.desk.wanting();
-    if phones.is_empty() {
+    let pairing = running.desk.is_pairing();
+    if phones.is_empty() && !pairing {
         return Ok(());
     }
     let cables: Vec<String> = adb.on_cable().await?.into_iter().filter(|(_, state)| *state == PhoneState::Ready).map(|(serial, _)| serial).collect();
     // Unplugged since: plugged in again, it's worth trying at once.
     tried.retain(|(serial, _), at| at.elapsed() < TRY_AGAIN && cables.contains(serial));
     for serial in cables {
+        // Nobody's there until the code has been scanned.
+        if pairing {
+            if let Ok(stream) = adb.open(&serial, PAIR).await {
+                if running.desk.pair_by_cable(stream).await.is_ok() {
+                    break;
+                }
+            }
+        }
         // adb's name for a phone says nothing of which it is to Leaf, but only the right one can answer.
         for phone in &phones {
             let attempt = (serial.clone(), phone.clone());

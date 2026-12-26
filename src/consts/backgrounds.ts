@@ -114,6 +114,11 @@ export function presetFullUrl(preset: PresetBackground & { source: 'unsplash' })
   return `${CDN}/${preset.imageId}?fm=jpg&fit=crop&crop=entropy&w=1200&h=2600&q=85`;
 }
 
+/** The whole photo, not cropped, for a computer's screen. */
+export function presetWideUrl(preset: PresetBackground & { source: 'unsplash' }): string {
+  return `${CDN}/${preset.imageId}?fm=jpg&fit=max&w=3840&h=3840&q=88`;
+}
+
 /** The photo's Unsplash page, with the referral tags Unsplash asks apps to use. */
 export function presetPageUrl(preset: PresetBackground): string | null {
   if (preset.source !== 'unsplash') return null;

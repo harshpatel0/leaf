@@ -29,6 +29,9 @@ private const val LISTED_S = 5L
 /** Of a picture over Bluetooth, in base64: an app's icon, not a wallpaper. */
 private const val SLOW_MOST = 40_000
 
+/** Pictures any computer can show as they are. */
+private val SHOWN = setOf("image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp", "image/x-ms-bmp")
+
 private const val SAID_AGAIN_NS = 5_000_000_000L
 
 /**
@@ -63,9 +66,11 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
     "recent" to { _ -> allow(FILES); recent() },
     "change" to { asked -> allow(ORGANISE); allow(FILES); change(asked) },
     "addToAlbum" to { asked -> allow(ORGANISE); allow(PHOTOS); addToAlbum(asked) },
+    "deletePhotos" to { asked -> allow(ORGANISE); allow(PHOTOS); deletePhotos(asked) },
+    "copies" to { _ -> allow(PHOTOS); photos.copies { worker.isShutdown } },
     "part" to { asked -> part(asked) },
     // Leaf's own, so not a matter of files: see DeskPictures.
-    "image" to { asked -> pictures.read(asked.optString("uri")).also { if (it.optString("data").length > SLOW_MOST) hurry() } },
+    "image" to { asked -> pictures.read(asked.optString("uri"), asked.optInt("size")).also { if (it.optString("data").length > SLOW_MOST) hurry() } },
   )
 
   private val pictures = DeskPictures(context)
@@ -90,6 +95,14 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
     })
   }
 
+  /** Into the bin, or for good on a phone without one: LeafDesk says which before it asks. Gives how many. */
+  private fun deletePhotos(asked: JSONObject): Int {
+    val given = asked.getJSONArray("photos")
+    val ids = List(given.length()) { given.getString(it) }
+    for (id in ids) if (!photos.bin(id)) folder.delete(listOf(folder.pathTo(photos.fileOf(id))))
+    return ids.size
+  }
+
   /** Gives how many it copied. Those in the album already are left alone. */
   private fun addToAlbum(asked: JSONObject): Int {
     val given = asked.getJSONArray("photos")
@@ -104,7 +117,7 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
     return made.size
   }
 
-  /** Part of a video or sound, for playing it from here. */
+  /** Part of a video or sound, for playing it from here, or of a picture (`still`) to show as it is. */
   private fun part(asked: JSONObject): JSONObject {
     val from = asked.optLong("from").coerceAtLeast(0)
     val length = asked.optInt("length").coerceIn(1, PART)
@@ -116,7 +129,11 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
       folder.seek(asked.optString("path")).let { typeOf(it.name) to it.inputStream() }
     }
     return source.use {
-      if (type?.startsWith("video/") != true && type?.startsWith("audio/") != true) throw DeskRefusal("That isn’t something to play")
+      if (asked.optBoolean("still")) {
+        if (type !in SHOWN) throw DeskRefusal("That kind of picture has to be changed first")
+      } else if (type?.startsWith("video/") != true && type?.startsWith("audio/") != true) {
+        throw DeskRefusal("That isn’t something to play")
+      }
       val size = it.channel.size()
       val bytes = ByteArray(minOf(length.toLong(), (size - from).coerceAtLeast(0)).toInt())
       it.channel.position(from)
@@ -165,11 +182,12 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
   /** What was just done, for At a Glance. */
   private fun say(asked: JSONObject) {
     val (what, count) = when (asked.optString("what")) {
-      "photos", "albums" -> "photos" to 0
+      "photos", "albums", "copies" -> "photos" to 0
       "picture" -> (if (asked.has("photo")) "photos" else "files") to 0
       "folder", "recent" -> "files" to 0
-      "part" -> "play" to 0
+      "part" -> (if (!asked.optBoolean("still")) "play" else if (asked.has("photo")) "photos" else "files") to 0
       "change" -> asked.optString("do") to (asked.optJSONArray("paths")?.length() ?: 1)
+      "deletePhotos" -> "deletePhotos" to (asked.optJSONArray("photos")?.length() ?: 1)
       "addToAlbum" -> "album" to (asked.optJSONArray("photos")?.length() ?: 1)
       else -> return
     }

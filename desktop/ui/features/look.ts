@@ -3,6 +3,7 @@ import { useUiStore } from '@/data/uiStore';
 import type { DeskLook } from '@/desk/format';
 
 import type { WindowFeature } from '../link/feature';
+import { leads } from '../link/host';
 import { ask, keepSoon } from '../link/link';
 
 interface Worn {
@@ -23,8 +24,11 @@ function wear(next: Worn) {
   useBackgroundStore.setState({ seed });
 }
 
+/** As many pixels as this screen has, whichever way round the picture is: sharp when it fills the window. The tray's window is small. */
+const longest = () => (leads ? Math.min(3840, Math.max(1920, Math.round(2 * Math.max(window.screen.width, window.screen.height) * window.devicePixelRatio))) : 1920);
+
 async function fetchPicture(of: string) {
-  const { type, data } = await ask('image', { uri: of });
+  const { type, data } = await ask('image', { uri: of, size: longest() });
   if (worn?.look.wallpaper !== of) return;
   wear({ look: worn.look, picture: { of, uri: `data:${type};base64,${data}` } });
   keepSoon();

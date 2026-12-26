@@ -177,6 +177,11 @@ impl Transfers {
     }
 
     /// That phone isn't connected any more.
+    /// Files are on their way to or from this phone.
+    pub fn any(&self, phone: &str) -> bool {
+        lock(&self.0.active).values().any(|a| a.phone == phone)
+    }
+
     pub fn gone(&self, phone: &str) {
         for active in lock(&self.0.active).values().filter(|a| a.phone == phone) {
             let _ = active.steps.send(Step::Stop("Your phone went away".into()));

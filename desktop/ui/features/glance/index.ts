@@ -4,6 +4,7 @@ import type { DeskGlance } from '@/desk/format';
 
 import type { WindowFeature } from '../../link/feature';
 import { ask, connected } from '../../link/link';
+import { ended } from '../transfers/take';
 import { isShown, useShown } from '../shown';
 
 import { Glance } from './Glance';
@@ -59,6 +60,8 @@ export const glance: WindowFeature = {
     // Not word from TransTrack: asking has it look again, which would go round and round.
     changed: ({ what }) => what.includes('media') && lookSoon(),
   },
+  // The tray's window has no list of files, but copies a screenshot too.
+  event: { file: ({ file }) => !file.toPhone && (file.state === 'done' || file.state === 'failed' || file.state === 'stopped') && ended(file.id, file.state === 'done') },
   gone: () => {
     clearTimeout(soon);
     useGlance.setState({ list: [] });

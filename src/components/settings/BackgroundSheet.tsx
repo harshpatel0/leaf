@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { Check, ChevronRight, ImagePlus, Layers, Lock, Smartphone, Sparkles } from 'lucide-react-native';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import {
@@ -69,25 +69,28 @@ export function BackgroundPicker() {
     <View style={styles.body}>
         <View style={styles.options}>
           {options.map(({ value, label, description, Icon }) => (
-            <PressableSurface
-              key={value}
-              material="inset"
-              radius={18}
-              style={styles.option}
-              onPress={() => {
-                haptics.step();
-                if (value === 'none') setSource('none');
-                else if (value === 'system') void switchToSystemWallpaper();
-                else void pickPhoto();
-              }}
-            >
-              <Icon size={20} color={colors.textMuted} />
-              <View style={styles.optionText}>
-                <Text style={[styles.optionLabel, { color: colors.text, fontFamily: fonts.medium }]}>{label}</Text>
-                <Text style={[styles.optionSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>{description}</Text>
-              </View>
-              <Radio selected={isSelected(value)} />
-            </PressableSurface>
+            <Fragment key={value}>
+              <PressableSurface
+                material="inset"
+                radius={18}
+                style={styles.option}
+                onPress={() => {
+                  haptics.step();
+                  if (value === 'none') setSource('none');
+                  else if (value === 'system') void switchToSystemWallpaper();
+                  else void pickPhoto();
+                }}
+              >
+                <Icon size={20} color={colors.textMuted} />
+                <View style={styles.optionText}>
+                  <Text style={[styles.optionLabel, { color: colors.text, fontFamily: fonts.medium }]}>{label}</Text>
+                  <Text style={[styles.optionSub, { color: colors.textFaint, fontFamily: fonts.regular }]}>{description}</Text>
+                </View>
+                <Radio selected={isSelected(value)} />
+              </PressableSurface>
+              {/* Right where you picked it. Keyed by the picture, so the ticks don't carry over to the next one. */}
+              {value === 'pick' && isSelected('pick') ? <SetAsWallpaper key={photoUri} /> : null}
+            </Fragment>
           ))}
           <PressableSurface
             material="inset"
@@ -128,8 +131,7 @@ export function BackgroundPicker() {
         </View>
 
         {source === 'photo' && fromUnsplash ? <UnsplashCredit /> : null}
-        {/* Keyed by the picture, so the ticks don't carry over to the next one. */}
-        {source === 'photo' ? <SetAsWallpaper key={photoUri} /> : null}
+        {source === 'photo' && !isSelected('pick') ? <SetAsWallpaper key={photoUri} /> : null}
 
         <Carousel tone="mine" title="My Collection" />
         <Carousel tone="color" title="Colour" />
@@ -181,7 +183,7 @@ function SetAsWallpaper() {
   const colors = useColors();
   const fonts = useFontFamily();
   const photoUri = useBackgroundStore((state) => state.photoUri);
-  const [done, setDone] = useState<WallpaperScreen | null>(null);
+  const [done, setDone] = useState<WallpaperScreen[]>([]);
   const [busy, setBusy] = useState<WallpaperScreen | null>(null);
   if (!photoUri) return null;
 
@@ -197,7 +199,7 @@ function SetAsWallpaper() {
     setBusy(null);
     if (ok) {
       haptics.success();
-      setDone(which);
+      setDone((all) => [...all, which]);
     } else {
       haptics.error();
     }
@@ -207,7 +209,7 @@ function SetAsWallpaper() {
     <PressableSurface key={which} material="inset" radius={16} style={styles.wallButton} onPress={() => void apply(which)} disabled={busy !== null}>
       {busy === which ? (
         <ActivityIndicator color={colors.textMuted} />
-      ) : done === which ? (
+      ) : done.includes(which) ? (
         <Check size={17} color={colors.accent} strokeWidth={3} />
       ) : (
         <Icon size={17} color={colors.textMuted} />
@@ -220,8 +222,8 @@ function SetAsWallpaper() {
     <View style={styles.wallpaper}>
       <Text style={[styles.section, { color: colors.textMuted, fontFamily: fonts.semibold }]}>Use as phone wallpaper</Text>
       <View style={styles.wallRow}>
-        {button('home', 'Set as background', Smartphone)}
-        {button('lock', 'Set as lock screen', Lock)}
+        {button('home', 'Home screen', Smartphone)}
+        {button('lock', 'Lock screen', Lock)}
       </View>
     </View>
   );

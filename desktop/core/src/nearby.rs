@@ -19,7 +19,7 @@ use tokio::{sync::mpsc, time::timeout};
 use uuid::{uuid, Uuid};
 
 use crate::{
-    channel::{bad, Channel, Wire},
+    channel::{bad, Channel, Way, Wire},
     desk::{lock, talk, Shared},
     phones::Phone,
     stream::Pieces,
@@ -165,6 +165,7 @@ async fn reach(adapter: &Adapter, id: &PeripheralId, shared: &Shared, phone: &Ph
             }
         }
     });
+    shared.still_better(&phone.id, Way::Bluetooth)?;
     Channel::session(Wire::Pieces(Pieces::new(out, heard, most)), &shared.identity.private, &phone.key).await
 }
 

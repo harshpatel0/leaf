@@ -10,16 +10,21 @@ import { Faint } from '../../parts/Words';
 import { useReady } from '../ready';
 import { waysToTake } from '../transfers/take';
 
-import { viewed } from './show';
-import { Thumb } from './Thumb';
+import { called, viewed } from './show';
+import { Thumb, useThumbKeys } from './Thumb';
 
-import { loadRecent, useRecentPhotos } from './store';
+import { loadRecent, removePhotos, useRecentPhotos } from './store';
 
 /** The newest photos, on the first page. */
 export function RecentPhotos() {
-  const { list } = useRecentPhotos();
+  const { list, bin } = useRecentPhotos();
   const { ready } = useReady();
   const [open, setOpen] = useState<string | null>(null);
+  const remove = (id: string) => {
+    const i = list.findIndex((p) => p.id === id);
+    if (i >= 0) removePhotos([id], called(list[i]), () => setOpen((now) => (now === id ? ((list[i + 1] ?? list[i - 1])?.id ?? null) : now)));
+  };
+  useThumbKeys(open === null, bin === undefined ? undefined : remove);
   useEffect(() => {
     if (!ready) return;
     void loadRecent();
@@ -40,6 +45,7 @@ export function RecentPhotos() {
             onPrevious={at > 0 ? () => setOpen(list[at - 1].id) : undefined}
             onNext={at < list.length - 1 ? () => setOpen(list[at + 1].id) : undefined}
             actions={waysToTake([{ photo: list[at].id }])}
+            onRemove={bin === undefined ? undefined : () => remove(list[at].id)}
             onClose={() => setOpen(null)}
           />
         </Portal>

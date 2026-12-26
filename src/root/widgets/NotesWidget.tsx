@@ -1,7 +1,7 @@
 import { NotePencil } from 'phosphor-react-native';
 import { FileDown, FileText, Share2 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useColors } from '@/hooks/useColors';
@@ -32,6 +32,9 @@ interface NotesData {
   /** Index of the page showing. */
   page?: number;
 }
+
+/** In LeafDesk, where a note is saved on the computer: it asks where each time, and there's nothing to share with. */
+const ON_COMPUTER = Platform.OS === 'web';
 
 /** The card's pages - an old single note reads as page 1. */
 export function notePages(data: NotesData): NotePage[] {
@@ -67,7 +70,9 @@ function NotesBody({ card, expanded, fullscreen, narrow, header, update }: Widge
     const title = titleOf(text, 'Note');
     const pdf = async (font: 'app' | 'roboto') => {
       const result = await sharePdf(text, { accent: colors.accent, accentInk: colors.accentInk }, font, family);
-      if (!result.ok) toast(`Couldn’t make the PDF: ${result.reason}`, true);
+      // No reason: you backed out of saving it.
+      if (!result.ok) return void (result.reason && toast(`Couldn’t make the PDF: ${result.reason}`, true));
+      if (result.where) toast(`Saved to ${result.where}`, true);
     };
     return [
       {
@@ -76,17 +81,20 @@ function NotesBody({ card, expanded, fullscreen, narrow, header, update }: Widge
         disabled: empty,
         onPress: async () => {
           const result = await exportNote(title, text);
-          toast(result.ok ? `Saved to ${result.where}` : `Couldn’t export: ${result.reason}`, true);
+          if (result.ok) toast(`Saved to ${result.where}`, true);
+          else if (result.reason) toast(`Couldn’t export: ${result.reason}`, true);
         },
       },
+      ...(ON_COMPUTER
+        ? []
+        : [{
+            label: 'Share Markdown',
+            icon: <Share2 size={18} color={empty ? colors.textFaint : colors.text} />,
+            disabled: empty,
+            onPress: () => void shareNote(title, text),
+          }]),
       {
-        label: 'Share Markdown',
-        icon: <Share2 size={18} color={empty ? colors.textFaint : colors.text} />,
-        disabled: empty,
-        onPress: () => void shareNote(title, text),
-      },
-      {
-        label: 'Share as PDF',
+        label: ON_COMPUTER ? 'Export as PDF' : 'Share as PDF',
         icon: <FileText size={18} color={empty ? colors.textFaint : colors.text} />,
         disabled: empty,
         choices: [
@@ -197,18 +205,20 @@ function NotesSettings({ card, update }: WidgetSettingsProps) {
   return (
     <>
     <Text style={[styles.hint, { color: colors.textFaint, fontFamily: fonts.regular }]}>
-      Hold a page’s tab to export it as Markdown or share it as a PDF.
+      {ON_COMPUTER ? 'Right-click a page’s tab to save it as Markdown or a PDF on this computer.' : 'Hold a page’s tab to export it as Markdown or share it as a PDF.'}
     </Text>
-    <SettingRow label={`Export folder: ${exportFolderLabel(folderName)}`}>
-      <SmallButton onPress={() => void chooseExportFolder()}>
-        <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Choose</Text>
-      </SmallButton>
-      {folderUri ? (
-        <SmallButton onPress={() => useExportFolderStore.getState().setFolder(null, null)}>
-          <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Reset</Text>
+    {ON_COMPUTER ? null : (
+      <SettingRow label={`Export folder: ${exportFolderLabel(folderName)}`}>
+        <SmallButton onPress={() => void chooseExportFolder()}>
+          <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Choose</Text>
         </SmallButton>
-      ) : null}
-    </SettingRow>
+        {folderUri ? (
+          <SmallButton onPress={() => useExportFolderStore.getState().setFolder(null, null)}>
+            <Text style={[styles.buttonLabel, { color: colors.text, fontFamily: fonts.medium }]}>Reset</Text>
+          </SmallButton>
+        ) : null}
+      </SettingRow>
+    )}
     <SettingRow label={pages.length > 1 ? 'Clear this page' : 'Clear note'}>
       <SmallButton
         disabled={empty}

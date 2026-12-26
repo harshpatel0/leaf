@@ -67,6 +67,15 @@ export function hasNotificationAccess(): Promise<boolean> {
   return demo() ? Promise.resolve(true) : NotificationsModule.hasNotificationAccess();
 }
 
+const faces = new Map<string, Promise<{ label: string; iconUri: string | null }>>();
+
+/** The name and icon of an app you can't open, such as Android's own screenshot tool. */
+export function getAppFace(packageName: string): Promise<{ label: string; iconUri: string | null }> {
+  let face = faces.get(packageName);
+  if (!face) faces.set(packageName, (face = NotificationsModule.getAppFace(packageName).catch(() => ({ label: packageName, iconUri: null }))));
+  return face;
+}
+
 export function getActiveNotifications(): Promise<NativeActiveNotification[]> {
   return demo() ? Promise.resolve(demoActive()) : NotificationsModule.getActiveNotifications();
 }

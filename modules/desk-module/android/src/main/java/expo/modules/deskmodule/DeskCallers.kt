@@ -43,9 +43,11 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
     fun knows(computer: ByteArray): Boolean
 
     /** The computer with the scanned code has proved itself. Remember it. */
-    fun paired(computer: ByteArray, name: String)
-    fun connected(computer: ByteArray)
-    fun disconnected(computer: ByteArray)
+    fun paired(computer: ByteArray, name: String, way: DeskWay)
+    fun connected(computer: ByteArray, way: DeskWay)
+
+    /** `way`: how it was, until now. */
+    fun disconnected(computer: ByteArray, way: DeskWay)
     fun heard(computer: ByteArray, message: JSONObject)
     fun piece(computer: ByteArray, transfer: Int, bytes: ByteArray)
   }
@@ -113,17 +115,18 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
       } catch (_: JSONException) {
         ""
       }
-      owner.paired(computer, name.filter { !it.isISOControl() }.take(60).ifBlank { "Computer" })
+      owner.paired(computer, name.filter { !it.isISOControl() }.take(60).ifBlank { "Computer" }, wire.way)
       sendTo(wire, caller, """{"t":"paired"}""")
     } else {
       if (!owner.knows(computer)) throw IOException("not paired")
       wire.send(caller.channel.writeHandshake(ByteArray(0)))
     }
-    // Back before the old connection was seen to be gone, or moving from Bluetooth to WiFi.
+    // Back before the old connection was seen to be gone, or moving to a better way. Which is best is the computer's to say: it's the one
+    // that calls, and it only does for a better way than it has.
     val before = callers.filter { (other, it) -> other !== wire && it.computer?.contentEquals(computer) == true }.keys
     caller.computer = computer
     before.forEach { end(it) }
-    owner.connected(computer)
+    owner.connected(computer, wire.way)
   }
 
   /** One at a time for each caller: frames must leave in the order they were sealed. */
@@ -139,7 +142,7 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
   /** A wire has ended, from either side. Fine to say more than once. */
   fun closed(wire: DeskWire) {
     val computer = callers.remove(wire)?.computer ?: return
-    if (!isConnected(computer)) owner.disconnected(computer)
+    if (!isConnected(computer)) owner.disconnected(computer, wire.way)
   }
 
   private fun find(computer: ByteArray) = callers.entries.find { it.value.computer?.contentEquals(computer) == true }
@@ -148,6 +151,8 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
 
   /** Connected in a way that's fast enough for files. */
   fun isFast(computer: ByteArray): Boolean = find(computer)?.key?.fast == true
+
+  fun wayOf(computer: ByteArray): DeskWay? = find(computer)?.key?.way
 
   fun isOn(computer: ByteArray, way: DeskWay): Boolean = find(computer)?.key?.way == way
 

@@ -12,16 +12,20 @@ const LONGEST: Record<Prefs['screen']['quality'], number> = { sharp: 3840, balan
 
 const least = (length: number) => Math.max(200, Math.round(length));
 
+/** An app in a small window is worth more of them: its words are small, and there's little of it. */
+const ALONE: Record<Prefs['screen']['quality'], { scale: number; longest: number }> = { sharp: { scale: 2, longest: 3840 }, balanced: { scale: 1.5, longest: 2880 }, light: { scale: 1, longest: 1280 } };
+
 /** How many of its pixels go to one of the window's. For the whole of this screen from the start, as what's on it can't change size later. */
-function scaleFor(quality: Prefs['screen']['quality']): number {
+function scaleFor(quality: Prefs['screen']['quality'], alone: boolean): number {
   const { width, height } = window.screen;
+  if (alone) return Math.min(ALONE[quality].scale, ALONE[quality].longest / Math.max(width, height, 1));
   return Math.min(quality === 'sharp' ? window.devicePixelRatio : 1, LONGEST[quality] / Math.max(width, height, 1));
 }
 
 /** As big as the space there is for it. */
-export function desktopIn(space: HTMLElement, quality: Prefs['screen']['quality']): ScreenDesktop {
+export function desktopIn(space: HTMLElement, quality: Prefs['screen']['quality'], alone: boolean): ScreenDesktop {
   const { width, height } = space.getBoundingClientRect();
-  const scale = scaleFor(quality);
+  const scale = scaleFor(quality, alone);
   return { width: least(width * scale), height: least(height * scale), dpi: Math.round(160 * scale) };
 }
 

@@ -1,7 +1,5 @@
-import { Asset } from 'expo-asset';
-import { File } from 'expo-file-system';
-
 import { FONT_FAMILY_LABEL, type FontFamilyId } from '@/consts/fonts';
+import { fontBytes, ROBOTO, type FontFace } from '@/root/widgets/notes/fontFile';
 
 /**
  * The PDF is drawn by Android's WebView, which can't see the fonts Leaf has built in - so the chosen one is
@@ -50,12 +48,12 @@ const FILES: Record<FontFamilyId, { regular: number; bold: number }> = {
 export type PdfFont = 'app' | 'roboto';
 
 export interface PdfFontCss {
-  /** @font-face rules (empty for Roboto). */
+  /** @font-face rules. */
   faces: string;
   /** The `font-family` value for the page. */
   family: string;
-  /** Monospace families stay as written for code; this is the fallback for `code`. */
-  mono: boolean;
+  /** The `font-family` value for `code`. */
+  code: string;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -65,27 +63,31 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(out);
 }
 
-async function faceFor(name: string, module: number, weight: number): Promise<string> {
-  const asset = Asset.fromModule(module);
-  await asset.downloadAsync();
-  if (!asset.localUri) throw new Error('Font file not found');
-  const bytes = new Uint8Array(await new File(asset.localUri).arrayBuffer());
-  return `@font-face { font-family: '${name}'; font-weight: ${weight}; src: url(data:font/ttf;base64,${toBase64(bytes)}) format('truetype'); }`;
+async function faceFor(name: string, { module, weight, italic }: FontFace): Promise<string> {
+  const bytes = await fontBytes(module);
+  return `@font-face { font-family: '${name}'; font-weight: ${weight}; font-style: ${italic ? 'italic' : 'normal'}; src: url(data:font/ttf;base64,${toBase64(bytes)}) format('truetype'); }`;
 }
+
+/** No phone or computer can be counted on to have it. */
+const CODE: FontFace = { weight: 400, module: require('@expo-google-fonts/roboto-mono/400Regular/RobotoMono_400Regular.ttf') };
 
 /** The label to show for a choice: "Your font, Jost" / "Roboto". */
 export const pdfFontLabel = (font: PdfFont, family: FontFamilyId) => (font === 'roboto' ? 'Roboto' : `Your font, ${FONT_FAMILY_LABEL[family]}`);
 
-/** The CSS for the chosen font; falls back to Roboto if the app's font can't be read. */
+/** The CSS for the chosen font; falls back to the system's Roboto if a font can't be read. */
 export async function pdfFontCss(font: PdfFont, family: FontFamilyId): Promise<PdfFontCss> {
-  const roboto: PdfFontCss = { faces: '', family: "'Roboto', 'Helvetica Neue', Arial, sans-serif", mono: false };
-  if (font === 'roboto') return roboto;
+  const facesOf = (name: string, faces: FontFace[]) => Promise.all(faces.map((face) => faceFor(name, face)));
+  const roboto = "'Roboto', 'Helvetica Neue', Arial, sans-serif";
   try {
     const files = FILES[family];
-    const name = 'LeafNote';
-    const faces = [await faceFor(name, files.regular, 400), await faceFor(name, files.bold, 700)].join('\n');
-    return { faces, family: `'${name}', 'Roboto', sans-serif`, mono: family === 'fira-code' || family === 'cascadia-code' };
+    const own = font === 'app';
+    const mono = own && (family === 'fira-code' || family === 'cascadia-code');
+    const faces = await Promise.all([
+      own ? facesOf('LeafNote', [{ module: files.regular, weight: 400 }, { module: files.bold, weight: 700 }]) : facesOf('Roboto', ROBOTO),
+      mono ? [] : facesOf('LeafCode', [CODE]),
+    ]);
+    return { faces: faces.flat().join('\n'), family: own ? "'LeafNote', 'Roboto', sans-serif" : roboto, code: mono ? "'LeafNote', monospace" : "'LeafCode', monospace" };
   } catch {
-    return roboto;
+    return { faces: '', family: roboto, code: 'monospace' };
   }
 }

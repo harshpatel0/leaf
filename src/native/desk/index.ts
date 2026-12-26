@@ -9,7 +9,9 @@ export type { DeskComputer, DeskDoing, DeskMessage, DeskMoving, DeskPermission, 
  * outside `src/native/**` should import `desk-module` directly.
  */
 export const deskStatus = (): DeskStatus => DeskModule.status();
+/** Opens the WiFi's way in, and lets it open by itself from then on. */
 export const startDesk = (): void => DeskModule.start();
+/** Closes it, until you turn it on again. */
 export const stopDesk = (): void => DeskModule.stop();
 /** Whether paired computers may call over Bluetooth. Remembered. */
 export const setDeskNearby = (on: boolean): void => DeskModule.setNearby(on);
@@ -37,6 +39,8 @@ export const unpairDesk = (id: string): void => DeskModule.unpair(id);
 export const sendToDesk = (id: string, json: string): boolean => DeskModule.send(id, json);
 /** Your answer to whether a computer may use photos and files: `yes` until LeafDesk is turned off, `always` until you change it. */
 export const allowDeskFiles = (id: string, answer: 'yes' | 'always' | 'no'): void => DeskModule.allowFiles(id, answer);
+/** The newest screenshot taken since then (milliseconds). */
+export const newScreenshot = (since: number): Promise<{ id: string; time: number } | null> => DeskModule.screenshot(since);
 export const watchPhone = (on: boolean): void => DeskModule.watchPhone(on);
 export const shareCopies = (on: boolean): void => DeskModule.shareCopies(on);
 /** `secret`: Android hides it when it shows what was copied. */

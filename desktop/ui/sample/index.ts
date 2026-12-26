@@ -25,7 +25,7 @@ let fast = true;
 let heard: (event: HostEvent) => void = () => {};
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], unshown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
+const done = { copied: [] as string[], saved: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], unshown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], removed: [] as string[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
@@ -63,7 +63,7 @@ function answerTo(asked: Ask): unknown {
       const { album, before } = asked;
       const all = album ? PHOTOS.filter((_, i) => inAlbum(album, i)) : PHOTOS;
       const from = before ? all.findIndex((p) => p.id === before) : 0;
-      return { items: all.slice(from, from + 12), before: all[from + 12]?.id ?? null };
+      return { items: all.slice(from, from + 12), before: all[from + 12]?.id ?? null, bin: true };
     }
     case 'ready':
       return filesAllowed;
@@ -71,6 +71,11 @@ function answerTo(asked: Ask): unknown {
       return ALBUMS;
     case 'picture':
       return picture('photo' in asked ? asked.photo : 'p5', asked.size);
+    case 'part': {
+      const all = atob(picture('photo' in asked ? asked.photo : 'p5', 3000));
+      // Less at a time than a phone gives, so there's something to see arriving.
+      return { type: 'image/jpeg', size: all.length, data: btoa(all.slice(asked.from, asked.from + 20_000)) };
+    }
     case 'image':
       return { type: 'image/jpeg', data: realPhotos.wallpaper ?? picture('p3', 1200) };
     case 'recent':
@@ -94,6 +99,12 @@ function answerTo(asked: Ask): unknown {
       return glance;
     case 'accept':
       return { ...SAID, say: 'Added.' };
+    case 'deletePhotos':
+      done.removed.push(...asked.photos);
+      for (const id of asked.photos) PHOTOS.splice(PHOTOS.findIndex((p) => p.id === id), 1);
+      return asked.photos.length;
+    case 'copies':
+      return [['p0', 'p5'], ['p2', 'p7', 'p11']].map((ids) => PHOTOS.filter((p) => ids.includes(p.id)).map((p, i) => ({ ...p, name: 'IMG_1200.jpg', size: 3_100_000, album: ['Camera', 'Holiday', 'WhatsApp Images'][i] })));
     case 'addToAlbum':
       done.added.push(asked);
       return asked.photos.length;
@@ -260,7 +271,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     guard = { ...guard, unprotected: true };
   },
   use_keychain: () => void (guard = { ...guard, unprotected: false }),
-  phones: () => (paired ? [{ ...PHONE, connected, fast: connected && fast }] : []),
+  phones: () => (paired ? [{ ...PHONE, connected, fast: connected && fast, way: !connected ? null : done.cableState === 'ready' ? 'cable' : fast ? 'wifi' : 'bluetooth' }] : []),
   begin_pairing: () => ({ qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM3 3h1v1H3z"/></svg>', seconds: 300 }),
   cancel_pairing: () => {},
   try_address: () => {
@@ -320,7 +331,9 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     screen.phones = [SCREEN];
   },
   open_screen: ({ target }) => void screen.opened.push(target),
-  screen_about: () => ({ name: SCREEN.name, desktop: globalThis.location.search.includes('desktop'), look: LOOK, sound: false, dark: false, remembered: screen.remembered, unable: guard.unprotected ? 'LeafDesk’s keys are in a plain file here, so it won’t remember your PIN' : null }),
+  screen_has_app: () => !screen.away,
+  screen_app_again: () => void (screen.away = false),
+  screen_about: () => ({ name: globalThis.location.search.includes('alone') ? 'Spotify' : SCREEN.name, desktop: /desktop|alone/.test(globalThis.location.search), app: globalThis.location.search.includes('alone') ? 'com.spotify.music' : null, look: LOOK, sound: false, dark: false, remembered: screen.remembered, unable: guard.unprotected ? 'LeafDesk’s keys are in a plain file here, so it won’t remember your PIN' : null }),
   screen_input: ({ inputs }) => void screen.inputs.push(...inputs),
   screen_app: ({ name }) => {
     if (name !== 'Clock') throw `Your phone has no app called “${name}”`;
@@ -335,6 +348,8 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     screen.locked = false;
     return 'openWithPin';
   },
+  save_note: ({ name, text }) => (done.saved.push(text), `Downloads/${name}.md`),
+  save_note_pdf: ({ name, page }) => (done.saved.push(page), `Downloads/${name}.pdf`),
   forget_pin: () => void (screen.remembered = false),
   is_shown: () => true,
   hide_tray: () => void done.windows.push('tray away'),
@@ -344,7 +359,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
 
 const SCREEN: ScreenPhone = { serial: 'SERIAL1', hardware: 'SERIAL1', name: PHONE.name, wireless: true, state: 'ready' };
 /** Its screen, as adb would have it. */
-const screen = { phones: [] as ScreenPhone[], scanned: (_: boolean) => {}, opened: [] as ScreenTarget[], inputs: [] as ScreenInput[], remembered: false, locked: globalThis.location?.search.includes('locked') ?? false, piece: (_: ArrayBuffer) => {}, end: (_: string) => {} };
+const screen = { away: false, phones: [] as ScreenPhone[], scanned: (_: boolean) => {}, opened: [] as ScreenTarget[], inputs: [] as ScreenInput[], remembered: false, locked: globalThis.location?.search.includes('locked') ?? false, piece: (_: ArrayBuffer) => {}, end: (_: string) => {} };
 
 const samplePhone = {
   screen,

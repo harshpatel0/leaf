@@ -17,6 +17,8 @@ declare class NotificationsModule extends NativeModule<NotificationsModuleEvents
   getSmsCodes(): { sender: string; code: string; time: number }[];
   hasNotificationAccess(): Promise<boolean>;
   getActiveNotifications(): Promise<NativeActiveNotification[]>;
+  /** For an app that isn't among the installed ones you can open, such as Android's own screenshot tool. */
+  getAppFace(packageName: string): Promise<{ label: string; iconUri: string | null }>;
   getPackagesWithNotifications(): Promise<string[]>;
   getLiveNotifications(includeProgress: boolean): Promise<NativeLiveNotification[]>;
   /** Fires the notification's tap action (or opens its app). */

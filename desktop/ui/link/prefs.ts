@@ -5,12 +5,14 @@ import { persist } from 'zustand/middleware';
 export interface Prefs {
   /** What pressing a file does: puts it on the clipboard to paste elsewhere, or only saves it. */
   taking: 'copy' | 'download';
-  /** Looks for your phone on a cable too. */
+  /** Looks for your phone on a cable too, and moves over to it. */
   cable: boolean;
   /** Which of Root's cards is at the top: the last, which the phone shows first, or the first. */
   cardOrder: 'lastFirst' | 'firstFirst';
   /** Where pressing an app opens it. */
-  opensIn: 'screen' | 'desktop';
+  opensIn: 'window' | 'screen' | 'desktop';
+  /** How big each app's own window was last, by its package. */
+  appSizes: Record<string, { width: number; height: number }>;
   /** How wide a full screen card is. Null: as wide as a phone. */
   paneWidth: number | null;
   /** The tour has been seen, or skipped. */
@@ -24,7 +26,13 @@ export interface Prefs {
   };
 }
 
-export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: false, cardOrder: 'lastFirst', opensIn: 'screen', paneWidth: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), { name: 'leafdesk' }));
+export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: true, cardOrder: 'lastFirst', opensIn: 'window', appSizes: {}, paneWidth: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), {
+  name: 'leafdesk',
+  // It used to be off until you asked for it, which was kept whether you'd chosen that or not.
+  version: 2,
+  // Apps had no window of their own then.
+  migrate: (kept, version) => ({ ...(kept as Prefs), ...(version < 1 ? { cable: true } : null), opensIn: (kept as Prefs).opensIn === 'desktop' ? 'desktop' : 'window' }),
+}));
 
 // Chosen in another of LeafDesk's windows.
 window.addEventListener('storage', ({ key }) => key === usePrefs.persist.getOptions().name && void usePrefs.persist.rehydrate());

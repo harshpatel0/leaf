@@ -54,14 +54,19 @@ class DeskVault(context: Context) {
     null
   }
 
-  /** Whether paired computers may call over Bluetooth. Off until you say so. */
+  /** Whether paired computers may call over Bluetooth. Pairing is what lets them, so it's on unless you've switched it off. The same goes for the next two. */
   var nearby: Boolean
-    get() = prefs.getBoolean("nearby", false)
+    get() = prefs.getBoolean("nearby", true)
     set(on) = prefs.edit().putBoolean("nearby", on).apply()
 
-  /** Whether they may call by cable. Off until you say so. */
+  /** Whether the WiFi's way in may open by itself, for a computer that's shown it's near. */
+  var wifi: Boolean
+    get() = prefs.getBoolean("wifi", true)
+    set(on) = prefs.edit().putBoolean("wifi", on).apply()
+
+  /** Whether they may call by cable. */
   var cable: Boolean
-    get() = prefs.getBoolean("cable", false)
+    get() = prefs.getBoolean("cable", true)
     set(on) = prefs.edit().putBoolean("cable", on).apply()
 
   @get:Synchronized

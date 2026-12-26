@@ -3,7 +3,7 @@ import { startDesk, stopDesk } from '@/native/desk';
 import { toast } from '@/ui/toast';
 
 export const DESK_PROBLEM = {
-  wifi: 'LeafDesk needs WiFi. It turns off when your phone leaves the network it was turned on in.',
+  wifi: 'Your phone isn’t on WiFi.',
   failed: 'LeafDesk couldn’t start. Try again.',
 } as const;
 

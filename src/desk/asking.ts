@@ -11,7 +11,7 @@ const PREFIX = 'leaf-desk-';
 /** What a computer can ask of you. `now`: it's asking. */
 const ASKS: { id: string; now: (computer: DeskComputer) => boolean; title: (name: string) => string; body: string }[] = [
   { id: 'files', now: (c) => c.files === 'asking', title: (name) => `Let ${name} use your files?`, body: 'Tap to answer in Leaf. Say no if this isn’t you.' },
-  { id: 'wifi', now: (c) => c.wantsWifi, title: (name) => `${name} wants to use WiFi`, body: 'It’s faster than Bluetooth. Tap to turn it on in Leaf, but not in a public place.' },
+  { id: 'wifi', now: (c) => c.wantsWifi, title: (name) => `${name} wants to use WiFi`, body: 'You’ve switched WiFi off for LeafDesk. Tap to turn it on in Leaf.' },
 ];
 
 async function post(identifier: string, title: string, body: string) {

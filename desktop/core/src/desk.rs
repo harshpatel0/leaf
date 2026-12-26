@@ -15,7 +15,7 @@ use tokio::{net::TcpStream, sync::{mpsc, Notify}, time::timeout};
 
 use crate::{
     asks::Asks,
-    channel::{bad, Channel, Heard, Mode, Wire},
+    channel::{bad, Channel, Heard, Mode, Way, Wire},
     nearby,
     phones::{id_of, Identity, Phone, Phones},
     transfers::{Out, Transfer, Transfers},
@@ -33,6 +33,10 @@ const PING_EVERY: Duration = Duration::from_secs(20);
 const SILENCE: Duration = Duration::from_secs(35);
 /// Over Bluetooth, where one long message can take a while. Hanging up is something Bluetooth does say. Also for sending, either way.
 const SLOW_SILENCE: Duration = Duration::from_secs(60);
+/// For the way it has moved to, to take over.
+const MOVING: Duration = Duration::from_millis(400);
+/// With nothing asked or answered for this long, nobody would notice moving to a better way.
+const QUIET: Duration = Duration::from_secs(1);
 /// For a phone to answer a question.
 const ANSWER_WITHIN: Duration = Duration::from_secs(30);
 
@@ -53,6 +57,8 @@ pub struct PhoneState {
     pub connected: bool,
     /// Connected over the network, or by cable. Otherwise it's Bluetooth, which only takes small things.
     pub fast: bool,
+    /// None when it isn't connected.
+    pub way: Option<Way>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -77,7 +83,9 @@ struct Code {
 pub(crate) struct Link {
     /// Tells it from another to the same phone, before or after.
     number: u64,
-    fast: bool,
+    pub way: Way,
+    /// When something was last asked over it, or answered.
+    asked: Instant,
     send: mpsc::UnboundedSender<Out>,
 }
 
@@ -111,6 +119,25 @@ pub struct Desk {
 /// A panic elsewhere while holding a lock leaves nothing half-written here, so carry on.
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Shared {
+    /// This way would be better than how that phone is connected now, if it is, and nothing would be cut off by moving over.
+    fn may_move(&self, id: &str, to: Way) -> bool {
+        let now = lock(&self.links).get(id).map(|link| (link.way, link.asked.elapsed() > QUIET));
+        match now {
+            None => true,
+            // Too slow to be worth waiting for.
+            Some((Way::Bluetooth, _)) => to > Way::Bluetooth,
+            Some((way, quiet)) => way < to && quiet && !self.transfers.any(id) && !self.asks.any(id),
+        }
+    }
+
+    /// Asked right before the handshake, as the phone lets go of its other connections once that's done: a slower way that was
+    /// started first mustn't end a better one that got through meanwhile.
+    pub fn still_better(&self, id: &str, way: Way) -> io::Result<()> {
+        if self.may_move(id, way) { Ok(()) } else { Err(io::ErrorKind::AlreadyExists.into()) }
+    }
 }
 
 /// In the "trying" and "tried" lists, for pairing.
@@ -150,8 +177,8 @@ impl Desk {
         let phones = lock(&self.shared.phones).list.clone();
         let links = lock(&self.shared.links);
         phones.into_iter().map(|p| {
-            let link = links.get(&p.id);
-            PhoneState { connected: link.is_some(), fast: link.is_some_and(|l| l.fast), id: p.id, name: p.name }
+            let way = links.get(&p.id).map(|link| link.way);
+            PhoneState { connected: way.is_some(), fast: way.is_some_and(Way::is_fast), way, id: p.id, name: p.name }
         }).collect()
     }
 
@@ -187,14 +214,28 @@ impl Desk {
         self.look_now();
     }
 
-    /// Phones that would be better off on a cable: not connected, or only over Bluetooth.
+    /// Phones that would be better off on a cable. Moving ends whatever is on its way, so one that's busy isn't yet.
     pub fn wanting(&self) -> Vec<String> {
-        self.phones().into_iter().filter(|phone| !phone.fast).map(|phone| phone.id).collect()
+        lock(&self.shared.phones).list.iter().map(|p| p.id.clone()).filter(|id| self.shared.may_move(id, Way::Cable)).collect()
+    }
+
+    /// A code is being shown, for a phone to scan.
+    pub fn is_pairing(&self) -> bool {
+        secret(&self.shared).is_some()
+    }
+
+    /// Leaf has answered by cable, on the way in for a phone that has just scanned the code.
+    pub async fn pair_by_cable(&self, stream: TcpStream) -> io::Result<()> {
+        let (channel, phone) = pair(&self.shared, Wire::cable(stream)).await?;
+        let shared = self.shared.clone();
+        tokio::spawn(async move { talk(channel, phone, &shared).await });
+        Ok(())
     }
 
     /// Something has answered by cable. If it's that phone, they're connected from here on.
     pub async fn by_cable(&self, stream: TcpStream, id: &str) -> io::Result<()> {
         let phone = known(&self.shared, id)?;
+        self.shared.still_better(id, Way::Cable)?;
         let channel = Channel::session(Wire::cable(stream), &self.shared.identity.private, &phone.key).await?;
         let shared = self.shared.clone();
         tokio::spawn(async move { talk(channel, phone, &shared).await });
@@ -203,7 +244,12 @@ impl Desk {
 
     /// False when that phone isn't connected.
     pub fn send(&self, phone: &str, message: Value) -> bool {
-        lock(&self.shared.links).get(phone).is_some_and(|link| link.send.send(Out::Message(message)).is_ok())
+        lock(&self.shared.links).get_mut(phone).is_some_and(|link| {
+            if message["t"] == "ask" {
+                link.asked = Instant::now();
+            }
+            link.send.send(Out::Message(message)).is_ok()
+        })
     }
 
     /// Asks a phone something, as the window can (`DeskQuestions` in src/desk/format.ts): `question` has `what`, and what goes
@@ -291,8 +337,7 @@ async fn seek(shared: Arc<Shared>) {
         let places: HashSet<SocketAddr> = lock(&shared.found).values().flatten().copied().collect();
         let mut wanted: Vec<String> = {
             let phones = lock(&shared.phones);
-            let links = lock(&shared.links);
-            phones.list.iter().map(|p| p.id.clone()).filter(|id| !links.get(id).is_some_and(|l| l.fast)).collect()
+            phones.list.iter().map(|p| p.id.clone()).filter(|id| shared.may_move(id, Way::Wifi)).collect()
         };
         if secret(&shared).is_some() {
             wanted.push(NEW_PHONE.into());
@@ -306,7 +351,7 @@ async fn seek(shared: Arc<Shared>) {
                 }
                 let shared = shared.clone();
                 tokio::spawn(async move {
-                    let made = if attempt.1 == NEW_PHONE { pair(&shared, place).await } else { reconnect(&shared, place, &attempt.1).await };
+                    let made = if attempt.1 == NEW_PHONE { pair_over_wifi(&shared, place).await } else { reconnect(&shared, place, &attempt.1).await };
                     lock(&shared.trying).remove(&attempt);
                     match made {
                         Ok((channel, phone)) => talk(channel, phone, &shared).await,
@@ -349,10 +394,14 @@ fn tidy_name(message: &Value) -> String {
     if name.trim().is_empty() { "Phone".into() } else { name }
 }
 
-async fn pair(shared: &Shared, place: SocketAddr) -> io::Result<(Channel, Phone)> {
+async fn pair_over_wifi(shared: &Shared, place: SocketAddr) -> io::Result<(Channel, Phone)> {
+    pair(shared, Wire::dial(place, Mode::Pair).await?).await
+}
+
+async fn pair(shared: &Shared, wire: Wire) -> io::Result<(Channel, Phone)> {
     let answer = json!({ "name": shared.name });
     let check = |said: &Value| said["version"] == PROTOCOL_VERSION && use_secret(shared, said["secret"].as_str().unwrap_or_default());
-    let (mut channel, key, said) = Channel::pair(Wire::dial(place, Mode::Pair).await?, &shared.identity.private, check, &answer).await?;
+    let (mut channel, key, said) = Channel::pair(wire, &shared.identity.private, check, &answer).await?;
     // Saved only once the phone has shown it finished too, so neither is left paired with a stranger to it.
     match timeout(Duration::from_secs(8), channel.receive()).await?? {
         Heard::Message(message) if message["t"] == "paired" => {}
@@ -370,31 +419,34 @@ fn known(shared: &Shared, id: &str) -> io::Result<Phone> {
 
 async fn reconnect(shared: &Shared, place: SocketAddr, id: &str) -> io::Result<(Channel, Phone)> {
     let phone = known(shared, id)?;
-    let channel = Channel::session(Wire::dial(place, Mode::Session).await?, &shared.identity.private, &phone.key).await?;
+    let wire = Wire::dial(place, Mode::Session).await?;
+    shared.still_better(id, Way::Wifi)?;
+    let channel = Channel::session(wire, &shared.identity.private, &phone.key).await?;
     Ok((channel, phone))
 }
 
 /// Until either side hangs up.
 pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
     let (send, mut outgoing) = mpsc::unbounded_channel::<Out>();
-    let (number, fast) = (shared.made.fetch_add(1, Ordering::Relaxed), channel.is_fast());
+    let (number, way) = (shared.made.fetch_add(1, Ordering::Relaxed), channel.way());
     {
         let phones = lock(&shared.phones);
         let mut links = lock(&shared.links);
-        // Unpaired while connecting, or already connected another way (a phone can have two addresses). WiFi takes over from
-        // Bluetooth, which ends by itself now nobody can send on it.
+        // Unpaired while connecting, or already connected another way (a phone can have two addresses). A better way takes over from
+        // a worse one, which ends by itself now nobody can send on it.
         let before = links.get(&phone.id);
-        if !phones.list.iter().any(|p| p.id == phone.id) || before.is_some_and(|before| before.fast || !fast) {
+        if !phones.list.iter().any(|p| p.id == phone.id) || before.is_some_and(|before| before.way >= way) {
             return;
         }
         if before.is_some() {
             shared.asks.gone(&phone.id);
+            shared.transfers.gone(&phone.id);
         }
-        links.insert(phone.id.clone(), Link { number, fast, send });
+        links.insert(phone.id.clone(), Link { number, way, asked: Instant::now(), send });
         let _ = shared.events.send(DeskEvent::Connected { phone: phone.id.clone(), name: phone.name.clone() });
     }
 
-    let silence = if fast { SILENCE } else { SLOW_SILENCE };
+    let silence = if way.is_fast() { SILENCE } else { SLOW_SILENCE };
     let mut ping = tokio::time::interval(PING_EVERY);
     let mut heard = Instant::now();
     loop {
@@ -410,6 +462,11 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
             message = channel.receive() => {
                 let Ok(message) = message else { break };
                 heard = Instant::now();
+                if matches!(&message, Heard::Message(message) if message["t"] == "reply") {
+                    if let Some(link) = lock(&shared.links).get_mut(&phone.id) {
+                        link.asked = heard;
+                    }
+                }
                 let mut message = match message {
                     Heard::Message(message) => message,
                     Heard::Piece(id, bytes) => {
@@ -444,6 +501,8 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
         }
     }
     channel.close().await;
+    // Moving to a better way, the phone ends this one a moment before the other is ready: that isn't it being gone.
+    tokio::time::sleep(MOVING).await;
     let replaced = {
         let mut links = lock(&shared.links);
         let replaced = links.get(&phone.id).is_some_and(|now| now.number != number);
@@ -457,7 +516,8 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
         shared.transfers.gone(&phone.id);
         shared.asks.gone(&phone.id);
     }
-    // It may be right back (its WiFi blinked, say).
+    // It may be right back (its WiFi blinked, say), or there another way: the next best is tried at once.
+    lock(&shared.tried).retain(|(_, id), _| *id != phone.id);
     shared.look.notify_one();
     shared.nearby.notify_one();
 }

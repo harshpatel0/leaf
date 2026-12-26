@@ -11,6 +11,7 @@ import kotlin.concurrent.thread
 
 /** The same in desktop/src-tauri/src/features/cable.rs. */
 private const val NAME = "leafdesk"
+private const val PAIR_NAME = "leafdesk-pair"
 
 /** Android's own numbers for adb's side of the phone: the shell, and root where adb runs as that. */
 private val ADB = setOf(2000, 0)
@@ -24,17 +25,18 @@ private const val MOST_WAITING = 32L * 1024 * 1024
 /**
  * The way in by cable, through adb. It's a socket that only programs on this phone can reach, and only adb's is let in, so nothing
  * on a network or in another app can call here. A frame has its length in front (four bytes, big-endian), as over Bluetooth.
+ *
+ * There are two: one for computers that are paired (`wanted`), and one that's only there while a scanned code waits for its computer (`pairing`).
  */
-class DeskCable(private val callers: DeskCallers, private val wanted: () -> Boolean) {
-  private var server: LocalServerSocket? = null
+class DeskCable(private val callers: DeskCallers, private val wanted: () -> Boolean, private val pairing: () -> Boolean) {
+  private val sessions = Door(NAME, DeskMode.SESSION)
+  private val pairs = Door(PAIR_NAME, DeskMode.PAIR)
   private val wires = HashSet<Wire>()
 
   /** It's switched on, but another copy of Leaf has the name, say. */
-  @Volatile
-  var failed = false
-    private set
+  val failed: Boolean get() = sessions.failed
 
-  private inner class Wire(val socket: LocalSocket) : DeskWire {
+  private inner class Wire(val socket: LocalSocket, val mode: DeskMode) : DeskWire {
     override val way = DeskWay.CABLE
     private val waiting = LinkedBlockingQueue<ByteArray>()
     private val bytes = AtomicLong()
@@ -96,59 +98,82 @@ class DeskCable(private val callers: DeskCallers, private val wanted: () -> Bool
     }
   }
 
-  /** Listens or stops, as is wanted now. */
+  /** Listens or stops, as is wanted now. Whoever came in to pair stays, if they may be here once they have. */
   @Synchronized
   fun refresh() {
-    if (!wanted()) return stop()
-    if (server != null) return
-    val made = try {
-      LocalServerSocket(NAME)
-    } catch (_: IOException) {
-      failed = true
-      return
-    }
-    failed = false
-    server = made
-    thread(isDaemon = true, name = "leafdesk-cable") { accept(made) }
-  }
-
-  private fun accept(from: LocalServerSocket) {
-    while (true) {
-      val socket = try {
-        from.accept()
-      } catch (_: IOException) {
-        return
-      }
-      val isAdb = try {
-        socket.peerCredentials.uid in ADB
-      } catch (_: IOException) {
-        false
-      }
-      if (!isAdb || synchronized(this) { server !== from }) {
-        socket.close()
-        continue
-      }
-      val wire = Wire(socket)
-      synchronized(wires) { wires += wire }
-      callers.opened(wire, DeskMode.SESSION)
-      thread(isDaemon = true, name = "leafdesk-cable-in") { wire.read() }
-      thread(isDaemon = true, name = "leafdesk-cable-out") { wire.write() }
-    }
+    val (all, code) = wanted() to pairing()
+    if (all) sessions.open() else sessions.close()
+    if (code) pairs.open() else pairs.close()
+    if (!all) hangUp { !code || it.mode == DeskMode.SESSION }
   }
 
   @Synchronized
   fun stop() {
-    val ending = server ?: return
-    server = null
-    failed = false
-    try {
-      // Closing it doesn't end a wait for the next caller, but this does.
-      android.system.Os.shutdown(ending.fileDescriptor, android.system.OsConstants.SHUT_RDWR)
-    } catch (_: android.system.ErrnoException) {
-      // Closed is enough.
+    sessions.close()
+    pairs.close()
+    hangUp { true }
+  }
+
+  private fun hangUp(which: (Wire) -> Boolean) = synchronized(wires) { wires.filter(which) }.forEach { it.drop() }
+
+  /** One name to call at. */
+  private inner class Door(val name: String, val mode: DeskMode) {
+    @Volatile
+    private var server: LocalServerSocket? = null
+
+    @Volatile
+    var failed = false
+      private set
+
+    fun open() {
+      if (server != null) return
+      val made = try {
+        LocalServerSocket(name)
+      } catch (_: IOException) {
+        failed = true
+        return
+      }
+      failed = false
+      server = made
+      thread(isDaemon = true, name = name) { accept(made) }
     }
-    ending.close()
-    synchronized(wires) { wires.toList() }.forEach { it.drop() }
+
+    fun close() {
+      failed = false
+      val ending = server ?: return
+      server = null
+      try {
+        // Closing it doesn't end a wait for the next caller, but this does.
+        android.system.Os.shutdown(ending.fileDescriptor, android.system.OsConstants.SHUT_RDWR)
+      } catch (_: android.system.ErrnoException) {
+        // Closed is enough.
+      }
+      ending.close()
+    }
+
+    private fun accept(from: LocalServerSocket) {
+      while (true) {
+        val socket = try {
+          from.accept()
+        } catch (_: IOException) {
+          return
+        }
+        val isAdb = try {
+          socket.peerCredentials.uid in ADB
+        } catch (_: IOException) {
+          false
+        }
+        if (!isAdb || server !== from) {
+          socket.close()
+          continue
+        }
+        val wire = Wire(socket, mode)
+        synchronized(wires) { wires += wire }
+        callers.opened(wire, mode)
+        thread(isDaemon = true, name = "leafdesk-cable-in") { wire.read() }
+        thread(isDaemon = true, name = "leafdesk-cable-out") { wire.write() }
+      }
+    }
   }
 
   private companion object {

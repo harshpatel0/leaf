@@ -1,18 +1,19 @@
 //! The phone's screen, in a window of its own. mirror/ does the talking to it, through adb; here is which phone, the window, and your PIN.
 
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
     sync::{Mutex, MutexGuard},
     time::Duration,
 };
 
-use leafdesk_mirror::{is_locked, lock as lock_phone, pair_by_code, pair_by_qr, unlock, Adb, Control, Desktop, Found, Input, Options, PairingCode, Screen, State as PhoneState, Unlocked};
+use leafdesk_mirror::{is_locked, is_open_on, lock as lock_phone, pair_by_code, pair_by_qr, unlock, Adb, Control, Desktop, Found, Input, Options, PairingCode, Screen, State as PhoneState, Unlocked};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{
     ipc::{Channel, InvokeResponseBody},
     path::BaseDirectory,
-    AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tokio::{sync::watch, task::JoinHandle};
 
@@ -20,9 +21,15 @@ use crate::{
     locks::{Area, Locks},
     pins,
     running::{running, Started},
+    scheme::phone_picture,
 };
 
+/// The window with the phone's screen, or a desktop.
 const WINDOW: &str = "screen";
+/// Those with one app in them: `app-1` and so on.
+const APPS: &str = "app-";
+/// Each has the phone make another picture.
+const MOST_APPS: usize = 5;
 /// How long a code to scan is good for.
 const SCAN: Duration = Duration::from_secs(300);
 
@@ -38,6 +45,8 @@ pub struct Target {
     desktop: bool,
     /// An app to open there, by its package.
     app: Option<String>,
+    /// It has a window to itself, and a display of its own on the phone that's always the window's size.
+    alone: Option<Alone>,
     size: u16,
     /// Millions of bits a second.
     rate: u32,
@@ -48,11 +57,24 @@ pub struct Target {
     look: Value,
 }
 
+#[derive(Clone, Deserialize)]
+pub struct Alone {
+    package: String,
+    name: String,
+    /// Its picture, as the phone gives it.
+    icon: Option<String>,
+    /// How big its window was last time.
+    width: f64,
+    height: f64,
+}
+
 /// `ScreenAbout` in ui/link/host.ts.
 #[derive(Serialize)]
 pub struct About {
     name: String,
     desktop: bool,
+    /// The package of the app that has this window to itself. `name` is that app's.
+    app: Option<String>,
     look: Value,
     sound: bool,
     dark: bool,
@@ -67,6 +89,8 @@ struct Live {
     serial: String,
     control: Control,
     playing: JoinHandle<()>,
+    /// The phone's sound plays in this one.
+    sound: bool,
     /// The phone's been told its screen is open here.
     _told: Told,
 }
@@ -74,27 +98,47 @@ struct Live {
 /// Leaf shows on the phone that its screen is open here, for as long as this is kept. It can't tell by itself: this goes through adb.
 struct Told {
     app: AppHandle,
-    phone: String,
+    number: u64,
+}
+
+/// What's open of which phone, by a number of each one's own.
+#[derive(Default)]
+struct Views {
+    last: u64,
+    open: BTreeMap<u64, (String, &'static str)>,
 }
 
 impl Told {
-    fn new(app: AppHandle, phone: String, desktop: bool) -> Self {
-        let told = Self { app, phone };
-        told.say(Some(if desktop { "desktop" } else { "phone" }));
-        told
-    }
-
-    /// `DeskScreen` in src/desk/format.ts. A phone that isn't connected to LeafDesk itself doesn't hear.
-    fn say(&self, view: Option<&str>) {
-        if let Ok(running) = running(&self.app.state::<Started>()) {
-            running.desk.send(&self.phone, serde_json::json!({ "t": "screen", "view": view }));
-        }
+    fn new(app: AppHandle, phone: String, view: &'static str) -> Self {
+        let number = {
+            let screens = app.state::<Screens>();
+            let mut views = lock(&screens.views);
+            views.last += 1;
+            let number = views.last;
+            views.open.insert(number, (phone.clone(), view));
+            number
+        };
+        say(&app, &phone, Some(view));
+        Self { app, number }
     }
 }
 
 impl Drop for Told {
     fn drop(&mut self) {
-        self.say(None);
+        let screens = self.app.state::<Screens>();
+        let mut views = lock(&screens.views);
+        let Some((phone, _)) = views.open.remove(&self.number) else { return };
+        // Another window may still be open.
+        let left = views.open.values().rev().find(|(of, _)| *of == phone).map(|(_, view)| *view);
+        drop(views);
+        say(&self.app, &phone, left);
+    }
+}
+
+/// `DeskScreen` in src/desk/format.ts. A phone that isn't connected to LeafDesk itself doesn't hear.
+fn say(app: &AppHandle, phone: &str, view: Option<&str>) {
+    if let Ok(running) = running(&app.state::<Started>()) {
+        running.desk.send(phone, serde_json::json!({ "t": "screen", "view": view }));
     }
 }
 
@@ -105,16 +149,20 @@ impl Drop for Live {
     }
 }
 
-#[derive(Default)]
+/// A window, and what's in it.
 struct Inner {
-    target: Option<Target>,
+    target: Target,
     live: Option<Live>,
 }
+
+/// By the window's name.
+type Open = BTreeMap<String, Inner>;
 
 pub struct Screens {
     adb: Adb,
     server: PathBuf,
-    inner: Mutex<Inner>,
+    open: Mutex<Open>,
+    views: Mutex<Views>,
     /// The code that's shown now. Another, or none, and waiting for it to be scanned ends.
     code: watch::Sender<u32>,
     shown: Mutex<Option<PairingCode>>,
@@ -136,7 +184,7 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     let tool = |name: &str| app.path().resolve(format!("tools/{name}"), BaseDirectory::Resource);
     let adb = tool(if cfg!(windows) { "adb.exe" } else { "adb" })?;
-    app.manage(Screens { adb: Adb::new(adb), server: tool("scrcpy-server")?, inner: Mutex::default(), code: watch::channel(0).0, shown: Mutex::default(), unlocking: tokio::sync::Mutex::default() });
+    app.manage(Screens { adb: Adb::new(adb), server: tool("scrcpy-server")?, open: Mutex::default(), views: Mutex::default(), code: watch::channel(0).0, shown: Mutex::default(), unlocking: tokio::sync::Mutex::default() });
     Ok(())
 }
 
@@ -176,53 +224,90 @@ pub async fn screen_pair(screens: State<'_, Screens>, locks: State<'_, Locks>, c
     pair_by_code(&screens.adb, &code, address.as_deref()).await
 }
 
+/// The window that has this already, if it can be used again.
+fn window_for(open: &Open, target: &Target) -> Option<String> {
+    let same = |inner: &Inner| {
+        let of = &inner.target;
+        of.hardware == target.hardware && of.desktop == target.desktop && of.alone.as_ref().map(|alone| &alone.package) == target.alone.as_ref().map(|alone| &alone.package)
+    };
+    open.iter().find(|(_, inner)| same(inner)).map(|(name, _)| name.clone())
+}
+
 /// Not a plain command: on Windows, a window made in one of those never shows.
 #[tauri::command]
 pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: State<'_, Locks>, target: Target) -> Result<(), String> {
     locks.check(Area::Screen)?;
-    if target.app.as_deref().is_some_and(|name| !is_package(name)) {
+    let packages = [target.app.as_deref(), target.alone.as_ref().map(|alone| alone.package.as_str())];
+    if packages.into_iter().flatten().any(|name| !is_package(name)) {
         return Err("That app can’t be opened from here".into());
     }
-    if let Some(window) = app.get_webview_window(WINDOW) {
-        let same = lock(&screens.inner).target.as_ref().is_some_and(|before| before.hardware == target.hardware && before.desktop == target.desktop);
-        if same {
-            if let Some(name) = target.app {
-                let control = {
-                    let mut inner = lock(&screens.inner);
-                    let control = inner.live.as_ref().map(|live| live.control.clone());
-                    // Still connecting: it's opened once that's done.
-                    if let (None, Some(target)) = (&control, &mut inner.target) {
-                        target.app = Some(name.clone());
-                    }
-                    control
-                };
-                if let Some(control) = control {
-                    control.send(&[Input::App { name }]).await?;
+    let already = window_for(&lock(&screens.open), &target);
+    if let Some((label, window)) = already.and_then(|label| app.get_webview_window(&label).map(|window| (label, window))) {
+        if let Some(name) = target.app {
+            let control = {
+                let mut open = lock(&screens.open);
+                let inner = open.get_mut(&label);
+                let control = inner.as_ref().and_then(|inner| inner.live.as_ref()).map(|live| live.control.clone());
+                // Still connecting: it's opened once that's done.
+                if let (None, Some(inner)) = (&control, inner) {
+                    inner.target.app = Some(name.clone());
                 }
+                control
+            };
+            if let Some(control) = control {
+                control.send(&[Input::App { name }]).await?;
             }
-            let _ = window.unminimize();
-            return window.set_focus().map_err(|e| e.to_string());
         }
-        window.destroy().map_err(|e| e.to_string())?;
+        let _ = window.unminimize();
+        return window.set_focus().map_err(|e| e.to_string());
     }
-    let title = target.name.clone();
-    let (width, height) = if target.desktop { desktop_size(&app) } else { (420.0, 860.0) };
-    *lock(&screens.inner) = Inner { target: Some(target), live: None };
-    let window = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::default()).title(title).inner_size(width, height).min_inner_size(340.0, 340.0).center();
+    let label = if target.alone.is_some() {
+        let free = (1..=MOST_APPS).map(|n| format!("{APPS}{n}")).find(|label| app.get_webview_window(label).is_none());
+        free.ok_or("That’s as many of your phone’s apps as can be open at once. Close one first")?
+    } else {
+        if let Some(window) = app.get_webview_window(WINDOW) {
+            window.destroy().map_err(|e| e.to_string())?;
+        }
+        WINDOW.to_string()
+    };
+    let title = target.alone.as_ref().map_or(&target.name, |alone| &alone.name).clone();
+    let (width, height) = match &target.alone {
+        Some(alone) => (alone.width.clamp(340.0, 8000.0), alone.height.clamp(340.0, 8000.0)),
+        None if target.desktop => desktop_size(&app),
+        None => (420.0, 860.0),
+    };
+    let icon = target.alone.as_ref().and_then(|alone| alone.icon.clone()).map(|icon| (target.phone.clone(), icon));
+    lock(&screens.open).insert(label.clone(), Inner { target, live: None });
+    let window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::default()).title(title).inner_size(width, height).min_inner_size(340.0, 340.0);
+    // Several in the very same place would hide each other.
+    let window = if label.starts_with(APPS) { window } else { window.center() };
     #[cfg(not(target_os = "macos"))]
     let window = window.decorations(false).shadow(true);
     #[cfg(target_os = "macos")]
     let window = window.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
-    let window = window.build().map_err(|e| e.to_string())?;
-    let app = app.clone();
+    let window = match window.build() {
+        Ok(window) => window,
+        Err(why) => {
+            lock(&screens.open).remove(&label);
+            return Err(why.to_string());
+        }
+    };
+    let closing = app.clone();
     window.on_window_event(move |event| {
-        if let WindowEvent::Destroyed = event {
-            // Unless there's another by now.
-            if app.get_webview_window(WINDOW).is_none() {
-                lock(&app.state::<Screens>().inner).live = None;
-            }
+        // Unless there's another by now.
+        if matches!(event, WindowEvent::Destroyed) && closing.get_webview_window(&label).is_none() {
+            let closed = lock(&closing.state::<Screens>().open).remove(&label);
+            drop(closed);
         }
     });
+    // The app's own, for the taskbar.
+    if let Some((phone, icon)) = icon {
+        if let Some(picture) = phone_picture(&app, &phone, &icon, "").await {
+            if let Ok(picture) = tauri::image::Image::from_bytes(&picture.bytes) {
+                let _ = window.set_icon(picture);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -237,29 +322,38 @@ fn is_package(name: &str) -> bool {
     name.len() < 256 && name.contains('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
 }
 
-fn target(screens: &Screens) -> Result<Target, String> {
-    lock(&screens.inner).target.clone().ok_or_else(|| "No phone was chosen".into())
+fn target(screens: &Screens, window: &WebviewWindow) -> Result<Target, String> {
+    lock(&screens.open).get(window.label()).map(|inner| inner.target.clone()).ok_or_else(|| "No phone was chosen".into())
 }
 
 #[tauri::command]
-pub async fn screen_about(screens: State<'_, Screens>) -> Result<About, String> {
-    let Target { name, desktop, look, sound, dark, hardware, .. } = target(&screens)?;
+pub async fn screen_about(window: WebviewWindow, screens: State<'_, Screens>) -> Result<About, String> {
+    let Target { name, desktop, look, sound, dark, hardware, alone, .. } = target(&screens, &window)?;
+    let (name, app) = alone.map_or((name, None), |alone| (alone.name, Some(alone.package)));
     // The keychain can take its time.
     let remembered = tauri::async_runtime::spawn_blocking(move || pins::get(&hardware).is_some()).await.unwrap_or(false);
-    Ok(About { name, desktop, look, sound, dark, remembered, unable: pins::unable() })
+    Ok(About { name, desktop, app, look, sound, dark, remembered, unable: pins::unable() })
 }
 
 /// Shows it: each piece of the picture and the sound goes to `to` as it comes, and in the end why it stopped. `desktop`: how big
 /// that is, if it's one, which only the window knows.
 #[tauri::command]
-pub async fn start_screen(app: AppHandle, screens: State<'_, Screens>, locks: State<'_, Locks>, to: Channel<InvokeResponseBody>, desktop: Option<Desktop>) -> Result<(), String> {
+pub async fn start_screen(app: AppHandle, window: WebviewWindow, screens: State<'_, Screens>, locks: State<'_, Locks>, to: Channel<InvokeResponseBody>, desktop: Option<Desktop>) -> Result<(), String> {
     locks.check(Area::Screen)?;
-    let Target { phone, hardware, size, rate, sound, dark, name, desktop: wanted, .. } = target(&screens)?;
-    let desktop = desktop.filter(|_| wanted);
+    let Target { phone, hardware, size, rate, sound, dark, name, desktop: wanted, alone, .. } = target(&screens, &window)?;
+    let label = window.label();
+    let desktop = desktop.filter(|_| wanted).map(|desktop| Desktop { bare: alone.is_some(), ..desktop });
     if wanted && desktop.is_none() {
         return Err("This window has no size yet".into());
     }
-    lock(&screens.inner).live = None;
+    let sound = {
+        let mut open = lock(&screens.open);
+        if let Some(inner) = open.get_mut(label) {
+            inner.live = None;
+        }
+        // Each would play all of it.
+        sound && !open.values().any(|inner| inner.target.hardware == hardware && inner.live.as_ref().is_some_and(|live| live.sound))
+    };
     let found = screens.adb.phones().await?.into_iter().find(|phone| phone.hardware == hardware && phone.state == PhoneState::Ready);
     let serial = found.ok_or_else(|| format!("{name} isn’t connected. Is it on, and near?"))?.serial;
     let server = scrcpy(&screens)?;
@@ -276,11 +370,20 @@ pub async fn start_screen(app: AppHandle, screens: State<'_, Screens>, locks: St
         let why = screen.play(move |piece| pieces.send(InvokeResponseBody::Raw(piece)).is_ok()).await;
         let _ = to.send(InvokeResponseBody::Json(serde_json::json!({ "ended": why }).to_string()));
     });
-    let told = Told::new(app, phone, wanted);
+    let view = match (&alone, wanted) {
+        (Some(_), _) => "app",
+        (None, true) => "desktop",
+        (None, false) => "phone",
+    };
+    let live = Live { serial, control: control.clone(), playing, sound, _told: Told::new(app, phone, view) };
     let opening = {
-        let mut inner = lock(&screens.inner);
-        inner.live = Some(Live { serial, control: control.clone(), playing, _told: told });
-        inner.target.as_mut().and_then(|target| target.app.take())
+        let mut open = lock(&screens.open);
+        // It was closed meanwhile.
+        let Some(inner) = open.get_mut(label) else { return Ok(()) };
+        inner.live = Some(live);
+        let first = inner.target.app.take();
+        // Tried again, its display is a new one, with nothing on it.
+        first.or(alone.map(|alone| alone.package))
     };
     if let Some(name) = opening {
         control.send(&[Input::App { name }]).await?;
@@ -288,20 +391,40 @@ pub async fn start_screen(app: AppHandle, screens: State<'_, Screens>, locks: St
     Ok(())
 }
 
-fn live(screens: &Screens) -> Result<(String, Control), String> {
-    lock(&screens.inner).live.as_ref().map(|live| (live.serial.clone(), live.control.clone())).ok_or_else(|| "Your phone’s screen isn’t connected".into())
+fn live(screens: &Screens, window: &WebviewWindow) -> Result<(String, Control), String> {
+    lock(&screens.open).get(window.label()).and_then(|inner| inner.live.as_ref()).map(|live| (live.serial.clone(), live.control.clone())).ok_or_else(|| "Your phone’s screen isn’t connected".into())
 }
 
 #[tauri::command]
-pub async fn screen_input(screens: State<'_, Screens>, inputs: Vec<Input>) -> Result<(), String> {
-    live(&screens)?.1.send(&inputs).await
+pub async fn screen_input(window: WebviewWindow, screens: State<'_, Screens>, inputs: Vec<Input>) -> Result<(), String> {
+    live(&screens, &window)?.1.send(&inputs).await
 }
 
 /// By its name, on the desktop.
 #[tauri::command]
-pub async fn screen_app(screens: State<'_, Screens>, name: String) -> Result<(), String> {
-    let control = live(&screens)?.1;
+pub async fn screen_app(window: WebviewWindow, screens: State<'_, Screens>, name: String) -> Result<(), String> {
+    let control = live(&screens, &window)?.1;
     control.open_app(&name).await
+}
+
+/// Whether the app this window's for is still in it. It may have been closed, or opened on the phone itself, which takes it from here.
+#[tauri::command]
+pub async fn screen_has_app(window: WebviewWindow, screens: State<'_, Screens>) -> Result<bool, String> {
+    let (serial, control) = live(&screens, &window)?;
+    match (target(&screens, &window)?.alone, control.display()) {
+        (Some(alone), Some(display)) => is_open_on(&screens.adb, &serial, display, &alone.package).await,
+        _ => Ok(true),
+    }
+}
+
+/// Opens it here again.
+#[tauri::command]
+pub async fn screen_app_again(window: WebviewWindow, screens: State<'_, Screens>) -> Result<(), String> {
+    let control = live(&screens, &window)?.1;
+    match target(&screens, &window)?.alone {
+        Some(alone) => control.send(&[Input::App { name: alone.package }]).await,
+        None => Ok(()),
+    }
 }
 
 /// Its server, which runs on the phone.
@@ -311,18 +434,18 @@ fn scrcpy(screens: &Screens) -> Result<Vec<u8>, String> {
 
 /// Whether the phone's lock screen is in the way.
 #[tauri::command]
-pub async fn screen_locked(screens: State<'_, Screens>) -> Result<bool, String> {
-    let serial = live(&screens)?.0;
+pub async fn screen_locked(window: WebviewWindow, screens: State<'_, Screens>) -> Result<bool, String> {
+    let serial = live(&screens, &window)?.0;
     Ok(is_locked(&screens.adb, &serial).await?.showing)
 }
 
 /// Without a PIN, the one that's remembered is used, if there is one. `check`: locks the phone first, to see whether the PIN is right.
 #[tauri::command]
-pub async fn unlock_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, pin: Option<String>, remember: bool, check: Option<bool>) -> Result<Unlocked, String> {
+pub async fn unlock_screen(window: WebviewWindow, screens: State<'_, Screens>, locks: State<'_, Locks>, pin: Option<String>, remember: bool, check: Option<bool>) -> Result<Unlocked, String> {
     locks.check(Area::Screen)?;
     let _one = screens.unlocking.try_lock().map_err(|_| "Still unlocking")?;
-    let (serial, control) = live(&screens)?;
-    let Target { hardware, phone, desktop, .. } = target(&screens)?;
+    let (serial, control) = live(&screens, &window)?;
+    let Target { hardware, phone, desktop, .. } = target(&screens, &window)?;
     let typed = pin.is_some();
     if check == Some(true) && !lock_phone(&screens.adb, &serial).await? {
         return Err("Your phone didn’t lock, so that PIN couldn’t be tried. Lock it yourself, then try again".into());
@@ -351,8 +474,8 @@ pub async fn unlock_screen(screens: State<'_, Screens>, locks: State<'_, Locks>,
 }
 
 #[tauri::command]
-pub async fn forget_pin(screens: State<'_, Screens>) -> Result<(), String> {
-    let hardware = target(&screens)?.hardware;
+pub async fn forget_pin(window: WebviewWindow, screens: State<'_, Screens>) -> Result<(), String> {
+    let hardware = target(&screens, &window)?.hardware;
     tauri::async_runtime::spawn_blocking(move || pins::forget(&hardware)).await.map_err(|e| e.to_string())?
 }
 
@@ -360,8 +483,10 @@ pub async fn forget_pin(screens: State<'_, Screens>) -> Result<(), String> {
 pub fn shut(app: &AppHandle) {
     let locks = app.state::<Locks>();
     if locks.is_shut(Area::Screen) || locks.is_shut(Area::App) {
-        if let Some(window) = app.get_webview_window(WINDOW) {
-            let _ = window.destroy();
+        for (name, window) in app.webview_windows() {
+            if name == WINDOW || name.starts_with(APPS) {
+                let _ = window.destroy();
+            }
         }
     }
 }
@@ -369,7 +494,8 @@ pub fn shut(app: &AppHandle) {
 /// As LeafDesk closes.
 pub fn stop(app: &AppHandle) {
     let screens = app.state::<Screens>();
-    lock(&screens.inner).live = None;
+    let closed = std::mem::take(&mut *lock(&screens.open));
+    drop(closed);
     tauri::async_runtime::block_on(screens.adb.stop());
 }
 

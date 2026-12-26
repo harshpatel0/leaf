@@ -3,7 +3,7 @@ import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-n
 
 import type { DeskFileRef } from '@/desk/format';
 
-import { nameOfRef, still } from '../link/stills';
+import { nameOfRef, still, whole } from '../link/stills';
 
 const SMALL = 320;
 
@@ -25,6 +25,25 @@ export function useStill(what: DeskFileRef | null, size: number): string | null 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [of, size]);
   return shown?.of === of ? shown.uri : undefined;
+}
+
+/** A picture in full. `uri` is undefined while it's coming, null when it won't; `share` of it is here. */
+export function useWhole(what: DeskFileRef): { uri: string | null | undefined; share: number } {
+  const of = nameOfRef(what);
+  const [now, setNow] = useState<{ of: string; uri: string | null | undefined; share: number }>();
+  useEffect(() => {
+    let here = true;
+    const show = (uri: string | null | undefined, share: number) => {
+      if (here) setNow({ of, uri, share });
+    };
+    whole(what, () => here, (share) => show(undefined, share)).then((uri) => show(uri, 1), () => show(null, 0));
+    return () => {
+      here = false;
+    };
+    // As above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [of]);
+  return now?.of === of ? now : { uri: undefined, share: 0 };
 }
 
 /** A small picture of a photo, video or file, filling its box. `missing` is for when there's none. */

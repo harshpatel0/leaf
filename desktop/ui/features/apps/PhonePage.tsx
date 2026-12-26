@@ -13,12 +13,12 @@ import { Faint, Problem } from '../../parts/Words';
 import { Launch } from '../screen/Launch';
 
 import { find, openApp, refresh, useApps, useThose } from './store';
-import { Grid, Inside, Pinned, Tiles, type Group } from './Tiles';
+import { Grid, Shelf, shelfOf, Tiles } from './Tiles';
 
 /** Your phone in a window, and all its apps: from A to Z, or only what's pinned or in one of your drawers. */
 export function PhonePage() {
   const { has, problem } = useApps();
-  // Leaf doesn't say when you rearrange them, so it's asked each time.
+  // An older Leaf doesn't say when you rearrange them, so it's asked each time.
   useEffect(() => void refresh(), []);
   return (
     <ScrollView contentContainerStyle={styles.all}>
@@ -48,16 +48,13 @@ function Apps({ has }: { has: DeskApps }) {
   const [search, setSearch] = useState('');
   /** Pinned, or a drawer's id; null for all of them. */
   const [only, setOnly] = useState<string | null>(null);
-  const [open, setOpen] = useState<Group | null>(null);
   const { wanted, found } = find(has.apps, search);
   const drawer = has.drawers.find(({ id }) => `drawer ${id}` === only);
   const nothing = wanted !== '' && found.length === 0;
   const pinned = only === PINNED && has.pinned.length > 0;
 
-  let shown: ReactNode = <Tiles apps={has.apps} />;
-  if (wanted) shown = <Tiles apps={found} />;
-  else if (pinned) shown = <Pinned items={has.pinned} those={those} onFolder={setOpen} />;
-  else if (drawer) shown = <Tiles apps={those(drawer.apps)} />;
+  let shown: ReactNode = <Grid><Tiles apps={wanted ? found : drawer ? those(drawer.apps) : has.apps} /></Grid>;
+  if (!wanted && pinned) shown = <Shelf items={shelfOf(has.pinned)} those={those} />;
 
   const pick = (which: string | null) => () => {
     setSearch('');
@@ -74,8 +71,7 @@ function Apps({ has }: { has: DeskApps }) {
           <Chip key={id} label={name} Icon={(DRAWER_ICONS as Record<string, LucideIcon | undefined>)[icon]} on={!wanted && drawer?.id === id} onPress={pick(`drawer ${id}`)} />
         ))}
       </View>
-      <Plate style={styles.tiles}>{nothing ? <Faint>No app by that name.</Faint> : <Grid>{shown}</Grid>}</Plate>
-      <Inside of={open} those={those} onClose={() => setOpen(null)} />
+      <Plate style={styles.tiles}>{nothing ? <Faint>No app by that name.</Faint> : shown}</Plate>
     </>
   );
 }

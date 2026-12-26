@@ -2,6 +2,7 @@ import type { AccentTone, SurfaceStyle, ThemeId } from '@/consts/colors';
 import type { FontFamilyId } from '@/consts/fonts';
 import type { ServiceId } from '@/data/connectionsStore';
 import type { ArchiveSet, RootCard } from '@/data/rootStore';
+import type { FolderOpenStyle } from '@/data/uiStore';
 import type { Relayed } from '@/external/ask';
 import type { CardContext } from '@/external/format';
 import type { CardServer } from '@/external/store';
@@ -64,6 +65,8 @@ export interface DeskLook {
   cheekyEmpty?: boolean;
   /** Pinned cards take less height. Not from an older Leaf. */
   slimPinned?: boolean;
+  /** How a folder of apps opens. Not from an older Leaf. */
+  folderOpen?: FolderOpenStyle;
   /** The picture Leaf has behind everything, to ask for with `image`. Another picture has another address. Null: none, or none it can share. */
   wallpaper: string | null;
 }
@@ -93,6 +96,8 @@ export interface DeskGlance {
   text?: string;
   /** A verification code, to copy. */
   code?: string;
+  /** A photo, to copy. */
+  photo?: string;
   /** The card on Root it's about. */
   card: string | null;
 }
@@ -104,6 +109,9 @@ export interface DeskPhoto {
   name: string;
   size: number;
 }
+
+/** One of a few that are the same. `album`: the name of the one it's in. */
+export type DeskCopy = DeskPhoto & { album: string };
 
 export interface DeskAlbum {
   id: string;
@@ -152,7 +160,7 @@ export interface DeskReply {
  */
 /** An app on the phone. `icon`: to ask for with `image`. */
 export interface DeskApp {
-  /** Its package, or for a web app a name of Leaf's own. */
+  /** Its package, or for a web app or a shortcut a name of Leaf's own. */
   app: string;
   name: string;
   icon?: string;
@@ -164,6 +172,8 @@ export interface DeskApp {
 export interface DeskApps {
   /** A to Z. */
   apps: DeskApp[];
+  /** Others that are among the pinned tiles or in a drawer, where you see them on the phone: shortcuts, and apps you've hidden from the list. Not from an older Leaf. */
+  tucked?: DeskApp[];
   /** Pinned tiles, in order. */
   pinned: (string | { folder: string; name: string; apps: string[] })[];
   /** The drawers on Tiles. `icon` is one of DRAWER_ICONS. */
@@ -173,8 +183,11 @@ export interface DeskApps {
 export interface DeskQuestions {
   /** Whether you've already said on the phone that this computer may use photos and files. Asking for any would have it ask you. */
   ready: { with: object; gives: boolean };
-  /** Newest first, a page at a time. `before`: from the last page; null when that was all. `album`: only what's in it. */
-  photos: { with: { before?: string; album?: string }; gives: { items: DeskPhoto[]; before: string | null } };
+  /**
+   * Newest first, a page at a time. `before`: from the last page; null when that was all. `album`: only what's in it. `bin`: whether what's deleted
+   * goes to a bin on the phone, where it's kept for 30 days. Not there from a Leaf that can't delete photos.
+   */
+  photos: { with: { before?: string; album?: string }; gives: { items: DeskPhoto[]; before: string | null; bin?: boolean } };
   /** The folders photos are in, fullest use of late first. */
   albums: { with: object; gives: DeskAlbum[] };
   /** A photo, or a still from a video, no larger than `size` each way: a JPEG in base64. */
@@ -188,12 +201,19 @@ export interface DeskQuestions {
    * they are now. Nothing's ever replaced: one whose name is taken gets a number after it. What's deleted is gone for good.
    */
   change: { with: DeskChangeFiles; gives: string[] };
+  /** To the bin, or for good where `photos` says there's none. With the `organise` permission as well as `photos`. Gives how many. */
+  deletePhotos: { with: { photos: string[] }; gives: number };
+  /** Photos that are the same file more than once, the ones taking the most space first. In each, the one it'd keep is first. Takes a while. */
+  copies: { with: object; gives: DeskCopy[][] };
   /** Puts copies of photos in an album, with the `organise` permission as well as `photos`. Gives how many: one that's there already isn't copied. */
   addToAlbum: { with: { photos: string[]; album: string }; gives: number };
-  /** Up to `length` bytes of a video or sound from `from`, for playing it while it's still on the phone. `size`: of all of it. */
-  part: { with: DeskFileRef & { from: number; length: number }; gives: DeskBytes & { size: number } };
+  /**
+   * Up to `length` bytes of a video or sound from `from`, for playing it while it's still on the phone. `size`: of all of it. `still`: of a picture
+   * instead, to show as it is. Refused for a kind computers can't show (HEIC), and by a Leaf from before that: ask for a `picture`.
+   */
+  part: { with: DeskFileRef & { from: number; length: number; still?: true }; gives: DeskBytes & { size: number } };
   /** A picture Leaf made or saved itself, by the `file://` address in something it sent: an app's icon, a song's cover. */
-  image: { with: { uri: string }; gives: DeskBytes };
+  image: { with: { uri: string; /** No longer than this each way. An older Leaf always stops at 1920. */ size?: number }; gives: DeskBytes };
   /** Opens one of the phone's own settings on it, to help set up seeing its screen. Android allows that while Leaf is in front. */
   setting: { with: { which: 'about' | 'developer' }; gives: boolean };
   /** Something only the phone knows, for a card on Root that shows it: `name` is one of CALLS in src/desk/calls.ts. */
@@ -314,7 +334,8 @@ export type FromDesk = DeskAsk | DeskEdit | DeskArrange | DeskAct | DeskAnswer |
 /** It has the phone's screen open, or a desktop on it. Null: not any more. From src-tauri/src/features/screen.rs, and not from an older LeafDesk. */
 export interface DeskScreen {
   t: 'screen';
-  view: 'phone' | 'desktop' | null;
+  /** `app`: one or more of its apps, each in a window of its own. */
+  view: 'phone' | 'desktop' | 'app' | null;
 }
 
 /** Whether two saved values are the same to a person. Alarm ids aren't: they're this phone's own, and come and go by themselves. */

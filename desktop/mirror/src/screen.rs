@@ -40,13 +40,17 @@ pub struct Desktop {
     pub width: u16,
     pub height: u16,
     pub dpi: u16,
+    /// Just for one app, which fills it: nothing of a desktop's own around it, or behind it.
+    #[serde(skip)]
+    pub bare: bool,
 }
 
 impl Desktop {
     /// It follows the window's size, its keyboard stays on it, and Android 17 needs to be told it's a desktop. The phone doesn't fall asleep meanwhile.
     fn options(self) -> String {
-        let Self { width, height, dpi } = self;
-        format!(" new_display={width}x{height}/{dpi} flex_display=true vd_desktop_mode=true display_ime_policy=local vd_name=LeafDesk keep_active=true")
+        let Self { width, height, dpi, bare } = self;
+        let kind = if bare { "vd_system_decorations=false" } else { "vd_desktop_mode=true" };
+        format!(" new_display={width}x{height}/{dpi} flex_display=true {kind} display_ime_policy=local vd_name=LeafDesk keep_active=true")
     }
 }
 
@@ -105,9 +109,39 @@ impl Control {
         Err("Your phone didn’t say whether it opened".into())
     }
 
+    /// The display it made for a desktop or an app: Android's number for it.
+    pub fn display(&self) -> Option<u32> {
+        display_in(&self.said())
+    }
+
     fn said(&self) -> String {
         self.said.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
+}
+
+/// From the server's log: `New display: 840x1600/320 (id=12)`.
+fn display_in(said: &str) -> Option<u32> {
+    let (_, after) = said.split_once("New display: ")?;
+    let (_, id) = after.lines().next()?.split_once("(id=")?;
+    id.split_once(')')?.0.parse().ok()
+}
+
+/// Whether an app has anything open on that display.
+pub async fn is_open_on(adb: &Adb, serial: &str, display: u32, package: &str) -> Outcome<bool> {
+    Ok(has_task(&adb.run(serial, "cmd activity stack list").await?, display, package))
+}
+
+/// `RootTask id=12 bounds=… displayId=3 userId=0`, then a line for each task in it: `taskId=12: com.example/com.example.Main bounds=…`.
+fn has_task(listed: &str, display: u32, package: &str) -> bool {
+    let mut here = false;
+    listed.lines().any(|line| {
+        let line = line.trim();
+        if let Some(on) = line.split_whitespace().find_map(|word| word.strip_prefix("displayId=")) {
+            here = on.parse() == Ok(display);
+        }
+        let Some((_, task)) = line.strip_prefix("taskId=").and_then(|line| line.split_once(": ")) else { return false };
+        here && task.split_once('/').is_some_and(|(of, _)| of == package)
+    })
 }
 
 /// Names and packages, from the server's list: ` - Clock      com.android.clock`, with `*` for the phone's own. A long name has its package on the next line.
@@ -292,4 +326,20 @@ async fn pass(from: &mut TcpStream, kind: u8, take: &impl Fn(Vec<u8>) -> bool) -
     piece[0] = kind;
     piece[1..=HEAD].copy_from_slice(&head);
     from.read_exact(&mut piece[1 + HEAD..]).await.is_ok() && take(piece)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_an_app_on_its_display() {
+        assert_eq!(display_in("INFO: Device: x\nINFO: New display: 840x1600/320 (id=12)\n"), Some(12));
+        assert_eq!(display_in("INFO: Device: x"), None);
+        let listed = "RootTask id=9 bounds=[0,0][1080,2400] displayId=0 userId=0\n  taskId=9: com.example.mail/com.example.mail.Main bounds=[0,0]\n\nRootTask id=14 bounds=[0,0][840,1600] displayId=12 userId=0\n configuration={}\n  taskId=14: com.example.clock/com.example.clock.Main bounds=[0,0]";
+        assert!(has_task(listed, 12, "com.example.clock"));
+        assert!(!has_task(listed, 0, "com.example.clock"));
+        assert!(!has_task(listed, 12, "com.example.mail"));
+        assert!(!has_task(listed, 12, "com.example"));
+    }
 }

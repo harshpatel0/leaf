@@ -25,6 +25,22 @@ const HANDSHAKE: Duration = Duration::from_secs(8);
 
 type Socket = WebSocketStream<TcpStream>;
 
+/// How a phone is reached. The later the better.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Way {
+    Bluetooth,
+    Wifi,
+    Cable,
+}
+
+impl Way {
+    /// Up to files, pictures and videos.
+    pub fn is_fast(self) -> bool {
+        self != Way::Bluetooth
+    }
+}
+
 /// What carries frames to a phone and back, whole and in order. It knows nothing about what's in them.
 pub enum Wire {
     Socket(Box<Socket>),
@@ -50,9 +66,12 @@ impl Wire {
         Self::Cable(Cable::new(stream))
     }
 
-    /// Up to files, pictures and videos.
-    pub fn is_fast(&self) -> bool {
-        !matches!(self, Self::Pieces(_))
+    fn way(&self) -> Way {
+        match self {
+            Self::Socket(_) => Way::Wifi,
+            Self::Pieces(_) => Way::Bluetooth,
+            Self::Cable(_) => Way::Cable,
+        }
     }
 
     async fn feed(&mut self, frame: Vec<u8>) -> io::Result<()> {
@@ -162,8 +181,8 @@ impl Channel {
         Ok(Self { wire, noise: noise.into_transport_mode().map_err(bad)?, arriving: Vec::new() })
     }
 
-    pub fn is_fast(&self) -> bool {
-        self.wire.is_fast()
+    pub fn way(&self) -> Way {
+        self.wire.way()
     }
 
     pub async fn send(&mut self, message: &Value) -> io::Result<()> {
@@ -249,5 +268,18 @@ async fn next_binary(socket: &mut Socket) -> io::Result<Vec<u8>> {
             Some(Ok(_)) | None => return Err(io::ErrorKind::ConnectionAborted.into()),
             Some(Err(e)) => return Err(bad(e)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cable_then_wifi_then_bluetooth() {
+        assert!(Way::Cable > Way::Wifi && Way::Wifi > Way::Bluetooth);
+        assert!(Way::Cable.is_fast() && Way::Wifi.is_fast() && !Way::Bluetooth.is_fast());
+        // As the window reads them (ui/link/host.ts).
+        assert_eq!(serde_json::to_value([Way::Cable, Way::Wifi, Way::Bluetooth]).unwrap(), serde_json::json!(["cable", "wifi", "bluetooth"]));
     }
 }

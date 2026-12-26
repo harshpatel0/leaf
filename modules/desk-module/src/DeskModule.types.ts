@@ -33,13 +33,15 @@ export interface DeskComputer {
   connected: boolean;
   /** Connected over WiFi or by cable. Otherwise it's Bluetooth, which only takes small things. */
   fast: boolean;
-  /** It's on Bluetooth and has asked for WiFi. */
+  /** How. Null when it isn't connected. */
+  way: 'cable' | 'wifi' | 'bluetooth' | null;
+  /** It's on Bluetooth and has asked for WiFi, which you've switched off. */
   wantsWifi: boolean;
   files: DeskFilesAnswer;
 }
 
 export interface DeskStatus {
-  /** The server is on: paired computers on this WiFi can connect. */
+  /** The WiFi's way in is open: paired computers on this WiFi can connect. */
   on: boolean;
   /** Where, for typing into LeafDesk when it can't find the phone. */
   address: string | null;
@@ -47,6 +49,8 @@ export interface DeskStatus {
   pairing: boolean;
   /** Why it's off although it was asked to be on: no WiFi, or something went wrong. */
   problem: 'wifi' | 'failed' | null;
+  /** It may open by itself, for a paired computer that's near by Bluetooth or cable. */
+  wifi: boolean;
   /** Paired computers may call over Bluetooth. */
   nearby: boolean;
   /** Why they can't although they may: Bluetooth is off, Leaf isn't allowed to use it, or something went wrong. */
@@ -67,7 +71,7 @@ export interface DeskMessage {
 /** Something a computer did with photos or files. The same again soon after isn't said. */
 export interface DeskDoing {
   computer: string;
-  what: 'photos' | 'files' | 'play' | 'folder' | 'rename' | 'move' | 'copy' | 'delete' | 'album';
+  what: 'photos' | 'files' | 'play' | 'folder' | 'rename' | 'move' | 'copy' | 'delete' | 'deletePhotos' | 'album';
   /** How many files, where that means something. */
   count: number;
 }

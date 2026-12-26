@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
-import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Send } from 'lucide-react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { useOnReturn } from '@/hooks/useOnReturn';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useKeyboardLift } from '@/hooks/useKeyboardLift';
 import { Portal } from '@/ui/Portal';
 import { Surface } from '@/ui/Surface';
 
@@ -52,8 +52,7 @@ export function ReplyBox({
   const colors = useColors();
   const fonts = useFontFamily();
   const { width: windowW, height: windowH } = useWindowDimensions();
-  // Negative while the keyboard is up (its height, animated with it).
-  const { height: keyboard } = useReanimatedKeyboardAnimation();
+  const keyboard = useKeyboardLift(visible);
   const progress = useSharedValue(0);
   // Stays mounted through the closing animation.
   const [mounted, setMounted] = useState(visible);
@@ -107,7 +106,7 @@ export function ReplyBox({
   const boxStyle = useAnimatedStyle(() => {
     const p = progress.value;
     const originBottom = o ? windowH - (o.y + o.height) : windowH * REST_FROM_BOTTOM;
-    const targetBottom = Math.max(windowH * REST_FROM_BOTTOM, -keyboard.value + KEYBOARD_GAP);
+    const targetBottom = Math.max(windowH * REST_FROM_BOTTOM, keyboard.value + KEYBOARD_GAP);
     return {
       left: (o ? o.x : targetLeft) + (targetLeft - (o ? o.x : targetLeft)) * p,
       width: (o ? o.width : targetW) + (targetW - (o ? o.width : targetW)) * p,

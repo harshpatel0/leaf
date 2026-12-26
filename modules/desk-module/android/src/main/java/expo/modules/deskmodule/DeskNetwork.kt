@@ -20,6 +20,7 @@ class DeskNetwork(context: Context) {
   private val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
   private val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
   private var watcher: ConnectivityManager.NetworkCallback? = null
+  private var waiting: ConnectivityManager.NetworkCallback? = null
   private var announced: NsdManager.RegistrationListener? = null
 
   /** This phone's address on the WiFi, or null when it isn't on one. Waits a moment: never call on the main thread. */
@@ -40,12 +41,7 @@ class DeskNetwork(context: Context) {
         if (mine == network) onLeft()
       }
     }
-    // Not the default request, which wants internet: a home network without any is still home.
-    val request = NetworkRequest.Builder()
-      .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-      .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-      .build()
-    connectivity.registerNetworkCallback(request, callback)
+    connectivity.registerNetworkCallback(anyWifi(), callback)
     watcher = callback
     return try {
       joined.get(2, TimeUnit.SECONDS)
@@ -53,6 +49,29 @@ class DeskNetwork(context: Context) {
       leave()
       null
     }
+  }
+
+  // Not the default request, which wants internet: a home network without any is still home.
+  private fun anyWifi() = NetworkRequest.Builder()
+    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+    .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    .build()
+
+  /** Says so for each WiFi the phone is on or joins from now on, once each. Android does the watching, so it costs nothing. */
+  @Synchronized
+  fun watch(onWifi: () -> Unit) {
+    if (waiting != null) return
+    val callback = object : ConnectivityManager.NetworkCallback() {
+      override fun onAvailable(network: Network) = onWifi()
+    }
+    connectivity.registerNetworkCallback(anyWifi(), callback)
+    waiting = callback
+  }
+
+  @Synchronized
+  fun unwatch() {
+    waiting?.let(connectivity::unregisterNetworkCallback)
+    waiting = null
   }
 
   /** Lets LeafDesk find the server. The name is new each time and says nothing about the phone. */

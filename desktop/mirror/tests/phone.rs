@@ -54,7 +54,7 @@ async fn shows_the_picture_and_sends_what_you_do() {
 #[tokio::test]
 async fn shows_a_desktop_and_opens_apps_on_it() {
     let (adb, phone) = with(paired()).await;
-    let desktop = Some(Desktop { width: 1280, height: 720, dpi: 160 });
+    let desktop = Some(Desktop { width: 1280, height: 720, dpi: 160, bare: false });
     let screen = Screen::open(&adb, SERIAL, &[0], &Options { desktop, ..PLAIN }).await.unwrap();
     assert!(phone.lock().unwrap().commands.last().unwrap().contains(" new_display=1280x720/160 flex_display=true "));
 

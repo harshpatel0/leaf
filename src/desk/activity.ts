@@ -22,8 +22,8 @@ export interface DeskActivity {
   did: Record<string, { text: string; at: number }>;
   /** Files on their way, by a number of each one's own. */
   moving: Record<string, Record<number, Moving>>;
-  /** It has the phone's screen open, or a desktop on it. */
-  screens: Record<string, 'phone' | 'desktop'>;
+  /** It has the phone's screen open, a desktop on it, or some of its apps. */
+  screens: Record<string, 'phone' | 'desktop' | 'app'>;
   /** The last text that came from a computer. */
   copied: { text: string; from: string; at: number } | null;
 }
@@ -54,7 +54,7 @@ export function deskDid(id: string, text: string): void {
   }, LASTS_MS);
 }
 
-export function setDeskScreen(id: string, view: 'phone' | 'desktop' | null): void {
+export function setDeskScreen(id: string, view: 'phone' | 'desktop' | 'app' | null): void {
   useDeskActivity.setState(({ screens }) => {
     const { [id]: _, ...others } = screens;
     return { screens: view ? { ...others, [id]: view } : others };
@@ -74,6 +74,7 @@ const DOING: Record<DeskDoing['what'], (count: number) => string> = {
   move: (count) => `Moved ${files(count)}`,
   copy: (count) => `Copied ${files(count)}`,
   delete: (count) => `Deleted ${files(count)}`,
+  deletePhotos: (count) => (count === 1 ? 'Deleted a photo' : `Deleted ${count} photos`),
   album: (count) => (count === 1 ? 'Added a photo to an album' : `Added ${count} photos to an album`),
 };
 

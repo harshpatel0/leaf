@@ -11,7 +11,7 @@ mod stream;
 mod transfers;
 
 pub use cache::Cache;
-pub use channel::{Channel, Heard, Mode, Wire};
+pub use channel::{Channel, Heard, Mode, Way, Wire};
 pub use desk::{Desk, DeskEvent, Pairing, PhoneState};
 pub use phones::{id_of, Identity, Phone};
 pub use transfers::{Transfer, TransferState};

@@ -38,6 +38,10 @@ export function useKeys(press: (event: KeyboardEvent) => boolean, on = true): vo
   });
 }
 
+/** Ctrl+C, or Cmd+C, with no words selected that it would be for. */
+export const isCopy = ({ key, ctrlKey, metaKey, altKey, shiftKey }: KeyboardEvent): boolean =>
+  (ctrlKey || metaKey) && !altKey && !shiftKey && key.toLowerCase() === 'c' && !window.getSelection()?.toString();
+
 /** Words shown while the mouse rests on a View. react-native-web has no `title`, so it's put on the element itself. */
 export const hint = (words: string): object => ({
   ref: (view: View | null) => (view as unknown as HTMLElement | null)?.setAttribute('title', words),

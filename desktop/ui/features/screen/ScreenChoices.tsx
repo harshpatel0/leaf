@@ -19,7 +19,7 @@ export function ScreenChoices() {
   return (
     <View style={styles.all}>
       <Choices
-        title="Phone view and desktop view"
+        title="The phone’s screen and apps"
         about="For the next time you open one."
         choices={[
           { id: 'sharp', label: 'Sharp', about: 'As your phone shows it. Best by cable, or on fast WiFi' },
@@ -33,6 +33,7 @@ export function ScreenChoices() {
         title="Open apps in"
         about="When you press one of your phone’s apps. A right click has the others."
         choices={[
+          { id: 'window', label: 'A window of its own', about: 'It fits itself to the window as you resize it. Android 10 or later' },
           { id: 'screen', label: 'Phone view', about: 'As if you’d opened it on your phone' },
           { id: 'desktop', label: 'Desktop view', about: 'Beside what’s on your phone. Not every phone can' },
         ]}

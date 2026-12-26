@@ -1,6 +1,7 @@
 package expo.modules.deskmodule
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -17,10 +18,13 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.security.MessageDigest
 import kotlin.math.max
 
 private const val PAGE = 60
-private const val LARGEST = 2048
+/** Read first of photos of the same size: most that differ do so here, which saves reading long videos. */
+private const val START = 64 * 1024
+private const val LARGEST = 4096
 private const val THUMB = 512
 private const val GONE = "That’s no longer on your phone"
 private const val KINDS =
@@ -55,6 +59,16 @@ class DeskPhotos(private val context: Context) {
       while (found.size < 120 && rows.moveToNext()) rows.getString(0)?.let { found.add(File(it)) }
     }
     return found
+  }
+
+  /** The newest screenshot, if it was taken since `since` (milliseconds). By its folder, which every phone calls the same. */
+  @Suppress("DEPRECATION")
+  fun screenshot(since: Long): Map<String, Any>? {
+    val added = MediaStore.MediaColumns.DATE_ADDED
+    val where = "$added >= ? AND ${MediaStore.MediaColumns.DATA} LIKE '%/Screenshots/%'"
+    return context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID, added), where, arrayOf("${since / 1000}"), "$added DESC")?.use { row ->
+      if (row.moveToFirst()) mapOf("id" to row.getLong(0).toString(), "time" to row.getLong(1) * 1000.0) else null
+    }
   }
 
   /** For reading any part of a video. */
@@ -95,7 +109,7 @@ class DeskPhotos(private val context: Context) {
         last = "${rows.getLong(1)}.${rows.getLong(0)}"
       }
     }
-    return JSONObject().put("items", items).put("before", if (more) last else JSONObject.NULL)
+    return JSONObject().put("items", items).put("before", if (more) last else JSONObject.NULL).put("bin", BIN)
   }
 
   private class Found(val uri: Uri, val video: Boolean, val name: String, val size: Long)
@@ -124,6 +138,67 @@ class DeskPhotos(private val context: Context) {
 
   fun fileOf(id: String): File = placeOf(find(id).uri, null, null)?.canonicalFile ?: throw DeskRefusal(GONE)
 
+  /** Into the phone's bin, which Android empties of what's been in it for 30 days. False from a phone too old to have one: nothing's done. */
+  fun bin(id: String): Boolean {
+    if (!BIN) return false
+    val gone = try {
+      context.contentResolver.update(find(id).uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, 1) }, null, null)
+    } catch (_: DeskRefusal) {
+      // It's gone already.
+      return true
+    }
+    if (gone == 0) throw DeskRefusal("Your phone couldn’t delete that")
+    return true
+  }
+
+  /**
+   * Those that are the same to the byte, together, the ones that take the most space first. In each, the one to keep is first: the camera's own if it's
+   * there, or else the oldest. `stop`: nobody's waiting for it any more.
+   */
+  @Suppress("DEPRECATION")
+  fun copies(stop: () -> Boolean): JSONArray {
+    class One(val id: Long, val time: Long, val video: Boolean, val name: String, val album: String, val file: File)
+    val sizes = HashMap<Long, MutableList<One>>()
+    val columns = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED, MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.Images.ImageColumns.BUCKET_DISPLAY_NAME, MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE)
+    context.contentResolver.query(files, columns, KINDS, null, null)?.use { rows ->
+      while (rows.moveToNext()) {
+        val file = File(rows.getString(5) ?: continue)
+        val size = rows.getLong(6).takeIf { it > 0 } ?: continue
+        sizes.getOrPut(size) { ArrayList() }.add(One(rows.getLong(0), rows.getLong(1), rows.getInt(2) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO, rows.getString(3).orEmpty(), rows.getString(4) ?: "Other", file))
+      }
+    }
+    val same = ArrayList<Pair<Long, List<One>>>()
+    val alike = { some: List<One>, most: Long -> some.groupBy { digest(it.file, most, stop) }.filter { (sum, group) -> sum != null && group.size > 1 }.values }
+    for ((size, some) in sizes) {
+      if (some.size < 2) continue
+      for (maybe in alike(some, START.toLong())) for (group in alike(maybe, Long.MAX_VALUE)) same.add(size to group)
+    }
+    return JSONArray(same.sortedByDescending { (size, group) -> size * (group.size - 1) }.map { (size, group) ->
+      JSONArray(group.sortedWith(compareBy({ "/DCIM/Camera/" !in it.file.path }, { it.time }, { it.id })).map {
+        JSONObject().put("id", it.id.toString()).put("time", it.time * 1000).put("video", it.video).put("name", it.name).put("size", size).put("album", it.album)
+      })
+    })
+  }
+
+  /** Of the first `most` bytes. Null when it can't be read. */
+  private fun digest(file: File, most: Long, stop: () -> Boolean): String? = try {
+    val sum = MessageDigest.getInstance("SHA-256")
+    val bytes = ByteArray(START)
+    var left = most
+    file.inputStream().use {
+      while (left > 0) {
+        if (stop()) throw DeskRefusal("Stopped")
+        val n = it.read(bytes, 0, minOf(left, bytes.size.toLong()).toInt())
+        if (n < 0) break
+        sum.update(bytes, 0, n)
+        left -= n
+      }
+    }
+    Base64.encodeToString(sum.digest(), Base64.NO_WRAP)
+  } catch (_: java.io.IOException) {
+    null
+  }
+
   /** An album is the folder its photos are in. */
   fun folderOf(album: String): File =
     placeOf(files, "$KINDS AND ${MediaStore.Images.ImageColumns.BUCKET_ID} = ?", arrayOf(album))?.canonicalFile?.parentFile ?: throw DeskRefusal("That album is no longer on your phone")
@@ -135,38 +210,41 @@ class DeskPhotos(private val context: Context) {
     val bitmap = try {
       when {
         // Android's own small copies are never wider than about half the screen, whatever's asked for.
-        side > THUMB && Build.VERSION.SDK_INT >= 28 && !found.video -> whole(found.uri, side)
+        side > THUMB && Build.VERSION.SDK_INT >= 28 && !found.video -> whole(ImageDecoder.createSource(context.contentResolver, found.uri), side) { if (Build.VERSION.SDK_INT >= 29) small(found.uri, side) else null }
         Build.VERSION.SDK_INT >= 29 -> small(found.uri, side)
         else -> old(id.toLong(), found.video)
       }
     } catch (_: java.io.IOException) {
       null
     }
-    return jpeg(bitmap)
+    return jpeg(bitmap, side)
   }
 
   @RequiresApi(29)
   private fun small(photo: Uri, side: Int): Bitmap = context.contentResolver.loadThumbnail(photo, Size(side, side), null)
 
-  /** From the photo itself, the right way up. */
+  /** From the photo itself, the right way up. `otherwise`: for a kind it can't read, which Android may still have a small copy of. */
   @RequiresApi(28)
-  private fun whole(photo: Uri, side: Int): Bitmap? = try {
-    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, photo)) { decoder, about, _ ->
+  private fun whole(photo: ImageDecoder.Source, side: Int, otherwise: () -> Bitmap?): Bitmap? = try {
+    ImageDecoder.decodeBitmap(photo) { decoder, about, _ ->
       decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
       val scale = side.toFloat() / max(about.size.width, about.size.height)
       if (scale < 1) decoder.setTargetSize(max(1, (about.size.width * scale).toInt()), max(1, (about.size.height * scale).toInt()))
     }
-  } catch (e: java.io.IOException) {
-    // A kind it can't read, which Android may still have a small copy of.
-    if (Build.VERSION.SDK_INT >= 29) small(photo, side) else throw e
+  } catch (_: java.io.IOException) {
+    otherwise()
   }
 
   /** The same for any picture, video or song (its cover), wherever it is. */
   fun pictureOf(file: File, type: String?, size: Int): String {
-    val side = size.coerceIn(64, LARGEST).let { Size(it, it) }
+    val longest = size.coerceIn(64, LARGEST)
+    val side = Size(longest, longest)
     val bitmap = try {
       when {
         Build.VERSION.SDK_INT < 29 -> null
+        // Android would settle for the tiny one some cameras put inside a photo.
+        longest > THUMB && type?.startsWith("image/") == true ->
+          whole(ImageDecoder.createSource(file), longest) { ThumbnailUtils.createImageThumbnail(file, side, null) }
         type?.startsWith("image/") == true -> ThumbnailUtils.createImageThumbnail(file, side, null)
         type?.startsWith("video/") == true -> ThumbnailUtils.createVideoThumbnail(file, side, null)
         type?.startsWith("audio/") == true -> ThumbnailUtils.createAudioThumbnail(file, side, null)
@@ -175,14 +253,14 @@ class DeskPhotos(private val context: Context) {
     } catch (_: java.io.IOException) {
       null
     }
-    return jpeg(bitmap)
+    return jpeg(bitmap, longest)
   }
 
-  private fun jpeg(bitmap: Bitmap?): String {
+  private fun jpeg(bitmap: Bitmap?, side: Int): String {
     if (bitmap == null) throw DeskRefusal("Your phone can’t show that one")
     return try {
       val jpeg = ByteArrayOutputStream()
-      bitmap.compress(Bitmap.CompressFormat.JPEG, 80, jpeg)
+      bitmap.compress(Bitmap.CompressFormat.JPEG, if (side > THUMB) 92 else 80, jpeg)
       Base64.encodeToString(jpeg.toByteArray(), Base64.NO_WRAP)
     } finally {
       bitmap.recycle()
@@ -200,5 +278,10 @@ class DeskPhotos(private val context: Context) {
     // Android's list can be behind the file itself.
     val size = file.length.takeIf { it >= 0 } ?: found.size
     return DeskStore.Source(found.name, size, file.createInputStream())
+  }
+
+  companion object {
+    /** Whether this phone has a bin for photos. */
+    val BIN = Build.VERSION.SDK_INT >= 30
   }
 }

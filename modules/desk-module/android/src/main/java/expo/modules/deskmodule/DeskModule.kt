@@ -11,6 +11,7 @@ import org.json.JSONObject
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
@@ -25,9 +26,12 @@ private const val EVENT_MOVING = "onMoving"
 private const val IDLE_MINUTES = 10L
 
 /**
- * LeafDesk on the phone: the ways in, and which computers may use them. WiFi is off unless you turn it on, and off again by
- * itself when idle or when the WiFi goes. Bluetooth and cable have switches of their own, and stay as you left them. Files and photos are dealt with here (DeskShare); what any other message means
- * is up to JS (src/desk).
+ * LeafDesk on the phone: the ways in, and which computers may use them. Once a computer is paired it can use all three, and picks the best
+ * there is: cable, then WiFi, then Bluetooth. Each has a switch, for you to stop it.
+ *
+ * WiFi is the one others could knock at, so it isn't left open: it opens when you say, or by itself once a paired computer has proved it's
+ * near by Bluetooth or cable, and closes when idle or when the WiFi goes. Files and photos are dealt with here (DeskShare); what any other
+ * message means is up to JS (src/desk).
  */
 class DeskModule : Module() {
   private val context: Context
@@ -54,7 +58,7 @@ class DeskModule : Module() {
   }
   private val nearby by nearbyMade
 
-  private val cable = DeskCable(callers) { vault.cable && vault.computers.isNotEmpty() }
+  private val cable = DeskCable(callers, { vault.cable && vault.computers.isNotEmpty() }, { callers.code != null })
 
   /** Computers on Bluetooth that asked for WiFi. */
   private val wantWifi = ConcurrentHashMap.newKeySet<String>()
@@ -93,6 +97,7 @@ class DeskModule : Module() {
       if (nearbyMade.isInitialized()) nearby.shutDown()
       cable.stop()
       worker.execute {
+        network.unwatch()
         stop(null)
         callers.shutDown()
       }
@@ -102,9 +107,22 @@ class DeskModule : Module() {
     Function("status") { status() }
 
     /** Turns the server on. How it went arrives as a status. */
-    Function("start") { worker.execute { start(null) } }
+    Function("start") {
+      worker.execute {
+        vault.wifi = true
+        start()
+        lookForWifi()
+      }
+    }
 
-    Function("stop") { worker.execute { stop(null) } }
+    /** Turns it off, and it stays off until you turn it on. */
+    Function("stop") {
+      worker.execute {
+        vault.wifi = false
+        stop(null)
+        lookForWifi()
+      }
+    }
 
     /** Whether paired computers may call over Bluetooth. Remembered. */
     Function("setNearby") { on: Boolean ->
@@ -130,7 +148,7 @@ class DeskModule : Module() {
     /** Leaf has started, or something may have changed: picks Bluetooth up again if it's on. */
     Function("checkNearby") { nearby.refresh() }
 
-    /** Turns the server on and lets in the computer with this code, once. False when the code isn't one. */
+    /** Lets in the computer with this code, once, over WiFi or by cable. False when the code isn't one. */
     Function("pair") { key: String, secret: String, may: List<String> ->
       val computer = try {
         Base64.decode(key, Base64.URL_SAFE)
@@ -141,7 +159,12 @@ class DeskModule : Module() {
         false
       } else {
         pairMay = may
-        worker.execute { start(DeskCode(computer, secret)) }
+        worker.execute {
+          vault.wifi = true
+          callers.code = DeskCode(computer, secret)
+          cable.refresh()
+          start()
+        }
         true
       }
     }
@@ -150,6 +173,7 @@ class DeskModule : Module() {
     Function("cancelPairing") {
       worker.execute {
         callers.code = null
+        cable.refresh()
         tell()
       }
     }
@@ -197,6 +221,15 @@ class DeskModule : Module() {
       }
     }
 
+    /** The newest screenshot taken since then (milliseconds), if Leaf may see photos. */
+    AsyncFunction("screenshot") { since: Double ->
+      try {
+        DeskPhotos(context).screenshot(since.toLong())
+      } catch (_: SecurityException) {
+        null
+      }
+    }
+
     /** Whether to say how the phone is doing (battery and so on), as events. */
     Function("watchPhone") { on: Boolean -> phone.watch(on).let { } }
 
@@ -213,6 +246,7 @@ class DeskModule : Module() {
       "address" to address,
       "pairing" to (callers.code != null),
       "problem" to problem,
+      "wifi" to vault.wifi,
       "nearby" to vault.nearby,
       "nearbyProblem" to if (nearbyMade.isInitialized()) nearby.problem else null,
       "cable" to vault.cable,
@@ -224,6 +258,7 @@ class DeskModule : Module() {
           "may" to it.may,
           "connected" to callers.isConnected(it.key),
           "fast" to callers.isFast(it.key),
+          "way" to callers.wayOf(it.key)?.name?.lowercase(),
           "wantsWifi" to (it.id in wantWifi),
           "files" to gate.of(it.id).text,
         )
@@ -236,16 +271,39 @@ class DeskModule : Module() {
   private fun phoneName(): String =
     Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
-  private fun start(code: DeskCode?) {
+  /** From Android's own threads and the wires', which may still have something to say as Leaf closes. */
+  private fun later(work: () -> Unit) {
+    try {
+      worker.execute(work)
+    } catch (_: RejectedExecutionException) {
+      // Closed.
+    }
+  }
+
+  /** A paired computer is near, so the WiFi opens for it if it may. Nobody asked, so there's nobody to tell if it can't. */
+  private fun startItself() {
+    if (server != null || !vault.wifi) return
+    start()
+    if (server == null && callers.code == null) {
+      problem = null
+      tell()
+    }
+  }
+
+  /** While a computer makes do with Bluetooth, any WiFi the phone is on or joins is worth a try. */
+  private fun lookForWifi() {
+    if (vault.wifi && vault.computers.any { callers.isOn(it.key, DeskWay.BLUETOOTH) }) network.watch { later(::startItself) } else network.unwatch()
+  }
+
+  private fun start() {
     problem = null
-    if (code != null) callers.code = code
     server?.let {
       waitIdle()
       return tell()
     }
-    val here = network.join { worker.execute { stop("wifi") } } ?: return stop("wifi")
+    val here = network.join { later { stop(if (callers.code != null) "wifi" else null) } } ?: return stop("wifi")
     val made = try {
-      DeskServer(InetSocketAddress(here, 0), callers, ::listening) { worker.execute { stop("failed") } }
+      DeskServer(InetSocketAddress(here, 0), callers, ::listening) { later { stop("failed") } }
     } catch (_: Exception) {
       return stop("failed")
     }
@@ -261,7 +319,11 @@ class DeskModule : Module() {
     val ending = server
     server = null
     address = null
-    callers.code = null
+    // Without WiFi, the computer that's being paired can still come by cable.
+    if (why == null) {
+      callers.code = null
+      cable.refresh()
+    }
     wantWifi.clear()
     problem = why
     gate.clear()
@@ -274,7 +336,7 @@ class DeskModule : Module() {
     idle?.cancel(false)
     idle = worker.schedule({
       val on = server
-      if (on != null) if (vault.computers.any { callers.isOn(it.key, DeskWay.WIFI) }) waitIdle() else stop(null)
+      if (on != null) if (callers.code != null || vault.computers.any { callers.isFast(it.key) }) waitIdle() else stop(null)
     }, IDLE_MINUTES, TimeUnit.MINUTES)
   }
 
@@ -299,13 +361,14 @@ class DeskModule : Module() {
   private inner class Owner : DeskCallers.Owner {
     override fun knows(computer: ByteArray) = vault.computers.any { it.key.contentEquals(computer) }
 
-    override fun paired(computer: ByteArray, name: String) {
+    override fun paired(computer: ByteArray, name: String, way: DeskWay) {
+      if (way == DeskWay.CABLE) vault.cable = true
       vault.put(PairedComputer(computer, name, pairMay))
       nearby.refresh()
       cable.refresh()
     }
 
-    override fun connected(computer: ByteArray) {
+    override fun connected(computer: ByteArray, way: DeskWay) {
       find(computer)?.let {
         share(it)
         if (callers.isFast(computer)) wantWifi.remove(it.id)
@@ -313,11 +376,15 @@ class DeskModule : Module() {
       sayNearby(computer)
       sayWhere(computer)
       tell()
+      later(::lookForWifi)
     }
 
-    override fun disconnected(computer: ByteArray) {
+    override fun disconnected(computer: ByteArray, way: DeskWay) {
       shares.remove(PairedComputer.idOf(computer))?.close()
-      worker.execute {
+      later {
+        lookForWifi()
+        // Unplugged, it's most likely still here.
+        if (way == DeskWay.CABLE && find(computer) != null) startItself()
         if (server != null) waitIdle()
         // With nobody on a cable either, what you allowed for now is over.
         else if (vault.computers.none { callers.isFast(it.key) }) gate.clear()
@@ -332,8 +399,13 @@ class DeskModule : Module() {
         callers.hangUp(computer)
         return forgotten(from.id)
       }
-      if (message.optString("t") == "wifi") return worker.execute {
-        if (address == null) wantWifi += from.id else sayWhere(computer)
+      if (message.optString("t") == "wifi") return later {
+        when {
+          address != null -> sayWhere(computer)
+          vault.wifi -> startItself()
+          // You switched it off, so it's yours to say.
+          else -> wantWifi += from.id
+        }
         tell()
       }
       if (shares[from.id]?.heard(message) == true) return
@@ -346,8 +418,8 @@ class DeskModule : Module() {
 
   }
 
-  private fun listening(port: Int) = worker.execute {
-    val on = server ?: return@execute
+  private fun listening(port: Int) = later {
+    val on = server ?: return@later
     address = "${on.address.address.hostAddress}:$port"
     network.announce(port)
     wantWifi.clear()
@@ -363,6 +435,7 @@ class DeskModule : Module() {
     nearby.refresh()
     cable.refresh()
     tell()
+    later(::lookForWifi)
   }
 
   /** So a computer only listens for phones that may be there to hear. */

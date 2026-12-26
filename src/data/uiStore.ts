@@ -86,6 +86,8 @@ interface UiState {
   closeAnimation: boolean;
   /** Pinned cards as slimmer strips: shorter, smaller text, one line. */
   slimPinned: boolean;
+  /** A new screenshot is offered in LeafDesk's At a Glance, to copy. */
+  offerScreenshots: boolean;
   /** The cards menu at the bottom of Root lists cards as their pinned strips (live info) instead of plain names. */
   jumpPinnedLook: boolean;
   /** Root cards with less padding and a smaller title. */
@@ -162,6 +164,7 @@ interface UiState {
   setSearchHiddenShortcuts: (searchHiddenShortcuts: boolean) => void;
   setCloseAnimation: (closeAnimation: boolean) => void;
   setSlimPinned: (slimPinned: boolean) => void;
+  setOfferScreenshots: (offerScreenshots: boolean) => void;
   setJumpPinnedLook: (jumpPinnedLook: boolean) => void;
   setCompactCards: (compactCards: boolean) => void;
   setCheekyEmpty: (cheekyEmpty: boolean) => void;
@@ -234,6 +237,7 @@ export const useUiStore = create<UiState>()(
       // Off by default: with gesture navigation Android always plays its own close, and both at once fight.
       closeAnimation: false,
       slimPinned: false,
+      offerScreenshots: true,
       jumpPinnedLook: true,
       compactCards: false,
       cheekyEmpty: false,
@@ -291,6 +295,7 @@ export const useUiStore = create<UiState>()(
       setSearchHiddenShortcuts: (searchHiddenShortcuts) => set({ searchHiddenShortcuts }),
       setCloseAnimation: (closeAnimation) => set({ closeAnimation }),
       setSlimPinned: (slimPinned) => set({ slimPinned }),
+      setOfferScreenshots: (offerScreenshots) => set({ offerScreenshots }),
       setJumpPinnedLook: (jumpPinnedLook) => set({ jumpPinnedLook }),
       setCompactCards: (compactCards) => set({ compactCards }),
       setCheekyEmpty: (cheekyEmpty) => set({ cheekyEmpty }),
@@ -363,6 +368,7 @@ export const useUiStore = create<UiState>()(
         searchHiddenShortcuts: state.searchHiddenShortcuts,
         closeAnimation: state.closeAnimation,
         slimPinned: state.slimPinned,
+        offerScreenshots: state.offerScreenshots,
         jumpPinnedLook: state.jumpPinnedLook,
         compactCards: state.compactCards,
         cheekyEmpty: state.cheekyEmpty,

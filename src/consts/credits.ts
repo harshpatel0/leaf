@@ -76,6 +76,8 @@ export const CREDITS: { title: string; items: Credit[] }[] = [
       { title: 'Source Serif 4', by: 'The Source Serif 4 Project Authors', url: 'https://github.com/adobe-fonts/source-serif', licence: OFL },
       { title: 'Fira Code', by: 'The Fira Code Project Authors', url: 'https://github.com/tonsky/FiraCode', licence: OFL },
       { title: 'Cascadia Code', by: 'Microsoft', url: 'https://github.com/microsoft/cascadia-code', licence: OFL },
+      { title: 'Roboto', by: 'The Roboto Project Authors', url: 'https://github.com/googlefonts/roboto-3-classic', licence: OFL },
+      { title: 'Roboto Mono', by: 'The Roboto Mono Project Authors', url: 'https://github.com/googlefonts/robotomono', licence: OFL },
       { title: 'Comic Neue', by: 'The Comic Neue Project Authors', url: 'https://github.com/crozynski/comicneue', licence: OFL },
     ],
   },

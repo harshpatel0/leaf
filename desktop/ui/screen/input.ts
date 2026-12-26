@@ -20,11 +20,20 @@ const overtakes = (now: ScreenInput, last: ScreenInput | undefined) =>
   (now.do === 'touch' && now.press === 'move' && last?.do === 'touch' && last.press === 'move' && last.finger === now.finger) ||
   (now.do === 'mouse' && now.press === 'move' && last?.do === 'mouse' && last.press === 'move' && last.buttons === now.buttons);
 
+const backs = new Set<() => void>();
+
+/** Hears each time Back is pressed, whichever way. */
+export function onBack(heard: () => void): () => void {
+  backs.add(heard);
+  return () => void backs.delete(heard);
+}
+
 /** One lot at a time, in order. Where the mouse went meanwhile only matters for its last place. */
 export function send(...inputs: ScreenInput[]): void {
   for (const input of inputs) {
     if (overtakes(input, waiting.at(-1))) waiting.pop();
     waiting.push(input);
+    if (input.do === 'back' && input.press === 'up') for (const heard of backs) heard();
   }
   void flush();
 }

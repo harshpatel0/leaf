@@ -27,6 +27,9 @@ export const connected = ({ phones, phone }: Link = useLink.getState()): boolean
 /** Connected in a way that's up to photos, files and videos. */
 export const fast = ({ phones, phone }: Link = useLink.getState()): boolean => phones.some((p) => p.id === phone && p.connected && p.fast);
 
+/** How it's connected; null when it isn't. */
+export const way = ({ phones, phone }: Link = useLink.getState()): Phone['way'] => phones.find((p) => p.id === phone)?.way ?? null;
+
 export const may = (what: DeskPermission): boolean => useLink.getState().may.includes(what);
 
 export const tell = (notice: string): void => useLink.setState({ notice });

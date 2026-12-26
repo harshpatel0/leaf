@@ -1,11 +1,12 @@
 import { ActivityAction, startActivityAsync } from 'expo-intent-launcher';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { Monitor, X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { X } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BOTTOM_BAR_SPACE } from '@/consts/layout';
+import { useUiStore } from '@/data/uiStore';
 import { useDeskStore } from '@/desk/store';
 import { DESK_PROBLEM } from '@/desk/turnOn';
 import { useColors } from '@/hooks/useColors';
@@ -20,19 +21,22 @@ import { BlurOverlay, PressableSurface, Surface } from '@/ui/Surface';
 
 const NEARBY_PROBLEM = {
   off: 'Your phone’s Bluetooth is off.',
-  permission: 'Android calls this “Nearby devices”, and Leaf isn’t allowed to use it yet. Turn this off and on again, or allow it in Android’s settings for Leaf.',
+  permission: 'Leaf needs your OK to use Bluetooth. Android calls it “Nearby devices”.',
   failed: 'Bluetooth didn’t start. Turn this off and on again.',
 } as const;
 
+const WAY = { cable: 'Connected by cable', wifi: 'Connected over WiFi', bluetooth: 'Connected over Bluetooth' } as const;
+
 /**
- * LeafDesk: turn it on for a while, pair a computer, and see or end the pairings. LeafDesk's QR code (leaf://desk?…) opens
+ * LeafDesk: pair a computer, choose how paired ones may connect, and see or end the pairings. LeafDesk's QR code (leaf://desk?…) opens
  * this, and pairing is only possible from here. Any web page could hold such a link, so nothing happens until you say so.
  */
 export default function DeskScreen() {
   const colors = useColors();
   const fonts = useFontFamily();
   const params = useLocalSearchParams<{ v?: string; k?: string; s?: string }>();
-  const { on, address, pairing, problem, nearby, nearbyProblem, cable, cableFailed, computers } = useDeskStore();
+  const { on, address, pairing, problem, wifi, nearby, nearbyProblem, cable, cableFailed, computers } = useDeskStore();
+  const offerScreenshots = useUiStore((state) => state.offerScreenshots);
   const [may, setMay] = useState<DeskPermission[]>(['edit', 'keys']);
   const [access, setAccess] = useState(true);
   const [fileAccess, setFileAccess] = useState(hasAllFilesAccess);
@@ -43,6 +47,12 @@ export default function DeskScreen() {
   const focused = useIsFocused();
   const { width } = useWindowDimensions();
   const faint = { fontFamily: fonts.regular, color: colors.textMuted };
+
+  // The question about it is at the top, and this screen may have been open already.
+  const list = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (params.s) list.current?.scrollTo({ y: 0, animated: false });
+  }, [params.s]);
 
   // Leaving this screen ends pairing, so a computer can't slip in later.
   useEffect(() => cancelDeskPairing, []);
@@ -61,9 +71,13 @@ export default function DeskScreen() {
   };
 
   const pair = ({ key, secret }: { key: string; secret: string }) => {
-    setBadCode(!pairDesk(key, secret, may));
+    const good = pairDesk(key, secret, may);
+    setBadCode(!good);
     setUsedCode(secret);
+    // Asked now, so Bluetooth is there when the WiFi isn't. Pairing carries on meanwhile, and works whatever you answer.
+    if (good && nearby) void askDeskNearby().then(checkDeskNearby);
   };
+  const nobody = !computers.some((computer) => computer.connected);
 
   const confirmUnpair = (computer: DeskComputer) =>
     Alert.alert(`Unpair ${computer.name}?`, 'It can’t connect again until you pair it again. Nothing on your phone changes.', [
@@ -100,7 +114,7 @@ export default function DeskScreen() {
         </PressableSurface>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView ref={list} contentContainerStyle={styles.content}>
         {/* What it is, until there's a computer paired and you know. */}
         {computers.length === 0 && !scanned ? (
           <>
@@ -115,7 +129,7 @@ export default function DeskScreen() {
             <Text style={[styles.heading, { fontFamily: fonts.bold, color: colors.text }]}>Pair this computer?</Text>
             <Text style={[styles.body, faint]}>
               {scanned.version === '1'
-                ? 'It will see the cards on Root, notes included, whenever LeafDesk is on. Only go on if you just scanned this code from LeafDesk on your own computer, and not in a public place.'
+                ? 'It will see the cards on Root, notes included, whenever it’s connected, and connects by itself from now on. Only go on if you just scanned this code from LeafDesk on your own computer, and not in a public place.'
                 : 'That code is from a newer LeafDesk. Update Leaf first.'}
             </Text>
             {scanned.version === '1' ? <Permissions may={may} onChange={setMay} /> : null}
@@ -126,52 +140,72 @@ export default function DeskScreen() {
           </Surface>
         ) : null}
 
-        <Surface material="inset" radius={20} style={styles.panel}>
-          <View style={styles.computer}>
-            <Monitor size={20} color={on ? colors.accentText : colors.textMuted} />
-            <Text style={[styles.heading, styles.fill, { fontFamily: fonts.bold, color: colors.text }]}>
-              {pairing ? 'Looking for your computer…' : on ? 'WiFi connection is on' : 'WiFi connection is off'}
+        {pairing ? (
+          <Surface material="inset" radius={20} style={styles.panel}>
+            <Text style={[styles.heading, { fontFamily: fonts.bold, color: colors.text }]}>Looking for your computer…</Text>
+            <Text style={[styles.body, faint]}>
+              {on
+                ? `Your phone and computer need to be on the same WiFi, or joined by a USB cable with USB debugging on. If LeafDesk can’t find your phone, type ${address} there.`
+                : 'Your phone isn’t on WiFi. Join the same one as your computer and scan again, or plug your phone in with a USB cable, with USB debugging on in Android’s developer options.'}
             </Text>
-          </View>
-          <Text style={[styles.body, faint]}>
-            {on
-              ? `Your paired computers can connect on this WiFi. It turns off after 10 minutes with none connected. If LeafDesk can’t find your phone, type ${address} there.`
-              : 'Turn it on to use your cards, photos and files on a paired computer on the same WiFi. Nothing listens on WiFi while it’s off.'}
-          </Text>
-          <View style={styles.buttons}>{on ? button('Turn off', stopDesk, false) : button('Turn on', startDesk, computers.length > 0)}</View>
-        </Surface>
-        {problem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{DESK_PROBLEM[problem]}</Text> : null}
+            <View style={styles.buttons}>{button('Cancel', cancelDeskPairing, false)}</View>
+          </Surface>
+        ) : null}
+        {problem && !pairing ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{DESK_PROBLEM[problem]}</Text> : null}
         {badCode ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>That isn’t a LeafDesk code.</Text> : null}
 
         {computers.length > 0 ? (
           <Surface material="inset" radius={20} style={styles.panel}>
-            <Row
-              variant="toggle"
-              label="Bluetooth"
-              description="Paired computers nearby can connect by themselves, without WiFi. Cards, notifications and copied text work. Photos and files need WiFi"
-              value={nearby}
-              onValueChange={(yes) => void switchNearby(yes)}
-            />
-            {nearby && nearbyProblem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{NEARBY_PROBLEM[nearbyProblem]}</Text> : null}
+            <Text style={[styles.heading, { fontFamily: fonts.bold, color: colors.text }]}>How it connects</Text>
+            <Text style={[styles.body, faint]}>By itself, the best way it can: cable first, then WiFi, then Bluetooth.</Text>
             <Row
               variant="toggle"
               label="Cable"
-              description="Paired computers can connect by USB cable, without WiFi, for photos and files too. Turn on USB debugging in Android’s developer options, and Connect by cable in LeafDesk’s settings"
+              description="The fastest. Needs USB debugging, in Android’s developer options"
               value={cable}
               onValueChange={setDeskCable}
             />
             {cable && cableFailed ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>That didn’t start. Turn it off and on again.</Text> : null}
+            <Row
+              variant="toggle"
+              label="WiFi"
+              description={on ? `On now. If LeafDesk can’t find your phone, type ${address} there` : 'Turns on when a paired computer is nearby, and off again when it’s not used'}
+              value={wifi}
+              onValueChange={(yes) => (yes ? startDesk() : stopDesk())}
+            />
+            {wifi && !on && nobody ? <View style={styles.buttons}>{button('Connect over WiFi now', startDesk, false)}</View> : null}
+            <Row
+              variant="toggle"
+              label="Bluetooth"
+              description="For when there’s no WiFi, and to notice your computer. Cards, notifications and copied text work. Photos and files don’t"
+              value={nearby}
+              onValueChange={(yes) => void switchNearby(yes)}
+            />
+            {nearby && nearbyProblem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{NEARBY_PROBLEM[nearbyProblem]}</Text> : null}
+            {nearby && nearbyProblem === 'permission' ? <View style={styles.buttons}>{button('Allow', () => void switchNearby(true), true)}</View> : null}
+          </Surface>
+        ) : null}
+
+        {computers.some(({ may }) => may.includes('photos')) ? (
+          <Surface material="inset" radius={20} style={styles.panel}>
+            <Row
+              variant="toggle"
+              label="Offer screenshots"
+              description="Take one, and At a Glance in LeafDesk offers to copy it, for ten minutes"
+              value={offerScreenshots}
+              onValueChange={useUiStore.getState().setOfferScreenshots}
+            />
           </Surface>
         ) : null}
 
         {computers.map((computer) => (
           <Surface key={computer.id} material="inset" radius={20} style={styles.panel}>
             <Text style={[styles.heading, { fontFamily: fonts.bold, color: colors.text }]}>{computer.name}</Text>
-            <Text style={[styles.body, faint]}>{!computer.connected ? 'Not connected' : computer.fast ? 'Connected' : 'Connected over Bluetooth'}</Text>
+            <Text style={[styles.body, faint]}>{computer.way ? WAY[computer.way] : 'Not connected'}</Text>
             {computer.wantsWifi ? (
               <>
-                <Text style={[styles.body, { fontFamily: fonts.medium, color: colors.text }]}>It wants to use WiFi, for photos and files. Not in a public place.</Text>
-                <View style={styles.buttons}>{button('Turn on WiFi connection', startDesk, true)}</View>
+                <Text style={[styles.body, { fontFamily: fonts.medium, color: colors.text }]}>It wants to use WiFi, for photos and files. You’ve switched that off.</Text>
+                <View style={styles.buttons}>{button('Turn on WiFi', startDesk, true)}</View>
               </>
             ) : null}
             <Permissions may={computer.may} onChange={(next) => setDeskMay(computer.id, next)} />
@@ -196,7 +230,7 @@ export default function DeskScreen() {
                   <Row
                     variant="toggle"
                     label={`Using your ${fileWords(computer)}`}
-                    description="Until LeafDesk turns off"
+                    description="Until it disconnects"
                     value={computer.files === 'yes'}
                     onValueChange={(yes) => allowDeskFiles(computer.id, yes ? 'yes' : 'no')}
                   />
@@ -204,7 +238,7 @@ export default function DeskScreen() {
                 <Row
                   variant="toggle"
                   label={`Always allow your ${fileWords(computer)}`}
-                  description="Your phone won’t ask again, so anyone using this computer can open them while LeafDesk is on"
+                  description="Your phone won’t ask again, so anyone using this computer can open them while it’s connected"
                   value={computer.files === 'always'}
                   onValueChange={(always) => allowDeskFiles(computer.id, always ? 'always' : 'no')}
                 />
@@ -222,7 +256,7 @@ export default function DeskScreen() {
   );
 }
 
-const usesFiles = ({ may }: DeskComputer) => may.includes('photos') || may.includes('files');
+const usesFiles = ({ may }: Pick<DeskComputer, 'may'>) => may.includes('photos') || may.includes('files');
 
 const fileWords = ({ may }: DeskComputer) => (may.includes('files') ? (may.includes('photos') ? 'photos and files' : 'files') : 'photos');
 
@@ -233,19 +267,18 @@ const PERMISSIONS: { id: DeskPermission; label: string; description: string }[] 
   { id: 'keys', label: 'Keys for services', description: 'Popcorn, Traffic and others use your keys from Connections. They’re kept in the computer’s own password store' },
   { id: 'photos', label: 'Photos', description: 'See and copy them. Your phone asks you each time, unless you always allow it' },
   { id: 'files', label: 'Files', description: 'Look through them, copy them and add more. Your phone asks for this too' },
-  { id: 'organise', label: 'Change files', description: 'Rename, move, copy and delete them, and make folders. What’s deleted can’t be brought back' },
+  { id: 'organise', label: 'Change files', description: 'Rename, move, copy and delete them, and make folders. Deleted photos go to your phone’s bin, where it has one. Other files can’t be brought back' },
 ];
 
 function Permissions({ may, onChange }: { may: DeskPermission[]; onChange: (may: DeskPermission[]) => void }) {
-  // Nothing to change without files.
-  return PERMISSIONS.filter(({ id }) => id !== 'organise' || may.includes('files')).map(({ id, label, description }) => (
+  // Nothing to change without either.
+  return PERMISSIONS.filter(({ id }) => id !== 'organise' || usesFiles({ may })).map(({ id, label, description }) => (
     <Row key={id} variant="toggle" label={label} description={description} value={may.includes(id)} onValueChange={(on) => onChange(on ? [...may, id] : may.filter((p) => p !== id))} />
   ));
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  fill: { flex: 1 },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14 },
   title: { fontSize: 28 },
   close: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
@@ -253,7 +286,6 @@ const styles = StyleSheet.create({
   clip: { marginHorizontal: -16 },
   lead: { fontSize: 18, lineHeight: 24 },
   panel: { padding: 18, gap: 12 },
-  computer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   heading: { fontSize: 18 },
   body: { fontSize: 14, lineHeight: 20 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

@@ -13,6 +13,10 @@ import kotlin.math.max
 /** Sent as it is up to this size. Anything bigger is made smaller first. */
 private const val SMALL = 400 * 1024L
 private const val LONGEST_SIDE = 1920
+
+/** For a computer that asks for a larger one, to fill its screen. As it is up to this size, too. */
+private const val LARGEST_SIDE = 4096
+private const val LARGE = 8 * 1024 * 1024L
 private const val GONE = "That picture is no longer on your phone"
 
 /**
@@ -22,23 +26,26 @@ private const val GONE = "That picture is no longer on your phone"
 class DeskPictures(context: Context) {
   private val folders = listOf(context.filesDir, context.cacheDir).map { it.canonicalPath + File.separator }
 
-  fun read(address: String): JSONObject {
+  /** `size`: no longer than this each way. 0 for the usual. */
+  fun read(address: String, size: Int): JSONObject {
     val uri = Uri.parse(address)
     val file = uri.path?.takeIf { uri.scheme == "file" }?.let { File(it).canonicalFile } ?: throw DeskRefusal(GONE)
     if (folders.none { file.path.startsWith(it) } || !file.isFile) throw DeskRefusal(GONE)
     val about = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, about)
     val type = about.outMimeType ?: throw DeskRefusal(GONE)
-    if (file.length() <= SMALL) return JSONObject().put("type", type).put("data", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
-    return smaller(file, max(about.outWidth, about.outHeight))
+    val longest = if (size > 0) size.coerceIn(64, LARGEST_SIDE) else LONGEST_SIDE
+    val side = max(about.outWidth, about.outHeight)
+    if (file.length() <= SMALL || (longest > LONGEST_SIDE && side <= longest && file.length() <= LARGE)) return JSONObject().put("type", type).put("data", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+    return smaller(file, side, longest)
   }
 
-  private fun smaller(file: File, side: Int): JSONObject {
+  private fun smaller(file: File, side: Int, longest: Int): JSONObject {
     // Read at a half, a quarter…, then to size: a wallpaper can be larger than there's memory for.
     var step = 1
-    while (side / (step * 2) >= LONGEST_SIDE) step *= 2
+    while (side / (step * 2) >= longest) step *= 2
     val read = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = step }) ?: throw DeskRefusal(GONE)
-    val scale = LONGEST_SIDE.toFloat() / max(read.width, read.height)
+    val scale = longest.toFloat() / max(read.width, read.height)
     val fit = if (scale < 1) Bitmap.createScaledBitmap(read, max(1, (read.width * scale).toInt()), max(1, (read.height * scale).toInt()), true) else read
     return try {
       val clear = fit.hasAlpha()

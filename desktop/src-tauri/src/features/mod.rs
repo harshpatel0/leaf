@@ -5,6 +5,7 @@ pub mod cable;
 pub mod copies;
 pub mod files;
 pub mod guard;
+pub mod notes;
 pub mod notify;
 pub mod phones;
 pub mod screen;

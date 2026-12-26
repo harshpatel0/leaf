@@ -5,6 +5,7 @@ import { pickedPlain, textOf } from '@/glance/sources';
 import {
   dismissNotification,
   getActiveNotifications,
+  getAppFace,
   getMessageNotifications,
   invokeNotificationAction,
   replyToNotification,
@@ -23,18 +24,21 @@ export async function deskNotifications(): Promise<DeskNotification[]> {
   const chatFor = new Map(chats.map((chat) => [chat.key, chat]));
   // A bundle's summary ("3 new emails") only repeats its children.
   const hasChild = new Set(active.filter((n) => !n.isGroupSummary).map((n) => n.packageName));
-  return active
-    .filter((n) => pickedPlain(n) && !(n.isGroupSummary && hasChild.has(n.packageName)))
+  const shown = active.filter((n) => pickedPlain(n) && !(n.isGroupSummary && hasChild.has(n.packageName)));
+  const others = [...new Set(shown.map((n) => n.packageName))].filter((name) => !apps.has(name));
+  const faces = new Map(await Promise.all(others.map(async (name) => [name, await getAppFace(name)] as const)));
+  return shown
     .map((n): DeskNotification => {
       const chat = chatFor.get(n.key);
       const app = apps.get(n.packageName);
+      const face = faces.get(n.packageName);
       return {
         key: n.key,
-        app: chat?.appLabel ?? app?.label ?? n.packageName,
+        app: chat?.appLabel ?? app?.label ?? face?.label ?? n.packageName,
         title: chat?.title ?? n.title ?? '',
         text: textOf(n) ?? '',
         time: n.postTime,
-        icon: app && onDisk(iconOf(app)),
+        icon: onDisk(app ? iconOf(app) : face?.iconUri),
         picture: onDisk(chat?.iconUri),
         messages: chat?.messages.slice(-MESSAGES).map(({ sender, text, time }) => ({ sender, text: text ?? 'Photo or file', time })),
         canReply: chat?.canReply ?? false,

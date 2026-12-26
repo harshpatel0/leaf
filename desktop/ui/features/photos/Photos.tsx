@@ -1,4 +1,4 @@
-import { Download, Eye, RefreshCw } from 'lucide-react-native';
+import { CopyCheck, Eye, RefreshCw, Trash2, X } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
@@ -20,17 +20,27 @@ import { FreeSpace } from '../status';
 import { dropOn, useDrag } from '../transfers/drag';
 import { waysToTake } from '../transfers/take';
 
-import { viewed } from './show';
-import { Thumb } from './Thumb';
+import { Duplicates } from './Duplicates';
+import { called, viewed } from './show';
+import { Thumb, useThumbKeys } from './Thumb';
 
-import { addToAlbum, more, openAlbum, refresh, usePhotos } from './store';
+import { addToAlbum, closeCopies, findCopies, more, openAlbum, refresh, removePhotos, usePhotos } from './store';
 
 const WIDE = 820;
 
 export function Photos() {
-  const { list, albums, album, before, loading, problem } = usePhotos();
+  const { list, albums, album, before, loading, problem, bin, copies } = usePhotos();
   const [open, setOpen] = useState<string | null>(null);
   const { width } = useWindowDimensions();
+  // A Leaf that can't delete photos says nothing of a bin.
+  const canRemove = bin !== undefined;
+  /** With the viewer open, the next one takes its place. */
+  const remove = (id: string) => {
+    const i = list?.findIndex((p) => p.id === id) ?? -1;
+    if (!list || i < 0) return;
+    removePhotos([id], called(list[i]), () => setOpen((now) => (now === id ? ((list[i + 1] ?? list[i - 1])?.id ?? null) : now)));
+  };
+  useThumbKeys(open === null && !copies, canRemove ? remove : undefined);
   useEffect(() => {
     if (!usePhotos.getState().list) void refresh();
   }, []);
@@ -57,13 +67,20 @@ export function Photos() {
       <Plate style={styles.fill}>
         <View style={styles.top}>
           <View style={styles.fill}>
-            <Title>{name}</Title>
+            <Title>{copies ? 'Duplicates' : name}</Title>
           </View>
           <FreeSpace />
-          <IconButton Icon={RefreshCw} label="Refresh" onPress={() => void refresh()} />
+          {copies ? (
+            <IconButton Icon={X} label="Back to photos" hinted onPress={closeCopies} />
+          ) : (
+            <>
+              {canRemove ? <IconButton Icon={CopyCheck} label="Find duplicates" hinted onPress={() => void findCopies()} /> : null}
+              <IconButton Icon={RefreshCw} label="Refresh" onPress={() => void refresh()} />
+            </>
+          )}
         </View>
-        <Slide short id={album ?? ''} at={albums.findIndex((a) => a.id === album)}>
-          <ScrollView contentContainerStyle={styles.list}>
+        <Slide short id={copies ? 'copies' : `album ${album ?? ''}`} at={copies ? null : albums.findIndex((a) => a.id === album)}>
+          {copies ? <Duplicates copies={copies} /> : <ScrollView contentContainerStyle={styles.list}>
             {months.map(({ month, photos }) => (
               <View key={month} style={styles.month}>
                 <Faint>{month}</Faint>
@@ -79,6 +96,7 @@ export function Photos() {
                         openMenu(event, [
                           { label: 'Open', Icon: Eye, onPress: () => setOpen(p.id) },
                           ...waysToTake([{ photo: p.id }]),
+                          ...(canRemove ? [{ label: 'Delete', Icon: Trash2, onPress: () => remove(p.id) }] : []),
                         ])
                       }
                     />
@@ -90,7 +108,7 @@ export function Photos() {
             {problem ? <Trouble message={problem} onRetry={() => void (list ? more() : refresh())} /> : null}
             {loading ? <Faint>Loading…</Faint> : null}
             {before && !loading && !problem ? <Endless key={before} onNear={() => void more()} /> : null}
-          </ScrollView>
+          </ScrollView>}
         </Slide>
       </Plate>
       {list && at >= 0 ? (
@@ -108,6 +126,7 @@ export function Photos() {
                 : undefined
             }
             actions={waysToTake([{ photo: list[at].id }])}
+            onRemove={canRemove ? () => remove(list[at].id) : undefined}
             onClose={() => setOpen(null)}
           />
         </Portal>

@@ -1,18 +1,19 @@
-import { ChevronLeft, ChevronRight, X, type LucideIcon } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Trash2, X, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, unstable_createElement as element, View } from 'react-native-web';
 
 import type { DeskFileRef } from '@/desk/format';
 import { useFontFamily } from '@/hooks/useFontFamily';
 
+import { take } from '../features/transfers/take';
 import { host } from '../link/host';
 import { useLink } from '../link/link';
 import { nameOfRef } from '../link/stills';
 
 import type { FileKind } from './kinds';
-import { useKeys } from './mouse';
+import { isCopy, useKeys } from './mouse';
 import { Moving } from './Moving';
-import { useStill } from './Still';
+import { useStill, useWhole } from './Still';
 
 export interface Viewed {
   what: DeskFileRef;
@@ -28,18 +29,25 @@ interface Props {
   onNext?: () => void;
   /** What can be done with it. */
   actions: { label: string; Icon: LucideIcon; onPress: () => void }[];
+  /** Deletes it, once you've said so. */
+  onRemove?: () => void;
   onClose: () => void;
 }
 
 const SMALL = 320;
 const LARGE = 1920;
 
-/** A photo, video or sound over the whole window. Arrow keys go to the next one, Escape closes it. */
-export function Viewer({ item, onPrevious, onNext, actions, onClose }: Props) {
+/** A photo, video or sound over the whole window. Arrow keys go to the next one, Ctrl+C copies it, Delete deletes it, Escape closes it. */
+export function Viewer({ item, onPrevious, onNext, actions, onRemove, onClose }: Props) {
   const fonts = useFontFamily();
   const plays = item.kind === 'video' || item.kind === 'sound';
-  useKeys(({ key }) => {
-    const go = { Escape: onClose, ArrowLeft: onPrevious, ArrowRight: onNext }[key];
+  useKeys((event) => {
+    const { key } = event;
+    if (isCopy(event)) {
+      void take([item.what], 'copy');
+      return true;
+    }
+    const go = { Escape: onClose, ArrowLeft: onPrevious, ArrowRight: onNext, Delete: onRemove }[key];
     // The player has its own use for the arrows.
     if (!go || (plays && key !== 'Escape' && document.activeElement?.tagName === 'VIDEO')) return false;
     go();
@@ -54,6 +62,7 @@ export function Viewer({ item, onPrevious, onNext, actions, onClose }: Props) {
             <Text numberOfLines={1} style={[styles.detail, { fontFamily: fonts.regular }]}>{item.detail}</Text>
           </View>
           {actions.map((action) => <Round key={action.label} {...action} />)}
+          {onRemove ? <Round Icon={Trash2} label="Delete" onPress={onRemove} /> : null}
           <Round Icon={X} label="Close" onPress={onClose} />
         </View>
         <View style={styles.middle}>
@@ -70,21 +79,22 @@ function Picture({ item }: { item: Viewed }) {
   const fonts = useFontFamily();
   const small = useStill(item.what, SMALL);
   const large = useStill(item.what, LARGE);
-  const uri = large ?? small;
+  const { uri: full, share } = useWhole(item.what);
+  const uri = full ?? large ?? small;
   if (uri) {
     return (
       <>
         <Image source={{ uri }} style={styles.picture} resizeMode="contain" accessibilityLabel={item.name} />
-        {large ? null : (
+        {full ? null : (
           <View style={styles.coming} role="status">
-            {large === undefined ? <ActivityIndicator size="small" color="#fff" /> : null}
-            <Text style={[styles.comingText, { fontFamily: fonts.medium }]}>{large === undefined ? 'Loading full picture' : 'Couldn’t load the full picture'}</Text>
+            {full === undefined ? <ActivityIndicator size="small" color="#fff" /> : null}
+            <Text style={[styles.comingText, { fontFamily: fonts.medium }]}>{full === undefined ? `Loading full picture${share > 0 ? ` ${Math.round(share * 100)}%` : ''}` : 'Couldn’t load the full picture'}</Text>
           </View>
         )}
       </>
     );
   }
-  return <Text style={[styles.say, { fontFamily: fonts.regular }]}>{large === null ? 'Your phone can’t show this one, but you can still copy it.' : 'Loading…'}</Text>;
+  return <Text style={[styles.say, { fontFamily: fonts.regular }]}>{large === null && full === null ? 'Your phone can’t show this one, but you can still copy it.' : 'Loading…'}</Text>;
 }
 
 /** Plays it while it's still on the phone (src-tauri/src/scheme.rs), a part at a time. */

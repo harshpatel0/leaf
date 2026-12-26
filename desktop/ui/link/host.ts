@@ -11,8 +11,10 @@ export interface Phone {
   id: string;
   name: string;
   connected: boolean;
-  /** Connected over the network. Otherwise it's Bluetooth, which only takes small things. */
+  /** Connected over the network or by cable. Otherwise it's Bluetooth, which only takes small things. */
   fast: boolean;
+  /** Null when it isn't connected. */
+  way: 'cable' | 'wifi' | 'bluetooth' | null;
 }
 
 /** How a file is going (`Transfer` in core/src/transfers.rs). */
@@ -68,6 +70,8 @@ export interface ScreenTarget {
   desktop: boolean;
   /** Opens this app there, by its package. */
   app: string | null;
+  /** It gets a window to itself, on a desktop with nothing else on it. `width` and `height`: how big, as you last had it. */
+  alone: { package: string; name: string; icon: string | null; width: number; height: number } | null;
   /** The picture's longer side. 0: as it is on the phone. */
   size: number;
   /** Millions of bits a second. */
@@ -81,6 +85,8 @@ export interface ScreenTarget {
 export interface ScreenAbout {
   name: string;
   desktop: boolean;
+  /** The package of the app that has this window to itself, whose name `name` is. */
+  app: string | null;
   look: DeskLook | null;
   sound: boolean;
   dark: boolean;
@@ -232,6 +238,10 @@ export interface Commands {
   send_dropped: (args: { phone: string; folder?: string }) => void;
   /** Sends the files on this computer's clipboard. Fails when there are none. */
   send_copied: (args: { phone: string; folder?: string }) => void;
+  /** Asks where, and saves a note there as Markdown. Gives where in words, or null if you backed out. */
+  save_note: (args: { name: string; text: string }) => string | null;
+  /** The same as a PDF of a page of HTML, printed by the computer's own Chromium browser. */
+  save_note_pdf: (args: { name: string; page: string }) => string | null;
   stop_file: (args: { id: number }) => void;
   /** Shows a file that came from the phone, in the file manager. */
   show_file: (args: { id: number }) => void;
@@ -249,6 +259,10 @@ export interface Commands {
   screen_input: (args: { inputs: ScreenInput[] }) => void;
   /** Opens an app on the desktop, by its name. */
   screen_app: (args: { name: string }) => void;
+  /** Whether the app this window is for is still in it. It could be closed by now, or on the phone's own screen. */
+  screen_has_app: () => boolean;
+  /** Opens it here again. */
+  screen_app_again: () => void;
   /** Whether the phone's lock screen is in the way. */
   screen_locked: () => boolean;
   /** Without a `pin`, the one that's remembered is used. `remember`: once it has worked. `check`: locks the phone first, to try it. */
@@ -298,7 +312,7 @@ export interface Host {
 /** A few at a time come as something a text is made of, not as bytes. */
 const bytesOf = (piece: ArrayBuffer | number[]): ArrayBuffer => (Array.isArray(piece) ? new Uint8Array(piece).buffer : piece);
 
-const nameOf = (label: string): Host['window'] => (label === 'screen' || label === 'tray' ? label : 'main');
+const nameOf = (label: string): Host['window'] => (label === 'tray' ? label : label === 'screen' || label.startsWith('app-') ? 'screen' : 'main');
 
 const mac = navigator.userAgent.includes('Mac OS');
 

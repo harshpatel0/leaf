@@ -48,8 +48,25 @@ function Nothing() {
 }
 
 function Item({ notification: n }: { notification: DeskNotification }) {
-  const colors = useColors();
   const inset = useInset();
+  return (
+    <View style={[styles.item, { borderColor: inset }]}>
+      <View style={styles.top}>
+        <Face notification={n} />
+        <View style={styles.fill}>
+          {n.title ? <Title>{n.title}</Title> : null}
+          <Faint>{`${n.app}${GAP}${new Date(n.time).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}`}</Faint>
+        </View>
+        <IconButton Icon={X} size={16} label={`Dismiss ${n.title || n.app}`} onPress={() => answer({ t: 'answer', key: n.key, do: 'dismiss' })} />
+      </View>
+      <Inside notification={n} />
+    </View>
+  );
+}
+
+/** What it says, and what you can do about it. */
+export function Inside({ notification: n }: { notification: DeskNotification }) {
+  const colors = useColors();
   const [reply, setReply] = useState('');
   const field = useRef<TextInput>(null);
 
@@ -71,15 +88,7 @@ function Item({ notification: n }: { notification: DeskNotification }) {
   };
 
   return (
-    <View style={[styles.item, { borderColor: inset }]}>
-      <View style={styles.top}>
-        <Face notification={n} />
-        <View style={styles.fill}>
-          {n.title ? <Title>{n.title}</Title> : null}
-          <Faint>{`${n.app}${GAP}${new Date(n.time).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}`}</Faint>
-        </View>
-        <IconButton Icon={X} size={16} label={`Dismiss ${n.title || n.app}`} onPress={() => answer({ t: 'answer', key: n.key, do: 'dismiss' })} />
-      </View>
+    <>
       {n.messages?.length
         ? n.messages.map((m, i) => (
             <Body key={`${m.time}-${i}`}>
@@ -93,7 +102,7 @@ function Item({ notification: n }: { notification: DeskNotification }) {
         {reply.trim() ? <Button label="Send" main onPress={send} /> : null}
         {oneOfEach(n.actions).map((a) => <Button key={a.index} label={a.title} onPress={() => answer({ t: 'answer', key: n.key, do: 'action', index: a.index })} />)}
       </View>
-    </View>
+    </>
   );
 }
 

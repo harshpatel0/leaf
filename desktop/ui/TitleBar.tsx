@@ -1,11 +1,11 @@
-import { Bluetooth, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Settings as Gear, Smartphone, Square, X } from 'lucide-react-native';
+import { Bluetooth, Cable, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Settings as Gear, Smartphone, Square, X } from 'lucide-react-native';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 
 import { FEATURES } from './features';
-import { host } from './link/host';
-import { connected, fast, show, useLink } from './link/link';
+import { host, type Phone } from './link/host';
+import { connected, show, useLink, way } from './link/link';
 import { openPage, usePages } from './pages';
 import { askYou } from './parts/Asking';
 import { IconButton } from './parts/IconButton';
@@ -52,7 +52,7 @@ export function TitleBar({ running, pairing, onPair }: { /** Started, and not lo
   return (
     <View {...drag} style={[styles.bar, !host.frame && styles.mac]}>
       <View style={styles.side}>
-        {phone && running ? <PhoneName name={phone.name} here={here} nearby={here && !fast(link)} onPress={phoneMenu} /> : <TitleText strong>LeafDesk</TitleText>}
+        {phone && running ? <PhoneName name={phone.name} by={way(link)} onPress={phoneMenu} /> : <TitleText strong>LeafDesk</TitleText>}
         {here && width >= WIDE ? FEATURES.map(({ name, Status }) => (Status ? <Status key={name} /> : null)) : null}
         {phone && running && !here && width >= NARROW ? <TitleText>Not connected</TitleText> : null}
       </View>
@@ -86,13 +86,15 @@ export function TitleBar({ running, pairing, onPair }: { /** Started, and not lo
   );
 }
 
-function PhoneName({ name, here, nearby, onPress }: { name: string; here: boolean; nearby: boolean; onPress: (event: Mouse) => void }) {
+const BY = { cable: 'connected by cable', wifi: 'connected over WiFi', bluetooth: 'connected over Bluetooth' } as const;
+
+function PhoneName({ name, by, onPress }: { name: string; by: Phone['way']; onPress: (event: Mouse) => void }) {
   const colors = useColors();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${nearby ? 'connected over Bluetooth' : here ? 'connected' : 'not connected'}`} onPress={pressed(onPress)} style={styles.phone}>
-      <View style={[styles.dot, { backgroundColor: here ? colors.accent : colors.danger }]} />
+    <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${by ? BY[by] : 'not connected'}`} onPress={pressed(onPress)} style={styles.phone}>
+      <View style={[styles.dot, { backgroundColor: by ? colors.accent : colors.danger }]} />
       <TitleText strong>{name}</TitleText>
-      {nearby ? <Bluetooth size={14} color={colors.onPageMuted} /> : null}
+      {by === 'bluetooth' ? <Bluetooth size={14} color={colors.onPageMuted} /> : by === 'cable' ? <Cable size={14} color={colors.onPageMuted} /> : null}
       <ChevronDown size={15} color={colors.onPageMuted} />
     </Pressable>
   );

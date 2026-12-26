@@ -35,7 +35,7 @@ import { TitleText } from '../parts/TitleText';
 import { Faint } from '../parts/Words';
 
 import { desktopIn, useFilling } from './desktop';
-import { back, followKeys, followMouse, followPointer, KEYS, press, send, type Size } from './input';
+import { back, followKeys, followMouse, followPointer, KEYS, onBack, press, send, type Size } from './input';
 import { OpenApp } from './OpenApp';
 import { Picture } from './picture';
 import { read } from './pieces';
@@ -79,6 +79,7 @@ type How = { is: 'connecting' } | { is: 'on' } | { is: 'ended'; why: string };
 
 function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: ScreenAbout) => void }) {
   const { desktop } = about;
+  const colors = useColors();
   const canvas = useRef<HTMLCanvasElement>(null);
   const space = useRef<HTMLElement>(null);
   const began = useRef<ScreenDesktop | null>(null);
@@ -95,6 +96,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
   const [seen, setSeen] = useState(false);
   const [empty, setEmpty] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const alone = about.app !== null;
 
   useEffect(() => {
     const on = canvas.current;
@@ -117,7 +119,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
         setHow({ is: 'on' });
       } else if (piece) picture.take(piece);
     };
-    began.current = desktop && space.current ? desktopIn(space.current, usePrefs.getState().screen.quality) : null;
+    began.current = desktop && space.current ? desktopIn(space.current, usePrefs.getState().screen.quality, alone) : null;
     host.watchScreen(hear, end, began.current).catch((e: unknown) => end(String(e)));
     return () => {
       here = false;
@@ -126,7 +128,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
       picture.end();
       sound?.end();
     };
-  }, [about.sound, desktop, tries]);
+  }, [about.sound, alone, desktop, tries]);
 
   const on = how.is === 'on';
   useEffect(() => {
@@ -134,6 +136,9 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
     const stops = [(desktop ? followPointer : followMouse)(canvas.current, () => size.current), followKeys()];
     return () => stops.forEach((stop) => stop());
   }, [on, desktop]);
+
+  const away = useAway(about.app, on && seen && !locked);
+  useRemembered(about.app);
 
   // A desktop follows the window, and the window follows a phone's own screen.
   useFilling(space, began, on && desktop);
@@ -235,9 +240,10 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
   return (
     <>
       {full ? null : (
-        <View {...drag} style={[styles.top, !host.frame && styles.mac]}>
+        <View {...drag} style={[styles.top, alone && styles.close, !host.frame && styles.mac]}>
+          {alone ? <IconButton bare hinted size={18} Icon={ChevronLeft} label="Back (Esc)" disabled={!on} onPress={back} /> : null}
           <View style={styles.name}>
-            <TitleText strong>{desktop ? `${about.name}: desktop` : about.name}</TitleText>
+            <TitleText strong>{desktop && !alone ? `${about.name}: desktop` : about.name}</TitleText>
           </View>
           {host.frame ? (
             <>
@@ -267,7 +273,13 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
             ) : null}
           </View>
         )}
-        {on && desktop && empty && !seen && !locked ? (
+        {away ? (
+          <View style={[styles.over, { backgroundColor: colors.backgroundSolid }]}>
+            <Faint centre>{`${about.name} isn’t open here any more. It may be on your phone’s own screen.`}</Faint>
+            <Button main label="Bring it back" onPress={() => void host.call('screen_app_again').catch((e: unknown) => setSaid(String(e)))} />
+          </View>
+        ) : null}
+        {on && desktop && !alone && empty && !seen && !locked ? (
           <View style={styles.over}>
             <Faint centre>Your phone hasn’t shown a desktop. Not every phone has one of its own, but you can still open an app here.</Faint>
             <OpenApp />
@@ -281,7 +293,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
         ) : null}
         {said ? <View style={[styles.said, { backgroundColor: colorsOver }]}><TitleText strong>{said}</TitleText></View> : null}
       </View>
-      <View style={styles.bottom}>
+      {alone ? null : <View style={styles.bottom}>
         <Do Icon={ChevronLeft} label={desktop ? 'Back (Esc)' : 'Back (Esc, or right click)'} on={on} go={back} />
         <Do Icon={Circle} label={desktop ? 'Home' : 'Home (middle click)'} on={on} go={() => press(KEYS.home)} size={15} />
         <Do Icon={Square} label="Recent apps" on={on} go={() => press(KEYS.recents)} size={14} />
@@ -303,7 +315,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
           }}
         />
         <Do Icon={full ? Minimize : Maximize} label={full ? 'Leave full screen (F11)' : 'Full screen (F11)'} on={on} go={toggleFull} />
-      </View>
+      </View>}
       <Sheet visible={choosing} onClose={() => setChoosing(false)} title="Open an app">
         {choosing ? <OpenApp onOpened={() => setChoosing(false)} /> : null}
       </Sheet>
@@ -313,6 +325,71 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
 }
 
 const colorsOver = '#000B';
+
+/** How often to look whether an app is still in its window, and how soon after Back, which may close it. */
+const LOOK = 4000;
+const AFTER_BACK = 900;
+
+/** Whether an app has left the window it has to itself. When it was Back that closed it, the window goes too. */
+function useAway(app: string | null, on: boolean): boolean {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    if (!app || !on) return;
+    let here = true;
+    let soon: ReturnType<typeof setTimeout>;
+    let went = 0;
+    let came = false;
+    let again = false;
+    const look = async () => {
+      if (document.hidden) return;
+      const has = await host.call('screen_has_app').catch(() => true);
+      if (!here) return;
+      // An app that was only just closed may not open the first time.
+      if (!has && !came && !again) {
+        again = true;
+        return void host.call('screen_app_again').catch(() => {});
+      }
+      came ||= has;
+      if (!has && Date.now() - went < LOOK) return host.frame ? host.frame.close() : setAway(true);
+      setAway(!has);
+    };
+    const stop = onBack(() => {
+      went = Date.now();
+      clearTimeout(soon);
+      soon = setTimeout(() => void look(), AFTER_BACK);
+    });
+    const often = setInterval(() => void look(), LOOK);
+    return () => {
+      here = false;
+      stop();
+      clearTimeout(soon);
+      clearInterval(often);
+    };
+  }, [app, on]);
+  return away && on;
+}
+
+/** Keeps how big an app's own window is, for its next time. */
+function useRemembered(app: string | null) {
+  useEffect(() => {
+    if (!app) return;
+    let soon: ReturnType<typeof setTimeout>;
+    const keep = () => {
+      clearTimeout(soon);
+      soon = setTimeout(() => {
+        const { innerWidth: width, innerHeight: height, screen } = window;
+        // Filling the screen isn't a size.
+        if (width >= screen.availWidth || width < 340 || height < 340) return;
+        usePrefs.setState(({ appSizes }) => ({ appSizes: { ...appSizes, [app]: { width, height } } }));
+      }, 600);
+    };
+    window.addEventListener('resize', keep);
+    return () => {
+      clearTimeout(soon);
+      window.removeEventListener('resize', keep);
+    };
+  }, [app]);
+}
 
 function Do({ Icon, label, on, go, size = 18 }: { Icon: typeof Power; label: string; on: boolean; go: () => void; size?: number }) {
   return (
@@ -348,6 +425,7 @@ function fit({ width, height }: Size) {
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   top: { height: TOP, flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 16, paddingRight: 6, cursor: 'auto', userSelect: 'none' } as object,
+  close: { paddingLeft: 6 },
   mac: { paddingLeft: 84 },
   name: { flex: 1, minWidth: 0 },
   screen: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },

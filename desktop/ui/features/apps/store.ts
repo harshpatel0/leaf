@@ -15,7 +15,7 @@ export const forget = (): void => useApps.setState({ has: null, problem: null })
 export function useThose(): (names: string[]) => DeskApp[] {
   const { has } = useApps();
   return useMemo(() => {
-    const byName = new Map(has?.apps.map((app) => [app.app, app]));
+    const byName = new Map([...(has?.apps ?? []), ...(has?.tucked ?? [])].map((app) => [app.app, app]));
     return (names) => names.flatMap((name) => byName.get(name) ?? []);
   }, [has]);
 }
@@ -40,11 +40,12 @@ export async function refresh(): Promise<void> {
   }
 }
 
-export type Where = 'screen' | 'desktop' | 'phone';
+export type Where = 'window' | 'screen' | 'desktop' | 'phone';
 
-/** `where`: as you've chosen, unless it's said. A web app has only Leaf to open it. */
-export function openApp({ app, name, web }: DeskApp, where: Where = usePrefs.getState().opensIn): void {
-  if (!web && where !== 'phone') return void openScreen(where, app);
+/** `where`: as you've chosen, unless it's said. A web app or a shortcut has only Leaf to open it. */
+export function openApp(opening: DeskApp, where: Where = usePrefs.getState().opensIn): void {
+  const { app, name, web } = opening;
+  if (!web && where !== 'phone') return void openScreen(where, opening);
   ask('openApp', { app }).then(
     () => tell(`Opened ${name} on your phone.`),
     (e: unknown) => tell(`${why(e)}.`),

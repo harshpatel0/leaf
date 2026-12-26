@@ -32,7 +32,7 @@ export const CARDS: DeskCard[] = [
   card('tides', { station: 'Fremantle' }, { title: 'Tides', summary: 'High at 14:10' }),
 ];
 
-export const LOOK: DeskLook = { theme: 'dark', accent: '#7CC4A4', accentTone: 'dark', surfaceStyle: 'classic', fontFamily: 'jost', seed: null, blurEnabled: true, compactCards: false, wallpaper: 'file:///wallpaper.jpg' };
+export const LOOK: DeskLook = { theme: 'dark', accent: '#7CC4A4', accentTone: 'dark', surfaceStyle: 'classic', fontFamily: 'jost', seed: null, blurEnabled: true, compactCards: false, folderOpen: 'full', wallpaper: 'file:///wallpaper.jpg' };
 
 export const STATUS: DeskPhoneStatus = { battery: 82, charging: true, charger: 'cable', minutesToFull: 35, batterySaver: false, network: 'wifi', ringer: 'vibrate', doNotDisturb: false, freeGb: 41.3 };
 
@@ -96,7 +96,8 @@ const packageOf = (name: string) => `com.sample.${name.toLowerCase().replace(/[^
 
 export const APPS: DeskApps = {
   apps: [...APP_NAMES.map((name) => ({ app: packageOf(name), name })), { app: 'web:com.sample.chrome/1', name: 'Zed (web app)', web: true }],
-  pinned: ['Phone', 'Messages', 'Camera'].map(packageOf).map((app): DeskApps['pinned'][number] => app).concat({ folder: 'f1', name: 'Travel', apps: ['Maps', 'TransTrack', 'Bom Weather'].map(packageOf) }),
+  tucked: [{ app: 'sc:com.sample.wallet/card', name: 'Library card', web: true }, { app: 'com.sample.hidden', name: 'Hidden app' }],
+  pinned: ['Phone', 'Messages', 'Camera'].map(packageOf).map((app): DeskApps['pinned'][number] => app).concat({ folder: 'f1', name: 'Travel', apps: ['Maps', 'TransTrack', 'Bom Weather'].map(packageOf) }, { folder: 'f2', name: 'Tucked away', apps: ['sc:com.sample.wallet/card', 'com.sample.hidden'] }),
   drawers: [
     { id: 'd1', name: 'Social', icon: 'social', apps: ['Signal', 'Gmail'].map(packageOf) },
     { id: 'd2', name: 'From a newer Leaf', icon: 'something', apps: ['Spotify', 'YouTube'].map(packageOf) },

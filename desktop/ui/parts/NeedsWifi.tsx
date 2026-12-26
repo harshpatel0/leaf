@@ -16,10 +16,10 @@ export function NeedsWifi({ what }: { what: string }) {
         <Title>{`${what} need WiFi`}</Title>
         <Faint>
           {asked
-            ? 'Answer on your phone. LeafDesk moves over to WiFi by itself once it’s on.'
-            : 'You’re connected over Bluetooth, which is fine for cards and notifications but too slow for these. Your phone has to be on the same WiFi as this computer, or on a cable with Connect by cable on in LeafDesk’s settings.'}
+            ? 'LeafDesk moves over by itself once your phone is on the same WiFi as this computer. If you’ve switched WiFi off for LeafDesk, your phone asks you first.'
+            : 'You’re connected over Bluetooth, which is fine for cards and notifications but too slow for these. Join the same WiFi as this computer on your phone, or plug it in.'}
         </Faint>
-        {asked ? null : <Button label="Ask my phone for WiFi" main onPress={() => void send({ t: 'wifi' }).then(setAsked)} />}
+        {asked ? null : <Button label="Try WiFi now" main onPress={() => void send({ t: 'wifi' }).then(setAsked)} />}
       </Plate>
     </View>
   );

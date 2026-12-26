@@ -40,7 +40,7 @@ impl Area {
     /// What a question for the phone is about (`DeskQuestions` in src/desk/format.ts).
     pub fn of_question(question: &Value) -> Option<Self> {
         match question["what"].as_str()? {
-            "photos" | "albums" => Some(Area::Photos),
+            "photos" | "albums" | "addToAlbum" | "deletePhotos" | "copies" => Some(Area::Photos),
             "folder" | "recent" | "change" => Some(Area::Files),
             "picture" | "part" => Some(Self::of_file(question)),
             _ => None,

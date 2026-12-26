@@ -103,7 +103,10 @@ The rules for a direct request are Leaf's own (`addressProblem`, `checkStatus`, 
 
 ## Connection
 
-- The **phone listens and the computer connects**. The server is off until you turn it on in Leaf. It needs WiFi, uses a random port, and turns off when the WiFi goes or after 10 minutes with no computer connected.
+You pair once, over WiFi or a USB cable, and from then on the computer uses the best way there is: **cable, then WiFi, then Bluetooth** (`Way` in `channel.rs`). It moves over by itself when a better one turns up, but not while files are on their way or a question is waiting (`may_move`), and falls back when one goes. Which is best is the computer's to say, as it's the one that calls; the phone lets a new connection end the old one. Each way has a switch in Leaf, on unless you turn it off.
+
+- The **phone listens and the computer connects**. The WiFi server is the one way others could knock at, so it isn't left open. It opens when you turn LeafDesk on, or by itself once a paired computer has shown it's near by Bluetooth or cable. It uses a random port, and closes when the WiFi goes or after 10 minutes with no computer connected.
+- So a computer with neither Bluetooth nor a cable needs you to turn LeafDesk on in Leaf after the phone has been away.
 - The phone is found with mDNS (`_leafdesk._tcp`, under a random name), or by typing the address Leaf shows.
 - It's a WebSocket at `/pair` or `/session`. Requests with an `Origin` header (web pages) are dropped.
 - Everything in it is encrypted with `Noise_IK_25519_ChaChaPoly_SHA256`, using `snow` in Rust and `noise-java` in Kotlin. There is no unencrypted or older mode to fall back to. The prologue is `leafdesk 1 pair` or `leafdesk 1 session`, so one can't be passed off as the other.
@@ -114,24 +117,25 @@ The rules for a direct request are Leaf's own (`addressProblem`, `checkStatus`, 
 
 ### Bluetooth
 
-A second way to carry the same encrypted frames, for when there's no WiFi between you. Off until you switch it on in Leaf, and then it stays on: there's no service, so it works for as long as Android keeps Leaf running.
+A second way to carry the same encrypted frames, for when there's no WiFi between you. There's no service, so it works for as long as Android keeps Leaf running.
 
 - **The phone advertises and the computer calls**, at the lowest power. The only thing in the advert is 8 bytes of service data: an HMAC-SHA256 of the quarter of an hour, keyed with the phone's public key (`DeskTag`, `nearby.rs`). Only paired computers have that key, so to anyone else it's noise that keeps changing. It proves nothing: the handshake does.
 - A computer listens while a paired phone isn't connected, whether or not it has said `nearby`: you may only switch it on once the WiFi has gone. A lost WiFi connection is noticed after 20 to 40 seconds. LeafDesk never turns Bluetooth on, at either end.
 - One GATT service with two characteristics: one written with a response, one that notifies. A frame has its length in front (four bytes, big-endian) and is cut into pieces that fit (`DeskStream`, `stream.rs`).
-- It's a `/session`. Pairing needs WiFi.
+- It's a `/session`. Pairing needs WiFi or a cable.
 - **Only small things.** Photos, files, videos and pictures over 40 KB are refused, and their pages say they need WiFi.
-- **Moving to WiFi:** the phone sends `{"t":"wifi","address":…}` once its server is on, and the computer connects there; the new connection ends the old one. `{"t":"wifi"}` from the computer asks for that, which shows a notification on the phone. Only you can turn it on.
+- **Moving to WiFi:** the phone sends `{"t":"wifi","address":…}` once its server is on, and the computer connects there; the new connection ends the old one. `{"t":"wifi"}` from the computer asks for that: it opens, unless you've switched WiFi off in Leaf, and then a notification on the phone asks you.
 - Everything about who's calling is in `DeskCallers.kt`, which every way in shares. Another one is another `DeskWire` there, and another `Wire` in `channel.rs`.
 
 ### Cable
 
-A third way, for everything WiFi can do. Off until it's switched on at both ends: Cable in Leaf, and Connect by cable in LeafDesk's settings. It needs USB debugging on the phone, and the phone to have allowed this computer.
+A third way, for everything WiFi can do, and the first choice. In LeafDesk it's off until you switch on Connect by cable, as it takes adb running. It needs USB debugging on the phone, and the phone to have allowed this computer.
 
 - Leaf listens on a socket named `leafdesk` that only programs on the phone can reach (`DeskCable.kt`), not a network port. It only lets adb in, going by the caller's Android user. The computer opens it with `localabstract:leafdesk` (`features/cable.rs`), so there's no `adb forward` for other programs on the computer to find.
-- Being let in proves nothing: it's a `/session` with the same handshake. Pairing needs WiFi.
+- Being let in proves nothing: it's a `/session` with the same handshake.
+- **Pairing by cable** has a socket of its own, `leafdesk-pair`, only there while a code you've scanned waits for its computer. LeafDesk only tries it while it's showing one.
 - A frame has its length in front (four bytes, big-endian), as over Bluetooth, but isn't cut into pieces.
-- **Used when a phone isn't connected, or only over Bluetooth**, which it takes over from. It leaves WiFi alone. LeafDesk looks every 3 seconds while that's so, and tries a phone that didn't answer again after 10.
+- **It takes over from both others.** LeafDesk looks every 3 seconds while that's so, and tries a phone that didn't answer again after 10.
 - There's no service, as with Bluetooth: Leaf has to be running.
 
 ## Pairing
@@ -169,7 +173,7 @@ From the computer:
 - `act`: something done on a card that isn't a change to its data.
 - `answer`: dismiss a notification, reply to it, or press one of its buttons.
 - `clip`: text copied on the computer.
-- `screen`: the phone's screen (`view` is `phone`) or a desktop on it (`desktop`) is open there now, or neither (null). Only so Leaf can show it: that connection isn't Leaf's.
+- `screen`: the phone's screen (`view` is `phone`), a desktop on it (`desktop`) or an app in a window of its own (`app`) is open there now, or neither (null). Only so Leaf can show it: that connection isn't Leaf's.
 
 ### On the phone's At a Glance
 
@@ -177,7 +181,9 @@ Leaf shows what LeafDesk is up to (`src/glance/desk.ts`, a source you can switch
 
 ### At a Glance
 
-LeafDesk asks for it (`glance`) once a minute, and when something changes, but only while a window that shows it can be seen. The phone puts it together then, from the same sources as on Tiles and with what you've switched off left out (`src/desk/features/readGlance.ts`). It asks nothing of the internet for this. Messages, missed calls, parcels and other apps aren't in it, since LeafDesk has those as notifications. Codes, live notifications and what's playing need the `notifications` permission. Dismissing one, which needs `edit`, takes it off the phone's too.
+LeafDesk asks for it (`glance`) once a minute, and when something changes, but only while a window that shows it can be seen. The phone puts it together then, from the same sources as on Tiles and with what you've switched off left out (`src/desk/features/readGlance.ts`). It asks nothing of the internet for this. Messages, missed calls, parcels and other apps aren't in it, since LeafDesk has those as notifications. Codes, live notifications and what's playing need the `notifications` permission. Dismissing one, which needs `edit`, takes it off the phone's too. With nothing in it, it isn't shown.
+
+Pressing one opens it out there: its card, the live notification or the picture. **A screenshot** you've just taken is offered for copying, with the `photos` permission and unless you've switched that off on Leaf's LeafDesk screen.
 
 ### Dragging photos and files
 
@@ -189,7 +195,7 @@ LeafDesk asks for it (`glance`) once a minute, and when something changes, but o
 
 ### Apps
 
-`apps` gives your apps with their names and icons, your pinned tiles and folders, and the drawers on Tiles, for any paired computer. Apps you've hidden aren't in it, nor are shortcuts. LeafDesk asks when it shows them and when the phone says `apps` changed, and keeps none of it. Icons are asked for with `image`, though not over Bluetooth, where there'd be too many. An app opens on the phone's screen or the desktop view, by scrcpy, or on the phone itself with `openApp`, which needs `edit` and is the only way for a web app. The Phone page (`ui/features/apps/PhonePage.tsx`) has all of them, with your pinned tiles and drawers to narrow them down, and a button each for the phone and desktop views. The first page has the pinned ones, except in a narrow window.
+`apps` gives your apps with their names and icons, your pinned tiles and folders, and the drawers on Tiles, for any paired computer. Apps you've hidden aren't in the list, but what Tiles shows is: shortcuts, and hidden apps you've pinned or put in a pinned folder, come apart from it as `tucked`. A shortcut only opens on the phone. Folders open the way you've chosen in Leaf (`folderOpen`, with the look): filling the pinned area, as bubbles or inline. Drawers do the same (`Shelf` in `ui/features/apps/Tiles.tsx`). LeafDesk asks when it shows them and when the phone says `apps` changed, and keeps none of it. Icons are asked for with `image`, though not over Bluetooth, where there'd be too many. An app opens on the phone's screen or the desktop view, by scrcpy, or on the phone itself with `openApp`, which needs `edit` and is the only way for a web app. The Phone page (`ui/features/apps/PhonePage.tsx`) has all of them, with your pinned tiles and drawers to narrow them down, and a button each for the phone and desktop views. The first page has the pinned ones, except in a narrow window.
 
 ## Files
 
@@ -207,15 +213,23 @@ Moving a file is between the Rust core and the phone's native code. It never pas
 - Half a file is kept under a hidden name and deleted if it's stopped. It gets its real name once it's all there, and never replaces another file: the new one becomes `name (1)`.
 - Names from the other side are cleaned first. On the phone, a path that leads out of its shared storage is refused, links included.
 - The window can't name a file on the computer. You choose them in the system's own dialog or drop them on the window, and what comes from the phone goes to `Downloads/LeafDesk`. What you chose to copy goes to `Copied` in there and onto the clipboard, and is never deleted, as a video editor goes on using a file from where it was. LeafDesk's own settings (`link/prefs.ts`) say which of the two is the usual one.
+- **A note exported from LeafDesk** is saved on the computer, wherever you choose. The PDF is the page the phone would print (`noteHtml.ts`, with the same fonts in it), printed by the Edge, Chrome or other Chromium browser that's there (`printing.rs`), as Android prints with Chromium too. Without one it says so, and Markdown still works.
 - `modules/desk-module`: `DeskTransfers.kt` moves files, `DeskFolder.kt` and `DeskPhotos.kt` are where they come from, and `DeskShare.kt` joins those up and checks permissions. On the computer it's `core/src/transfers.rs`.
 
 ### Changing files
 
 `change` makes folders, renames, moves, copies and deletes, with the `organise` permission as well as `files` (off until you allow it on the phone). `DeskFolder.kt` does it: only within shared storage, never the whole of it or `Android` itself, and nothing is ever replaced (a taken name gets a number; a rename to one is refused). All of a request's paths are checked before any is touched. Android has no bin for files, so what's deleted is gone, and LeafDesk asks first. In the window, what's cut or copied is held in `files/change.ts` until you go to another window; pasting without that sends the files on the computer's clipboard.
 
+### Deleting photos, and duplicates
+
+- `deletePhotos` puts photos in Android's own bin (`IS_TRASHED`), which it empties of what's been there for 30 days. It needs `organise` as well as `photos`. Android 10 and older have no bin, so there they're gone. `photos` says which it is (`bin`), so LeafDesk can say so before it asks; an older Leaf says nothing, and then there's no Delete.
+- `copies` finds photos and videos that are the same file more than once: those of the same size are compared by their first 64 KB, then by all of them. One that's been made smaller or sent through a chat isn't the same file, so isn't found. The camera's own, or else the oldest, comes first, and is the one LeafDesk suggests keeping. It always leaves one of each.
+
 ### Playing and showing
 
 Pictures and videos have addresses of LeafDesk's own (`leaf://localhost/…`, `scheme.rs`). The player asks for a video a part at a time, and so does LeafDesk (`part`), so it plays while it's still on the phone and nothing is saved. Whether it can play depends on the system: HEVC, which many phones record in, often needs a codec on Windows. Copying the video always works.
+
+**A picture you open** comes as the file itself, a part at a time (`part` with `still`), so it's as sharp as it is on the phone and the window can say how far along it is. A kind computers can't show (HEIC), or a file over 40 MB, is a JPEG of up to 4096 pixels instead (`ui/link/stills.ts`).
 
 ## Leaf Assistant
 
@@ -229,6 +243,7 @@ This has nothing to do with the connection above. It goes through Android's own 
 - `desktop/tools/get-adb.mjs` gets adb and scrcpy's server from scrcpy's release, for the system that's being built for, and only takes them if their SHA-256 is right. How scrcpy's server is spoken to changes from version to version: the version there and in `mirror/src/screen.rs` go together. `src-tauri/tools/NOTICE.txt` has the licence, and goes in the app.
 - The window is `desktop/ui/screen`, opened by `src-tauri/src/features/screen.rs`. Every window opens the same page, and `host.window` says which it is. The picture is H.264, played by the web view's own WebCodecs. Windows' has that; on Linux it takes GStreamer's.
 - **Desktop view** is the same window with scrcpy's `new_display`: another screen on the phone, that only the computer sees. What's on it is up to the phone. Samsung's shows DeX (reported for One UI 8), Android 17 is asked for its own desktop (`vd_desktop_mode`), and some phones show nothing until an app is opened on it, which the window says after a while (`ui/screen/OpenApp.tsx`; scrcpy finds the app by name and only answers in its log, which `Control::open_app` reads). It's as big as the window and follows it (`ui/screen/desktop.ts`), the mouse is a mouse there rather than a finger, and the phone is kept awake. It's a separate screen that Android never locks, so there's no Unlock, Power or Turn it. `Area::Screen` guards both.
+- **An app in its own window** is the same again, with no launcher or bars on the phone's side (`vd_system_decorations=false`), only that app. Its screen changes size with the window, so an app that has a layout for tablets uses it. There can be five, each a window of its own (`app-1` to `app-5`). Closing the window ends the app's screen, and leaving the app with Back closes the window. Only one window has the sound.
 - Unlocking: LeafDesk asks the phone how it's locked, swipes, and types the PIN as keys down the same line as the mouse. It's never in a command, where others on the phone could read it, or in a log. One press is one try, and Enter is only sent if the PIN alone didn't open it.
 - A PIN is remembered only if you ask, and only once it has worked. It's in the system's keychain and never in the plain file (`pins.rs`), can't be read back by a window, and goes when it's wrong, when you forget it, when the phone is unpaired or when you stop using the keychain.
 - To try it without a phone: `cargo run -p leafdesk-mirror --example pretend 15037`, then LeafDesk with `ANDROID_ADB_SERVER_PORT=15037`.
@@ -247,7 +262,7 @@ Every paired computer sees cards and phone status. The rest is switched on for e
 | `keys` | Having your keys for services, for cards that need one | Off |
 | `photos` | Seeing and copying photos and videos | Off |
 | `files` | Looking through files, copying them and adding more. Not changing or deleting | Off |
-| `organise` | Renaming, moving, copying and deleting files, and making folders. Only along with `files` | Off |
+| `organise` | Renaming, moving, copying and deleting files, and making folders, along with `files`. Adding photos to albums and deleting them, along with `photos` | Off |
 
 Photos and files also need a yes on the phone each time LeafDesk is turned on, unless you choose **Always allow** for that computer, on the phone. The first time a computer asks for either, it's refused and the phone shows a notification that leads to the question. Once you've said no, the computer can't ask again; you can change your mind on the LeafDesk screen. Leaf also needs Android's access to all files.
 

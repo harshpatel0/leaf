@@ -5,7 +5,7 @@ import { call, present } from './phone';
 
 /** What the media and reminder cards need. The notifications themselves have a page of their own (ui/features/notifications). */
 export default present({
-  setSmsCodes: nothing, getSmsCodes: now([]), getActiveNotifications: later([]), getPackagesWithNotifications: later([]),
+  setSmsCodes: nothing, getSmsCodes: now([]), getActiveNotifications: later([]), getPackagesWithNotifications: later([]), getAppFace: later({ label: '', iconUri: null }),
   getLiveNotifications: later([]), getMessageNotifications: later([]), replyToNotification: later(false), dismissNotification: later(false),
   hasNotificationAccess: () => call('notifications.access'),
   openNotification: (key: string) => call('notifications.open', key),

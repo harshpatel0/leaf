@@ -37,6 +37,8 @@ interface BackgroundState {
   presetId: string | null;
   /** Who took `photoUri`, if it came from an Unsplash search. */
   unsplash: UnsplashCredit | null;
+  /** The whole photo that `photoUri` (`of`) is a crop of, for LeafDesk (wideBackground.ts). */
+  wide: { of: string; uri: string } | null;
   /** Unsplash photo currently downloading. Session only. */
   unsplashDownloadingId: string | null;
   /** Built-in background currently downloading. Session only. */
@@ -72,6 +74,7 @@ export const useBackgroundStore = create<BackgroundState>()(
       photoUri: null,
       presetId: null,
       unsplash: null,
+      wide: null,
       unsplashDownloadingId: null,
       downloadingId: null,
       seed: null,
@@ -193,6 +196,7 @@ export const useBackgroundStore = create<BackgroundState>()(
         photoUri: state.photoUri,
         presetId: state.presetId,
         unsplash: state.unsplash,
+        wide: state.wide,
         systemUri: state.systemUri,
         seed: state.seed,
       }),
@@ -214,11 +218,13 @@ async function bundledFile(picture: number): Promise<string> {
 /** Switch to a new photo file and delete the one it replaces. */
 function replacePhoto(uri: string, presetId: string | null, unsplash: UnsplashCredit | null = null): void {
   latestPick += 1;
-  const previous = useBackgroundStore.getState().photoUri;
-  useBackgroundStore.setState({ source: 'photo', photoUri: uri, presetId, unsplash });
-  if (previous && previous !== uri) {
+  const { photoUri: previous, wide } = useBackgroundStore.getState();
+  const same = previous === uri;
+  useBackgroundStore.setState({ source: 'photo', photoUri: uri, presetId, unsplash, wide: same ? wide : null });
+  for (const old of same ? [] : [previous, wide?.uri]) {
+    if (!old) continue;
     try {
-      new File(previous).delete();
+      new File(old).delete();
     } catch {
       // Already gone.
     }
@@ -267,7 +273,8 @@ function isMissing(uri: string | null): boolean {
  * isn't here, which would draw as a blank page: fetch a built-in one again, else go back to see-through.
  */
 async function dropMissingPicture(): Promise<void> {
-  const { source, photoUri, presetId, systemUri, refreshSystemWallpaper, choosePreset } = useBackgroundStore.getState();
+  const { source, photoUri, presetId, wide, systemUri, refreshSystemWallpaper, choosePreset } = useBackgroundStore.getState();
+  if (wide && isMissing(wide.uri)) useBackgroundStore.setState({ wide: null });
   if (isMissing(photoUri)) {
     useBackgroundStore.setState({ source: source === 'photo' ? 'none' : source, photoUri: null, presetId: null, unsplash: null });
     const preset = PRESET_BACKGROUNDS.find((p) => p.id === presetId);

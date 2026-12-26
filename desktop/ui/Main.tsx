@@ -115,7 +115,7 @@ function Away({ keptAt }: { keptAt: number | null }) {
   return (
     <Plate style={styles.away}>
       <Title>Not connected</Title>
-      <Faint>{`Turn on LeafDesk in Leaf’s settings, and type the address it shows if this doesn’t connect by itself. No WiFi? Switch on Bluetooth there, and on this computer.${from ? ` These cards are from ${from}.` : ''}`}</Faint>
+      <Faint>{`This connects by itself when your phone is plugged in or nearby with Bluetooth on. If it doesn’t, open Leaf’s settings, LeafDesk, and tap Connect over WiFi now. Still nothing? Type the address it shows.${from ? ` These cards are from ${from}.` : ''}`}</Faint>
       <AddressRow />
     </Plate>
   );

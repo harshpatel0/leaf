@@ -56,6 +56,11 @@ impl Asks {
         true
     }
 
+    /// Something is still waiting for this phone's answer.
+    pub fn any(&self, phone: &str) -> bool {
+        lock(&self.waiting).values().any(|w| w.phone == phone)
+    }
+
     /// The phone has gone: whoever is waiting hears so at once.
     pub fn gone(&self, phone: &str) {
         lock(&self.waiting).retain(|_, w| w.phone != phone);

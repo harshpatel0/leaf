@@ -32,6 +32,8 @@ export interface UnsplashCredit {
   photographer: string;
   photographerUrl: string;
   photoUrl: string;
+  /** Where the picture is, for another size of it. Not in one chosen before this was kept. */
+  raw?: string;
 }
 
 export interface UnsplashPage {
@@ -104,6 +106,13 @@ export function unsplashScreenUrl(photo: UnsplashPhoto): string {
   return `${photo.urls.raw}&fm=jpg&fit=crop&crop=entropy&w=${w}&h=${h}&q=85`;
 }
 
+/** The whole photo, not cropped and as large as a 4K screen, for LeafDesk. */
+export const unsplashWideUrl = (raw: string): string => `${raw}&fm=jpg&fit=max&w=3840&h=3840&q=88`;
+
+export async function unsplashRawUrl(id: string, key: string): Promise<string> {
+  return (await call<UnsplashPhoto>(`/photos/${encodeURIComponent(id)}`, key)).body.urls.raw;
+}
+
 /** A small portrait thumbnail for the grid. */
 export function unsplashThumbUrl(photo: UnsplashPhoto): string {
   return `${photo.urls.raw}&auto=format&fit=crop&crop=entropy&w=300&h=600&q=70`;
@@ -115,6 +124,7 @@ export function creditFor(photo: UnsplashPhoto): UnsplashCredit {
     photographer: photo.user.name,
     photographerUrl: photo.user.links.html,
     photoUrl: photo.links.html,
+    raw: photo.urls.raw,
   };
 }
 

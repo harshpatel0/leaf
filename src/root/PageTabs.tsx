@@ -13,6 +13,7 @@ import { ChipScroll } from '@/ui/ChipScroll';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
+import { rightClick } from '@/utils/rightClick';
 
 // Shorter than the card's own hold, so a tab's menu is always the first to open.
 const HOLD_MS = 350;
@@ -173,7 +174,7 @@ function PageChip({ label, selected, onPress, onHold }: { label: string; selecte
   const fonts = useFontFamily();
   return (
     <Holdable onHold={onHold}>
-      <PressableSurface material={selected ? 'accent' : 'inset'} radius={15} style={styles.chip} onPress={onPress}>
+      <PressableSurface material={selected ? 'accent' : 'inset'} radius={15} style={styles.chip} onPress={onPress} {...rightClick(onHold)}>
         <Text style={[styles.label, { color: selected ? colors.accentInk : colors.text, fontFamily: selected ? fonts.semibold : fonts.medium }]} numberOfLines={1}>
           {label}
         </Text>

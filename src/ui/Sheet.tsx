@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { useKeyboardLift } from '@/hooks/useKeyboardLift';
 import { useOnReturn } from '@/hooks/useOnReturn';
 import { Portal } from '@/ui/Portal';
 import { ScaleIn } from '@/ui/micro';
@@ -58,8 +58,7 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, k
   const dragY = useSharedValue(0);
   /** Dragged far enough to close if let go now. */
   const pastDismiss = useSharedValue(false);
-  // Negative while the keyboard is up (its height, animated with it).
-  const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
+  const keyboard = useKeyboardLift(visible);
 
   useEffect(() => {
     if (visible) {
@@ -141,9 +140,8 @@ export function Sheet({ visible, onClose, title, rise = false, bottomGap = 16, k
   const maxHeight = screenHeight * 0.88;
   const restGap = insets.bottom + bottomGap;
   const panelStyle = useAnimatedStyle(() => {
-    const keyboard = Math.max(0, -keyboardHeight.value);
     // The keyboard covers the system bars too: over it, just a small gap.
-    const lift = Math.max(0, keyboard - restGap + KEYBOARD_GAP);
+    const lift = Math.max(0, keyboard.value - restGap + KEYBOARD_GAP);
     const enter = rise ? (1 - progress.value) * 12 : (1 - progress.value) * screenHeight * 0.6;
     return {
       bottom: lift,

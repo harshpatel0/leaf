@@ -12,6 +12,7 @@ import { ProgressFill } from '@/ui/ProgressFill';
 import { PressableSurface } from '@/ui/Surface';
 import { haptics } from '@/utils/haptics';
 import { pad } from '@/utils/formatTime';
+import { rightClick } from '@/utils/rightClick';
 
 
 /** A notification chronometer (call length, stopwatch, countdown), ticking each second. */
@@ -59,6 +60,7 @@ export function LiveNotificationView({ item, compact = false, barBelow = false }
           void openNotification(item.key);
         }}
         // Hold: offer to keep this app off the Live card.
+        {...rightClick(compact ? undefined : () => setConfirmHide(true))}
         onLongPress={
           compact
             ? undefined

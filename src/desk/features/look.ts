@@ -1,22 +1,24 @@
 import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { useBackgroundStore } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
+import { keepWideBackground } from '@/data/wideBackground';
 import type { DeskFeature } from '@/desk/feature';
 import type { DeskLook } from '@/desk/format';
+import { useDeskStore } from '@/desk/store';
 import { exportSystemWallpaper, hasAllFilesAccess } from '@/native/apps';
 
 /** The phone's own wallpaper, for when Leaf lets it show through rather than drawing a picture. */
 let system: string | null = null;
 
 function wallpaper(): string | null {
-  const { source, photoUri, systemUri } = useBackgroundStore.getState();
+  const { source, photoUri, wide, systemUri } = useBackgroundStore.getState();
   if (!THEME_SHOWS_WALLPAPER[useUiStore.getState().theme]) return null;
-  return source === 'photo' ? photoUri : source === 'system' ? systemUri : system;
+  return source === 'photo' ? (wide && wide.of === photoUri ? wide.uri : photoUri) : source === 'system' ? systemUri : system;
 }
 
 function now(): DeskLook {
-  const { theme, accent, accentTone, surfaceStyle, fontFamily, blurEnabled, compactCards, cheekyEmpty, slimPinned } = useUiStore.getState();
-  return { theme, accent, accentTone, surfaceStyle, fontFamily, blurEnabled, compactCards, cheekyEmpty, slimPinned, seed: useBackgroundStore.getState().seed ?? null, wallpaper: wallpaper() };
+  const { theme, accent, accentTone, surfaceStyle, fontFamily, blurEnabled, compactCards, cheekyEmpty, slimPinned, folderOpen } = useUiStore.getState();
+  return { theme, accent, accentTone, surfaceStyle, fontFamily, blurEnabled, compactCards, cheekyEmpty, slimPinned, folderOpen, seed: useBackgroundStore.getState().seed ?? null, wallpaper: wallpaper() };
 }
 
 /** The first message: what the computer may do, and Leaf's look, so LeafDesk's is the same. */
@@ -34,11 +36,18 @@ export const look: DeskFeature = {
       system = (await exportSystemWallpaper().catch(() => null))?.uri ?? null;
       check();
     };
+    // Too big for Bluetooth, so there it can wait.
+    const widen = () => {
+      if (wallpaper() && useDeskStore.getState().computers.some((c) => c.connected && c.fast)) void keepWideBackground();
+    };
     void readSystem();
+    widen();
     const stops = [
       useUiStore.subscribe(check),
+      useDeskStore.subscribe(widen),
       useBackgroundStore.subscribe((state, before) => {
         check();
+        if (state.photoUri !== before.photoUri || state.source !== before.source) widen();
         if (state.source !== before.source) void readSystem();
       }),
     ];
