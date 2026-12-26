@@ -90,7 +90,7 @@ function Middle({ children }: { children: React.ReactNode }) {
 function Home({ here, keptAt }: { here: boolean; keptAt: number | null }) {
   const { width } = useWindowDimensions();
   const panels = usePanels(FEATURES);
-  const away = here ? null : <Away keptAt={keptAt} />;
+  const away = <><Newcomer />{here ? null : <Away keptAt={keptAt} />}</>;
   if (width < NARROW) {
     // Photos and files are a press away.
     return <Column style={styles.fill}>{away}{panels('top', 'left', 'middle')}</Column>;
@@ -110,6 +110,22 @@ function Home({ here, keptAt }: { here: boolean; keptAt: number | null }) {
   );
 }
 
+/** Paired before LeafDesk had a tour: it's recommended until you've seen it or said no. */
+function Newcomer() {
+  const toured = usePrefs((state) => state.toured);
+  if (toured) return null;
+  return (
+    <Plate style={styles.away}>
+      <Title>See what’s new in LeafDesk</Title>
+      <Faint>There’s a lot more it can do since you paired your phone. The tour takes a minute, and it’s in LeafDesk settings if you’d like it later.</Faint>
+      <View style={styles.row}>
+        <Button main label="Show me around" onPress={() => useTour.setState({ open: true })} />
+        <Button label="Not now" onPress={endTour} />
+      </View>
+    </Plate>
+  );
+}
+
 function Away({ keptAt }: { keptAt: number | null }) {
   const from = keptAt ? new Date(keptAt).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : null;
   return (
@@ -126,6 +142,7 @@ const styles = StyleSheet.create({
   // A blur fades out at its edges, so they're kept out of sight.
   larger: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.15 }] },
   stack: { gap: 14, alignItems: 'flex-start' },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   fill: { flex: 1, minHeight: 0 },
   page: { flex: 1, minHeight: 0, paddingHorizontal: 12, paddingBottom: 12 },
   middle: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },

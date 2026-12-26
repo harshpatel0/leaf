@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { useAssistantStore } from '@/assistant/store';
 import { useSuperchargeSheet } from '@/assistant/SuperchargeSheet';
 import { useExploreSettings } from '@/components/ExploreSettingsSheet';
+import { useTourSheet } from '@/components/TourSheet';
 import { CHANGELOG, type ChangeKind } from '@/consts/changelog';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
@@ -17,18 +18,28 @@ export const useChangelogStore = create<{ open: boolean; setOpen: (open: boolean
   setOpen: (open) => set({ open }),
 }));
 
+/** The first Leaf with a tour. */
+const TOUR_SINCE = 2;
+
 /**
  * Called once at start: after an update (the version has changed since it was last seen) the What's new
- * sheet opens by itself (after the one-time settings tour, on 1.5). A first install is left to onboarding, which has just told you what Leaf is.
+ * sheet opens by itself (after the one-time settings tour, on 1.5). Coming from before 2.0.0, it recommends the tour instead, which leads to it. A first install is left to onboarding, which has just told you what Leaf is.
  */
 export function showChangelogAfterUpdate(): void {
   const version = Application.nativeApplicationVersion;
   const ui = useUiStore.getState();
   if (!version || ui.lastSeenVersion === version) return;
+  const before = Number.parseInt(ui.lastSeenVersion ?? '0', 10);
   ui.setLastSeenVersion(version);
   if (!ui.onboarded) {
     // A first install has no older Leaf to be shown the changes from: its next update goes straight to What's new.
     ui.setSettingsTourSeen(true);
+    return;
+  }
+  if (before < TOUR_SINCE) {
+    // The tour covers what the one of settings would.
+    ui.setSettingsTourSeen(true);
+    setTimeout(() => useTourSheet.getState().setOpen(true), 900);
     return;
   }
   // The first launch of 1.5 from an older Leaf: the tour of settings (with a way on to What's new) comes first.

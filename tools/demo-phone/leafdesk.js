@@ -93,6 +93,8 @@ async function open(browser) {
   const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2 });
   page.on('pageerror', (e) => console.log('page error:', String(e).slice(0, 300)));
   await page.addInitScript((all) => void (globalThis.samplePhotos = all), photos);
+  // Not the card that recommends the tour.
+  await page.addInitScript(() => localStorage.setItem('leafdesk', JSON.stringify({ state: { toured: true }, version: 2 })));
   await page.clock.install({ time: START });
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await settle(page);

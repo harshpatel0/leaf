@@ -16,6 +16,7 @@ import { ChangelogSheet, showChangelogAfterUpdate } from '@/components/Changelog
 import { CreditsSheet } from '@/components/CreditsSheet';
 import { ExploreSettingsSheet } from '@/components/ExploreSettingsSheet';
 import { SuperchargeSheet } from '@/assistant/SuperchargeSheet';
+import { TourSheet } from '@/components/TourSheet';
 import { pruneRemovedCards } from '@/root/pruneRemovedCards';
 import { RestoreArchiveSheet } from '@/root/RestoreArchiveSheet';
 import { BottomBar } from '@/components/BottomBar';
@@ -183,6 +184,7 @@ export default function RootLayout() {
               <ExploreSettingsSheet />
               {/* The one-time "supercharge Leaf Assistant" prompt after an update to 1.6, for people already using it. */}
               <SuperchargeSheet />
+              <TourSheet />
               {/* Leaf Assistant: ask your cards a question. */}
               <AssistantSheet />
               {/* Leaf Assistant's pull-down: a blob from the camera that drops into the sheet. */}
