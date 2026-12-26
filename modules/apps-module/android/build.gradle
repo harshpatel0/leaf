@@ -18,6 +18,8 @@ android {
 }
 
 dependencies {
+  // The app limiter counts time as the Screen time card does.
+  implementation project(':usage-stats-module')
   // ShareActivity (the transparent Save to Leaf window) is a ReactActivity.
   implementation 'androidx.appcompat:appcompat:1.7.1'
   implementation "com.facebook.react:react-android"

@@ -2,8 +2,6 @@ package expo.modules.appsmodule
 
 import android.accessibilityservice.AccessibilityService
 import android.app.AppOpsManager
-import android.app.usage.UsageEvents
-import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,6 +12,7 @@ import android.os.Looper
 import android.os.Process
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
+import expo.modules.usagestatsmodule.timeOnPhone
 import org.json.JSONObject
 import java.util.Calendar
 
@@ -85,40 +84,13 @@ object Wellbeing {
     return appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
   }
 
-  /** Foreground time today for one app, counting the session that's still open. */
-  @Suppress("DEPRECATION")
+  /** Time on the phone's own screen today for one app, counting the session that's still open. */
   fun usedTodayMs(context: Context, pkg: String, now: Long): Long {
     if (!hasUsageAccess(context)) return 0L
     val midnight = Calendar.getInstance().apply {
       set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
-    val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-    val events = manager.queryEvents(midnight, now)
-    val event = UsageEvents.Event()
-    var total = 0L
-    var start = 0L
-    var seen = false
-    while (events.hasNextEvent()) {
-      events.getNextEvent(event)
-      if (event.packageName != pkg) continue
-      when (event.eventType) {
-        UsageEvents.Event.MOVE_TO_FOREGROUND -> {
-          seen = true
-          if (start == 0L) start = event.timeStamp
-        }
-        UsageEvents.Event.MOVE_TO_BACKGROUND -> {
-          // Never seen opening today: it was already open at midnight.
-          if (start == 0L && !seen) start = midnight
-          seen = true
-          if (start != 0L) {
-            total += event.timeStamp - start
-            start = 0L
-          }
-        }
-      }
-    }
-    if (start != 0L) total += now - start
-    return total
+    return timeOnPhone(context, midnight, now)[pkg] ?: 0L
   }
 }
 
