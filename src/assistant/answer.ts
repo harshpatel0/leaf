@@ -34,7 +34,7 @@ import { calendarAnswer, refreshCalendarCache } from '@/root/widgets/calendar/up
 import { todoLists, withNewTask } from '@/root/widgets/TodoWidget';
 import { cityFor, describeOffset, offsetMinutes, partsIn, placesNamed } from '@/root/widgets/WorldTimeWidget';
 import { GAP } from '@/utils/gap';
-import { neverGotOnline } from '@/utils/offline';
+import { CommandFailed, neverGotOnline } from '@/utils/offline';
 
 /**
  * What Leaf Assistant says back. Every word is a fixed template filled in from a card's own data - the
@@ -260,8 +260,12 @@ function lookupReply(intent: string, type: WidgetType, lookup: Lookup): Reply {
 /** The buttons after a lookup: more of it, Keep it as a card, then each place to open. The first is the main one, the rest sit beside it. */
 function followUps(type: WidgetType, found: Looked): { then?: Act; more?: Act[] } {
   const acts: Act[] = [];
-  const { keep, opens, readMore } = found;
+  const { keep, opens, readMore, show } = found;
   if (readMore) acts.push({ label: 'Read more', doneSay: '', auto: false, closes: false, shows: true, run: async () => ({ ...(await readMore()), ...followUps(type, { ...found, readMore: undefined }) }) });
+  if (show) acts.push({ label: show.label, doneSay: 'It’s on your card.', auto: false, closes: true, run: () => {
+    show.run();
+    useUiStore.getState().setCurrentPage(PageId.Root);
+  } });
   if (keep) {
     const keepType = found.keepType ?? type;
     const name = nameOf(keepType);
@@ -382,17 +386,20 @@ function commandReply(command: Command, auto: boolean): Reply {
     const gate = available('action', command.type);
     if ('reply' in gate) return gate.reply;
   }
-  return reply('action', command.title, {
-    lines: [command.sub],
-    type: command.type,
-    source: `With your ${nameOf(command.type)} card`,
-    act: { label: command.title, doneSay: `Done: ${command.title}`, auto, closes: !auto, run: () =>
-        runAsAssistant([command.type], async () => {
-          await command.run();
-          // The sheet closes onto whichever page it was opened from: go to the card it brought up.
-          if (!auto && useRootStore.getState().focusCardId) useUiStore.getState().setCurrentPage(PageId.Root);
-        }) },
-  });
+  // It has an answer of its own to give, not only a card to open.
+  if (command.look) return lookupReply('action', command.type, command.look);
+  const act: Act = { label: command.title, doneSay: `Done: ${command.title}`, auto, closes: !auto, run: () =>
+    runAsAssistant([command.type], async () => {
+      try {
+        await command.run();
+      } catch (e) {
+        if (!(e instanceof CommandFailed)) throw e;
+        return { say: `${e.message}.`, then: { ...act, label: 'Try again' } };
+      }
+      // The sheet closes onto whichever page it was opened from: go to the card it brought up.
+      if (!auto && useRootStore.getState().focusCardId) useUiStore.getState().setCurrentPage(PageId.Root);
+    }) };
+  return reply('action', command.title, { lines: [command.sub], type: command.type, source: `With your ${nameOf(command.type)} card`, act });
 }
 
 let parseCardCommand: ((input: string) => Command | null) | null = null;

@@ -3,6 +3,7 @@ package expo.modules.deskmodule
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
@@ -10,14 +11,17 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Size
+import androidx.annotation.RequiresApi
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import kotlin.math.max
 
 private const val PAGE = 60
 private const val LARGEST = 2048
+private const val THUMB = 512
 private const val GONE = "That’s no longer on your phone"
 private const val KINDS =
   "(${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}))"
@@ -129,11 +133,32 @@ class DeskPhotos(private val context: Context) {
     val found = find(id)
     val side = size.coerceIn(64, LARGEST)
     val bitmap = try {
-      if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(found.uri, Size(side, side), null) else old(id.toLong(), found.video)
+      when {
+        // Android's own small copies are never wider than about half the screen, whatever's asked for.
+        side > THUMB && Build.VERSION.SDK_INT >= 28 && !found.video -> whole(found.uri, side)
+        Build.VERSION.SDK_INT >= 29 -> small(found.uri, side)
+        else -> old(id.toLong(), found.video)
+      }
     } catch (_: java.io.IOException) {
       null
     }
     return jpeg(bitmap)
+  }
+
+  @RequiresApi(29)
+  private fun small(photo: Uri, side: Int): Bitmap = context.contentResolver.loadThumbnail(photo, Size(side, side), null)
+
+  /** From the photo itself, the right way up. */
+  @RequiresApi(28)
+  private fun whole(photo: Uri, side: Int): Bitmap? = try {
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, photo)) { decoder, about, _ ->
+      decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+      val scale = side.toFloat() / max(about.size.width, about.size.height)
+      if (scale < 1) decoder.setTargetSize(max(1, (about.size.width * scale).toInt()), max(1, (about.size.height * scale).toInt()))
+    }
+  } catch (e: java.io.IOException) {
+    // A kind it can't read, which Android may still have a small copy of.
+    if (Build.VERSION.SDK_INT >= 29) small(photo, side) else throw e
   }
 
   /** The same for any picture, video or song (its cover), wherever it is. */

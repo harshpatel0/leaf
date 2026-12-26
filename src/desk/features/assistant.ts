@@ -47,11 +47,20 @@ function forDesk(reply: Reply): DeskReply {
 }
 
 async function run(act: Act): Promise<DeskReply> {
+  // The card it brings up, if any: the computer goes to its own copy of it.
+  let shown: string | null = null;
+  useRootStore.getState().setFocusCard(null);
+  const stop = useRootStore.subscribe(({ focusCardId }) => {
+    if (focusCardId) shown = focusCardId;
+  });
   try {
     const found = await act.run();
+    if (!found && shown) return { ...words(act.doneSay), card: shown, cardLabel: 'Go to the card', go: true };
     return words(found?.say ?? act.doneSay, found?.lines, [found?.then, ...(found?.more ?? [])]);
   } catch {
     return words('That didn’t work - try opening the card.');
+  } finally {
+    stop();
   }
 }
 

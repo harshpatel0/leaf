@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, X, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, unstable_createElement as element, View } from 'react-native-web';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, unstable_createElement as element, View } from 'react-native-web';
 
 import type { DeskFileRef } from '@/desk/format';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -71,7 +71,19 @@ function Picture({ item }: { item: Viewed }) {
   const small = useStill(item.what, SMALL);
   const large = useStill(item.what, LARGE);
   const uri = large ?? small;
-  if (uri) return <Image source={{ uri }} style={styles.picture} resizeMode="contain" accessibilityLabel={item.name} />;
+  if (uri) {
+    return (
+      <>
+        <Image source={{ uri }} style={styles.picture} resizeMode="contain" accessibilityLabel={item.name} />
+        {large ? null : (
+          <View style={styles.coming} role="status">
+            {large === undefined ? <ActivityIndicator size="small" color="#fff" /> : null}
+            <Text style={[styles.comingText, { fontFamily: fonts.medium }]}>{large === undefined ? 'Loading full picture' : 'Couldn’t load the full picture'}</Text>
+          </View>
+        )}
+      </>
+    );
+  }
   return <Text style={[styles.say, { fontFamily: fonts.regular }]}>{large === null ? 'Your phone can’t show this one, but you can still copy it.' : 'Loading…'}</Text>;
 }
 
@@ -121,6 +133,8 @@ const styles = StyleSheet.create({
   stage: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minWidth: 0, minHeight: 0 },
   whole: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
   picture: { width: '100%', height: '100%' },
+  coming: { position: 'absolute', right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 10, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: '#1c1c1ce6' },
+  comingText: { color: '#fff', fontSize: 13 },
   video: { width: '100%', height: '100%', objectFit: 'contain' } as object,
   sound: { width: '100%', maxWidth: 520, height: 56 },
   say: { color: '#ffffffd0', fontSize: 15, lineHeight: 22, textAlign: 'center', maxWidth: 420 },

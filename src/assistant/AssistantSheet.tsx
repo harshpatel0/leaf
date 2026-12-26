@@ -133,7 +133,8 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
           // Some acts report what they found (a temporary card read); the rest just say it's done.
           setDone({ q: question, say: found?.say ?? act.doneSay, lines: found?.lines, then: found?.then, more: found?.more, offline: found?.offline });
           if (spokenQuestion.current === question && useAssistantStore.getState().speakReplies) speak(spokenText(found?.say ?? act.doneSay, found?.lines));
-          if (act.closes) onClose();
+          // Something to say instead of being done: it stays to say it.
+          if (act.closes && !found) onClose();
         })
         .catch(() => setDone({ q: question, say: 'That didn’t work - try opening the card.' }))
         .finally(() => setWorking((w) => (w === question ? null : w)));

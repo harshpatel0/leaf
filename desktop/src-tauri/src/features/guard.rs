@@ -66,12 +66,17 @@ pub async fn guard(app: AppHandle) -> Result<Guard, String> {
 pub async fn unlock(app: AppHandle, window: WebviewWindow, area: Area) -> Result<bool, String> {
     aside(move || {
         let _held = tray::hold(&app);
-        let yes = hello::is_you(&window, area.why())?;
-        if yes {
-            app.state::<Locks>().open(area);
-            tell(&app);
+        let locks = app.state::<Locks>();
+        match hello::is_you(&window, area.why())? {
+            Some(true) => {
+                locks.open(area);
+                tell(&app);
+                Ok(true)
+            }
+            Some(false) => Ok(false),
+            // Answered at the other press.
+            None => Ok(!locks.is_shut(area)),
         }
-        Ok(yes)
     })
     .await?
 }
@@ -80,7 +85,7 @@ pub async fn unlock(app: AppHandle, window: WebviewWindow, area: Area) -> Result
 #[tauri::command]
 pub async fn set_lock(app: AppHandle, window: WebviewWindow, area: Area, on: bool) -> Result<bool, String> {
     aside(move || {
-        let yes = hello::is_you(&window, "Change what LeafDesk locks")?;
+        let yes = hello::is_you(&window, "Change what LeafDesk locks")? == Some(true);
         if yes {
             app.state::<Locks>().switch(area, on)?;
             tell(&app);
@@ -98,7 +103,7 @@ pub async fn leave_keychain(app: AppHandle, window: WebviewWindow, accepted: Str
         // Not running? Then the keychain can't be read, and there's nothing to bring.
         let Ok(running) = running(&started) else { return secrets::move_to_file(&accepted, &[]) };
         // A lock kept in a file is easier to take off, so whoever's asking has to be you.
-        if !app.state::<Locks>().state().on.is_empty() && !hello::is_you(&window, "Change where LeafDesk keeps its keys")? {
+        if !app.state::<Locks>().state().on.is_empty() && hello::is_you(&window, "Change where LeafDesk keeps its keys")? != Some(true) {
             return Err("LeafDesk’s keys stay where they are".into());
         }
         let mut names = vec![keys::NAME.to_string(), locks::NAME.to_string()];

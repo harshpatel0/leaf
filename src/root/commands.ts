@@ -3,6 +3,7 @@ import { Sparkles, type LucideIcon } from 'lucide-react-native';
 
 import { ask } from '@/assistant/answer';
 import { placeOnly, planAction } from '@/assistant/actions';
+import { popcornLookup, type Lookup } from '@/assistant/lookups';
 import { cardSearchQuery, searchCards } from '@/assistant/search';
 import { cardKindNamed } from '@/assistant/topics';
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
@@ -35,7 +36,7 @@ import { mediaLine } from '@/utils/mediaArtist';
 import { cancelTimerAlarm, scheduleTimerAlarm } from '@/utils/timerAlarm';
 import { pad } from '@/utils/formatTime';
 import { GAP } from '@/utils/gap';
-import { lookupFailed, online } from '@/utils/offline';
+import { CommandFailed, online } from '@/utils/offline';
 
 /**
  * Root's command line: type into Root's search and it acts - 
@@ -54,7 +55,10 @@ export interface Command {
   /** The answer or what will happen: "2 × 2 = 4", "Weather in Perth". */
   title: string;
   sub: string;
+  /** Throws [CommandFailed] when it comes to nothing, saying why. */
   run: () => void | Promise<void>;
+  /** The answer itself, for Leaf Assistant to say rather than only opening the card. */
+  look?: Lookup;
   /** Leaf Assistant's answer: its own icon, and shown even when the card it came from is switched off. */
   assistant?: { icon: LucideIcon };
 }
@@ -236,10 +240,8 @@ const weather: Parser = (input) => {
     title: `Weather in ${place}`,
     sub: 'Opens a Weather card for it',
     run: async () => {
-      const places = await online(searchPlaces(place));
-      if (!places) return;
-      const found = places[0];
-      if (!found) return toast(`Couldn’t find ${place}`);
+      const found = (await online(searchPlaces(place)))[0];
+      if (!found) throw new CommandFailed(`Couldn’t find ${place}`);
       openCard('weather', { place: found, forecast: undefined }, (card) => {
         const current = (card.data as { place?: { name: string } }).place;
         return !current || current.name === found.name;
@@ -482,11 +484,14 @@ const time: Parser = (input) => {
     sub: 'Adds them to World time',
     run: async () => {
       // Places not in the built-in list: their time zone from the geocoder.
-      const found = await online(Promise.all(known.map(async ({ name, zone }) => zone ?? (await searchPlaces(name))[0]?.timezone ?? null)));
-      // Offline, the ones in the list still go on.
-      const zones = found ?? known.map(({ zone }) => zone);
+      const zones = await online(Promise.all(known.map(async ({ name, zone }) => zone ?? (await searchPlaces(name))[0]?.timezone ?? null))).catch((e: Error) => {
+        // Offline, the ones in the list still go on.
+        if (!known.some(({ zone }) => zone)) throw e;
+        toast(e.message);
+        return known.map(({ zone }) => zone);
+      });
       const typed = zones.filter((z): z is string => !!z);
-      if (typed.length === 0) return found ? toast(`Couldn’t find ${names.join(' or ')}`) : undefined;
+      if (typed.length === 0) throw new CommandFailed(`Couldn’t find ${names.join(' or ')}`);
       const card = cardOf('worldtime');
       const existing = (card?.data as { zones?: string[] })?.zones ?? DEFAULT_ZONES;
       openCard('worldtime', { zones: [...typed, ...existing.filter((z) => !typed.includes(z))] });
@@ -672,9 +677,11 @@ const popcorn: Parser = (input) => {
     sub: apiKey ? 'In Popcorn: where it streams, cast, seasons' : 'Popcorn needs a TMDB key (Settings → Connections)',
     run: async () => {
       if (!apiKey) return void openCard('popcorn', {});
-      const hit = (await online(searchTitles(apiKey, q)))?.[0];
-      openCard('popcorn', hit ? { viewing: hit } : {});
+      const hit = (await online(searchTitles(apiKey, q)))[0];
+      if (!hit) throw new CommandFailed(`Couldn’t find “${q}”`);
+      openCard('popcorn', { viewing: hit });
     },
+    look: popcornLookup(q, (hit) => void openCard('popcorn', { viewing: hit })),
   };
 };
 
@@ -712,7 +719,8 @@ const sports: Parser = (input) => {
         const team = teams.find((t) => t.name.toLowerCase().includes(q) || t.short.toLowerCase() === q);
         if (team) return void openCard('sports', { league: league.key, team, games: undefined, checkedAt: undefined });
       }
-      toast(failed ? lookupFailed(failed) : `Couldn’t find a team called ${typed}`);
+      if (failed) await online(Promise.reject(failed));
+      throw new CommandFailed(`Couldn’t find a team called ${typed}`);
     },
   };
 };
@@ -787,7 +795,12 @@ const assistant: Parser = (input) => {
     sub: [...answer.lines.slice(0, 2), answer.source].filter(Boolean).join(GAP) || 'Leaf Assistant',
     // Running the row does the thing it offers (start the timer, turn the card on); otherwise it opens the card.
     // An act that answers when it finishes (a temporary card) needs the sheet to show what it found.
-    run: () => void (answer.act?.shows ? useAssistantSheet.getState().show(text) : answer.act ? answer.act.run() : answer.jump?.()),
+    run: async () => {
+      if (answer.act?.shows) return useAssistantSheet.getState().show(text);
+      if (!answer.act) return answer.jump?.();
+      const found = await answer.act.run();
+      if (found) toast(found.say);
+    },
     assistant: { icon: Sparkles },
   };
 };

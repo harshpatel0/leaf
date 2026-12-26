@@ -1,7 +1,25 @@
 //! Asks the system whether it's really you: Windows Hello, by face, fingerprint or PIN. Others can have theirs here later. Blocks until
 //! you've answered, so never on the main thread.
 
+use std::sync::{Mutex, TryLockError};
+
 use tauri::WebviewWindow;
+
+static ASKING: Mutex<()> = Mutex::new(());
+
+/// False: you said no, or it wasn't you. None: it was already asking, about this or something else, and has now been answered. It takes a
+/// moment to show, so a second press is easily made, and two at once would both have to be dealt with.
+pub fn is_you(window: &WebviewWindow, why: &str) -> Result<Option<bool>, String> {
+    let _asking = match ASKING.try_lock() {
+        Ok(held) => held,
+        Err(TryLockError::Poisoned(held)) => held.into_inner(),
+        Err(TryLockError::WouldBlock) => {
+            drop(ASKING.lock());
+            return Ok(None);
+        }
+    };
+    ask(window, why).map(Some)
+}
 
 /// Why it can't be asked, in words for a person.
 #[cfg(windows)]
@@ -15,9 +33,8 @@ pub fn ready() -> Result<(), String> {
     }
 }
 
-/// False: you said no, or it wasn't you.
 #[cfg(windows)]
-pub fn is_you(window: &WebviewWindow, why: &str) -> Result<bool, String> {
+fn ask(window: &WebviewWindow, why: &str) -> Result<bool, String> {
     use windows::{
         core::{factory, HSTRING},
         Security::Credentials::UI::{UserConsentVerificationResult as Said, UserConsentVerifier},
@@ -27,13 +44,13 @@ pub fn is_you(window: &WebviewWindow, why: &str) -> Result<bool, String> {
 
     ready()?;
     let window = HWND(window.hwnd().map_err(|e| e.to_string())?.0 as _);
-    let ask = || -> windows::core::Result<Said> {
+    let answer = || -> windows::core::Result<Said> {
         let hello = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
         // Safety: the window outlives this call, and the answer is of the kind that's asked for.
         let asked: IAsyncOperation<Said> = unsafe { hello.RequestVerificationForWindowAsync(window, &HSTRING::from(why))? };
         asked.join()
     };
-    match ask().map_err(|e| e.message())? {
+    match answer().map_err(|e| e.message())? {
         Said::Verified => Ok(true),
         Said::Canceled => Ok(false),
         Said::RetriesExhausted => Err("Too many tries. Wait a little, or lock Windows and sign in again".into()),
@@ -53,6 +70,6 @@ pub fn ready() -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-pub fn is_you(_window: &WebviewWindow, _why: &str) -> Result<bool, String> {
+fn ask(_window: &WebviewWindow, _why: &str) -> Result<bool, String> {
     ready().map(|()| pretend().as_deref() == Some("yes"))
 }

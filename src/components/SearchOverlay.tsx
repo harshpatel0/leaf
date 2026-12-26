@@ -21,7 +21,9 @@ import { cardTitle, useEnabledWidgets, WIDGETS } from '@/root/registry';
 import { Appear } from '@/ui/micro';
 import { Sheet } from '@/ui/Sheet';
 import { PressableSurface, Surface } from '@/ui/Surface';
+import { toast } from '@/ui/toast';
 import { haptics } from '@/utils/haptics';
+import { CommandFailed } from '@/utils/offline';
 
 interface SearchOverlayProps {
   visible: boolean;
@@ -87,7 +89,8 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
     const latest = settled === query ? command : mode === 'widgets' ? parseCommand(query) : null;
     if (!latest) return;
     haptics.success();
-    void latest.run();
+    // Search closes as it runs, so what went wrong is said over whatever's there.
+    void Promise.resolve(latest.run()).catch((e: unknown) => toast(e instanceof CommandFailed ? e.message : 'That didn’t work'));
     onClose();
   }, [command, onClose, settled, query, mode, assistantOn]);
 

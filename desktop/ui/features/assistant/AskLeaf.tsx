@@ -43,6 +43,7 @@ function Panel() {
   const [tries, setTries] = useState<string[]>([]);
   /** Goes up with each thing asked, so a late answer to an earlier one is ignored. */
   const round = useRef(0);
+  const field = useRef<TextInput>(null);
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -53,7 +54,15 @@ function Panel() {
       },
       (e: Error) => setAside(`${e.message}.`),
     );
-    const press = (event: KeyboardEvent) => event.key === 'Escape' && close();
+    const press = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') return close();
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'a') return;
+      // A press on a button or the answer leaves the field, and then this would select the whole window.
+      event.preventDefault();
+      const input = field.current as unknown as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    };
     // Before a field gets it, which would keep it.
     window.addEventListener('keydown', press, true);
     return () => {
@@ -100,6 +109,7 @@ function Panel() {
         <View style={styles.top}>
           <Sparkles size={20} color={colors.accentText} />
           <TextInput
+            ref={field}
             autoFocus
             value={question}
             onChangeText={change}
@@ -116,7 +126,11 @@ function Panel() {
         {reply || aside || tries.length > 0 ? (
           <ScrollView style={styles.scroll} contentContainerStyle={styles.answer}>
             {aside ? <Faint>{aside}</Faint> : null}
-            {reply ? <Said reply={reply} onOffer={(offer) => void hear(ask('accept', { offer }), true)} /> : null}
+            {reply ? <Said reply={reply} onOffer={(offer) => {
+              // Its button goes, and you can carry on typing.
+              field.current?.focus();
+              void hear(ask('accept', { offer }), true);
+            }} /> : null}
             {!question && !aside ? (
               <View style={styles.row}>
                 {tries.map((one) => (
@@ -124,6 +138,7 @@ function Panel() {
                     key={one}
                     label={one}
                     onPress={() => {
+                      field.current?.focus();
                       setQuestion(one);
                       say(one, true);
                     }}

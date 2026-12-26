@@ -17,6 +17,7 @@ import { fetchArticle, findArticle, firstSentence } from '@/root/widgets/wikiped
 import { bestSentences, extractPage, hostOf, searchWeb } from '@/root/widgets/websearch/api';
 import { fetchAircraft, fetchRoute as fetchFlightRoute, isAirborne, parseQuery } from '@/root/widgets/flight/api';
 import { fetchFeed, PRESET_FEEDS } from '@/root/widgets/news/feed';
+import { fetchDetails, searchTitles, type TitleHit } from '@/root/widgets/popcorn/tmdb';
 import { fetchScoreboard, LEAGUES, pickGames } from '@/root/widgets/sports/api';
 import { changeOf, fetchQuote, formatPrice, searchSymbols } from '@/root/widgets/stocks/api';
 import { fetchRoute, type RouteNow } from '@/root/widgets/traffic/api';
@@ -42,6 +43,8 @@ export interface Looked {
   keep: Record<string, unknown> | null;
   /** Places to open (a button each): the article it came from, DuckDuckGo's own search. */
   opens?: { label: string; url: string }[];
+  /** Show it on the card it belongs to. */
+  show?: { label: string; run: () => void };
   /** `keep` makes a card of this kind rather than the one that was asked (a Wikipedia article answers a DuckDuckGo question). */
   keepType?: WidgetType;
   /** More of the same answer on a tap - the next paragraphs of the article. */
@@ -388,6 +391,31 @@ export function youtubeLookup(query: string): Lookup | null {
 }
 
 export { youtubeSearchUrl };
+
+/** A movie or show by name, from TMDB with the Popcorn card's key. `show` puts it up on that card. */
+export function popcornLookup(query: string, show: (hit: TitleHit) => void): Lookup {
+  return {
+    name: `“${query}”`,
+    run: async () => {
+      const key = serviceKey('tmdb');
+      if (!key) return { say: 'Popcorn needs a TMDB key for that.', lines: ['Add one in Settings → Cards & data → Connections.'], keep: null };
+      const hit = (await searchTitles(key, query))[0];
+      if (!hit) return null;
+      const card = useRootStore.getState().cards.find((c) => c.type === 'popcorn');
+      const region = (card?.data as { region?: string } | undefined)?.region || 'AU';
+      // Without the rest of it, what the search said will do.
+      const more = await fetchDetails(key, hit.type, hit.id, region).catch(() => null);
+      const kind = hit.anime ? 'Anime' : hit.type === 'tv' ? 'TV show' : 'Movie';
+      const long = more?.runtime ? (more.runtime >= 60 ? `${Math.floor(more.runtime / 60)} h ${more.runtime % 60} min` : `${more.runtime} min`) : null;
+      const seasons = more?.seasons.length ? `${more.seasons.length} ${more.seasons.length === 1 ? 'season' : 'seasons'}` : null;
+      const lines = [[kind, hit.type === 'tv' ? seasons : long, hit.rating ? `${hit.rating} out of 10` : null].filter(Boolean).join(GAP)];
+      if (hit.overview) lines.push(clip(hit.overview, 320));
+      if (more?.cast.length) lines.push(`With ${more.cast.slice(0, 3).map((c) => c.name).join(', ')}`);
+      if (more?.providers.length) lines.push(`Streaming on ${more.providers.slice(0, 3).join(', ')}`);
+      return { say: hit.year ? `${hit.name} (${hit.year})` : hit.name, lines, keep: null, show: { label: 'Open in Popcorn', run: () => show(hit) } };
+    },
+  };
+}
 
 /** One dictionary hit as a line: "moto (noun) - fire; heat" - with how it's said when the language has another script. */
 const hitLine = (hit: DictionaryHit) => `${hit.word}${hit.roman ? ` (${hit.roman})` : ''}${GAP}${hit.pos} - ${hit.gloss}`;

@@ -6,11 +6,14 @@ import { ask } from './link';
 const stills = new Map<string, Promise<string>>();
 const MOST = 600;
 const AT_ONCE = 4;
+/** Anything larger is one you've opened, which shouldn't wait for a page of small ones. */
+const THUMB = 320;
 const waiting: (() => void)[] = [];
 let going = 0;
 
-async function turn<T>(work: () => Promise<T>): Promise<T> {
-  if (going >= AT_ONCE) await new Promise<void>((go) => waiting.push(go));
+/** `first`: ahead of the rest that wait. */
+async function turn<T>(work: () => Promise<T>, first: boolean): Promise<T> {
+  if (going >= AT_ONCE) await new Promise<void>((go) => (first ? waiting.unshift(go) : waiting.push(go)));
   else going++;
   try {
     return await work();
@@ -31,7 +34,7 @@ export function still(what: DeskFileRef, size: number): Promise<string> {
   const key = `${nameOfRef(what)} ${size}`;
   const had = stills.get(key);
   if (had) return had;
-  const made = turn(() => ask('picture', { ...what, size })).then((jpeg) => `data:image/jpeg;base64,${jpeg}`);
+  const made = turn(() => ask('picture', { ...what, size }), size > THUMB).then((jpeg) => `data:image/jpeg;base64,${jpeg}`);
   stills.set(key, made);
   for (const old of stills.keys()) {
     if (stills.size <= MOST) break;
