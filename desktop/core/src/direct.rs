@@ -68,9 +68,12 @@ pub trait Hosted: Send + Sync {
     fn called(&self) -> String;
     /// What the phone goes by there, so nobody else is let in.
     fn expect(&self, _guest: &str) {}
-    /// Tries it the other way round: with a network that's there already, or one that's made when the phone asks. Some WiFi cards can only
-    /// be found one way, and which can't be told beforehand. May block.
-    fn other_way(&self) {}
+    /// The phone's try came to nothing, so the next should find it ready afresh. May block.
+    fn missed(&self) {}
+    /// Whether the phone asked and this computer couldn't let it in, since this was last looked at. It's ready for another try by then.
+    fn refused(&self) -> bool {
+        false
+    }
     /// How this computer says the link is doing. May block.
     fn link(&self) -> Option<LinkNow> {
         None
@@ -79,6 +82,14 @@ pub trait Hosted: Send + Sync {
     fn joined(&self) -> Vec<IpAddr> {
         Vec::new()
     }
+}
+
+/// Whether to go the other way round after that many tries in a row that came to nothing: with a network that's there already, or one that's
+/// made when the phone asks. Some WiFi cards can only be found one way, and which can't be told beforehand. A way that has let a phone in
+/// before, or at least hears it, gets a second go.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn swaps_way(heard: bool, worked: bool, missed: u32) -> bool {
+    missed > u32::from(heard || worked)
 }
 
 /// Whether two names on WiFi Direct are the same device's: either end may cut one short, or change its case. An empty one could be anyone's.
@@ -425,11 +436,15 @@ async fn open(shared: &Arc<Shared>, phone: &str, turn: &str, answers: &mut mpsc:
                 }
                 Answer::Called(name) => hosted.expect(&name),
                 Answer::OtherWay => {
-                    shared.diary.note("Direct: trying it the other way round");
+                    shared.diary.note("Direct: the phone’s try came to nothing");
                     let hosted = hosted.clone();
-                    let _ = tokio::task::spawn_blocking(move || hosted.other_way()).await;
+                    let _ = tokio::task::spawn_blocking(move || hosted.missed()).await;
                 }
             }
+        }
+        if hosted.refused() {
+            // It would go on waiting for an answer otherwise.
+            say(shared, phone, json!({ "t": "direct", "on": true, "again": true, "turn": turn, "computer": hosted.called() }));
         }
         for ip in hosted.joined() {
             let place = SocketAddr::new(ip, PORT);
@@ -523,6 +538,13 @@ mod tests {
     }
 
     #[test]
+    fn gives_a_way_that_works_a_second_go() {
+        assert!(swaps_way(false, false, 1));
+        assert!(!swaps_way(true, false, 1) && !swaps_way(false, true, 1));
+        assert!(swaps_way(true, true, 2));
+    }
+
+    #[test]
     fn makes_names_and_passwords() {
         let made = letters(24).unwrap();
         assert!(made.len() == 24 && made.chars().all(|c| c.is_ascii_alphanumeric()));
@@ -567,7 +589,7 @@ mod tests {
 
     use crate::{channel::{new_keypair, Heard}, desk::Desk, phones::{id_of, Identity}, stream::Pieces};
 
-    static OTHER: AtomicU32 = AtomicU32::new(0);
+    static MISSED: AtomicU32 = AtomicU32::new(0);
 
     /// Counts the networks that are open.
     #[derive(Default)]
@@ -577,8 +599,11 @@ mod tests {
         fn called(&self) -> String {
             "PC".into()
         }
-        fn other_way(&self) {
-            OTHER.fetch_add(1, Ordering::SeqCst);
+        fn missed(&self) {
+            MISSED.fetch_add(1, Ordering::SeqCst);
+        }
+        fn refused(&self) -> bool {
+            MISSED.compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst).is_ok()
         }
         fn joined(&self) -> Vec<IpAddr> {
             self.1.clone()
@@ -668,9 +693,9 @@ mod tests {
         assert!(asked["computer"] == "PC" && asked["turn"].as_str().unwrap().len() == 6);
         // It didn't find this computer, the first time.
         bluetooth.send(&json!({ "t": "direct", "turn": asked["turn"], "other": true })).await.unwrap();
-        while OTHER.load(Ordering::SeqCst) == 0 {
-            sleep(Duration::from_millis(10)).await;
-        }
+        // Then it asked, and wasn't let in.
+        let again = told(&mut bluetooth, true).await;
+        assert!(again["again"] == true && again["turn"] == asked["turn"]);
         let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         bluetooth.send(&json!({ "t": "direct", "address": server.local_addr().unwrap().to_string() })).await.unwrap();
         let socket = tokio_tungstenite::accept_async(server.accept().await.unwrap().0).await.unwrap();
