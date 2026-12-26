@@ -1,4 +1,4 @@
-import { Bluetooth, Cable, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Settings as Gear, Smartphone, Square, Wifi, X } from 'lucide-react-native';
+import { Bluetooth, Cable, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Settings as Gear, Smartphone, Square, Spline, X } from 'lucide-react-native';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
@@ -96,7 +96,7 @@ function PhoneName({ name, by, onPress }: { name: string; by: Phone['way']; onPr
     <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${by ? BY[by] : 'not connected'}`} onPress={pressed(onPress)} style={styles.phone}>
       <View style={[styles.dot, { backgroundColor: by ? colors.accent : colors.danger }]} />
       <TitleText strong>{name}</TitleText>
-      {by === 'bluetooth' ? <Bluetooth size={14} color={colors.onPageMuted} /> : by === 'direct' ? <Wifi size={14} color={colors.accent} /> : by === 'cable' ? <Cable size={14} color={colors.onPageMuted} /> : null}
+      {by === 'bluetooth' ? <Bluetooth size={14} color={colors.onPageMuted} /> : by === 'direct' ? <Spline size={14} color={colors.accent} /> : by === 'cable' ? <Cable size={14} color={colors.onPageMuted} /> : null}
       <ChevronDown size={15} color={colors.onPageMuted} />
     </Pressable>
   );

@@ -1,6 +1,6 @@
 import { ActivityAction, startActivityAsync } from 'expo-intent-launcher';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { BellRing, Bluetooth, Cable, ChevronLeft, Clipboard, Folder, FolderOpen, FolderPen, Image as ImageIcon, KeyRound, Monitor, Pencil, RadioTower, ShieldCheck, Smartphone, TriangleAlert, Unlink, Wifi, X, type LucideIcon } from 'lucide-react-native';
+import { BellRing, Bluetooth, Cable, ChevronLeft, Clipboard, Folder, FolderOpen, FolderPen, Image as ImageIcon, KeyRound, Monitor, Pencil, ShieldCheck, Smartphone, Spline, TriangleAlert, Unlink, Wifi, X, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
@@ -356,7 +356,7 @@ export default function DeskScreen() {
                 {directAble ? (
                   <Row
                     variant="toggle"
-                    icon={icon(RadioTower)}
+                    icon={icon(Spline)}
                     label="WiFi Direct"
                     demo="deskDirect"
                     description={directState === 'on' ? 'On now, for your computer. It closes by itself' : directState === 'opening' ? 'Joining your computer…' : 'Helps Bluetooth with photos, files and your screen. It uses more battery, so it’s only on while it’s needed'}
