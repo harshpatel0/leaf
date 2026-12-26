@@ -13,6 +13,7 @@ const STAND_INS = {
   '@/root/widgets/notes/pdf': 'notePdf.ts',
   '@/root/widgets/notes/fontFile': 'fontFile.ts',
   '@/root/FullscreenPlace': 'FullscreenPlace.tsx',
+  '@/showcase/Clip': 'Clip.tsx',
   '@/ui/Portal': 'Portal.tsx',
   '@/ui/Sheet': 'Sheet.tsx',
   '@/ui/toast': 'toast.ts',
