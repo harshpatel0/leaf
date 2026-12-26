@@ -1,5 +1,5 @@
 //! Talks to adb's own server on this computer, by its protocol (adb's docs/dev/SERVICES.md). If one's already running, for Android Studio
-//! say, it's shared: two would fight over the phone. Otherwise the adb that comes with LeafDesk is started. Connections to the
+//! say, it's shared: two would fight over the phone. Otherwise the adb that comes with this app is started. Connections to the
 //! phone go through it, so nothing else on this computer is opened to listen.
 
 use std::{
@@ -142,7 +142,7 @@ impl Adb {
         start.creation_flags(0x0800_0000);
         let done = timeout(Duration::from_secs(20), start.status()).await;
         if !matches!(done, Ok(Ok(status)) if status.success()) {
-            return Err("LeafDesk couldn’t start adb, which it reaches your phone’s screen with".into());
+            return Err("adb couldn’t start, and your phone is reached with it".into());
         }
         self.started.store(true, Ordering::Relaxed);
         let stream = reach().await.map_err(told)?;
@@ -253,7 +253,7 @@ impl Adb {
         if said.contains("connected to") { Ok(()) } else { Err(said) }
     }
 
-    /// As LeafDesk closes. An adb that was there before is left alone.
+    /// As the app closes. An adb that was there before is left alone.
     pub async fn stop(&self) {
         if self.started.swap(false, Ordering::Relaxed) {
             if let Ok(mut stream) = TcpStream::connect(("127.0.0.1", self.port)).await {

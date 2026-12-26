@@ -2646,6 +2646,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "leaf-installer"
+version = "0.0.0"
+dependencies = [
+ "leafdesk-mirror",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tokio",
+]
+
+[[package]]
 name = "leafdesk"
 version = "0.2.0"
 dependencies = [

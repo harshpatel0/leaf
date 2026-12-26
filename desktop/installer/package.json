@@ -1,0 +1,26 @@
+{
+  "name": "leaf-installer",
+  "version": "0.0.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "ui": "expo start --web",
+    "build:ui": "expo export --platform web --output-dir dist",
+    "get-adb": "node ../tools/get-adb.mjs",
+    "get-leaf": "node get-leaf.mjs",
+    "app": "tauri dev",
+    "build:app": "tauri build"
+  },
+  "dependencies": {
+    "@expo/metro-runtime": "~57.0.16",
+    "@tauri-apps/api": "~2.13.0",
+    "expo": "~57.0.25",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-web": "~0.21.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "~2.13.1"
+  }
+}

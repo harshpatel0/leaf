@@ -80,6 +80,22 @@
         "@tauri-apps/cli": "~2.13.1",
       },
     },
+    "desktop/installer": {
+      "name": "leaf-installer",
+      "version": "0.0.0",
+      "dependencies": {
+        "@expo/metro-runtime": "~57.0.16",
+        "@tauri-apps/api": "~2.13.0",
+        "expo": "~57.0.25",
+        "react": "19.2.3",
+        "react-dom": "19.2.3",
+        "react-native": "0.86.3",
+        "react-native-web": "~0.21.0",
+      },
+      "devDependencies": {
+        "@tauri-apps/cli": "~2.13.1",
+      },
+    },
   },
   "trustedDependencies": [
     "unrs-resolver",
@@ -1146,6 +1162,8 @@
     "kleur": ["kleur@3.0.3", "", {}, "sha512-eTIzlVOSUR+JxdDFepEYcBMtZ9Qqdef+rnzWdRZuMbOywu5tO2w2N7rqjoANZ5k9vywhL6Br1VRjUIgTQx4E8w=="],
 
     "lan-network": ["lan-network@0.2.1", "", { "bin": { "lan-network": "dist/lan-network-cli.js" } }, "sha512-ONPnazC96VKDntab9j9JKwIWhZ4ZUceB4A9Epu4Ssg0hYFmtHZSeQ+n15nIwTFmcBUKtExOer8WTJ4GF9MO64A=="],
+
+    "leaf-installer": ["leaf-installer@workspace:desktop/installer"],
 
     "leafdesk": ["leafdesk@workspace:desktop"],
 

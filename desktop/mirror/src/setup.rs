@@ -1,14 +1,22 @@
 //! Pairing for wireless debugging, which is Android's own (Android 11 or later) and nothing to do with pairing in Leaf.
 
-use std::time::Duration;
+use std::{
+    sync::{Mutex, MutexGuard},
+    time::Duration,
+};
 
 use qrcode::{render::svg, QrCode};
-use tokio::time::{sleep, Instant};
+use tokio::{
+    sync::watch,
+    time::{sleep, Instant},
+};
 
 use crate::{Adb, Outcome, State};
 
 const PAIRING: &str = "_adb-tls-pairing._tcp";
 const CONNECT: &str = "_adb-tls-connect._tcp";
+/// How long a code to scan is good for.
+const SCAN: Duration = Duration::from_secs(300);
 
 /// For the phone to scan, in its wireless debugging settings. It holds a secret.
 pub struct PairingCode {
@@ -38,6 +46,44 @@ impl PairingCode {
     }
 }
 
+/// The code that's shown now. A new one takes its place.
+pub struct PairingCodes {
+    shown: Mutex<Option<PairingCode>>,
+    /// Another, and waiting for the last to be scanned ends.
+    number: watch::Sender<u32>,
+}
+
+impl Default for PairingCodes {
+    fn default() -> Self {
+        Self { shown: Mutex::default(), number: watch::channel(0).0 }
+    }
+}
+
+impl PairingCodes {
+    fn shown(&self) -> MutexGuard<'_, Option<PairingCode>> {
+        self.shown.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Another, as an SVG for the phone to scan. The one before no longer works.
+    pub fn show(&self) -> Outcome<String> {
+        let code = PairingCode::new()?;
+        let qr = code.qr()?;
+        *self.shown() = Some(code);
+        self.number.send_modify(|number| *number += 1);
+        Ok(qr)
+    }
+
+    /// Waits for the code to be scanned. False: another one's shown by now.
+    pub async fn scanned(&self, adb: &Adb) -> Outcome<bool> {
+        let Some(code) = self.shown().take() else { return Ok(false) };
+        let mut other = self.number.subscribe();
+        tokio::select! {
+            paired = pair_by_qr(adb, &code, SCAN) => paired.map(|()| true),
+            _ = other.changed() => Ok(false),
+        }
+    }
+}
+
 fn host_of(address: &str) -> &str {
     address.rsplit_once(':').map_or(address, |(host, _)| host)
 }
@@ -64,7 +110,7 @@ pub async fn pair_by_code(adb: &Adb, code: &str, address: Option<&str>) -> Outco
     }
     let address = match address.map(str::trim).filter(|address| !address.is_empty()) {
         Some(typed) => typed.parse::<std::net::SocketAddr>().map_err(|_| "The address looks like 192.168.1.20:41234")?.to_string(),
-        None => adb.services().await?.into_iter().find(|service| service.kind == PAIRING).map(|service| service.address).ok_or("LeafDesk can’t find a phone that’s showing a code. Type the address under it too")?,
+        None => adb.services().await?.into_iter().find(|service| service.kind == PAIRING).map(|service| service.address).ok_or("No phone showing a code was found. Type the address under it too")?,
     };
     adb.pair(&address, &code).await?;
     join(adb, host_of(&address)).await

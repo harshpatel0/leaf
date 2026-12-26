@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Leaf Installer",
+  "version": "../../../package.json",
+  "identifier": "com.harshpatel.leafinstaller",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:8081",
+    "beforeDevCommand": "bun run get-adb && bun run get-leaf && bun run ui",
+    "beforeBuildCommand": "bun run get-adb && bun run get-leaf && bun run build:ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Leaf Installer",
+        "width": 600,
+        "height": 720,
+        "minWidth": 400,
+        "minHeight": 480,
+        "center": true,
+        "maximizable": false,
+        "decorations": false,
+        "shadow": true,
+        "backgroundColor": "#0A0A0A"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "resources": {
+      "../../src-tauri/tools/[aA]db*": "tools/",
+      "../../src-tauri/tools/NOTICE.txt": "tools/NOTICE.txt",
+      "leaf/leaf.apk": "leaf/leaf.apk",
+      "leaf/leaf.json": "leaf/leaf.json"
+    },
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

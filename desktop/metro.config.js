@@ -2,7 +2,6 @@ const path = require('path');
 
 const { getDefaultConfig } = require('expo/metro-config');
 
-const config = getDefaultConfig(__dirname);
 const shims = path.join(__dirname, 'shims');
 const file = (name) => ({ type: 'sourceFile', filePath: path.join(shims, name) });
 
@@ -33,14 +32,20 @@ const STAND_INS = {
   '@react-native-community/datetimepicker': 'datetimepicker.ts',
 };
 
-config.watchFolders = [...(config.watchFolders ?? []), path.join(__dirname, '..', 'src'), path.join(__dirname, '..', 'assets')];
-const resolve = config.resolver.resolveRequest;
-config.resolver.resolveRequest = (context, name, platform) => {
-  // A stand-in may build on what it stands in for.
-  const inside = context.originModulePath.startsWith(shims);
-  if (STAND_INS[name] && !inside) return file(STAND_INS[name]);
-  if (/^[a-z-]+-module$/.test(name)) return file(`${name}.ts`);
-  return (resolve ?? context.resolveRequest)(context, name, platform);
-};
+/** For LeafDesk, and for Leaf Installer (installer/), whose own folder is given. */
+function configFor(folder) {
+  const config = getDefaultConfig(folder);
+  config.watchFolders = [...(config.watchFolders ?? []), path.join(__dirname, 'ui'), shims, path.join(__dirname, '..', 'src'), path.join(__dirname, '..', 'assets')];
+  const resolve = config.resolver.resolveRequest;
+  config.resolver.resolveRequest = (context, name, platform) => {
+    // A stand-in may build on what it stands in for.
+    const inside = context.originModulePath.startsWith(shims);
+    if (STAND_INS[name] && !inside) return file(STAND_INS[name]);
+    if (/^[a-z-]+-module$/.test(name)) return file(`${name}.ts`);
+    return (resolve ?? context.resolveRequest)(context, name, platform);
+  };
+  return config;
+}
 
-module.exports = config;
+module.exports = configFor(__dirname);
+module.exports.configFor = configFor;

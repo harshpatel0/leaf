@@ -4,10 +4,9 @@ use std::{
     collections::BTreeMap,
     path::PathBuf,
     sync::{Mutex, MutexGuard},
-    time::Duration,
 };
 
-use leafdesk_mirror::{is_locked, is_open_on, lock as lock_phone, pair_by_code, pair_by_qr, unlock, Adb, Control, Desktop, Found, Input, Options, PairingCode, Screen, State as PhoneState, Unlocked};
+use leafdesk_mirror::{is_locked, is_open_on, lock as lock_phone, pair_by_code, unlock, Adb, Control, Desktop, Found, Input, Options, PairingCodes, Screen, State as PhoneState, Unlocked};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{
@@ -15,7 +14,7 @@ use tauri::{
     path::BaseDirectory,
     AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
-use tokio::{sync::watch, task::JoinHandle};
+use tokio::task::JoinHandle;
 
 use super::direct::Direct;
 use crate::{
@@ -32,8 +31,6 @@ const WINDOW: &str = "screen";
 const APPS: &str = "app-";
 /// Each has the phone make another picture.
 const MOST_APPS: usize = 5;
-/// How long a code to scan is good for.
-const SCAN: Duration = Duration::from_secs(300);
 
 /// `ScreenTarget` in ui/link/host.ts: which phone, and how you want it.
 #[derive(Clone, Deserialize)]
@@ -179,9 +176,7 @@ pub struct Screens {
     server: PathBuf,
     open: Mutex<Open>,
     views: Mutex<Views>,
-    /// The code that's shown now. Another, or none, and waiting for it to be scanned ends.
-    code: watch::Sender<u32>,
-    shown: Mutex<Option<PairingCode>>,
+    codes: PairingCodes,
     /// Held while unlocking: pressing it twice mustn't use up two tries.
     unlocking: tokio::sync::Mutex<()>,
 }
@@ -200,7 +195,7 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     let tool = |name: &str| app.path().resolve(format!("tools/{name}"), BaseDirectory::Resource);
     let adb = tool(if cfg!(windows) { "adb.exe" } else { "adb" })?;
-    app.manage(Screens { adb: Adb::new(adb), server: tool("scrcpy-server")?, open: Mutex::default(), views: Mutex::default(), code: watch::channel(0).0, shown: Mutex::default(), unlocking: tokio::sync::Mutex::default() });
+    app.manage(Screens { adb: Adb::new(adb), server: tool("scrcpy-server")?, open: Mutex::default(), views: Mutex::default(), codes: PairingCodes::default(), unlocking: tokio::sync::Mutex::default() });
     Ok(())
 }
 
@@ -258,22 +253,13 @@ pub async fn screen_phones(screens: State<'_, Screens>, locks: State<'_, Locks>,
 #[tauri::command]
 pub fn screen_code(screens: State<Screens>, locks: State<Locks>) -> Result<String, String> {
     locks.check(Area::Screen)?;
-    let code = PairingCode::new()?;
-    let qr = code.qr()?;
-    *lock(&screens.shown) = Some(code);
-    screens.code.send_modify(|number| *number += 1);
-    Ok(qr)
+    screens.codes.show()
 }
 
 /// Waits for the code to be scanned. False: another one's shown by now.
 #[tauri::command]
 pub async fn screen_scanned(screens: State<'_, Screens>) -> Result<bool, String> {
-    let Some(code) = lock(&screens.shown).take() else { return Ok(false) };
-    let mut other = screens.code.subscribe();
-    tokio::select! {
-        paired = pair_by_qr(&screens.adb, &code, SCAN) => paired.map(|()| true),
-        _ = other.changed() => Ok(false),
-    }
+    screens.codes.scanned(&screens.adb).await
 }
 
 /// With the numbers the phone shows instead, and its address if it can't be found.

@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "Leaf Installer",
+    "slug": "leaf-installer",
+    "platforms": ["web"],
+    "userInterfaceStyle": "automatic",
+    "web": { "bundler": "metro", "output": "single" }
+  }
+}

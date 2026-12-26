@@ -80,3 +80,5 @@ tools/card-tests/.venv/
 desktop/tools/.kept/
 desktop/src-tauri/tools/*
 !desktop/src-tauri/tools/NOTICE.txt
+# The Leaf that Leaf Installer puts on phones, which desktop/installer/get-leaf.mjs copies.
+desktop/installer/src-tauri/leaf/

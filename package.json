@@ -73,7 +73,8 @@
   },
   "private": true,
   "workspaces": [
-    "desktop"
+    "desktop",
+    "desktop/installer"
   ],
   "trustedDependencies": [
     "unrs-resolver"

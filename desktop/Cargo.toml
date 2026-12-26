@@ -1,4 +1,4 @@
 [workspace]
 resolver = "3"
-members = ["core", "media", "mirror", "notices", "src-tauri"]
+members = ["core", "media", "mirror", "notices", "src-tauri", "installer/src-tauri"]
 default-members = ["core", "media", "mirror", "notices"]

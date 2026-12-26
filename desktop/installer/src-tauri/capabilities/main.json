@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The window may move, minimise and close itself, since it draws its own frame. Everything else it can do is a command in src/main.rs.",
+  "windows": ["main"],
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-minimize", "core:window:allow-close"]
+}

@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Row } from '@/ui/Row';
 import { Sheet } from '@/ui/Sheet';
 
 import { host, type ScreenPhone } from '../../link/host';
 import { ask, tell, useLink, way } from '../../link/link';
-import { Button } from '../../parts/Button';
-import { Field } from '../../parts/Field';
+import { LetIn, type LetInBy } from '../../parts/LetIn';
 import { Link } from '../../parts/Link';
 import { Body, Faint, Problem, Title } from '../../parts/Words';
 
 import { close, look, show, useFinding } from '.';
 
 const OFTEN = 2000;
+
+const BY: LetInBy = {
+  code: () => host.call('screen_code'),
+  scanned: () => host.call('screen_scanned'),
+  pair: (code, address) => host.call('screen_pair', { code, address }),
+};
 
 const HOW: Record<ScreenPhone['state'], (phone: ScreenPhone) => string> = {
   ready: ({ wireless }) => (wireless ? 'Over WiFi' : 'By cable'),
@@ -81,91 +86,9 @@ function Guide() {
       </View>
       <View style={styles.step}>
         <Title>3. Let this computer in</Title>
-        <Pair />
+        <LetIn by={BY} />
       </View>
       <Faint>Or by cable: turn on USB debugging in Developer options instead (it’s a switch of its own), plug your phone in, and tap Allow on it. On a Samsung, Auto Blocker has to be off first.</Faint>
-    </>
-  );
-}
-
-function Pair() {
-  const [typing, setTyping] = useState(false);
-  return typing ? <Numbers onBack={() => setTyping(false)} /> : <Scan onType={() => setTyping(true)} />;
-}
-
-function Scan({ onType }: { onType: () => void }) {
-  const [qr, setQr] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    let here = true;
-    const wait = async () => {
-      const svg = await host.call('screen_code');
-      if (!here) return;
-      setQr(svg);
-      await host.call('screen_scanned');
-      // Paired: the list has it in a moment.
-    };
-    wait().catch((e: unknown) => {
-      if (!here) return;
-      setQr(null);
-      setProblem(String(e));
-    });
-    return () => {
-      here = false;
-    };
-  }, [tries]);
-  return (
-    <>
-      <Body>Tap “Pair device with QR code” and scan this.</Body>
-      {problem ? (
-        <>
-          <Problem>{problem}</Problem>
-          <Button
-            label="Show a new code"
-            onPress={() => {
-              setProblem(null);
-              setTries(tries + 1);
-            }}
-          />
-        </>
-      ) : null}
-      {qr ? (
-        <View style={styles.qr}>
-          <Image source={{ uri: `data:image/svg+xml,${encodeURIComponent(qr)}` }} style={styles.code} accessibilityLabel="Code to scan in Wireless debugging" />
-        </View>
-      ) : null}
-      <Link label="Type numbers instead" onPress={onType} />
-    </>
-  );
-}
-
-function Numbers({ onBack }: { onBack: () => void }) {
-  const [code, setCode] = useState('');
-  const [address, setAddress] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const go = () => {
-    if (busy) return;
-    setBusy(true);
-    setProblem(null);
-    host
-      .call('screen_pair', { code, address: address.trim() || undefined })
-      .catch((e: unknown) => setProblem(String(e)))
-      .finally(() => setBusy(false));
-  };
-  return (
-    <>
-      <Body>Tap “Pair device with pairing code”, and type what it shows.</Body>
-      <View style={styles.row}>
-        <Field value={code} onChange={setCode} onEnter={go} placeholder="Six numbers" label="Pairing code" width={150} />
-        <Field value={address} onChange={setAddress} onEnter={go} placeholder="Address (if it isn’t found)" label="Address and port" width={240} />
-      </View>
-      {problem ? <Problem>{problem}</Problem> : null}
-      <View style={styles.row}>
-        <Button main label={busy ? 'Pairing…' : 'Pair'} onPress={go} />
-        <Link label="Scan a code instead" onPress={onBack} />
-      </View>
     </>
   );
 }
@@ -173,7 +96,4 @@ function Numbers({ onBack }: { onBack: () => void }) {
 const styles = StyleSheet.create({
   all: { paddingHorizontal: 22, paddingBottom: 8, gap: 18 },
   step: { gap: 6, alignItems: 'flex-start' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  qr: { padding: 10, borderRadius: 16, backgroundColor: '#fff' },
-  code: { width: 210, height: 210 },
 });

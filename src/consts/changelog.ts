@@ -54,6 +54,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'improved', text: 'LeafDesk: your apps and their icons stay on your computer, encrypted, so they’re there at once over Bluetooth.' },
       { kind: 'fixed', text: 'LeafDesk: Bluetooth stays connected when some of what’s sent goes missing, and WiFi Direct tries more than once to connect.' },
       { kind: 'fixed', text: 'LeafDesk: a screenshot you take on your phone is offered straight away, every time.' },
+      { kind: 'new', text: 'Leaf Installer: a small app for your computer that puts Leaf on a phone, by cable or WiFi.' },
       { kind: 'new', text: 'LeafDesk: delete photos, and find the ones you have more than once.' },
       { kind: 'new', text: 'LeafDesk: press something in At a Glance to open it right there. A screenshot you’ve just taken is offered for copying, which you can switch off in Settings → LeafDesk.' },
       { kind: 'new', text: 'LeafDesk: export notes as Markdown or PDF straight to your computer.' },

@@ -1,4 +1,4 @@
-LeafDesk reaches the phone's screen with these, unchanged:
+The phone is reached with these, unchanged. LeafDesk has both, and Leaf Installer only adb:
 
 - scrcpy-server, from scrcpy 5.2 (https://github.com/Genymobile/scrcpy)
   Copyright (C) 2018 Genymobile
