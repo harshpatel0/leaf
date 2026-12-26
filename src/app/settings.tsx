@@ -112,6 +112,7 @@ import { useCreditsStore } from "@/components/CreditsSheet";
 import { useRootSheetStore, useRootStore } from "@/data/rootStore";
 import { useHiddenAppsStore } from "@/data/hiddenAppsStore";
 import { useIconPackStore } from "@/data/iconPackStore";
+import { useDeskStore } from "@/desk/store";
 import { GLANCE_SOURCES } from "@/glance/sources";
 import { useUiStore, type FolderOpenStyle, type IconSource } from "@/data/uiStore";
 import { useColors } from "@/hooks/useColors";
@@ -468,6 +469,7 @@ export default function SettingsScreen() {
   const remoteOn = useRemoteStore((state) => state.enabled);
   const remoteHttp = useRemoteStore((state) => state.allowHttp);
   const remoteServers = useRemoteStore((state) => state.servers.filter((server) => !server.app).length);
+  const deskPaired = useDeskStore((state) => state.computers.length > 0);
   const cardApps = useRemoteStore((state) => state.servers.filter((server) => server.app && isTrusted(server.app)).length);
   const assistantOn = useAssistantStore((state) => state.enabled);
   const naasChosen = useAssistantStore((state) => state.naas);
@@ -1304,7 +1306,7 @@ export default function SettingsScreen() {
             }}
           />
           <Row variant="header" label="What shows up" />
-          {GLANCE_SOURCES.filter((source) => source.id !== "remote" || remoteOn || cardApps > 0).map((source) => (
+          {GLANCE_SOURCES.filter((source) => source.id === "remote" ? remoteOn || cardApps > 0 : source.id !== "desk" || deskPaired).map((source) => (
             <Row
               key={source.id}
               variant="toggle"

@@ -10,6 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -28,12 +29,14 @@ private const val LISTED_S = 5L
 /** Of a picture over Bluetooth, in base64: an app's icon, not a wallpaper. */
 private const val SLOW_MOST = 40_000
 
+private const val SAID_AGAIN_NS = 5_000_000_000L
+
 /**
  * One connected computer's use of the phone's photos and files. Done here and not in JS: files are big, and Android rests
  * JS while Leaf is behind another app. `fast`: it's connected in a way that's up to it. `may` is what the computer is allowed right now, asked each time. `confirm` asks you on the
- * phone unless you've said yes already, which is what `sure` is for finding out.
+ * phone unless you've said yes already, which is what `sure` is for finding out. `doing` hears what it did, for you to see.
  */
-class DeskShare(private val context: Context, private val line: DeskLine, private val fast: () -> Boolean, private val may: () -> List<String>, private val sure: () -> Boolean, private val confirm: () -> Unit) : Closeable {
+class DeskShare(private val context: Context, private val line: DeskLine, private val fast: () -> Boolean, private val may: () -> List<String>, private val sure: () -> Boolean, private val confirm: () -> Unit, private val doing: (String, Int) -> Unit, moves: DeskMoves) : Closeable {
   private val photos = DeskPhotos(context)
   private val folder = DeskFolder(Environment.getExternalStorageDirectory()) { files ->
     // So galleries and file apps know at once.
@@ -141,7 +144,7 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
     }
   }
 
-  private val transfers = DeskTransfers(store, line)
+  private val transfers = DeskTransfers(store, line, moves)
 
   private fun hurry() {
     if (!fast()) throw DeskRefusal("That needs WiFi. Turn on LeafDesk in Leaf’s settings, on the same WiFi as this computer")
@@ -156,6 +159,29 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
     confirm()
   }
 
+  /** When each was last said: looking through photos is a question for every one of them. */
+  private val said = ConcurrentHashMap<String, Long>()
+
+  /** What was just done, for At a Glance. */
+  private fun say(asked: JSONObject) {
+    val (what, count) = when (asked.optString("what")) {
+      "photos", "albums" -> "photos" to 0
+      "picture" -> (if (asked.has("photo")) "photos" else "files") to 0
+      "folder", "recent" -> "files" to 0
+      "part" -> "play" to 0
+      "change" -> asked.optString("do") to (asked.optJSONArray("paths")?.length() ?: 1)
+      "addToAlbum" -> "album" to (asked.optJSONArray("photos")?.length() ?: 1)
+      else -> return
+    }
+    // What changes something is always said.
+    if (count == 0) {
+      val now = System.nanoTime()
+      if (now - (said[what] ?: (now - SAID_AGAIN_NS)) < SAID_AGAIN_NS) return
+      said[what] = now
+    }
+    doing(what, count)
+  }
+
   /** False when the message is about something else. */
   fun heard(message: JSONObject): Boolean {
     if (message.optString("t") != "ask") return transfers.heard(message)
@@ -164,6 +190,7 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
       val reply = JSONObject().put("t", "reply").put("id", message.optString("id"))
       try {
         reply.put("ok", true).put("value", answer(message))
+        say(message)
       } catch (e: DeskRefusal) {
         reply.put("ok", false).put("message", e.message)
       } catch (_: Exception) {

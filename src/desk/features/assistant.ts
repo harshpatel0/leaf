@@ -2,6 +2,7 @@ import { ask, type Act, type Reply } from '@/assistant/answer';
 import { useAssistantStore } from '@/assistant/store';
 import { pickSuggestions } from '@/assistant/suggestions';
 import { useRootStore } from '@/data/rootStore';
+import { deskDid } from '@/desk/activity';
 import { answering, LOOK_ONLY, type DeskFeature } from '@/desk/feature';
 import type { DeskOffer, DeskReply } from '@/desk/format';
 import { AskError } from '@/external/question';
@@ -59,10 +60,11 @@ export const assistant: DeskFeature = {
   hear: {
     ask: answering({
       assistant: () => ({ on: useAssistantStore.getState().enabled, try: pickSuggestions(6, Math.random()) }),
-      say: ({ question, now }, { may }) => {
+      say: ({ question, now }, { id: computer, may }) => {
         if (!useAssistantStore.getState().enabled) throw new AskError('Leaf Assistant is off on your phone');
         if (typeof question !== 'string') throw new AskError('Update Leaf or LeafDesk');
         const reply = ask(question.slice(0, 500));
+        if (now) deskDid(computer, 'Asked Leaf Assistant');
         if (!reply) return null;
         return now && reply.act?.auto && may.includes('edit') ? run(reply.act) : forDesk(reply);
       },

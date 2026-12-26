@@ -1,8 +1,8 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 
-import DeskModule, { type DeskComputer, type DeskMessage, type DeskPermission, type DeskPhoneStatus, type DeskStatus } from 'desk-module';
+import DeskModule, { type DeskComputer, type DeskDoing, type DeskMessage, type DeskMoving, type DeskPermission, type DeskPhoneStatus, type DeskStatus } from 'desk-module';
 
-export type { DeskComputer, DeskMessage, DeskPermission, DeskPhoneStatus, DeskStatus };
+export type { DeskComputer, DeskDoing, DeskMessage, DeskMoving, DeskPermission, DeskPhoneStatus, DeskStatus };
 
 /**
  * Sole app-level entry point for the desk-module native calls - nothing
@@ -39,7 +39,8 @@ export const sendToDesk = (id: string, json: string): boolean => DeskModule.send
 export const allowDeskFiles = (id: string, answer: 'yes' | 'always' | 'no'): void => DeskModule.allowFiles(id, answer);
 export const watchPhone = (on: boolean): void => DeskModule.watchPhone(on);
 export const shareCopies = (on: boolean): void => DeskModule.shareCopies(on);
-export const copyFromDesk = (text: string): void => DeskModule.copy(text);
+/** `secret`: Android hides it when it shows what was copied. */
+export const copyFromDesk = (text: string, secret: boolean): void => DeskModule.copy(text, secret);
 
 export function onDeskStatus(listener: (status: DeskStatus) => void): () => void {
   const subscription = DeskModule.addListener('onStatus', listener);
@@ -48,6 +49,18 @@ export function onDeskStatus(listener: (status: DeskStatus) => void): () => void
 
 export function onDeskMessage(listener: (message: DeskMessage) => void): () => void {
   const subscription = DeskModule.addListener('onMessage', listener);
+  return () => subscription.remove();
+}
+
+/** Something a computer did with photos or files. */
+export function onDeskDoing(listener: (doing: DeskDoing) => void): () => void {
+  const subscription = DeskModule.addListener('onDoing', listener);
+  return () => subscription.remove();
+}
+
+/** How a file on its way is going. */
+export function onDeskMoving(listener: (moving: DeskMoving) => void): () => void {
+  const subscription = DeskModule.addListener('onMoving', listener);
   return () => subscription.remove();
 }
 

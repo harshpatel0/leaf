@@ -1,6 +1,7 @@
 import { usePinnedStore } from '@/data/pinnedStore';
 import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
+import { deskDid } from '@/desk/activity';
 import { arrange } from '@/desk/cards/arrange';
 import { applyAct, applyEdit, type Refusal } from '@/desk/cards/edit';
 import { kindOf, watchExtras } from '@/desk/cards/kinds';
@@ -72,25 +73,34 @@ export const cards: DeskFeature = {
 
 const result = (id: string, refusal: Refusal | null): ToDesk => (refusal ? { t: 'result', id, ok: false, ...refusal } : { t: 'result', id, ok: true });
 
+/** For saying what a computer did. */
+function nameOf(id: string): string {
+  const card = useRootStore.getState().cards.find((c) => c.id === id);
+  return card ? words(() => cardTitle(card), 'a card') : 'a card';
+}
+
 const refused: Refusal = { clash: false, message: LOOK_ONLY };
 
 /** Changing them. Apart from `cards`, since not every computer may. */
 export const cardEdits: DeskFeature = {
   permission: 'edit',
   hear: {
-    edit: (edit, { send, flush }) => {
+    edit: (edit, { id, send, flush }) => {
       const refusal = applyEdit(edit);
+      if (!refusal) deskDid(id, `Changed ${nameOf(edit.card)}`);
       // The card first, so by the time it hears how it went, the computer has the phone's version.
       flush();
       send(result(edit.id, refusal));
     },
-    arrange: (asked, { send, flush }) => {
+    arrange: (asked, { id, send, flush }) => {
       const outcome = arrange(asked);
+      if (!outcome || Array.isArray(outcome)) deskDid(id, asked.do === 'add' ? `Added ${nameOf(asked.card)}` : 'Changed your cards');
       flush();
       send(Array.isArray(outcome) ? { t: 'result', id: asked.id, ok: true, sets: outcome } : result(asked.id, outcome));
     },
-    act: async (asked, { send, flush }) => {
+    act: async (asked, { id, send, flush }) => {
       const refusal = await applyAct(asked);
+      if (!refusal) deskDid(id, `Used ${nameOf(asked.card)}`);
       flush();
       send(result(asked.id, refusal));
     },

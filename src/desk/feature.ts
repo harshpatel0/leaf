@@ -5,6 +5,8 @@ export type Send = (message: ToDesk) => boolean;
 
 /** What came with a message from a computer. */
 export interface Asker {
+  /** Which computer. */
+  id: string;
   /** Answers that computer. */
   send: Send;
   /** Sends every computer what it lacks right now, so an answer can't arrive before what it's about. */

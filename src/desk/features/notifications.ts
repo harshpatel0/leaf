@@ -1,3 +1,4 @@
+import { deskDid } from '@/desk/activity';
 import type { DeskFeature } from '@/desk/feature';
 import type { DeskNotification } from '@/desk/format';
 import { onNotificationsChanged } from '@/native/notifications';
@@ -40,8 +41,12 @@ export const notifications: DeskFeature = {
     };
   },
   hear: {
-    answer: async (asked, { send }) => {
-      if (await answer(asked).catch(() => false)) return;
+    answer: async (asked, { id, send }) => {
+      const title = latest?.find((n) => n.key === asked.key)?.title;
+      if (await answer(asked).catch(() => false)) {
+        const about = title || 'a notification';
+        return deskDid(id, asked.do === 'reply' ? `Replied to ${about}` : asked.do === 'dismiss' ? 'Cleared a notification' : `Answered ${about}`);
+      }
       const gone = 'That notification has gone from your phone.';
       send({ t: 'notice', message: asked.do === 'reply' ? `Your reply wasn’t sent. ${gone}` : gone });
     },

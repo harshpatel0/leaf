@@ -1,10 +1,11 @@
-import { AppWindow, Globe, CalendarDays, Car, CloudLightning, CloudRain, Footprints, Hourglass, KeyRound, ListChecks, MessageCircle, Package, Music, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
+import { AppWindow, Globe, CalendarDays, Car, CloudLightning, CloudRain, Footprints, Hourglass, KeyRound, ListChecks, MessageCircle, Monitor, Package, Music, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 
 import type { RootCard } from '@/data/rootStore';
 import { sourceName } from '@/external/store';
 import type { RemoteGlance } from '@/external/glance';
 import { iconNamed } from '@/external/icons';
+import type { DeskItems } from '@/glance/desk';
 import { specFor } from '@/live/ownLiveUpdates';
 import type { NativeActiveNotification, NativeLiveNotification, NativeMediaSession, NativeMessageNotification, SmsCode } from '@/native/notifications';
 import { openTransTrack } from '@/native/transtrack';
@@ -39,6 +40,7 @@ export const GLANCE_SOURCES = [
   { id: 'live', label: 'Live notifications', description: 'Downloads, timers, rides and other live updates as full cards, with their progress along the bottom. Off: they stay in Root', Icon: Radio },
   { id: 'traffic', label: 'Traffic', description: 'Heavy traffic or a road closure on the route set on your Traffic card', Icon: Car },
   { id: 'media', label: 'Now playing', description: 'What is playing, with its cover: tap for the player, hold to go to the Media card in Root', Icon: Music },
+  { id: 'desk', label: 'LeafDesk', description: 'Which computer is connected, what it’s doing, and text copied on it', Icon: Monitor },
   { id: 'remote', label: 'External cards', description: 'What cards from servers and other apps have for you', Icon: Globe },
 ] as const;
 
@@ -68,6 +70,10 @@ export interface GlanceItem {
   ride?: Ride;
   /** A second button when opened out. */
   done?: { label: string; run: () => void };
+  /** What the button for `onPress` says (default: Open). */
+  pressLabel?: string;
+  /** How far along it is, from 0 to 1: a bar along the bottom. */
+  progress?: number;
   /** What makes it news again once swiped away; none: its title and text. */
   sig?: string;
 }
@@ -96,6 +102,8 @@ export interface GlanceInput {
   remote: RemoteGlance[];
   /** Its leave alerts that are on now. */
   leave: LeaveAlert[];
+  /** What LeafDesk has (src/glance/desk.ts). */
+  desk: DeskItems;
   /** Copy a code (given by the caller, which owns the clipboard). */
   copy: (code: string) => void;
   open: (key: string) => void;
@@ -390,14 +398,17 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
   const msgs = on('messages') ? messages(i, codeKeys, fromTexts.length > 0) : [];
   const shown = new Set([...codeKeys, ...missed.map((c) => c.id.slice(5)), ...par.map((p) => p.id.slice(7)), ...msgs.map((m) => m.id.slice(5))]);
   return [
+    ...(on('desk') ? i.desk.first : []),
     ...(i.liveInGlance && on('live') ? liveItems(i) : []),
     ...(i.mediaInGlance && on('media') ? nowPlaying(i) : []),
     ...(on('traffic') ? traffic(i) : []),
     ...(on('leave') ? [...transTrackLeave(i), ...transTrackRides(i)] : []),
     ...code,
+    ...(on('desk') ? i.desk.copied : []),
     ...missed,
     ...msgs,
     ...par,
+    ...(on('desk') ? i.desk.running : []),
     ...(on('remote') ? remotes(i) : []),
     ...(on('apps') ? fromApps(i, shown) : []),
     ...(on('calendar') ? calendar(i) : []),

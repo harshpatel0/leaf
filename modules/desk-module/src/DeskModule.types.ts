@@ -64,7 +64,30 @@ export interface DeskMessage {
   json: string;
 }
 
+/** Something a computer did with photos or files. The same again soon after isn't said. */
+export interface DeskDoing {
+  computer: string;
+  what: 'photos' | 'files' | 'play' | 'folder' | 'rename' | 'move' | 'copy' | 'delete' | 'album';
+  /** How many files, where that means something. */
+  count: number;
+}
+
+/** A file on its way to or from a computer: as it starts, a few times a second, and as it ends. */
+export interface DeskMoving {
+  computer: string;
+  transfer: number;
+  name: string;
+  /** From the phone. */
+  sending: boolean;
+  /** Bytes. */
+  done: number;
+  size: number;
+  state: 'going' | 'done' | 'stopped';
+}
+
 export type DeskModuleEvents = {
+  onDoing: (doing: DeskDoing) => void;
+  onMoving: (moving: DeskMoving) => void;
   onStatus: (status: DeskStatus) => void;
   onMessage: (message: DeskMessage) => void;
   onPhone: (status: DeskPhoneStatus) => void;

@@ -1,9 +1,10 @@
+import { hearDoing, hearMoving, setConnected } from '@/desk/activity';
 import type { Asker, DeskFeature, Send } from '@/desk/feature';
 import { FEATURES } from '@/desk/features';
 import type { DeskPermission, FromDesk } from '@/desk/format';
 import { watchAsking } from '@/desk/asking';
 import { useDeskStore } from '@/desk/store';
-import { checkDeskCable, checkDeskNearby, deskStatus, onDeskMessage, onDeskStatus, sendToDesk, type DeskMessage, type DeskStatus } from '@/native/desk';
+import { checkDeskCable, checkDeskNearby, deskStatus, onDeskDoing, onDeskMessage, onDeskMoving, onDeskStatus, sendToDesk, type DeskMessage, type DeskStatus } from '@/native/desk';
 
 /** Each connected computer, and for each feature it may use, what sends it anything it lacks. */
 const computers = new Map<string, Map<DeskFeature, () => void>>();
@@ -55,6 +56,7 @@ function setStatus(status: DeskStatus) {
   const connected = new Set(status.computers.filter((c) => c.connected).map((c) => c.id));
   for (const id of computers.keys()) if (!connected.has(id)) computers.delete(id);
   for (const id of connected) if (!computers.has(id)) computers.set(id, new Map());
+  setConnected([...connected]);
   arrange();
 }
 
@@ -71,7 +73,7 @@ function hear({ computer, json }: DeskMessage) {
     computers.set(computer, new Map());
     return arrange();
   }
-  const asker: Asker = { send: sendTo(computer), flush, may: mayOf(computer) };
+  const asker: Asker = { id: computer, send: sendTo(computer), flush, may: mayOf(computer) };
   for (const feature of FEATURES) {
     const handlers = allowed(computer, feature) ? feature.hear : feature.refuse;
     // Each handler takes its own kind of message, which is the one looked up here.
@@ -87,6 +89,8 @@ export function startDeskSync(): void {
   started = true;
   onDeskStatus(setStatus);
   onDeskMessage(hear);
+  onDeskDoing(hearDoing);
+  onDeskMoving(hearMoving);
   watchAsking();
   setStatus(deskStatus());
   const { nearby, cable } = useDeskStore.getState();

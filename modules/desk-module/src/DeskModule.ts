@@ -24,8 +24,8 @@ declare class DeskModule extends NativeModule<DeskModuleEvents> {
   watchPhone(on: boolean): void;
   /** Whether to say what's copied on the phone, as `onCopied`. Android only lets Leaf see it while Leaf is in front. */
   shareCopies(on: boolean): void;
-  /** Puts text on the phone's clipboard. */
-  copy(text: string): void;
+  /** Puts text on the phone's clipboard. `secret`: Android hides it when it shows what was copied. */
+  copy(text: string, secret: boolean): void;
 }
 
 export default requireNativeModule<DeskModule>('DeskModule');

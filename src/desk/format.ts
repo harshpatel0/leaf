@@ -309,7 +309,13 @@ export type DeskAnswer = { t: 'answer'; key: string } & ({ do: 'dismiss' } | { d
  */
 export type DeskAsk = { [Q in keyof DeskQuestions]: { t: 'ask'; id: string; what: Q } & DeskQuestions[Q]['with'] }[keyof DeskQuestions];
 
-export type FromDesk = DeskAsk | DeskEdit | DeskArrange | DeskAct | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' } | { t: 'wifi' };
+export type FromDesk = DeskAsk | DeskEdit | DeskArrange | DeskAct | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' } | { t: 'wifi' } | DeskScreen;
+
+/** It has the phone's screen open, or a desktop on it. Null: not any more. From src-tauri/src/features/screen.rs, and not from an older LeafDesk. */
+export interface DeskScreen {
+  t: 'screen';
+  view: 'phone' | 'desktop' | null;
+}
 
 /** Whether two saved values are the same to a person. Alarm ids aren't: they're this phone's own, and come and go by themselves. */
 export function sameData(a: unknown, b: unknown): boolean {

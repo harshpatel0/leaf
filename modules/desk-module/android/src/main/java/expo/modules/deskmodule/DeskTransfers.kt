@@ -41,11 +41,26 @@ interface DeskLine {
   fun piece(transfer: Int, bytes: ByteArray, length: Int): Boolean
 }
 
+/** Hears how files on their way are going: as each starts, a few times a second, and as it ends (`going`, `done` or `stopped`). */
+fun interface DeskMoves {
+  fun moving(transfer: Int, name: String, sending: Boolean, bytes: Long, size: Long, state: String)
+}
+
 /**
  * Files on their way to and from one computer, in pieces between the other messages (docs/LEAFDESK_PROTOCOL.md). Nothing
  * here is Android's own.
  */
-class DeskTransfers(private val store: DeskStore, private val line: DeskLine) : Closeable {
+class DeskTransfers(private val store: DeskStore, private val line: DeskLine, private val moves: DeskMoves = DeskMoves { _, _, _, _, _, _ -> }) : Closeable {
+  /** So that word of a file is only a few times a second. */
+  private class Pace {
+    private var last = System.nanoTime()
+
+    fun due(): Boolean {
+      val now = System.nanoTime()
+      return (now - last > MOVES_EVERY_NS).also { if (it) last = now }
+    }
+  }
+
   private class Leaving {
     private val lock = Object()
     private var seen = 0L
@@ -78,9 +93,10 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine) : 
     }
   }
 
-  private class Arriving(val sink: DeskStore.Sink, val size: Long) {
+  private class Arriving(val sink: DeskStore.Sink, val name: String, val size: Long) {
     var written = 0L
     var said = 0L
+    val pace = Pace()
   }
 
   private val leaving = HashMap<Int, Leaving>()
@@ -130,17 +146,26 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine) : 
   }
 
   private fun send(id: Int, source: DeskStore.Source, going: Leaving) {
-    line.say(JSONObject().put("t", "put").put("id", id).put("name", source.name).put("size", source.size))
-    val piece = ByteArray(DESK_PIECE)
     var sent = 0L
-    while (sent < source.size) {
-      if (!going.room(sent)) return
-      val length = source.stream.read(piece, 0, minOf(piece.size.toLong(), source.size - sent).toInt())
-      if (length < 0) throw DeskRefusal("That file changed on your phone while it was being sent")
-      if (!line.piece(id, piece, length)) return
-      sent += length
+    var state = "stopped"
+    val pace = Pace()
+    fun tell(now: String) = moves.moving(id, source.name, true, sent, source.size, now)
+    tell("going")
+    try {
+      line.say(JSONObject().put("t", "put").put("id", id).put("name", source.name).put("size", source.size))
+      val piece = ByteArray(DESK_PIECE)
+      while (sent < source.size) {
+        if (!going.room(sent)) return
+        val length = source.stream.read(piece, 0, minOf(piece.size.toLong(), source.size - sent).toInt())
+        if (length < 0) throw DeskRefusal("That file changed on your phone while it was being sent")
+        if (!line.piece(id, piece, length)) return
+        sent += length
+        if (pace.due()) tell("going")
+      }
+      if (line.say(JSONObject().put("t", "done").put("id", id))) state = "done"
+    } finally {
+      tell(state)
     }
-    line.say(JSONObject().put("t", "done").put("id", id))
   }
 
   private fun take(id: Int, asked: JSONObject) {
@@ -148,7 +173,7 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine) : 
     val why = synchronized(this) {
       if (!isFree(id) || size < 0) return@synchronized BUSY
       try {
-        arriving[id] = Arriving(store.create(asked), size)
+        arriving[id] = Arriving(store.create(asked), asked.optString("name"), size)
         null
       } catch (e: DeskRefusal) {
         e.message
@@ -156,8 +181,15 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine) : 
         CANT_SAVE
       }
     }
-    if (why != null) stop(id, why) else line.say(JSONObject().put("t", "go").put("id", id))
+    if (why != null) {
+      stop(id, why)
+      return
+    }
+    synchronized(this) { arriving[id] }?.let { tell(id, it, "going") }
+    line.say(JSONObject().put("t", "go").put("id", id))
   }
+
+  private fun tell(id: Int, file: Arriving, state: String) = moves.moving(id, file.name, false, file.written, file.size, state)
 
   /** The next piece of a file from the computer. One nobody is waiting for was on its way when the file was stopped. */
   fun piece(id: Int, bytes: ByteArray) {
@@ -175,7 +207,10 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine) : 
     if (failed) {
       forget(id)
       stop(id, CANT_SAVE)
-    } else if (file.written - file.said >= SAY_EVERY) {
+      return
+    }
+    if (file.pace.due()) tell(id, file, "going")
+    if (file.written - file.said >= SAY_EVERY) {
       file.said = file.written
       line.say(JSONObject().put("t", "got").put("id", id).put("bytes", file.written))
     }
@@ -194,6 +229,7 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine) : 
         false
       }
     }
+    tell(id, file, if (saved) "done" else "stopped")
     if (saved) line.say(JSONObject().put("t", "saved").put("id", id)) else stop(id, CANT_SAVE)
   }
 
@@ -202,7 +238,10 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine) : 
       leaving.remove(id)?.end()
       arriving.remove(id)
     }
-    file?.let { synchronized(it) { it.sink.drop() } }
+    file?.let {
+      synchronized(it) { it.sink.drop() }
+      tell(id, it, "stopped")
+    }
   }
 
   /** Everything under way stops, and half a file isn't left behind. */
@@ -219,6 +258,7 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine) : 
 
   private companion object {
     const val BUSY = "Your phone is busy with other files. Try again soon"
+    const val MOVES_EVERY_NS = 400_000_000L
     const val CANT_SAVE = "Your phone couldn’t save that file"
   }
 }

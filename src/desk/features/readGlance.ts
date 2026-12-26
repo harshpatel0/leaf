@@ -3,6 +3,7 @@ import { useRootStore, type RootCard } from '@/data/rootStore';
 import { useUiStore } from '@/data/uiStore';
 import type { DeskGlance } from '@/desk/format';
 import { knownGlance } from '@/external/glance';
+import { NO_DESK } from '@/glance/desk';
 import { glanceSig, useDismissed } from '@/glance/dismissed';
 import { buildGlance, type GlanceItem, type GlanceSourceId } from '@/glance/sources';
 import { getActiveNotifications, getLiveNotifications, getMediaSessions, getSmsCodes } from '@/native/notifications';
@@ -12,6 +13,8 @@ import { refreshTransTrack, transTrackOn, useTransTrackStore } from '@/transtrac
 
 /** Only a notification over again: the computer has those already, to answer too. */
 const NOTIFICATIONS: GlanceSourceId[] = ['messages', 'calls', 'parcels', 'apps'];
+/** About the computers themselves. What one copied is no business of another's. */
+const ITSELF: GlanceSourceId = 'desk';
 /** Read from notifications and texts, so only for computers that may see those. */
 const FROM_SHADE: GlanceSourceId[] = ['codes', 'live', 'media'];
 
@@ -30,7 +33,7 @@ const nothing = () => {};
 /** At a Glance as it is on Tiles (src/glance/useGlanceItems.ts), read once. It asks nothing of the internet: that's for when Tiles is showing. */
 export async function glanceNow(mayReadShade: boolean): Promise<GlanceItem[]> {
   const { glanceOff, liveInGlance, mediaInGlance, smsCodes, progressAsLive, liveHiddenPackages } = useUiStore.getState();
-  const off: string[] = [...glanceOff, ...NOTIFICATIONS, ...(mayReadShade ? [] : FROM_SHADE)];
+  const off: string[] = [...glanceOff, ITSELF, ...NOTIFICATIONS, ...(mayReadShade ? [] : FROM_SHADE)];
   const on = (source: GlanceSourceId) => !off.includes(source);
   const root = useRootStore.getState();
   const cards = root.cards.filter((card) => !root.disabledWidgets.includes(card.type));
@@ -66,6 +69,7 @@ export async function glanceNow(mayReadShade: boolean): Promise<GlanceItem[]> {
     rides: currentRides(journeys, now),
     remote: on('remote') ? knownGlance(cards, now) : [],
     leave: currentLeave(journeys, now),
+    desk: NO_DESK,
     copy: nothing,
     open: nothing,
   }).filter((item) => !dismissed.includes(glanceSig(item)));

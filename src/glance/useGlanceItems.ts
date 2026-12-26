@@ -1,5 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
+import { Linking } from 'react-native';
 
 import { PageId } from '@/consts/pages';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
@@ -7,10 +9,16 @@ import { useMessagesStore } from '@/data/messagesStore';
 import { useRootStore } from '@/data/rootStore';
 import { useCurrentMedia, useLivePolling, useVisibleLive } from '@/data/liveStore';
 import { useUiStore } from '@/data/uiStore';
+import { useDeskActivity } from '@/desk/activity';
+import { looksSecret } from '@/desk/secret';
+import { useDeskStore } from '@/desk/store';
+import { toggleDesk } from '@/desk/turnOn';
 import { useRemoteGlance } from '@/external/glance';
+import { deskGlance, NO_DESK } from '@/glance/desk';
 import { buildGlance, type GlanceItem } from '@/glance/sources';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useNow } from '@/hooks/useNow';
+import { copyFromDesk } from '@/native/desk';
 import { getActiveNotifications, getSmsCodes, onNotificationsChanged, openNotification, type NativeActiveNotification, type SmsCode } from '@/native/notifications';
 import { refreshTraffic } from '@/root/widgets/traffic/model';
 import { refreshCalendarCache, useCalendarCache } from '@/root/widgets/calendar/upcoming';
@@ -28,7 +36,7 @@ function steady(next: GlanceItem[]): GlanceItem[] {
     next.length === previous.length &&
     next.every((n, i) => {
       const p = previous[i];
-      return n.id === p.id && n.source === p.source && n.title === p.title && n.text === p.text && n.code === p.code && n.time === p.time && n.iconUri === p.iconUri && n.chat === p.chat && n.live === p.live && n.ride === p.ride && n.Icon === p.Icon && n.done?.label === p.done?.label && n.media === p.media;
+      return n.id === p.id && n.source === p.source && n.title === p.title && n.text === p.text && n.code === p.code && n.time === p.time && n.iconUri === p.iconUri && n.chat === p.chat && n.live === p.live && n.ride === p.ride && n.Icon === p.Icon && n.done?.label === p.done?.label && n.progress === p.progress && n.media === p.media;
     });
   if (!same) previous = next;
   return previous;
@@ -89,6 +97,26 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
     if (live && wantsCalendar) void refreshCalendarCache(hiddenCalendars ?? [], !!hideAllDay);
   }, [live, wantsCalendar, hiddenCalendars, hideAllDay, now]);
 
+  const deskStatus = useDeskStore();
+  const deskActivity = useDeskActivity();
+  const wantsDesk = !off.includes('desk');
+  const desk = useMemo(
+    () =>
+      wantsDesk
+        ? deskGlance(deskStatus, deskActivity, now, {
+            open: () => router.navigate('/desk'),
+            turnOff: toggleDesk,
+            copy: (text) => {
+              haptics.step();
+              copyFromDesk(text, looksSecret(text.trim()));
+              toast('Copied');
+            },
+            visit: (url) => void Linking.openURL(url),
+          })
+        : NO_DESK,
+    [wantsDesk, deskStatus, deskActivity, now],
+  );
+
   return useMemo(
     () =>
       steady(buildGlance({
@@ -108,6 +136,7 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
           const app = installed.find((a) => a.packageName === pkg);
           return { label: app?.label ?? pkg, iconUri: app?.iconUri ?? null };
         },
+        desk,
         copy: (code) => {
           haptics.step();
           void Clipboard.setStringAsync(code);
@@ -118,6 +147,6 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
         leave: currentLeave(journeys, now),
         open: (key) => void openNotification(key),
       })),
-    [now, off, cards, events, notifs, smsCodes, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed, journeys, remote],
+    [now, off, cards, events, notifs, smsCodes, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed, journeys, remote, desk],
   );
 }

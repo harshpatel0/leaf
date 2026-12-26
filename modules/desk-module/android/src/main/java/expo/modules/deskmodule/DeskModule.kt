@@ -18,6 +18,8 @@ private const val EVENT_STATUS = "onStatus"
 private const val EVENT_MESSAGE = "onMessage"
 private const val EVENT_PHONE = "onPhone"
 private const val EVENT_COPIED = "onCopied"
+private const val EVENT_DOING = "onDoing"
+private const val EVENT_MOVING = "onMoving"
 
 /** With no computer connected for this long, the server turns itself off. */
 private const val IDLE_MINUTES = 10L
@@ -79,7 +81,7 @@ class DeskModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DeskModule")
 
-    Events(EVENT_STATUS, EVENT_MESSAGE, EVENT_PHONE, EVENT_COPIED)
+    Events(EVENT_STATUS, EVENT_MESSAGE, EVENT_PHONE, EVENT_COPIED, EVENT_DOING, EVENT_MOVING)
 
     OnActivityEntersForeground { if (phoneMade.isInitialized()) phone.opened(appContext.currentActivity) }
 
@@ -201,7 +203,7 @@ class DeskModule : Module() {
     /** Whether to say what's copied on the phone. Android only lets Leaf see it while Leaf is in front. */
     Function("shareCopies") { on: Boolean -> phone.shareCopies(on, appContext.currentActivity).let { } }
 
-    Function("copy") { text: String -> phone.copy(text).let { } }
+    Function("copy") { text: String, secret: Boolean -> phone.copy(text, secret).let { } }
   }
 
   private fun status(): Map<String, Any?> {
@@ -284,7 +286,14 @@ class DeskModule : Module() {
       override fun say(message: JSONObject) = callers.send(computer.key, message.toString())
       override fun piece(transfer: Int, bytes: ByteArray, length: Int) = callers.sendPiece(computer.key, transfer, bytes, length)
     }
-    shares.put(computer.id, DeskShare(context, line, { callers.isFast(computer.key) }, { find(computer.key)?.may.orEmpty() }, { gate.isOpen(computer.id) }, { gate.check(computer.id) }))?.close()
+    val doing = { what: String, count: Int -> sendEvent(EVENT_DOING, mapOf("computer" to computer.id, "what" to what, "count" to count)) }
+    val moves = DeskMoves { transfer, name, sending, bytes, size, state ->
+      sendEvent(
+        EVENT_MOVING,
+        mapOf("computer" to computer.id, "transfer" to transfer, "name" to name, "sending" to sending, "done" to bytes.toDouble(), "size" to size.toDouble(), "state" to state),
+      )
+    }
+    shares.put(computer.id, DeskShare(context, line, { callers.isFast(computer.key) }, { find(computer.key)?.may.orEmpty() }, { gate.isOpen(computer.id) }, { gate.check(computer.id) }, doing, moves))?.close()
   }
 
   private inner class Owner : DeskCallers.Owner {

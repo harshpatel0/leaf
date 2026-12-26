@@ -7,6 +7,7 @@ import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsSt
 import { usePinnedStore } from '@/data/pinnedStore';
 import { useTilesStore } from '@/data/tilesStore';
 import { useUiStore } from '@/data/uiStore';
+import { deskDid } from '@/desk/activity';
 import { answering, LOOK_ONLY, type DeskFeature } from '@/desk/feature';
 import type { DeskApps } from '@/desk/format';
 import { AskError } from '@/external/question';
@@ -49,12 +50,13 @@ export const apps: DeskFeature = {
   hear: {
     ask: answering({
       apps: appsNow,
-      openApp: async ({ app: name }, { may }) => {
+      openApp: async ({ app: name }, { id, may }) => {
         if (!may.includes('edit')) throw new AskError(LOOK_ONLY);
         const app = visible().find(({ packageName }) => packageName === name);
         if (!app) throw new AskError('That app is no longer on your phone');
         const opened = app.webApp ? await launchShortcut(app.webApp.packageName, app.webApp.shortcutId) : launchApp(app.packageName, app.activityName);
         if (opened === false) throw new AskError('Your phone couldn’t open that');
+        deskDid(id, `Opened ${app.label}`);
         return true;
       },
     }),

@@ -1,4 +1,7 @@
+import { deskCopied } from '@/desk/activity';
 import type { DeskFeature } from '@/desk/feature';
+import { looksSecret } from '@/desk/secret';
+import { useDeskStore } from '@/desk/store';
 import { copyFromDesk, onPhoneCopied, shareCopies } from '@/native/desk';
 
 let latest = { text: '' };
@@ -25,8 +28,10 @@ export const clipboard: DeskFeature = {
     };
   },
   hear: {
-    clip: ({ text }) => {
-      if (typeof text === 'string') copyFromDesk(text);
+    clip: ({ text }, { id }) => {
+      if (typeof text !== 'string' || !text.trim()) return;
+      copyFromDesk(text, looksSecret(text.trim()));
+      deskCopied(useDeskStore.getState().computers.find((computer) => computer.id === id)?.name ?? 'your computer', text);
     },
   },
 };

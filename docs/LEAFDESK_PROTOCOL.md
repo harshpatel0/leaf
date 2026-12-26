@@ -169,6 +169,11 @@ From the computer:
 - `act`: something done on a card that isn't a change to its data.
 - `answer`: dismiss a notification, reply to it, or press one of its buttons.
 - `clip`: text copied on the computer.
+- `screen`: the phone's screen (`view` is `phone`) or a desktop on it (`desktop`) is open there now, or neither (null). Only so Leaf can show it: that connection isn't Leaf's.
+
+### On the phone's At a Glance
+
+Leaf shows what LeafDesk is up to (`src/glance/desk.ts`, a source you can switch off): who's connected, files on their way, text copied on the computer (for ten minutes, and hidden if it looks like a password), and the last thing each computer did, for a minute. A feature says what a computer did with `deskDid` in `src/desk/activity.ts`; what's done with photos and files comes from the native side as `onDoing` and `onMoving`. None of it's saved, and none of it goes to a computer.
 
 ### At a Glance
 

@@ -18,7 +18,7 @@ import { useNoMessages } from '@/hooks/useNoMessages';
 import { useNow } from '@/hooks/useNow';
 import { useOnResume } from '@/hooks/usePageResume';
 import { LiveFullBody, MediaBackdropFill, MediaFullBody, RideFullBody, useMediaBackdrop } from '@/components/pinned/GlanceStrip';
-import { LiveProgressBar } from '@/root/live/LiveNotificationView';
+import { LiveProgressBar, ThinBar } from '@/root/live/LiveNotificationView';
 import { BoxedFigures } from '@/ui/BoxedTime';
 import { chatPicture, invokeNotificationAction, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
 import { BlurActiveContext, PressableSurface, Surface, SurfaceFill } from '@/ui/Surface';
@@ -269,6 +269,8 @@ function SmallCard({ item }: { item: GlanceItem }) {
   const x = useSharedValue(0);
   const Icon = item.Icon;
   const backdrop = useMediaBackdrop(item);
+  /** Copying doesn't leave this list. */
+  const stays = item.source === 'codes' || item.pressLabel === 'Copy again';
   const finish = (dir: 'clear' | 'off') => {
     haptics.step();
     dismissGlance(item);
@@ -312,7 +314,7 @@ function SmallCard({ item }: { item: GlanceItem }) {
       </Animated.View>
       <GestureDetector gesture={pan}>
         <Animated.View style={cardStyle}>
-          <Surface material="card" radius={18} style={[styles.small, item.live || item.ride ? styles.smallLive : null, item.media ? styles.smallMedia : null]}>
+          <Surface material="card" radius={18} style={[styles.small, item.live || item.ride ? styles.smallLive : null, item.progress !== undefined ? styles.clipped : null, item.media ? styles.smallMedia : null]}>
             {backdrop && item.media?.artUri ? <MediaBackdropFill uri={item.media.artUri} /> : null}
             {/* On this screen cards are opened out already: a live one in full, what is playing as its player, the rest with all their text. */}
             {item.live ? (
@@ -333,7 +335,7 @@ function SmallCard({ item }: { item: GlanceItem }) {
               disabled={!item.onPress}
               onPress={() => {
                 item.onPress?.();
-                if (item.onPress && item.source !== 'codes') useMessagesStore.getState().setOpen(false);
+                if (item.onPress && !stays) useMessagesStore.getState().setOpen(false);
               }}
             >
               {item.iconUri ? (
@@ -360,16 +362,21 @@ function SmallCard({ item }: { item: GlanceItem }) {
                 onPress={() => {
                   haptics.step();
                   item.onPress?.();
-                  if (item.source !== 'codes') useMessagesStore.getState().setOpen(false);
+                  if (!stays) useMessagesStore.getState().setOpen(false);
                 }}
               >
-                <Text style={[styles.smallBtnLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>{item.source === 'codes' ? 'Copy code' : 'Open'}</Text>
+                <Text style={[styles.smallBtnLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>{item.pressLabel ?? (item.source === 'codes' ? 'Copy code' : 'Open')}</Text>
               </Pressable>
             ) : null}
             {item.done ? (
               <Pressable style={[styles.smallBtn, { backgroundColor: colors.borderStrong }]} onPress={item.done.run}>
                 <Text style={[styles.smallBtnLabel, { color: colors.text, fontFamily: fonts.semibold }]}>{item.done.label}</Text>
               </Pressable>
+            ) : null}
+            {item.progress !== undefined ? (
+              <View style={styles.smallBar} pointerEvents="none">
+                <ThinBar fraction={item.progress} />
+              </View>
             ) : null}
             </>
             )}
@@ -556,6 +563,7 @@ const styles = StyleSheet.create({
   small: { paddingHorizontal: 12, paddingVertical: 8 },
   smallLive: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 16, overflow: 'hidden' },
   smallMedia: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },
+  clipped: { overflow: 'hidden' },
   smallBar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   smallBtn: { marginTop: 8, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   smallBtnLabel: { fontSize: 13 },

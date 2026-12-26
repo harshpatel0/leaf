@@ -144,14 +144,20 @@ export function LiveProgressBar({ item }: { item: NativeLiveNotification }) {
   const hasProgress = item.progressIndeterminate || (item.progress !== null && max > 0);
   if (item.segments && item.segments.length > 1) return <SegmentBar item={item} />;
   if (!hasProgress) return null;
-  const fraction = item.progressIndeterminate ? 0 : (item.progress ?? 0) / max;
+  if (!item.progressIndeterminate) return <ThinBar fraction={(item.progress ?? 0) / max} />;
   return (
     <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>
-      {item.progressIndeterminate ? (
-        <View style={[styles.fill, { backgroundColor: colors.accent, width: '35%' }]} />
-      ) : (
-        <ProgressFill fraction={fraction} color={colors.accent} style={styles.fill} />
-      )}
+      <View style={[styles.fill, { backgroundColor: colors.accent, width: '35%' }]} />
+    </View>
+  );
+}
+
+/** How far along something is, from 0 to 1. */
+export function ThinBar({ fraction }: { fraction: number }) {
+  const colors = useColors();
+  return (
+    <View style={[styles.track, { backgroundColor: colors.borderStrong }]}>
+      <ProgressFill fraction={fraction} color={colors.accent} style={styles.fill} />
     </View>
   );
 }

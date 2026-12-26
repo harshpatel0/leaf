@@ -17,6 +17,7 @@ import android.os.BatteryManager
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.os.PowerManager
 import android.os.StatFs
 import android.view.ViewTreeObserver
@@ -24,6 +25,9 @@ import java.lang.ref.WeakReference
 
 /** Our own copies are marked with this, so what came from a computer isn't sent back to it. */
 private const val FROM_DESK = "LeafDesk"
+
+/** ClipDescription.EXTRA_IS_SENSITIVE, which only newer Androids name. */
+private const val SENSITIVE = "android.content.extra.IS_SENSITIVE"
 
 /** Longer than anyone means to paste into another device. */
 private const val LONGEST_COPY = 100_000
@@ -127,14 +131,18 @@ class DeskPhone(private val context: Context, private val onStatus: (Map<String,
     if (about.timestamp <= lastCopy) return
     lastCopy = about.timestamp
     // Marked as secret by a password manager: it stays here.
-    if (about.label == FROM_DESK || about.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return
+    if (about.label == FROM_DESK || about.extras?.getBoolean(SENSITIVE) == true) return
     if (!about.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) && !about.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)) return
     val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
     if (!text.isNullOrEmpty() && text.length <= LONGEST_COPY) onCopied(text)
   }
 
-  fun copy(text: String) = main.post {
-    if (text.length <= LONGEST_COPY) clipboard.setPrimaryClip(ClipData.newPlainText(FROM_DESK, text))
+  /** `secret`: Android hides it when it shows what was copied. */
+  fun copy(text: String, secret: Boolean) = main.post {
+    if (text.length > LONGEST_COPY) return@post
+    val clip = ClipData.newPlainText(FROM_DESK, text)
+    if (secret) clip.description.extras = PersistableBundle().apply { putBoolean(SENSITIVE, true) }
+    clipboard.setPrimaryClip(clip)
   }
 
   /** To five minutes: it's a guess, and one that keeps changing. */

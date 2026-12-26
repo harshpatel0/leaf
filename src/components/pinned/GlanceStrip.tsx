@@ -19,7 +19,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { ExpandVeil } from '@/root/ExpandVeil';
 import { MediaPlayer } from '@/root/live/MediaPlayer';
-import { LiveNotificationView, LiveProgressBar } from '@/root/live/LiveNotificationView';
+import { LiveNotificationView, LiveProgressBar, ThinBar } from '@/root/live/LiveNotificationView';
 import { BoxedFigures } from '@/ui/BoxedTime';
 import { launchApp } from '@/native/apps';
 import { chatPicture, openNotification, replyToNotification, type NativeMessageNotification } from '@/native/notifications';
@@ -405,7 +405,7 @@ function GlanceCard({ item, count, fade, fill, open, onToggle, onNatural }: { it
   // A live or now-playing card opened out is the same card, grown (so its height can ease), with its own contents.
   const full = !!open && !!onToggle && !!(item.live || item.media || item.ride);
   return (
-    <Surface material="card" radius={18} style={[fill ? styles.fill : null, fill || item.live || item.ride ? styles.clip : null]}>
+    <Surface material="card" radius={18} style={[fill ? styles.fill : null, fill || item.live || item.ride || item.progress !== undefined ? styles.clip : null]}>
       {backdrop && item.media?.artUri ? <MediaBackdropFill uri={item.media.artUri} /> : null}
       {/* The padding lives here, not on the Surface, so this view's height is the card's natural height whatever size the Surface is mid-grow. */}
       <View style={[styles.card, full && (item.live || item.ride) ? styles.liveCard : null, full && item.media ? styles.mediaCard : null]} onLayout={(e) => onNatural?.(e.nativeEvent.layout.height)}>
@@ -450,7 +450,7 @@ function GlanceCard({ item, count, fade, fill, open, onToggle, onNatural }: { it
             item.onPress?.();
           }}
         >
-          <Text style={[styles.openLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>{item.source === 'codes' ? 'Copy code' : 'Open'}</Text>
+          <Text style={[styles.openLabel, { color: colors.accentInk, fontFamily: fonts.semibold }]}>{item.pressLabel ?? (item.source === 'codes' ? 'Copy code' : 'Open')}</Text>
         </Pressable>
       ) : null}
       {open && !full && item.done ? (
@@ -462,6 +462,10 @@ function GlanceCard({ item, count, fade, fill, open, onToggle, onNatural }: { it
       {item.live ? (
         <View style={styles.bottomBar} pointerEvents="none">
           <LiveProgressBar item={item.live} />
+        </View>
+      ) : item.progress !== undefined ? (
+        <View style={styles.bottomBar} pointerEvents="none">
+          <ThinBar fraction={item.progress} />
         </View>
       ) : null}
     </Surface>

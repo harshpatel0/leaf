@@ -19,6 +19,7 @@ use tokio::{sync::watch, task::JoinHandle};
 use crate::{
     locks::{Area, Locks},
     pins,
+    running::{running, Started},
 };
 
 const WINDOW: &str = "screen";
@@ -66,6 +67,35 @@ struct Live {
     serial: String,
     control: Control,
     playing: JoinHandle<()>,
+    /// The phone's been told its screen is open here.
+    _told: Told,
+}
+
+/// Leaf shows on the phone that its screen is open here, for as long as this is kept. It can't tell by itself: this goes through adb.
+struct Told {
+    app: AppHandle,
+    phone: String,
+}
+
+impl Told {
+    fn new(app: AppHandle, phone: String, desktop: bool) -> Self {
+        let told = Self { app, phone };
+        told.say(Some(if desktop { "desktop" } else { "phone" }));
+        told
+    }
+
+    /// `DeskScreen` in src/desk/format.ts. A phone that isn't connected to LeafDesk itself doesn't hear.
+    fn say(&self, view: Option<&str>) {
+        if let Ok(running) = running(&self.app.state::<Started>()) {
+            running.desk.send(&self.phone, serde_json::json!({ "t": "screen", "view": view }));
+        }
+    }
+}
+
+impl Drop for Told {
+    fn drop(&mut self) {
+        self.say(None);
+    }
 }
 
 impl Drop for Live {
@@ -222,9 +252,9 @@ pub async fn screen_about(screens: State<'_, Screens>) -> Result<About, String> 
 /// Shows it: each piece of the picture and the sound goes to `to` as it comes, and in the end why it stopped. `desktop`: how big
 /// that is, if it's one, which only the window knows.
 #[tauri::command]
-pub async fn start_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, to: Channel<InvokeResponseBody>, desktop: Option<Desktop>) -> Result<(), String> {
+pub async fn start_screen(app: AppHandle, screens: State<'_, Screens>, locks: State<'_, Locks>, to: Channel<InvokeResponseBody>, desktop: Option<Desktop>) -> Result<(), String> {
     locks.check(Area::Screen)?;
-    let Target { hardware, size, rate, sound, dark, name, desktop: wanted, .. } = target(&screens)?;
+    let Target { phone, hardware, size, rate, sound, dark, name, desktop: wanted, .. } = target(&screens)?;
     let desktop = desktop.filter(|_| wanted);
     if wanted && desktop.is_none() {
         return Err("This window has no size yet".into());
@@ -246,12 +276,13 @@ pub async fn start_screen(screens: State<'_, Screens>, locks: State<'_, Locks>, 
         let why = screen.play(move |piece| pieces.send(InvokeResponseBody::Raw(piece)).is_ok()).await;
         let _ = to.send(InvokeResponseBody::Json(serde_json::json!({ "ended": why }).to_string()));
     });
-    let app = {
+    let told = Told::new(app, phone, wanted);
+    let opening = {
         let mut inner = lock(&screens.inner);
-        inner.live = Some(Live { serial, control: control.clone(), playing });
+        inner.live = Some(Live { serial, control: control.clone(), playing, _told: told });
         inner.target.as_mut().and_then(|target| target.app.take())
     };
-    if let Some(name) = app {
+    if let Some(name) = opening {
         control.send(&[Input::App { name }]).await?;
     }
     Ok(())
