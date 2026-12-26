@@ -1,0 +1,101 @@
+/** On every page: the bar, clips that play while you can see them, the newest version, and the download for the device you're on. */
+
+const REPO = 'https://github.com/harshpatel0/leaf';
+const LATEST = `${REPO}/releases/latest/download/`;
+const base = document.body.dataset.base!;
+
+type Device = 'android' | 'ios' | 'windows' | 'mac' | 'linux' | 'arm' | 'other';
+
+/** The device this is. `arm`: a Linux computer LeafDesk isn't built for. */
+function device(): Device {
+  const agent = navigator.userAgent;
+  // Android says it's Linux too, and an iPad that it's a Mac.
+  if (/Android/i.test(agent)) return 'android';
+  if (/iPhone|iPad|iPod/.test(agent) || (/Mac/.test(agent) && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Windows/.test(agent)) return 'windows';
+  if (/CrOS/.test(agent)) return 'other';
+  if (/Linux/.test(agent)) return /aarch64|arm/i.test(`${agent} ${navigator.platform}`) ? 'arm' : 'linux';
+  return /Mac/.test(agent) ? 'mac' : 'other';
+}
+const here = device();
+
+/** What each short address leads to (download/leaf and so on). Anything that isn't here goes to the list. */
+const GO: Record<string, Partial<Record<Device, string>>> = {
+  leaf: { android: 'Leaf.apk' },
+  // Linux has a few kinds, and a browser can't tell which you'd want.
+  leafdesk: { windows: 'LeafDesk-Windows.exe' },
+  installer: { windows: 'Leaf-Installer-Windows.exe' },
+};
+const going = document.querySelector<HTMLElement>('[data-go]');
+if (going) {
+  const file = GO[going.dataset.go!]?.[here];
+  location.replace(file ? LATEST + file : `${base}download/${here === 'linux' && going.dataset.go !== 'leaf' ? '#linux' : ''}`);
+}
+
+const CANNOT: Partial<Record<Device, string>> = {
+  ios: 'Leaf is only for Android.',
+  mac: 'There’s no LeafDesk for Mac yet.',
+  arm: 'There’s no LeafDesk for ARM computers on Linux yet.',
+};
+const list = document.querySelector('.downloads');
+if (list) {
+  // The one for this device comes first.
+  const mine = document.getElementById(here);
+  if (mine) list.querySelector('.card')!.before(mine);
+  mine?.classList.add('mine');
+  const cannot = document.getElementById('cannot')!;
+  cannot.textContent = CANNOT[here] ?? '';
+  cannot.hidden = !CANNOT[here];
+}
+
+for (const code of document.querySelectorAll<HTMLElement>('[data-copy]')) {
+  const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Copy' });
+  button.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(code.textContent!.trim());
+    button.textContent = 'Copied';
+    setTimeout(() => (button.textContent = 'Copy'), 1500);
+  });
+  code.after(button);
+}
+
+async function newest(): Promise<void> {
+  const answer = await fetch(`${REPO.replace('github.com', 'api.github.com/repos')}/releases/latest`, { headers: { accept: 'application/vnd.github+json' } });
+  if (answer.status === 404) {
+    // Nothing is out yet, so these would lead nowhere.
+    for (const link of document.querySelectorAll('[data-file]')) {
+      link.removeAttribute('href');
+      link.setAttribute('aria-disabled', 'true');
+    }
+    const state = document.getElementById('state');
+    if (state) Object.assign(state, { hidden: false, textContent: 'Not out yet. Come back soon.' });
+    return;
+  }
+  if (!answer.ok) return;
+  const { tag_name: tag, assets } = (await answer.json()) as { tag_name: string; assets: { name: string; size: number }[] };
+  for (const place of document.querySelectorAll('[data-version]')) place.textContent = `Version ${tag.replace(/^v/, '')}`;
+  for (const link of document.querySelectorAll<HTMLElement>('.buttons [data-file]')) {
+    const file = assets.find((asset) => asset.name === link.dataset.file);
+    if (file) link.append(Object.assign(document.createElement('span'), { className: 'size', textContent: `${Math.round(file.size / 1e6)} MB` }));
+  }
+}
+// Without an answer the links still work, as GitHub sends them on to the latest.
+if (document.querySelector('[data-file], [data-version]')) newest().catch(() => {});
+
+const along = document.querySelector<HTMLElement>('.along')!;
+const moved = () => along.style.setProperty('--along', String(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)));
+addEventListener('scroll', moved, { passive: true });
+addEventListener('resize', moved);
+moved();
+
+const clips = document.querySelectorAll('video');
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  for (const clip of clips) clip.controls = true;
+} else {
+  const seen = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) (target as HTMLVideoElement).play().catch(() => {});
+      else (target as HTMLVideoElement).pause();
+    }
+  }, { threshold: 0.35 });
+  for (const clip of clips) seen.observe(clip);
+}

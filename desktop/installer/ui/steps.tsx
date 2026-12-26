@@ -106,7 +106,7 @@ export function Ready({ phone }: { phone: Phone }) {
         ) : (
           <Body>{has ? `It has Leaf ${has}. This updates it to ${version} and keeps your cards and settings.` : `Ready for Leaf ${version}.`}</Body>
         )}
-        {there ? null : <Faint>{`It downloads from Leaf’s page on GitHub first. That’s ${Math.round(size / 1e6)} MB.`}</Faint>}
+        {there ? null : <Faint>{`A ${Math.round(size / 1e6)} MB download, from Leaf’s page on GitHub.`}</Faint>}
       </Words>
       {problem ? <Problem>{problem}</Problem> : null}
       <View style={styles.row}>

@@ -1,0 +1,69 @@
+<script src="{{base}}cardkit.js" type="module"></script>
+<main class="kit">
+  <section class="intro">
+    <h1>Make a card</h1>
+    <p>Say what’s on it. Leaf draws it.</p>
+  </section>
+
+  <section class="try" aria-label="Try it">
+    <div class="editor">
+      <div class="tabs" role="group" aria-label="Examples"><button type="button" data-example="water">Water</button><button type="button" data-example="list">Shopping</button><button type="button" data-example="home">Home</button></div>
+      <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The card, in XML"></textarea>
+      <p id="problem" role="status"></p>
+    </div>
+    <div class="preview">
+      <div class="glass"><div class="card-top"><span id="card-icon"></span><b id="card-title"></b></div><div id="card"></div></div>
+      <p id="told" role="status"></p>
+    </div>
+  </section>
+
+  <section class="words">
+    <h2>In your language</h2>
+    <div class="tabs" role="group" aria-label="Kits"><button type="button" data-kit="python">Python</button><button type="button" data-kit="typescript">TypeScript</button><button type="button" data-kit="kotlin">Kotlin</button></div>
+    <div data-for="python">
+<pre data-copy>pip install "leafcards @ git+{{repo}}#subdirectory=tools/card-kits/python"</pre>
+<pre data-copy>from leafcards import Cards, button, card, progress, text
+
+cards = Cards("My server")
+glasses = 0
+
+@cards.card("water", title="Water", icon="droplet")
+def water(ask):
+    global glasses
+    if ask.action == "drink":
+        glasses += 1
+    return card(
+        text(f"{glasses} of 8", style="big"),
+        progress(min(1, glasses / 8)),
+        button("Add", "drink", icon="plus", kind="main"),
+    )
+
+cards.run(port=18081)</pre>
+    </div>
+    <div data-for="typescript" hidden>
+      <p>Copy <a href="{{repo}}/blob/master/tools/card-kits/leafcards.ts">leafcards.ts</a> beside it.</p>
+<pre data-copy>import { button, card, Cards, progress, text } from './leafcards';
+
+const cards = new Cards('My server');
+let glasses = 0;
+
+cards.card('water', { title: 'Water', icon: 'droplet' }, (ask) => {
+  if (ask.action === 'drink') glasses += 1;
+  return card(
+    {},
+    text(`${glasses} of 8`, { style: 'big' }),
+    progress(Math.min(1, glasses / 8)),
+    button('Add', 'drink', { icon: 'plus', kind: 'main' }),
+  );
+});
+
+Bun.serve({ port: 18081, hostname: '0.0.0.0', fetch: cards.fetch });</pre>
+    </div>
+    <div data-for="kotlin" hidden>
+      <p>For a card from your own Android app. Copy <a href="{{repo}}/blob/master/tools/card-kits/LeafCards.kt">LeafCards.kt</a> into it, then follow <a href="{{repo}}/blob/master/docs/MAKING_CARDS.md#3-an-app-card">the guide</a>.</p>
+    </div>
+    <h2>Put it on Leaf</h2>
+    <p>Switch on Remote cards in Settings → Backup &amp; advanced, with Allow http for a card at home. Then add your computer’s address in Settings → Cards &amp; data → Remote cards.</p>
+    <p class="buttons"><a href="{{repo}}/blob/master/docs/MAKING_CARDS.md">The guide {{icon:arrow-up-right}}</a><a href="{{repo}}/blob/master/docs/EXTERNAL_CARDS.md">Every part {{icon:arrow-up-right}}</a></p>
+  </section>
+</main>

@@ -1,54 +1,116 @@
+<script src="{{base}}home.js" type="module"></script>
 <main>
-  <section class="hero">
-    <div>
-      <h1>A calm home screen for Android</h1>
-      <p>Your apps in drawers you name. Cards for the weather, lists and timers. Messages when they matter, and quiet when they don’t.</p>
-      <p class="buttons"><a class="main" href="{{base}}download/">Get Leaf</a><a href="{{repo}}">See the code</a></p>
-      <p class="small">Free and open source. <span data-version></span></p>
+  <section class="stage" data-scene>
+    <div class="hold">
+      <div class="phone" id="phone" data-page="tiles" role="group" aria-label="Leaf, to try">
+        <div class="wall"></div>
+        <div class="status"><span data-clock>8:12</span>{{icon:battery}}</div>
+        <div class="pages">
+          <div class="page root" data-is="root">
+            <div class="glass weather"><div><b>Today</b><span>Perth</span></div><strong>24°</strong>{{icon:cloud-sun}}</div>
+            <div class="glass todo">
+              <div class="top"><b>To do</b><em data-left>3</em></div>
+              <button type="button" class="tick" aria-pressed="false"><i>{{icon:check}}</i>Book the ferry</button>
+              <button type="button" class="tick" aria-pressed="false"><i>{{icon:check}}</i>Water the plants</button>
+              <button type="button" class="tick" aria-pressed="false"><i>{{icon:check}}</i>Call Nan</button>
+            </div>
+            <div class="glass timer"><div><b>Timer</b><strong data-timer>5:00</strong></div><button type="button" data-start>Start</button></div>
+          </div>
+          <div class="page tiles" data-is="tiles">
+            <div class="glass today">{{icon:cloud-sun}}<b>Today</b><span>24° Sunny</span></div>
+            <div class="toast glass" data-toast>
+              <div class="from">{{icon:message}}<div><b>Mia</b><span data-said>Still on for Rotto?</span></div></div>
+              <div class="answers"><button type="button" data-reply="Yep, 11 ferry">Yep, 11 ferry</button><button type="button" data-reply="Running late">Running late</button></div>
+            </div>
+            <div class="drawers">
+              <div class="drawer"><button type="button" aria-expanded="false">{{icon:users}}<b>Social</b><span>1h 23min</span></button>
+                <div class="apps"><div><button type="button" data-app="Messages">{{icon:message}}Messages</button><button type="button" data-app="Photos">{{icon:image}}Photos</button><button type="button" data-app="Video" data-pull>{{icon:video}}Video</button><button type="button" data-app="Calls">{{icon:phone}}Calls</button></div></div></div>
+              <div class="drawer"><button type="button" aria-expanded="false">{{icon:headphones}}<b>Watch &amp; listen</b><span>53min</span></button>
+                <div class="apps"><div><button type="button" data-app="Music">{{icon:music}}Music</button><button type="button" data-app="Films">{{icon:film}}Films</button><button type="button" data-app="Radio">{{icon:radio}}Radio</button><button type="button" data-app="TV">{{icon:tv}}TV</button></div></div></div>
+              <div class="drawer"><button type="button" aria-expanded="false">{{icon:briefcase}}<b>Work</b><span>6min</span></button>
+                <div class="apps"><div><button type="button" data-app="Mail">{{icon:mail}}Mail</button><button type="button" data-app="Calendar">{{icon:calendar}}Calendar</button><button type="button" data-app="Files">{{icon:folder}}Files</button><button type="button" data-app="Notes">{{icon:edit}}Notes</button></div></div></div>
+              <div class="drawer"><button type="button" aria-expanded="false">{{icon:map-pin}}<b>Out &amp; about</b><span>9min</span></button>
+                <div class="apps"><div><button type="button" data-app="Maps">{{icon:map}}Maps</button><button type="button" data-app="Trains">{{icon:train}}Trains</button><button type="button" data-app="Parking">{{icon:parking}}Parking</button><button type="button" data-app="Wallet">{{icon:wallet}}Wallet</button></div></div></div>
+            </div>
+          </div>
+          <div class="page drawerpage" data-is="drawer">
+            <b class="letter">C</b><button type="button" data-app="Calendar">{{icon:calendar}}Calendar</button><button type="button" data-app="Camera">{{icon:camera}}Camera</button>
+            <b class="letter">F</b><button type="button" data-app="Files">{{icon:folder}}Files</button><button type="button" data-app="Films">{{icon:film}}Films</button>
+            <b class="letter">M</b><button type="button" data-app="Mail">{{icon:mail}}Mail</button><button type="button" data-app="Maps">{{icon:map}}Maps</button><button type="button" data-app="Messages">{{icon:message}}Messages</button><button type="button" data-app="Music">{{icon:music}}Music</button>
+          </div>
+        </div>
+        <div class="bar glass"><span data-hint>Search for apps</span><i>{{icon:leaf}}</i></div>
+        <div class="breath" data-breath>
+          <div class="ring"></div>
+          <b>Take a breath</b><span>47 minutes of Video today. Still want it?</span>
+          <button type="button" data-home>Go home</button><button type="button" data-continue disabled>Continue in 4</button>
+        </div>
+        <div class="opened" data-opened><i data-opened-icon></i><b data-opened-name></b><button type="button" data-home>Go home</button></div>
+      </div>
+      <div class="dots" role="group" aria-label="Pages"><button type="button" data-to="root">Root</button><button type="button" data-to="tiles">Tiles</button><button type="button" data-to="drawer">Drawer</button></div>
     </div>
-    <figure class="phone"><video src="{{base}}media/tiles.mp4" poster="{{base}}media/tiles.jpg" muted loop playsinline preload="none" width="1080" height="2400" aria-label="Opening a drawer of apps on Leaf’s home page"></video></figure>
+    <div class="steps">
+      <div class="step" data-step="start"><h1>A calm home&nbsp;screen</h1><p>For Android. Go on, try it.</p></div>
+      <div class="step" data-step="tiles"><h2>Your apps, put&nbsp;away</h2><p>In drawers you name. Tap one.</p></div>
+      <div class="step" data-step="root"><h2>Done without opening an&nbsp;app</h2><p>Swipe right for your cards.</p></div>
+      <div class="step" data-step="glance"><h2>What matters comes to&nbsp;you</h2><p>Reply right there.</p></div>
+      <div class="step" data-step="breath"><h2>Take a breath</h2><p>Before the apps that eat your day.</p></div>
+      <div class="step" data-step="theme"><h2>Make it yours</h2>
+        <div class="themes" role="group" aria-label="Theme"><button type="button" data-theme="dark">Dark</button><button type="button" data-theme="light">Light</button><button type="button" data-theme="focus">Focus</button><button type="button" data-theme="sun">Sun</button></div>
+        <div class="accents" role="group" aria-label="Accent"><button type="button" data-accent="#e4ff3a" aria-label="Lime"></button><button type="button" data-accent="#8fd6ff" aria-label="Sky"></button><button type="button" data-accent="#ff9e80" aria-label="Coral"></button><button type="button" data-accent="#c9b2ff" aria-label="Lilac"></button></div></div>
+    </div>
   </section>
 
-  <section class="three">
-    <article>
-      <figure class="phone"><video src="{{base}}media/root.mp4" poster="{{base}}media/root.jpg" muted loop playsinline preload="none" width="1080" height="2400" aria-label="Ticking something off a list on a card"></video></figure>
-      <h2>Cards for everything else</h2>
-      <p>Lists, weather, timers and more, one swipe from home. There are over 25, and you can make your own.</p>
+  <section class="beat" id="leafdesk" data-scene>
+    <div class="say">
+      <p class="name">LeafDesk</p>
+      <h2 data-light>Never miss a beat.</h2>
+      <p data-light>Get on with your work. Your phone keeps up, and stays where you left it.</p>
+    </div>
+    <figure class="grow" data-grow><video src="{{base}}media/desk.mp4" poster="{{base}}media/desk.jpg" muted loop playsinline preload="none" width="1600" height="1000" aria-label="LeafDesk, with a phone’s cards, notifications and photos"></video></figure>
+  </section>
+
+  <section class="moments">
+    <article class="moment" data-moment="code">
+      <h3>The code, without the phone</h3>
+      <div class="play">
+        <div class="note">{{icon:key}}<div><b>482 913</b><span>MyBank</span></div><button type="button" data-do>Copy</button></div>
+        <div class="window"><span>Enter your code</span><div class="boxes"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      </div>
     </article>
-    <article>
-      <figure class="phone"><video src="{{base}}media/glance.mp4" poster="{{base}}media/glance.jpg" muted loop playsinline preload="none" width="1080" height="2400" aria-label="Replying to a message from the home page"></video></figure>
-      <h2>What matters now</h2>
-      <p>Messages, codes and parcels come to you. Reply without opening the app.</p>
+    <article class="moment" data-moment="shot">
+      <h3>Screenshot there, paste here</h3>
+      <div class="play">
+        <div class="mini"><div class="shot"></div><button type="button" data-do aria-label="Take a screenshot">{{icon:camera}}</button></div>
+        <div class="window page-of-words"><i></i><i></i><i></i><div class="hole"><div class="shot"></div></div><i></i><i></i></div>
+      </div>
     </article>
-    <article>
-      <figure class="phone"><video src="{{base}}media/pause.mp4" poster="{{base}}media/pause.jpg" muted loop playsinline preload="none" width="1080" height="2400" aria-label="Leaf asking for a moment before an app opens"></video></figure>
-      <h2>A moment to think</h2>
-      <p>Leaf can ask before it opens the apps that eat your day.</p>
+    <article class="moment" data-moment="reply">
+      <h3>Answer, and back to it</h3>
+      <div class="play">
+        <div class="window page-of-words"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="note reply">{{icon:message}}<div><b>Mia</b><span data-line>Shall I bring the esky?</span></div><button type="button" data-do>Yes please</button></div>
+      </div>
     </article>
   </section>
 
-  <section class="desk">
-    <div>
-      <h2>On your computer too</h2>
-      <p>LeafDesk puts your cards, notifications, photos and files on Windows or Linux. Copy on one and paste on the other. It connects straight to your phone, with nothing in between.</p>
-    </div>
-    <figure><video src="{{base}}media/desk.mp4" poster="{{base}}media/desk.jpg" muted loop playsinline preload="none" width="1600" height="1000" aria-label="LeafDesk showing cards, notifications and photos from a phone"></video></figure>
-    <div>
-      <h2>Phone apps, side by side</h2>
-      <p>Open as many as you like, each in its own window. Your phone’s own screen stays as it is.</p>
-    </div>
-    <figure><video src="{{base}}media/deskApps.mp4" poster="{{base}}media/deskApps.jpg" muted loop playsinline preload="none" width="1280" height="800" aria-label="Several phone apps open in windows on a computer"></video></figure>
+  <section class="beat apps-too" data-scene>
+    <div class="say"><h2 data-light>Phone apps, in their own windows.</h2></div>
+    <figure class="grow" data-grow><video src="{{base}}media/deskApps.mp4" poster="{{base}}media/deskApps.jpg" muted loop playsinline preload="none" width="1280" height="800" aria-label="Phone apps open in windows on a computer"></video></figure>
   </section>
 
-  <section class="words">
-    <h2>Good to know</h2>
-    <ul>
-      <li>Leaf has no accounts, ads or tracking. <a href="{{base}}privacy/">What it keeps and what it asks for</a>.</li>
-      <li>It asks for a lot of permissions. Each is for a feature you can leave off.</li>
-      <li>Leaf Assistant works on your phone.</li>
-      <li>It isn’t on Google Play. You get it from here, and Leaf tells you when there’s a newer one.</li>
-    </ul>
-    <p class="buttons"><a class="main" href="{{base}}download/">Get Leaf</a></p>
-    <p class="small">The phone and messages in these recordings are made up. <a href="{{repo}}/blob/master/THIRD_PARTY.md">Whose photos and icons they are</a>.</p>
+  <section class="lime">
+    <div><h2>Missing a card?</h2><p>Make it.</p><a class="button" href="{{base}}cardkit/">CardKit {{icon:arrow-right}}</a></div>
+    <pre aria-hidden="true" data-type>&lt;card version="1"&gt;
+  &lt;stat label="Pool" value="26°"/&gt;
+  &lt;progress value="0.7"/&gt;
+&lt;/card&gt;</pre>
+  </section>
+
+  <section class="last">
+    <h2>Free, and open source.</h2>
+    <p>No accounts, ads or tracking.</p>
+    <a class="button main" href="{{base}}download/">Get Leaf</a>
+    <p class="small" data-version></p>
   </section>
 </main>

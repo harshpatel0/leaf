@@ -37,6 +37,8 @@ Settings → Backup & advanced → Connection log shows what Leaf has asked for.
 
 Leaf and LeafDesk ask GitHub once a day which version is newest. GitHub sees your internet address, and nothing about you or your phone is sent. You can switch it off in each: Settings → About Leaf → Updates, and LeafDesk settings → Updates.
 
+Leaf Installer downloads Leaf from GitHub, and the Linux repos are there too.
+
 ## LeafDesk
 
 Your phone and computer talk straight to each other, over WiFi, WiFi Direct, a cable or Bluetooth. It's encrypted, and nothing goes through a server. You choose on the phone what each computer may see. What LeafDesk keeps from your phone is encrypted on your computer, except files you copy to it. Nobody independent has reviewed how it's encrypted.

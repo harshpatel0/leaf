@@ -37,7 +37,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'LeafDesk: save notes to your computer as Markdown or PDF.' },
       { kind: 'new', text: 'LeafDesk: you choose what each computer may do, and what Leaf sends is encrypted. On Windows, Windows Hello can lock LeafDesk, or only your photos, files or apps.' },
       { kind: 'new', text: 'LeafDesk in At a Glance: which computer is connected, files on their way, and what you copied on it.' },
-      { kind: 'new', text: 'Leaf Installer: a small app for your computer that puts Leaf on a phone, by cable or WiFi.' },
+      { kind: 'new', text: 'Leaf Installer: a small app for your computer that puts the newest Leaf on a phone, by cable or WiFi.' },
       { kind: 'new', text: 'A new welcome: see what Leaf does, try Leaf Assistant, add some cards, then make it yours. Already using Leaf? It’s in Settings → About Leaf → Take the tour.' },
       { kind: 'new', text: 'Settings show you what they do. A small phone at the top acts out each one, in your own colours, font and icons.' },
       { kind: 'new', text: 'The Media card shows what’s playing on your computer too, with its controls, while LeafDesk is connected.' },

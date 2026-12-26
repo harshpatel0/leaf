@@ -10,7 +10,7 @@ From a copy of the Leaf repo:
 pip install ./tools/card-kits/python
 ```
 
-Or straight from GitHub, if your account can see the repo:
+Or straight from GitHub:
 
 ```bash
 pip install "leafcards @ git+https://github.com/harshpatel0/leaf#subdirectory=tools/card-kits/python"

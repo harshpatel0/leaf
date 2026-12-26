@@ -7,7 +7,7 @@
 <title>{{title}}</title>
 <meta name="description" content="{{about}}">
 <meta name="robots" content="{{robots}}">
-<meta name="theme-color" content="#0A0A0A">
+<meta name="theme-color" content="#0a0a0a">
 <meta property="og:title" content="{{title}}">
 <meta property="og:description" content="{{about}}">
 <meta property="og:type" content="website">
@@ -17,29 +17,30 @@
 <link rel="icon" href="{{base}}icon.png">
 <link rel="preload" href="{{base}}fonts/jost-400.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="{{base}}style.css">
-<script src="{{base}}site.js" defer></script>
+<script src="{{base}}site.js" type="module"></script>
 </head>
-<body>
+<body data-base="{{base}}">
 <a class="skip" href="#content">Skip to the page</a>
-<header>
-  <a class="home" href="{{base}}"><img src="{{base}}icon.png" alt="" width="36" height="36">Leaf</a>
-  <nav>
-    <a href="{{base}}download/">Download</a>
-    <a href="{{repo}}">Source</a>
-  </nav>
-</header>
+<nav class="dock" aria-label="Leaf">
+  <span class="along"></span>
+  <a class="home" href="{{base}}">{{icon:leaf}}Leaf</a>
+  <a class="wide" href="{{base}}#leafdesk">LeafDesk</a>
+  <a class="wide" href="{{base}}cardkit/">CardKit</a>
+  <a class="get" href="{{base}}download/">Get Leaf</a>
+</nav>
 <div id="content">
 {{body}}
 </div>
 <footer>
-  <p>Made in Perth by Harsh Patel. The code is under the <a href="{{repo}}/blob/master/LICENSE">MIT licence</a>.</p>
-  <nav>
-    <a href="{{base}}privacy/">Privacy</a>
+  <p>Made in Perth by Harsh Patel</p>
+  <div>
+    <a href="{{base}}cardkit/">CardKit</a>
+    <a href="{{repo}}">Source</a>
     <a href="{{repo}}/releases">What’s new</a>
-    <a href="{{repo}}/blob/master/docs/MAKING_CARDS.md">Make a card</a>
     <a href="{{repo}}/issues">Report a problem</a>
+    <a href="{{base}}privacy/">Privacy</a>
     <a href="{{repo}}/blob/master/THIRD_PARTY.md">Credits</a>
-  </nav>
+  </div>
 </footer>
 </body>
 </html>

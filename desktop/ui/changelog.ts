@@ -19,6 +19,7 @@ export const DESK_CHANGELOG: Release[] = [
       { kind: 'new', text: 'Save notes to your computer as Markdown or PDF.' },
       { kind: 'new', text: 'Ask for Windows Hello each time you open one of your phone’s apps.' },
       { kind: 'new', text: 'LeafDesk tells you when a newer one is out, and puts it in place when you say so.' },
+      { kind: 'new', text: 'On Linux, install it with apt or dnf and it updates with everything else.' },
       { kind: 'improved', text: 'Pair once, and it moves between cable, WiFi and Bluetooth by itself. Bluetooth has a switch of its own, which says what’s in the way.' },
       { kind: 'improved', text: 'Your apps and their icons stay on your computer, encrypted, so they’re there at once over Bluetooth.' },
       { kind: 'improved', text: 'The title bar can be read on any wallpaper, and messages in the corner stack rather than cover each other.' },

@@ -1,37 +1,40 @@
 <main class="downloads">
   <h1>Download</h1>
-  <p id="state">Leaf and LeafDesk are made to go together, so update both.</p>
+  <p id="state" hidden></p>
   <p id="cannot" hidden></p>
 
   <section class="card" id="android">
-    <h2>Leaf for Android</h2>
-    <p>For phones with Android 7 or newer and a 64-bit ARM processor, which is nearly all of them.</p>
-    <p class="buttons"><a class="main" data-file="Leaf.apk" href="{{repo}}/releases/latest/download/Leaf.apk">Download Leaf</a></p>
-    <ol>
-      <li>Open the file on your phone. Android asks whether to allow your browser to install apps.</li>
-      <li>On a Samsung, Auto Blocker may stop it. It’s in Settings, under Security and privacy.</li>
-      <li>Open Leaf, and it shows you around.</li>
-    </ol>
-    <p>Rather do it from a computer? Leaf Installer does it by cable or WiFi: <a data-file="Leaf-Installer-Windows.exe" href="{{repo}}/releases/latest/download/Leaf-Installer-Windows.exe">for Windows</a> or <a data-file="Leaf-Installer-Linux.AppImage" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.AppImage">for Linux</a>.</p>
+    <h2>Leaf</h2>
+    <p>Android 7 or newer</p>
+    <p class="buttons"><a class="main" data-file="Leaf.apk" href="{{repo}}/releases/latest/download/Leaf.apk">Download</a></p>
+    <p class="small">Your browser will ask to install apps. On a Samsung, switch off Auto Blocker first.</p>
   </section>
 
   <section class="card" id="windows">
     <h2>LeafDesk for Windows</h2>
-    <p>For Windows 10 and 11.</p>
-    <p class="buttons"><a class="main" data-file="LeafDesk-Windows.exe" href="{{repo}}/releases/latest/download/LeafDesk-Windows.exe">Download LeafDesk</a></p>
-    <p>It isn’t signed with a paid certificate, so Windows may say it doesn’t recognise it. Choose More info, then Run anyway.</p>
+    <p>Windows 10 and 11</p>
+    <p class="buttons"><a class="main" data-file="LeafDesk-Windows.exe" href="{{repo}}/releases/latest/download/LeafDesk-Windows.exe">Download</a></p>
+    <p class="small">Windows may not recognise it. Choose More info, then Run anyway.</p>
   </section>
 
   <section class="card" id="linux">
     <h2>LeafDesk for Linux</h2>
-    <p>For 64-bit Intel and AMD computers. Both kinds update themselves.</p>
-    <p class="buttons"><a class="main" data-file="LeafDesk-Linux.AppImage" href="{{repo}}/releases/latest/download/LeafDesk-Linux.AppImage">AppImage</a><a data-file="LeafDesk-Linux.deb" href="{{repo}}/releases/latest/download/LeafDesk-Linux.deb">Debian and Ubuntu (.deb)</a></p>
-    <p>The AppImage runs on most systems from 2022 or newer. Allow it to run as a program first, in its properties or with <code>chmod +x</code>.</p>
+    <p>Add Leaf’s packages, and it updates with everything else.</p>
+    <h3>Ubuntu and Debian</h3>
+    <div class="line"><pre data-copy>sudo wget -O /etc/apt/sources.list.d/leaf.sources {{site}}/apt/leaf.sources
+sudo apt update && sudo apt install leaf-desk</pre></div>
+    <h3>Fedora</h3>
+    <div class="line"><pre data-copy>sudo curl -o /etc/yum.repos.d/leaf.repo {{site}}/rpm/leaf.repo
+sudo dnf install leaf-desk</pre></div>
+    <h3>Or a file</h3>
+    <p class="buttons"><a data-file="LeafDesk-Linux.AppImage" href="{{repo}}/releases/latest/download/LeafDesk-Linux.AppImage">AppImage</a><a data-file="LeafDesk-Linux.deb" href="{{repo}}/releases/latest/download/LeafDesk-Linux.deb">.deb</a><a data-file="LeafDesk-Linux.rpm" href="{{repo}}/releases/latest/download/LeafDesk-Linux.rpm">.rpm</a></p>
   </section>
 
-  <section class="words">
-    <h2>Something else?</h2>
-    <p>There’s no LeafDesk for Mac, or for ARM computers with Linux. You can try <a href="{{repo}}#building-leaf">building it</a>, though nobody has on a Mac yet.</p>
-    <p><a href="{{repo}}/releases">Older versions and what changed</a>. Each release has a <a href="{{repo}}/releases/latest/download/SHA256SUMS.txt">list of checksums</a> to check your download with.</p>
+  <section class="card" id="installer">
+    <h2>Leaf Installer</h2>
+    <p>Puts Leaf on your phone from a computer. With Leaf’s packages on Linux, it’s <code>leaf-installer</code>.</p>
+    <p class="buttons"><a data-file="Leaf-Installer-Windows.exe" href="{{repo}}/releases/latest/download/Leaf-Installer-Windows.exe">Windows</a><a data-file="Leaf-Installer-Linux.AppImage" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.AppImage">AppImage</a><a data-file="Leaf-Installer-Linux.deb" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.deb">.deb</a><a data-file="Leaf-Installer-Linux.rpm" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.rpm">.rpm</a></p>
   </section>
+
+  <p class="small"><a href="{{repo}}/releases">Older versions</a> and <a href="{{repo}}/releases/latest/download/SHA256SUMS.txt">checksums</a></p>
 </main>

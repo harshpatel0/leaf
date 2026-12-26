@@ -29,8 +29,9 @@ These names never change, so `releases/latest/download/<name>` always works. The
 | File | |
 |---|---|
 | `Leaf.apk` | For 64-bit ARM phones |
-| `LeafDesk-Windows.exe`, `LeafDesk-Linux.AppImage`, `LeafDesk-Linux.deb` | |
-| `Leaf-Installer-Windows.exe`, `Leaf-Installer-Linux.AppImage` | With that release's `Leaf.apk` inside |
+| `LeafDesk-Windows.exe`, `LeafDesk-Linux.AppImage`, `.deb` and `.rpm` | |
+| `Leaf-Installer-Windows.exe`, `Leaf-Installer-Linux.AppImage`, `.deb` and `.rpm` | They download `Leaf.apk` from the latest release |
+| `Linux-Repos.tar` | The apt and dnf repos, which the website unpacks |
 | `leaf.json`, `leafdesk.json` | What the apps read to find an update |
 | `SHA256SUMS.txt`, `LICENCES.txt` | |
 
@@ -46,14 +47,20 @@ Both look once a day while they're open, and can be told not to. Neither install
 | **LeafDesk, Windows** | Downloads the installer, checks its signature, runs it and opens again |
 | **LeafDesk, AppImage** | Replaces itself, after the same check |
 | **LeafDesk, .deb** | Installs the new .deb after the same check. Linux asks for your password |
+| **LeafDesk, .rpm** | The same, if Leaf's repo was added. Fedora refuses a package whose key it doesn't know, so otherwise it opens the website |
 | **LeafDesk, anything else** | Says there's a newer one and opens the website |
-| **Leaf Installer** | Doesn't. Download it when you need it |
+| **From the apt or dnf repo** | With the rest of the system too |
+| **Leaf Installer** | Always gets the newest Leaf. It updates itself only through the repos |
 
 Each kind of LeafDesk is only ever offered its own kind of file: `leafdesk.json` has a separate entry for each.
 
 Leaf's Android version code comes from its version (2.0.1 is 20001, from `plugins/withVersionCode.js`), so it has to go up for Android to take it. Minor and patch numbers stop at 99.
 
-**Other kinds of Linux.** The AppImage covers most of them. If people ask, Flatpak would be next: it updates through the system, but adb and Bluetooth need holes in its sandbox. An apt repo would let `.deb` updates come with the system's own, and needs somewhere to host it and another key.
+## The Linux repos
+
+`tools/release/repos.sh` makes an apt and a dnf repo out of the release's packages, and signs them. They go on the website at `/apt` and `/rpm`, so publishing a release runs **Website** again. Only the latest version is in them. The packages are `leaf-desk` and `leaf-installer`.
+
+The key's public half is `site/leaf-packages.asc`. Changing it means everyone has to add the repo again.
 
 ## Setting it up
 
@@ -69,10 +76,17 @@ Once, in the repo's settings:
    | `LEAF_KEY_ALIAS` | |
    | `LEAF_KEY_PASSWORD` | Only if it isn't the same as the keystore's |
    | `LEAFDESK_UPDATER_KEY` | What's in LeafDesk's private updater key |
+   | `LEAF_PACKAGES_KEY` | The private half of `site/leaf-packages.asc` |
 
-3. **Pages → Source:** GitHub Actions.
+3. **Pages → Source:** GitHub Actions. Then **Environments → `github-pages`:** allow `v*` tags as well as `master`, or a release can't update the website.
 4. **Rules** for `master` and for `v*` tags, so only maintainers can make or move them.
 
-**Keep both keys backed up somewhere else.** GitHub won't show a secret again. Without the keystore, nobody could update Leaf without uninstalling it. Without the updater key, no LeafDesk could update itself, and everyone would have to download it again by hand.
+**Keep all three keys backed up somewhere else.** GitHub won't show a secret again. Without them:
+
+| Lost | |
+|---|---|
+| The keystore | Nobody can update Leaf without uninstalling it |
+| The updater key | No LeafDesk can update itself, and Leaf Installer turns down every new Leaf |
+| The packages key | Everyone on apt or dnf has to add the repo again |
 
 The checksum in `release.yml` (`SIGNER`) is of Leaf's public certificate. A real release fails if the APK isn't signed with that key.
