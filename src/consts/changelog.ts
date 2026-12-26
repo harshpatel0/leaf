@@ -45,6 +45,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'LeafDesk: your phone’s apps have an icon of their own by the clock. It opens a small Leaf with your pinned apps, drawers and a search, and each app you pick opens in its own window. You can switch it off in LeafDesk’s settings.' },
       { kind: 'new', text: 'LeafDesk: copy a picture or take a screenshot on your computer and it’s on your phone’s clipboard too, if you share it. Ctrl+V pastes it into apps you have open from your phone, where the app takes pictures. It needs WiFi or a cable.' },
       { kind: 'fixed', text: 'LeafDesk: typing in an app no longer resizes its window after you’ve maximised it, shortcuts don’t get stuck, and ones with the Windows key stay on your computer.' },
+      { kind: 'new', text: 'LeafDesk: right-click a notification to open it on your phone, or open its app in a window of its own, on your phone’s screen or on your Android Desktop.' },
       { kind: 'new', text: 'LeafDesk: delete photos, and find the ones you have more than once.' },
       { kind: 'new', text: 'LeafDesk: press something in At a Glance to open it right there. A screenshot you’ve just taken is offered for copying, which you can switch off in Settings → LeafDesk.' },
       { kind: 'new', text: 'LeafDesk: export notes as Markdown or PDF straight to your computer.' },

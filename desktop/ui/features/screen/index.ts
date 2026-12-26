@@ -66,7 +66,7 @@ export async function show(chosen: ScreenPhone): Promise<void> {
   const target = { phone, hardware: chosen.hardware, name: chosen.name, desktop: kind !== 'screen', app: app?.app ?? null, alone, size, rate, sound: screen.sound, dark: screen.dark && !alone, look: lookNow() };
   try {
     await host.call('open_screen', { target });
-    if (host.window === 'apps') void host.call('hide_tray');
+    if (!leads) void host.call('hide_tray');
   } catch (e) {
     tell(String(e));
   }
@@ -84,7 +84,7 @@ async function lookFor(within: number): Promise<ScreenPhone | null> {
   }
 }
 
-/** Setting it up takes more room and time than the window with only the apps has: LeafDesk itself does that, then opens what you pressed. */
+/** Setting it up takes more room and time than the windows from the tray have: LeafDesk itself does that, then opens what you pressed. */
 const toMain = new BroadcastChannel('leafdesk.open');
 if (leads) toMain.onmessage = ({ data }: MessageEvent<{ kind: Kind; app: Opening | null }>) => void openScreen(data.kind, data.app);
 
@@ -103,7 +103,7 @@ export async function openScreen(kind: Kind, app: Opening | null = null): Promis
   try {
     const found = sure(await look()) ?? (helps() && (await needFast()) ? await lookFor(DEBUGGING_MS) : null);
     if (found) await show(found);
-    else if (host.window === 'apps') await handOver(kind, app);
+    else if (!leads) await handOver(kind, app);
     // Setting it up is about the whole screen.
     else if (!isShut('screen') || (await unlock('screen'))) useFinding.setState({ open: true });
   } catch (e) {

@@ -1,7 +1,7 @@
 import { deskDid } from '@/desk/activity';
 import type { DeskFeature } from '@/desk/feature';
 import type { DeskNotification } from '@/desk/format';
-import { onNotificationsChanged } from '@/native/notifications';
+import { onNotificationsChanged, openNotificationFromAfar } from '@/native/notifications';
 
 import { answer, deskNotifications } from './readNotifications';
 
@@ -42,12 +42,17 @@ export const notifications: DeskFeature = {
   },
   hear: {
     answer: async (asked, { id, send }) => {
-      const title = latest?.find((n) => n.key === asked.key)?.title;
-      if (await answer(asked).catch(() => false)) {
-        const about = title || 'a notification';
-        return deskDid(id, asked.do === 'reply' ? `Replied to ${about}` : asked.do === 'dismiss' ? 'Cleared a notification' : `Answered ${about}`);
-      }
+      const about = latest?.find((n) => n.key === asked.key)?.title || 'a notification';
       const gone = 'That notification has gone from your phone.';
+      if (asked.do === 'open') {
+        const went = await openNotificationFromAfar(asked.key).catch(() => null);
+        if (went === 'waiting') send({ t: 'notice', message: 'It opens once your phone is unlocked.' });
+        return went ? deskDid(id, `Opened ${about}`) : void send({ t: 'notice', message: gone });
+      }
+      if (await answer(asked).catch(() => false)) {
+        const did = { reply: `Replied to ${about}`, dismiss: 'Cleared a notification', action: `Answered ${about}` };
+        return deskDid(id, did[asked.do]);
+      }
       send({ t: 'notice', message: asked.do === 'reply' ? `Your reply wasn’t sent. ${gone}` : gone });
     },
   },

@@ -74,6 +74,8 @@ export interface DeskLook {
 export interface DeskNotification {
   key: string;
   app: string;
+  /** The app's package, to open it on the computer. Null: it has nothing to open there. Not from an older Leaf, which can't open a notification either. */
+  package?: string | null;
   title: string;
   text: string;
   time: number;
@@ -321,7 +323,7 @@ export type DeskArrange = { t: 'arrange'; id: string } & (
 );
 
 /** What to do with a notification. */
-export type DeskAnswer = { t: 'answer'; key: string } & ({ do: 'dismiss' } | { do: 'reply'; text: string } | { do: 'action'; index: number });
+export type DeskAnswer = { t: 'answer'; key: string } & ({ do: 'dismiss' } | { do: 'open' } | { do: 'reply'; text: string } | { do: 'action'; index: number });
 
 /**
  * What Rust and Kotlin say to each other, and neither passes on: `ping`, `pong`, `paired`, `unpair`, `nearby` (the phone may be called over

@@ -94,6 +94,11 @@ export function openNotification(key: string): Promise<boolean> {
   return demo() ? Promise.resolve(true) : NotificationsModule.openNotification(key);
 }
 
+/** For when Leaf may not be on screen, which `openNotification` needs. `waiting`: it opens once the phone is unlocked. Null: it's gone. */
+export function openNotificationFromAfar(key: string): Promise<'opened' | 'waiting' | null> {
+  return demo() ? Promise.resolve('opened') : NotificationsModule.openNotificationFromAfar(key);
+}
+
 export function invokeNotificationAction(key: string, index: number): Promise<boolean> {
   return demo() ? Promise.resolve(true) : NotificationsModule.invokeNotificationAction(key, index);
 }

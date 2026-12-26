@@ -15,11 +15,13 @@ import { Button } from '../../parts/Button';
 import { Guarded } from '../../parts/Guarded';
 import { IconButton } from '../../parts/IconButton';
 import { Panel } from '../../parts/Panel';
+import { mouse } from '../../parts/mouse';
 import { useInset } from '../../parts/Plate';
 import { Still, useStill } from '../../parts/Still';
 import { Faint, Title } from '../../parts/Words';
 import { openCard } from '../cards/Pins';
 import { useNotifications } from '../notifications';
+import { notificationMenu } from '../notifications/menu';
 import { Inside } from '../notifications/Notifications';
 import { useReady } from '../ready';
 import { take } from '../transfers/take';
@@ -82,8 +84,9 @@ function Item({ item, open, onToggle }: { item: DeskGlance; open: boolean; onTog
       {within ? <Chevron size={16} color={colors.textMuted} /> : null}
     </>
   );
+  const about = within && 'notification' in within ? within.notification : null;
   return (
-    <View style={styles.all}>
+    <View {...mouse({ onContextMenu: about ? (event) => notificationMenu(event, about) : undefined })} style={styles.all}>
       <View style={styles.item}>
         {press ? (
           <Pressable

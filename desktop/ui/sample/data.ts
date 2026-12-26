@@ -37,8 +37,8 @@ export const LOOK: DeskLook = { theme: 'dark', accent: '#7CC4A4', accentTone: 'd
 export const STATUS: DeskPhoneStatus = { battery: 82, charging: true, charger: 'cable', minutesToFull: 35, batterySaver: false, network: 'wifi', ringer: 'vibrate', doNotDisturb: false, freeGb: 41.3 };
 
 export const NOTIFICATIONS: DeskNotification[] = [
-  { key: 'chat', app: 'Messages', title: 'Sam', text: 'Bring the esky?', time: now - 240_000, canReply: true, actions: [{ index: 1, title: 'Mark as read' }, { index: 2, title: 'Mute' }, { index: 4, title: 'Mark as read' }], messages: [{ sender: 'Sam', text: 'Still on for tomorrow?', time: now - 300_000 }, { sender: null, text: 'Yep, 11ish', time: now - 280_000 }, { sender: 'Sam', text: 'Bring the esky?', time: now - 240_000 }] },
-  { key: 'mail', app: 'Email', title: 'Your ferry booking', text: 'Rottnest Island, 27 December', time: now - 3_600_000, canReply: false, actions: [] },
+  { key: 'chat', app: 'Messages', package: 'com.google.android.apps.messaging', title: 'Sam', text: 'Bring the esky?', time: now - 240_000, canReply: true, actions: [{ index: 1, title: 'Mark as read' }, { index: 2, title: 'Mute' }, { index: 4, title: 'Mark as read' }], messages: [{ sender: 'Sam', text: 'Still on for tomorrow?', time: now - 300_000 }, { sender: null, text: 'Yep, 11ish', time: now - 280_000 }, { sender: 'Sam', text: 'Bring the esky?', time: now - 240_000 }] },
+  { key: 'mail', app: 'Email', package: null, title: 'Your ferry booking', text: 'Rottnest Island, 27 December', time: now - 3_600_000, canReply: false, actions: [] },
 ];
 
 export const GLANCE: DeskGlance[] = [

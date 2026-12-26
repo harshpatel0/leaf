@@ -194,7 +194,7 @@ From the computer:
 - `edit`: `set` and `unset` for one card's data, with the stamp it was made on top of (`base`) and what those fields held then (`was`).
 - `arrange`: a change to which cards there are, or where.
 - `act`: something done on a card that isn't a change to its data.
-- `answer`: dismiss a notification, reply to it, or press one of its buttons.
+- `answer`: dismiss a notification, reply to it, press one of its buttons, or open it on the phone (`open`). A notification with `package` came from a Leaf that knows `open`; that's the app to open on the computer, or null if there's none. Android only lets Leaf open a notification while Leaf is on screen, so an activity you can't see does it (`OpenNotificationActivity`), which waits up to 10 minutes for the phone to be unlocked.
 - `clip`: text copied on the computer.
 - `picture`: a picture copied on the computer, for the phone's clipboard (see Files).
 - `screen`: the phone's screen (`view` is `phone`), a desktop on it (`desktop`) or an app in a window of its own (`app`) is open there now, or neither (null). Only so Leaf can show it: that connection isn't Leaf's.

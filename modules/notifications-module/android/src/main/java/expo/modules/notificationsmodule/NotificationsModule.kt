@@ -179,6 +179,14 @@ class NotificationsModule : Module() {
       true
     }
 
+    // Asked for from somewhere else, so Leaf may not be on screen. "waiting": it opens once the phone is unlocked.
+    AsyncFunction("openNotificationFromAfar") { key: String ->
+      if (CanopyNotificationListenerService.byKey[key] == null) return@AsyncFunction null
+      val waiting = OpenNotificationActivity.isAway(context)
+      OpenNotificationActivity.start(context, key)
+      if (waiting) "waiting" else "opened"
+    }
+
     AsyncFunction("invokeNotificationAction") { key: String, index: Int ->
       val sbn = CanopyNotificationListenerService.byKey[key] ?: return@AsyncFunction false
       val action = allActions(sbn.notification).getOrNull(index) ?: return@AsyncFunction false

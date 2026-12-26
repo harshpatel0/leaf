@@ -23,6 +23,7 @@ declare class NotificationsModule extends NativeModule<NotificationsModuleEvents
   getLiveNotifications(includeProgress: boolean): Promise<NativeLiveNotification[]>;
   /** Fires the notification's tap action (or opens its app). */
   openNotification(key: string): Promise<boolean>;
+  openNotificationFromAfar(key: string): Promise<'opened' | 'waiting' | null>;
   invokeNotificationAction(key: string, index: number): Promise<boolean>;
   getMessageNotifications(): Promise<NativeMessageNotification[]>;
   /** Fills the notification's reply box and sends it. */

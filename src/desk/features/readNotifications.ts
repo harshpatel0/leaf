@@ -1,3 +1,5 @@
+import { applicationId } from 'expo-application';
+
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import type { DeskAnswer, DeskNotification } from '@/desk/format';
 import { iconOf } from '@/desk/features/apps';
@@ -35,6 +37,7 @@ export async function deskNotifications(): Promise<DeskNotification[]> {
       return {
         key: n.key,
         app: chat?.appLabel ?? app?.label ?? face?.label ?? n.packageName,
+        package: app && !app.webApp && app.packageName !== applicationId ? app.packageName : null,
         title: chat?.title ?? n.title ?? '',
         text: textOf(n) ?? '',
         time: n.postTime,
@@ -49,8 +52,8 @@ export async function deskNotifications(): Promise<DeskNotification[]> {
     .sort((a, b) => b.time - a.time);
 }
 
-/** Does what was asked from a computer. False when that notification has gone. */
-export function answer(asked: DeskAnswer): Promise<boolean> {
+/** Does what was asked from a computer, but for opening one, which may have to wait. False when that notification has gone. */
+export function answer(asked: Exclude<DeskAnswer, { do: 'open' }>): Promise<boolean> {
   if (asked.do === 'reply') return replyToNotification(asked.key, asked.text);
   if (asked.do === 'action') return invokeNotificationAction(asked.key, asked.index);
   if (asked.do === 'dismiss') return dismissNotification(asked.key);

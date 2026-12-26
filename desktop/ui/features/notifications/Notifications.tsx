@@ -14,11 +14,13 @@ import { Field } from '../../parts/Field';
 import { IconButton } from '../../parts/IconButton';
 import { Link } from '../../parts/Link';
 import { Panel } from '../../parts/Panel';
+import { mouse } from '../../parts/mouse';
 import { useInset } from '../../parts/Plate';
 import { NARROW } from '../../parts/widths';
 import { Body, Faint, Title } from '../../parts/Words';
 
 import { answer, useNotifications } from '.';
+import { notificationMenu } from './menu';
 import { GAP } from '@/utils/gap';
 
 const FACE = 40;
@@ -50,7 +52,7 @@ function Nothing() {
 function Item({ notification: n }: { notification: DeskNotification }) {
   const inset = useInset();
   return (
-    <View style={[styles.item, { borderColor: inset }]}>
+    <View {...mouse({ onContextMenu: (event) => notificationMenu(event, n) })} style={[styles.item, { borderColor: inset }]}>
       <View style={styles.top}>
         <Face notification={n} />
         <View style={styles.fill}>
