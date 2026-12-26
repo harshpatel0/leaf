@@ -55,7 +55,7 @@ class DeskModule : Module() {
   private val callers = DeskCallers({ vault.keys() }, { phoneName() }, Owner())
 
   private val nearbyMade = lazy {
-    DeskNearby(context, callers, { vault.keys().public }, { vault.nearby && vault.computers.isNotEmpty() }) { tell() }
+    DeskNearby(context, callers, { vault.keys().public }, { vault.nearby && vault.computers.isNotEmpty() }, ::nearbyChanged)
   }
   private val nearby by nearbyMade
 
@@ -469,8 +469,18 @@ class DeskModule : Module() {
     later(::lookForWifi)
   }
 
-  /** So a computer only listens for phones that may be there to hear. */
-  private fun sayNearby(computer: ByteArray) = callers.send(computer, """{"t":"nearby","on":${vault.nearby}}""")
+  private fun nearbyChanged() {
+    for (computer in vault.computers) sayNearby(computer.key)
+    tell()
+  }
+
+  /** So LeafDesk can say what's in the way of Bluetooth at this end, before the WiFi goes. */
+  private fun sayNearby(computer: ByteArray) {
+    val said = JSONObject().put("t", "nearby").put("on", vault.nearby)
+    // Left out when there's none.
+    said.putOpt("problem", if (nearbyMade.isInitialized()) nearby.problem else null)
+    callers.send(computer, said.toString())
+  }
 
   /** So a computer only offers it with phones that can. */
   private fun sayDirect(computer: ByteArray) = callers.send(computer, """{"t":"direct","can":${direct.able && vault.direct}}""")

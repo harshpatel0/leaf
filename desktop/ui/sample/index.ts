@@ -1,6 +1,6 @@
 import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, DeskPins, type DeskPhoneStatus, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
-import type { Commands, DirectState, Guard, Host, HostEvent, Popped, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
+import type { Commands, DirectState, Guard, Host, HostEvent, NearbyNow, Phone, Popped, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
 
 import { ALBUMS, CARDS, FOLDERS, APPS, GLANCE, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, realPhotos, STATUS } from './data';
 import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, throughPhone } from './sources';
@@ -23,6 +23,9 @@ let paired = !globalThis.location?.search.includes('unpaired');
 let connected = true;
 let fast = true;
 let heard: (event: HostEvent) => void = () => {};
+
+/** How Bluetooth is going at each end. */
+const nearby = { on: true, now: { state: 'idle', why: null } as NearbyNow, there: null as Phone['nearby'] };
 
 /** What each side was asked to do, for checking. */
 const done = { copied: [] as string[], saved: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], unshown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], removed: [] as string[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
@@ -271,7 +274,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     guard = { ...guard, unprotected: true };
   },
   use_keychain: () => void (guard = { ...guard, unprotected: false }),
-  phones: () => (paired ? [{ ...PHONE, connected, fast: connected && (fast || direct.on), way: !connected ? null : done.cableState === 'ready' ? 'cable' : fast ? 'wifi' : direct.on ? 'direct' : 'bluetooth', direct: direct.can }] : []),
+  phones: () => (paired ? [{ ...PHONE, connected, fast: connected && (fast || direct.on), way: !connected ? null : done.cableState === 'ready' ? 'cable' : fast ? 'wifi' : direct.on ? 'direct' : 'bluetooth', direct: direct.can, nearby: nearby.there }] : []),
   begin_pairing: () => ({ qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM3 3h1v1H3z"/></svg>', seconds: 300 }),
   cancel_pairing: () => {},
   try_address: () => {
@@ -292,6 +295,8 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   unnotify: ({ keys }) => void (done.unshown = [...done.unshown, ...keys]),
   cable_state: () => done.cableState,
   use_cable: ({ on }) => void (done.cable = on),
+  use_nearby: ({ on }) => void (nearby.on = on),
+  nearby_state: () => (nearby.on ? nearby.now : { state: 'off', why: null }),
   need_direct: ({ what, on }) => {
     if (on) direct.needs.add(what);
     else direct.needs.delete(what);
@@ -402,6 +407,7 @@ const direct = {
 };
 
 const samplePhone = {
+  nearby,
   screen,
   direct,
   ready: SCREEN,

@@ -17,6 +17,7 @@ pub use cache::Cache;
 pub use channel::{Channel, Heard, Mode, Way, Wire};
 pub use desk::{Desk, DeskEvent, Pairing, PhoneState};
 pub use direct::{DirectState, Hosted, NoRadio, Radio};
+pub use nearby::{NearbyNow, NearbyState};
 pub use phones::{id_of, Identity, Phone};
 pub use transfers::{Transfer, TransferState};
 

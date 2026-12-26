@@ -39,6 +39,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'LeafDesk: pair once, over WiFi or a USB cable, and it uses the best way there is: cable, then WiFi, then Bluetooth for small things. What Leaf sends it is encrypted.' },
       { kind: 'new', text: 'LeafDesk: with no WiFi, WiFi Direct opens by itself for photos, copying files and your phone’s screen, and closes when you’re done. It needs a Windows computer that has it.' },
       { kind: 'improved', text: 'LeafDesk: look through your phone’s folders over Bluetooth.' },
+      { kind: 'improved', text: 'LeafDesk: Bluetooth has its own switch in LeafDesk settings, which says how it’s going and what’s in the way.' },
       { kind: 'new', text: 'LeafDesk: open an app in a window of its own. It changes its layout as you resize the window.' },
       { kind: 'new', text: 'LeafDesk: delete photos, and find the ones you have more than once.' },
       { kind: 'new', text: 'LeafDesk: press something in At a Glance to open it right there. A screenshot you’ve just taken is offered for copying, which you can switch off in Settings → LeafDesk.' },

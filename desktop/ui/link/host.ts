@@ -17,6 +17,15 @@ export interface Phone {
   way: 'cable' | 'wifi' | 'direct' | 'bluetooth' | null;
   /** It can do WiFi Direct, and may. */
   direct: boolean;
+  /** What it last said is in the way of Bluetooth at its end: `switch` is the one in Leaf. Null: nothing, or an older Leaf that doesn't say. */
+  nearby: 'switch' | 'off' | 'permission' | 'failed' | null;
+}
+
+/** How Bluetooth is going on this computer (`NearbyNow` in core/src/nearby.rs). */
+export interface NearbyNow {
+  state: 'idle' | 'off' | 'missing' | 'asleep' | 'broken' | 'listening' | 'reaching';
+  /** What went wrong. While `listening`: the last time your phone was found. */
+  why: string | null;
 }
 
 /** `DirectState` in core/src/direct.rs. */
@@ -218,6 +227,9 @@ export interface Commands {
   use_cable: (args: { on: boolean }) => void;
   /** How the phone on a cable is. Null: this computer sees none. */
   cable_state: () => ScreenPhone['state'] | null;
+  /** Whether to listen for phones over Bluetooth. Off also ends a connection that's over it. */
+  use_nearby: (args: { on: boolean }) => void;
+  nearby_state: () => NearbyNow;
   /** WiFi Direct with a phone that's on Bluetooth: `what` in this window needs it, or no longer does. It opens for the first and closes a little after the last, and says so as `direct` events. `always` and `session`: you want it in place of Bluetooth. */
   need_direct: (args: { phone: string; what: string; on: boolean }) => void;
   /** Now, whatever still needs it. */

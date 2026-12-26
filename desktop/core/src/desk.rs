@@ -17,7 +17,7 @@ use crate::{
     asks::Asks,
     channel::{bad, Channel, Heard, Mode, Way, Wire},
     direct::{self, Direct, DirectState, Radio},
-    nearby,
+    nearby::{self, Nearby, NearbyNow},
     phones::{id_of, Identity, Phone, Phones},
     transfers::{Out, Transfer, Transfers},
     PROTOCOL_VERSION,
@@ -62,6 +62,8 @@ pub struct PhoneState {
     pub way: Option<Way>,
     /// It can join a network this computer makes for it (direct.rs), and may.
     pub direct: bool,
+    /// What it last said is in the way of Bluetooth at its end: `switch` (off in Leaf), `off`, `permission` or `failed`.
+    pub nearby: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -118,8 +120,7 @@ pub(crate) struct Shared {
     /// When each (place, phone) was last tried and didn't work.
     tried: Mutex<HashMap<(SocketAddr, String), Instant>>,
     look: Notify,
-    /// Whether there's a phone to listen for over Bluetooth may have changed.
-    pub nearby: Notify,
+    pub nearby: Nearby,
     pub direct: Direct,
     pub events: mpsc::UnboundedSender<DeskEvent>,
 }
@@ -180,7 +181,7 @@ impl Desk {
             tried: Mutex::default(),
             made: AtomicU64::default(),
             look: Notify::new(),
-            nearby: Notify::new(),
+            nearby: Nearby::default(),
             direct: Direct::new(radio),
             events,
         });
@@ -195,7 +196,7 @@ impl Desk {
         let links = lock(&self.shared.links);
         phones.into_iter().map(|p| {
             let way = links.get(&p.id).map(|link| link.way);
-            PhoneState { connected: way.is_some(), fast: way.is_some_and(Way::is_fast), way, direct: self.shared.direct.is_able(&p.id), id: p.id, name: p.name }
+            PhoneState { connected: way.is_some(), fast: way.is_some_and(Way::is_fast), way, direct: self.shared.direct.is_able(&p.id), nearby: self.shared.nearby.problem(&p.id), id: p.id, name: p.name }
         }).collect()
     }
 
@@ -234,6 +235,15 @@ impl Desk {
     /// Phones that would be better off on a cable. Moving ends whatever is on its way, so one that's busy isn't yet.
     pub fn wanting(&self) -> Vec<String> {
         lock(&self.shared.phones).list.iter().map(|p| p.id.clone()).filter(|id| self.shared.may_move(id, Way::Cable)).collect()
+    }
+
+    /// Whether to listen for phones over Bluetooth, which it does unless told otherwise.
+    pub fn use_nearby(&self, on: bool) {
+        nearby::set(&self.shared, on);
+    }
+
+    pub fn nearby(&self) -> NearbyNow {
+        self.shared.nearby.now()
     }
 
     /// Opens a network for just the two of them, for photos, files and its screen, or closes it. How that goes comes as events.
@@ -515,8 +525,9 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                     continue;
                 }
                 match message["t"].as_str() {
-                    // It says whether Bluetooth is on for it, which may have changed by the time that matters.
-                    None | Some("pong" | "nearby") => {}
+                    None | Some("pong") => {}
+                    // It's still listened for: this may have changed by the time that matters.
+                    Some("nearby") => shared.nearby.heard(&phone.id, &message),
                     Some("direct") => {
                         let could = shared.direct.is_able(&phone.id);
                         shared.direct.heard(&phone.id, &message);
@@ -565,7 +576,7 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
     // It may be right back (its WiFi blinked, say), or there another way: the next best is tried at once.
     lock(&shared.tried).retain(|(_, id), _| *id != phone.id);
     shared.look.notify_one();
-    shared.nearby.notify_one();
+    shared.nearby.look.notify_one();
 }
 
 /// On a network of your own. A phone has no business sending this computer anywhere else.

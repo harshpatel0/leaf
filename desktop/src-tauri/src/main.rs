@@ -18,7 +18,7 @@ mod window;
 
 use std::error::Error;
 
-use features::{cable, copies, direct, files, guard, notes, notify, phones, screen, servers, web};
+use features::{cable, copies, direct, files, guard, nearby, notes, notify, phones, screen, servers, web};
 
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
@@ -61,6 +61,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             notify::unnotify,
             cable::use_cable,
             cable::cable_state,
+            nearby::use_nearby,
+            nearby::nearby_state,
             direct::need_direct,
             direct::close_direct,
             direct::direct_unable,

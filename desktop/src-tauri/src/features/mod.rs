@@ -6,6 +6,7 @@ pub mod copies;
 pub mod direct;
 pub mod files;
 pub mod guard;
+pub mod nearby;
 pub mod notes;
 pub mod notify;
 pub mod phones;

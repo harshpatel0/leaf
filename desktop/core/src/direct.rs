@@ -182,7 +182,7 @@ pub(crate) fn set(shared: &Arc<Shared>, phone: &str, on: bool) {
         lock(&shared.direct.adb).remove(&phone);
         lock(&shared.direct.open).remove(&phone);
         tell(&shared, &phone, DirectState::Off, why);
-        shared.nearby.notify_one();
+        shared.nearby.look.notify_one();
     });
 }
 
@@ -214,7 +214,7 @@ async fn run(shared: &Arc<Shared>, phone: &str, mut wish: watch::Receiver<Wish>,
     }
     if way(shared, phone) == Some(Way::Direct) {
         // Bluetooth first, so there's no gap.
-        shared.nearby.notify_one();
+        shared.nearby.look.notify_one();
         let until = Instant::now() + BACK;
         while way(shared, phone) == Some(Way::Direct) && Instant::now() < until {
             sleep(LOOK).await;

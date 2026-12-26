@@ -121,6 +121,8 @@ A second way to carry the same encrypted frames, for when there's no WiFi betwee
 
 - **The phone advertises and the computer calls**, at the lowest power. The only thing in the advert is 8 bytes of service data: an HMAC-SHA256 of the quarter of an hour, keyed with the phone's public key (`DeskTag`, `nearby.rs`). Only paired computers have that key, so to anyone else it's noise that keeps changing. It proves nothing: the handshake does.
 - A computer listens while a paired phone isn't connected, whether or not it has said `nearby`: you may only switch it on once the WiFi has gone. A lost WiFi connection is noticed after 20 to 40 seconds. LeafDesk never turns Bluetooth on, at either end.
+- **The phone says what's in the way at its end**: `{"t":"nearby","on":true,"problem":"permission"}`, on connecting and whenever that changes. `problem` is `permission` (Nearby devices isn't allowed), `off` (its Bluetooth is) or `failed`, and is left out when there's none. LeafDesk shows it beside its own side of things (`NearbyNow`), in its settings and while nothing's connected.
+- **Hold on to the adapter** for as long as a connection lasts. On Windows and macOS, `btleplug` ends its events when the last one goes, which looks like the phone leaving.
 - One GATT service with two characteristics: one written with a response, one that notifies. A frame has its length in front (four bytes, big-endian) and is cut into pieces that fit (`DeskStream`, `stream.rs`).
 - It's a `/session`. Pairing needs WiFi or a cable.
 - **Only small things.** Folders can be looked through, searched and tidied. Photos, videos, copying files and pictures over 40 KB are refused: LeafDesk opens WiFi Direct for them, or says they need WiFi.

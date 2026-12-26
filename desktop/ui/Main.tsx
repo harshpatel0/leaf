@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { DemoBackdrop } from '@/showcase/look';
 
 import { FEATURES } from './features';
+import { NearbyStatus } from './features/nearby/NearbyStatus';
 import { LeaveKeychain } from './KeyStorage';
 import { isShut, useGuard } from './link/guard';
 import { begin, connected, fast, useLink } from './link/link';
@@ -132,6 +133,7 @@ function Away({ keptAt }: { keptAt: number | null }) {
     <Plate style={styles.away}>
       <Title>Not connected</Title>
       <Faint>{`This connects by itself when your phone is plugged in or nearby with Bluetooth on. If it doesn’t, open Leaf’s settings, LeafDesk, and tap Connect over WiFi now. Still nothing? Type the address it shows.${from ? ` These cards are from ${from}.` : ''}`}</Faint>
+      <NearbyStatus />
       <AddressRow />
     </Plate>
   );
