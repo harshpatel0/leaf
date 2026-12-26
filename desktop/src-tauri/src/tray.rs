@@ -59,6 +59,12 @@ impl Popup {
 const GAP: f64 = 12.0;
 /// Pressing the icon takes you out of the window, which hides it before the click is heard. This soon after, that's what happened.
 const JUST_NOW: Duration = Duration::from_millis(300);
+/// Coming up from the taskbar, the apps' window loses the focus and gets it back a few times, so whether you've left is only looked at once
+/// it's been up this long, and a moment after it seems so.
+#[cfg(windows)]
+const SETTLE: Duration = Duration::from_millis(800);
+#[cfg(windows)]
+const MOMENT: Duration = Duration::from_millis(120);
 
 #[derive(Default)]
 pub struct Tray {
@@ -77,6 +83,9 @@ struct Inner {
     hidden: Option<Instant>,
     /// Whether it's up, as far as we know. If it is and this isn't, Windows brought it up, from the taskbar.
     up: bool,
+    /// Since when.
+    #[cfg(windows)]
+    since: Option<Instant>,
     /// It was open as the icon was pressed, so the click closes it.
     closing: bool,
 }
@@ -195,7 +204,15 @@ fn show(app: &AppHandle, popup: Popup) {
             },
         };
         // First, or it would seem to be Windows that did it.
-        app.state::<Tray>().lock(popup).up = true;
+        {
+            let tray = app.state::<Tray>();
+            let mut inner = tray.lock(popup);
+            inner.up = true;
+            #[cfg(windows)]
+            {
+                inner.since = Some(Instant::now());
+            }
+        }
         let _ = window.unminimize();
         let _ = place(&app, popup, &window);
         let _ = window.show();
@@ -261,7 +278,7 @@ fn make(app: &AppHandle, popup: Popup) -> tauri::Result<WebviewWindow> {
     }
     let app = app.clone();
     window.on_window_event(move |event| match event {
-        WindowEvent::Focused(false) if app.state::<Tray>().held.load(Ordering::SeqCst) == 0 => hide(&app, popup),
+        WindowEvent::Focused(false) if app.state::<Tray>().held.load(Ordering::SeqCst) == 0 => left(&app, popup),
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             hide(&app, popup);
@@ -271,6 +288,32 @@ fn make(app: &AppHandle, popup: Popup) -> tauri::Result<WebviewWindow> {
         _ => {}
     });
     Ok(window)
+}
+
+/// Its window lost the focus.
+fn left(app: &AppHandle, popup: Popup) {
+    #[cfg(windows)]
+    if popup == Popup::Apps && app.state::<Tray>().taskbar.load(Ordering::SeqCst) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let up_for = app.state::<Tray>().lock(popup).since.map_or(SETTLE, |at| at.elapsed());
+            tokio::time::sleep(SETTLE.saturating_sub(up_for).max(MOMENT)).await;
+            let Some(window) = app.get_webview_window(popup.name()) else { return };
+            let tray = app.state::<Tray>();
+            if !tray.lock(popup).up || tray.held.load(Ordering::SeqCst) > 0 || crate::taskbar::is_front(&window) {
+                return;
+            }
+            if can_be_seen(&window) {
+                return hide(&app, popup);
+            }
+            // Windows has minimised it already, as its button was pressed.
+            tray.lock(popup).up = false;
+            shown(&app, popup.name(), false);
+            window::left(&app);
+        });
+        return;
+    }
+    hide(app, popup);
 }
 
 /// Whichever is open.

@@ -10,7 +10,7 @@ use windows::{
         System::Com::StructuredStorage::PROPVARIANT,
         UI::{
             Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow},
-            WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_MINIMIZE, SW_SHOWMINNOACTIVE},
+            WindowsAndMessaging::{GetForegroundWindow, ShowWindow, SW_HIDE, SW_MINIMIZE, SW_SHOWMINNOACTIVE},
         },
     },
 };
@@ -52,6 +52,12 @@ pub fn minimise(window: &WebviewWindow) {
         // Safety: at worst it isn't a window any more, which it checks.
         let _ = unsafe { ShowWindow(handle, how) };
     }
+}
+
+/// You're in it. What Tauri says of the focus changes as it goes to the page inside.
+pub fn is_front(window: &WebviewWindow) -> bool {
+    // Safety: it takes nothing, and what it gives is only compared.
+    handle(window).is_some_and(|handle| unsafe { GetForegroundWindow() } == handle)
 }
 
 /// Tauri doesn't know it's there if it has only been minimised.
