@@ -70,6 +70,9 @@ export async function glanceNow(mayReadShade: boolean): Promise<GlanceItem[]> {
     remote: on('remote') ? knownGlance(cards, now) : [],
     leave: currentLeave(journeys, now),
     desk: NO_DESK,
+    // Only the phone can install it.
+    update: null,
+    openUpdate: nothing,
     copy: nothing,
     open: nothing,
   }).filter((item) => !dismissed.includes(glanceSig(item)));

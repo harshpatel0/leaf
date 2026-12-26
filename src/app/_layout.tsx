@@ -36,6 +36,8 @@ import { useUiStore } from '@/data/uiStore';
 import { setSmsCodes } from '@/native/notifications';
 import { startUsageSync } from '@/data/usageStore';
 import { startWellbeingSync } from '@/data/wellbeingStore';
+import { startUpdateSync } from '@/updates/store';
+import { UpdateSheet } from '@/updates/UpdateSheet';
 import { startDeskSync } from '@/desk/sync';
 import { startDragResetSync } from '@/drag/dragActions';
 import { DragLayer } from '@/drag/DragLayer';
@@ -122,6 +124,7 @@ export default function RootLayout() {
     startDragResetSync();
     showChangelogAfterUpdate();
     startDeskSync();
+    startUpdateSync();
     const stopUsage = startUsageSync();
     const stopWellbeing = startWellbeingSync();
     return () => {
@@ -178,6 +181,8 @@ export default function RootLayout() {
               <RestoreArchiveSheet />
               {/* What's new: from Settings, and once after an update. */}
               <ChangelogSheet />
+              {/* A newer Leaf: from Settings, and At a Glance. */}
+              <UpdateSheet />
               {/* Whose work Leaf uses: from the end of the tour, and Settings. */}
               <CreditsSheet />
               {/* The one-time "explore settings" prompt after an update to 1.5. */}

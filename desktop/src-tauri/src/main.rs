@@ -20,7 +20,7 @@ mod window;
 
 use std::error::Error;
 
-use features::{cable, copies, direct, files, guard, media, nearby, notes, notify, phones, screen, servers, web};
+use features::{cable, copies, direct, files, guard, media, nearby, notes, notify, phones, screen, servers, updates, web};
 
 /// Opens the phone's apps and not LeafDesk itself: what their button in the taskbar runs, once it's pinned.
 pub const APPS: &str = "--apps";
@@ -30,6 +30,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         // Two at once would fight over the phone.
         .plugin(tauri_plugin_single_instance::init(|app, args, _| if args.iter().any(|arg| arg == APPS) { tray::show_apps(app) } else { window::open(app) }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol(scheme::NAME, |context, request, responder| {
             let app = context.app_handle().clone();
             tauri::async_runtime::spawn(async move { responder.respond(scheme::answer(app, request).await) });
@@ -46,6 +47,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             cable::set_up(app.handle());
             direct::set_up(app.handle());
             media::set_up(app.handle());
+            updates::set_up(app.handle());
             // Not visible until now (tauri.conf.json), as it may not be wanted.
             if std::env::args().any(|arg| arg == APPS) { tray::show_apps(app.handle()) } else { window::open(app.handle()) }
             Ok(())
@@ -108,6 +110,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             screen::screen_locked,
             screen::unlock_screen,
             screen::forget_pin,
+            updates::look_for_update,
+            updates::update,
             tray::hide_tray,
             tray::show_apps_icon,
             tray::show_apps_taskbar,

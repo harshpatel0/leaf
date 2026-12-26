@@ -8,8 +8,9 @@ import { Sheet } from '@/ui/Sheet';
 import { FEATURES } from './features';
 import { isShut, useGuard } from './link/guard';
 import { Button } from './parts/Button';
-import { Title } from './parts/Words';
+import { Faint, Title } from './parts/Words';
 import { useTour } from './tour/store';
+import { openWhatsNew, VERSION } from './WhatsNew';
 
 const useOpen = create<{ open: boolean }>()(() => ({ open: false }));
 
@@ -38,7 +39,15 @@ function About() {
   return (
     <View style={styles.about}>
       <Title>About LeafDesk</Title>
+      <Faint>{`You have LeafDesk ${VERSION}.`}</Faint>
       <View style={styles.row}>
+        <Button
+          label="What’s new"
+          onPress={() => {
+            close();
+            openWhatsNew();
+          }}
+        />
         <Button
           label="Take the tour"
           onPress={() => {

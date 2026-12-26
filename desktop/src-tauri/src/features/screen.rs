@@ -544,10 +544,15 @@ pub fn shut(app: &AppHandle) {
 
 /// As LeafDesk closes.
 pub fn stop(app: &AppHandle) {
+    tauri::async_runtime::block_on(let_go(app));
+}
+
+/// Closes every screen, and stops adb if LeafDesk started it. An update can't replace adb while it runs.
+pub async fn let_go(app: &AppHandle) {
     let screens = app.state::<Screens>();
     let closed = std::mem::take(&mut *lock(&screens.open));
     drop(closed);
-    tauri::async_runtime::block_on(screens.adb.stop());
+    screens.adb.stop().await;
 }
 
 #[cfg(test)]

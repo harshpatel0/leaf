@@ -1,5 +1,5 @@
 /**
- * What changed in each version of Leaf - shown in the app (Settings → What's new, and once after an
+ * What changed in each version of Leaf (LeafDesk has its own, desktop/ui/changelog.ts) - shown in the app (Settings → What's new, and once after an
  * update). Newest first. Every release adds its entry here before the version
  * is bumped in app.json / package.json.
  *
@@ -43,6 +43,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'The Media card shows what’s playing on your computer too, with its controls, while LeafDesk is connected.' },
       { kind: 'new', text: 'TransTrack card: your journeys are along the top, so you can tap to another one.' },
       { kind: 'new', text: 'Your own photo as a background: set it as your Home screen or Lock screen wallpaper too.' },
+      { kind: 'new', text: 'Leaf tells you when a newer one is out, and gets it for you. Settings → About Leaf → Updates.' },
       { kind: 'new', text: 'Search when adding a card.' },
       { kind: 'new', text: 'App cards: uninstall an app from where you trust it. Its cards go with it.' },
       { kind: 'new', text: 'Credits for the icons, photos, fonts and services Leaf uses, in Settings → About Leaf.' },

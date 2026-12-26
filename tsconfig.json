@@ -54,5 +54,5 @@
     "**/*.ts",
     "**/*.tsx"
   ],
-  "exclude": ["node_modules", "tools", "desktop"]
+  "exclude": ["node_modules", "tools", "desktop", "site"]
 }

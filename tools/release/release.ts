@@ -1,0 +1,149 @@
+/** What a release is made of, and the checks on the way. .github/workflows/release.yml runs these through run.ts. */
+import { createHash, createPublicKey, verify } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { CHANGELOG, type ChangeKind, type Release } from '../../src/consts/changelog';
+import { DESK_CHANGELOG } from '../../desktop/ui/changelog';
+import { REPO } from '../../src/consts/links';
+
+export const ROOT = join(import.meta.dir, '../..');
+const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+
+/** What people download. The names never change, as links to the latest ones are made from them (site/, src/consts/links.ts). */
+export const FILES = {
+  leaf: 'Leaf.apk',
+  deskWindows: 'LeafDesk-Windows.exe',
+  deskAppImage: 'LeafDesk-Linux.AppImage',
+  deskDeb: 'LeafDesk-Linux.deb',
+  installerWindows: 'Leaf-Installer-Windows.exe',
+  installerLinux: 'Leaf-Installer-Linux.AppImage',
+  licences: 'LICENCES.txt',
+} as const;
+
+/**
+ * What Tauri's updater calls each LeafDesk: the system, the processor and the kind of package. Every one is given its own kind, so nothing
+ * is listed without it (`linux-x86_64`), which would be offered to any other kind.
+ */
+const UPDATES = { 'windows-x86_64-nsis': FILES.deskWindows, 'linux-x86_64-appimage': FILES.deskAppImage, 'linux-x86_64-deb': FILES.deskDeb };
+
+export interface Versions {
+  leaf: string;
+  desk: string;
+}
+
+/** Every place that says a version, by what it's for. */
+function said(): Record<keyof Versions, Record<string, string | undefined>> {
+  const cargo = (name: string) => new RegExp(`name = "${name}"\\nversion = "([^"]+)"`);
+  return {
+    leaf: {
+      'app.json': JSON.parse(read('app.json')).expo.version,
+      'package.json': JSON.parse(read('package.json')).version,
+      'src/consts/changelog.ts': CHANGELOG[0]?.version,
+    },
+    desk: {
+      'desktop/package.json': JSON.parse(read('desktop/package.json')).version,
+      'desktop/src-tauri/tauri.conf.json': JSON.parse(read('desktop/src-tauri/tauri.conf.json')).version,
+      'desktop/src-tauri/Cargo.toml': cargo('leafdesk').exec(read('desktop/src-tauri/Cargo.toml'))?.[1],
+      'desktop/ui/changelog.ts': DESK_CHANGELOG[0]?.version,
+      'desktop/Cargo.lock': cargo('leafdesk').exec(read('desktop/Cargo.lock'))?.[1],
+    },
+  };
+}
+
+function agreed(places: Record<string, string | undefined>): string {
+  const versions = new Set(Object.values(places));
+  if (versions.size !== 1 || versions.has(undefined)) throw new Error(`These should all be the same version:\n${Object.entries(places).map(([path, version]) => `  ${path}: ${version}`).join('\n')}`);
+  return [...versions][0]!;
+}
+
+/** Throws when the places that say a version don't agree. */
+export function versions(): Versions {
+  const { leaf, desk } = said();
+  return { leaf: agreed(leaf), desk: agreed(desk) };
+}
+
+/** Throws when `tag` isn't this Leaf's. */
+export function checkTag(tag: string, { leaf }: Versions): void {
+  if (tag !== `v${leaf}`) throw new Error(`The tag is ${tag}, but this is Leaf ${leaf}, whose tag is v${leaf}`);
+}
+
+const HEADINGS: Record<ChangeKind, string> = { new: 'New', improved: 'Better', fixed: 'Fixed', removed: 'Gone' };
+
+const changesIn = (release: Release): string =>
+  (Object.keys(HEADINGS) as ChangeKind[]).flatMap((kind) => {
+    const changes = release.changes.filter((change) => change.kind === kind);
+    return changes.length ? [`### ${HEADINGS[kind]}\n\n${changes.map(({ text }) => `- ${text}`).join('\n')}`] : [];
+  }).join('\n\n');
+
+/** What's written on the release, from both changelogs. */
+export function notes(release: Release, deskRelease: Release, { leaf, desk }: Versions): string {
+  return `Leaf ${leaf} and LeafDesk ${desk}. They’re made to go together, so update both.
+
+| | |
+|---|---|
+| **Leaf**, for Android | \`${FILES.leaf}\`, or \`${FILES.installerWindows}\` and \`${FILES.installerLinux}\` to install it from a computer |
+| **LeafDesk**, for Windows | \`${FILES.deskWindows}\` |
+| **LeafDesk**, for Linux | \`${FILES.deskAppImage}\`, or \`${FILES.deskDeb}\` for Debian and Ubuntu |
+
+## Leaf ${leaf}
+
+${changesIn(release)}
+
+## LeafDesk ${desk}
+
+${changesIn(deskRelease)}
+`;
+}
+
+/** The base64 lines of a minisign file, which Tauri puts in base64 again. */
+const minisign = (packed: string) => Buffer.from(packed.trim(), 'base64').toString('utf8').trim().split('\n');
+
+/** The start of an Ed25519 public key, as Node wants one. */
+const ED25519 = Buffer.from('302a300506032b6570032100', 'hex');
+
+/** Whether `bytes` were signed with the key LeafDesk trusts, as its updater will ask on every computer. */
+export function isSigned(bytes: Uint8Array, signature: string, pubkey: string): boolean {
+  const key = Buffer.from(minisign(pubkey)[1] ?? '', 'base64');
+  const [, line, comment, whole] = minisign(signature);
+  const signed = Buffer.from(line ?? '', 'base64');
+  if (key.length !== 42 || signed.length !== 74 || !comment?.startsWith('trusted comment: ')) return false;
+  // "ED": what's signed is a hash. The older kind isn't made any more. Then which key it was.
+  if (signed.toString('latin1', 0, 2) !== 'ED' || !signed.subarray(2, 10).equals(key.subarray(2, 10))) return false;
+  const publicKey = createPublicKey({ key: Buffer.concat([ED25519, key.subarray(10)]), format: 'der', type: 'spki' });
+  const mine = signed.subarray(10);
+  return (
+    verify(null, createHash('blake2b512').update(bytes).digest(), publicKey, mine) &&
+    verify(null, Buffer.concat([mine, Buffer.from(comment.slice('trusted comment: '.length))]), publicKey, Buffer.from(whole ?? '', 'base64'))
+  );
+}
+
+export const updaterKey = (): string => JSON.parse(read('desktop/src-tauri/tauri.conf.json')).plugins.updater.pubkey;
+
+/** What the build noted about the APK, beside it. */
+export const ABOUT_LEAF = 'Leaf.apk.json';
+
+/** What Leaf reads (src/updates/release.ts), and what LeafDesk's updater does. Throws when anything's missing or signed with another key. */
+export function manifests(folder: string, tag: string, { leaf, desk }: Versions, pubkey = updaterKey(), now = new Date()) {
+  const at = (name: string) => join(folder, name);
+  const url = (name: string) => `${REPO}/releases/download/${tag}/${name}`;
+  for (const name of Object.values(FILES)) if (!existsSync(at(name))) throw new Error(`${name} is missing`);
+
+  const platforms = Object.fromEntries(
+    Object.entries(UPDATES).map(([platform, name]) => {
+      const sig = `${at(name)}.sig`;
+      if (!existsSync(sig)) throw new Error(`${name} has no signature`);
+      const signature = readFileSync(sig, 'utf8').trim();
+      if (!isSigned(readFileSync(at(name)), signature, pubkey)) throw new Error(`${name} isn't signed with the key in tauri.conf.json, so no LeafDesk would take it`);
+      return [platform, { url: url(name), signature }];
+    }),
+  );
+  const { minAndroid } = JSON.parse(readFileSync(at(ABOUT_LEAF), 'utf8'));
+  if (!Number.isInteger(minAndroid)) throw new Error(`${ABOUT_LEAF} doesn't say which Android it needs`);
+  return {
+    'leaf.json': { version: leaf, minAndroid, size: statSync(at(FILES.leaf)).size, url: url(FILES.leaf) },
+    'leafdesk.json': { version: desk, pub_date: now.toISOString(), platforms },
+  };
+}
+
+export const sums = (folder: string, names: string[]): string => names.map((name) => `${createHash('sha256').update(readFileSync(join(folder, name))).digest('hex')}  ${name}\n`).join('');

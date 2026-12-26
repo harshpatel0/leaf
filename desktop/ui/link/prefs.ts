@@ -27,6 +27,10 @@ export interface Prefs {
   appSizes: Record<string, { width: number; height: number }>;
   /** How wide a full screen card is. Null: as wide as a phone. */
   paneWidth: number | null;
+  /** Looks for a new LeafDesk by itself, once a day. */
+  updates: boolean;
+  /** The version whose What's new has been shown. */
+  seenVersion: string | null;
   /** The tour has been seen, or skipped. */
   toured: boolean;
   screen: {
@@ -38,7 +42,7 @@ export interface Prefs {
   };
 }
 
-export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: true, nearby: true, direct: true, directAlways: false, media: true, cardOrder: 'lastFirst', opensIn: 'window', appsIcon: true, appsTaskbar: true, appSizes: {}, paneWidth: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), {
+export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: true, nearby: true, direct: true, directAlways: false, media: true, cardOrder: 'lastFirst', opensIn: 'window', appsIcon: true, appsTaskbar: true, appSizes: {}, paneWidth: null, updates: true, seenVersion: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), {
   name: 'leafdesk',
   // It used to be off until you asked for it, which was kept whether you'd chosen that or not.
   version: 2,

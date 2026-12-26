@@ -13,4 +13,5 @@ pub mod notify;
 pub mod phones;
 pub mod screen;
 pub mod servers;
+pub mod updates;
 pub mod web;

@@ -1,4 +1,4 @@
-import { AppWindow, Globe, CalendarDays, Car, CloudLightning, CloudRain, Footprints, Hourglass, KeyRound, ListChecks, MessageCircle, Monitor, Package, Music, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
+import { AppWindow, Globe, CalendarDays, Car, CloudLightning, CloudRain, Download, Footprints, Hourglass, KeyRound, ListChecks, MessageCircle, Monitor, Package, Music, PhoneMissed, Radio, Sun, TrainFront, Trophy, Wind } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 
 import type { RootCard } from '@/data/rootStore';
@@ -41,6 +41,7 @@ export const GLANCE_SOURCES = [
   { id: 'traffic', label: 'Traffic', description: 'Heavy traffic or a road closure on the route set on your Traffic card', Icon: Car },
   { id: 'media', label: 'Now playing', description: 'What is playing, with its cover: tap for the player, hold to go to the Media card in Root', Icon: Music },
   { id: 'desk', label: 'LeafDesk', description: 'Which computer is connected, what it’s doing, and text copied on it', Icon: Monitor },
+  { id: 'update', label: 'Leaf updates', description: 'When a newer Leaf is out: tap to get it', Icon: Download },
   { id: 'remote', label: 'External cards', description: 'What cards from servers and other apps have for you', Icon: Globe },
 ] as const;
 
@@ -104,6 +105,9 @@ export interface GlanceInput {
   leave: LeaveAlert[];
   /** What LeafDesk has (src/glance/desk.ts). */
   desk: DeskItems;
+  /** The version of a newer Leaf, if there is one, and what opens it. */
+  update: string | null;
+  openUpdate: () => void;
   /** Copy a code (given by the caller, which owns the clipboard). */
   copy: (code: string) => void;
   open: (key: string) => void;
@@ -416,5 +420,6 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
     ...(on('weather') ? weather(i) : []),
     ...(on('sports') ? fromSpecs(i, 'sports', 'sports', Trophy) : []),
     ...(on('countdowns') ? countdowns(i) : []),
+    ...(on('update') && i.update ? [{ id: 'update', source: 'update' as const, title: `Leaf ${i.update} is out`, text: 'Tap to update', Icon: Download, onPress: i.openUpdate, pressLabel: 'Update' }] : []),
   ];
 }

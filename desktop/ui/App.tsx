@@ -23,6 +23,7 @@ import { MenuHost } from './parts/Menu';
 import { PickTime } from './parts/PickTime';
 import { Toasts } from './parts/Toasts';
 import { Settings } from './Settings';
+import { WhatsNew } from './WhatsNew';
 
 /** What LeafDesk's windows have in common: Leaf's look, what can come up over a page, and the link to the phone for the features given. */
 export function Shell({ features, children }: { features: WindowFeature[]; children: ReactNode }) {
@@ -75,6 +76,7 @@ export function App() {
     <Shell features={FEATURES}>
       <Main />
       <Settings />
+      <WhatsNew />
       <CreditsSheet />
     </Shell>
   );

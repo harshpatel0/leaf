@@ -1,0 +1,221 @@
+# Makes a release: Leaf, LeafDesk and Leaf Installer, put on a draft for a person to publish. docs/RELEASING.md says how to use it.
+#
+# It starts from a tag such as v2.0.1. Started by hand instead, it's a rehearsal: everything is built with keys nobody has to keep
+# secret, nothing is published, and the files are on the run's page for a few days.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  EXPO_NO_TELEMETRY: 1
+  REAL: ${{ github.event_name == 'push' }}
+
+jobs:
+  check:
+    name: Versions agree
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - if: env.REAL == 'true'
+        run: |
+          bun tools/release/run.ts check "$GITHUB_REF_NAME"
+          git merge-base --is-ancestor HEAD origin/master || { echo "::error::This tag isn't on master"; exit 1; }
+      - if: env.REAL != 'true'
+        run: bun tools/release/run.ts check
+
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  leaf:
+    name: Leaf
+    needs: [check, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Its secrets need someone's yes. A rehearsal has none.
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      # No caches here: nothing another run left behind should end up in a release.
+      - run: bun install --frozen-lockfile
+      - run: bunx expo prebuild -p android --no-install
+      - name: Build, for a rehearsal
+        if: env.REAL != 'true'
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --console=plain
+      - name: Build and sign
+        if: env.REAL == 'true'
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LEAF_KEYSTORE_BASE64 }}
+          LEAF_KEYSTORE_PASSWORD: ${{ secrets.LEAF_KEYSTORE_PASSWORD }}
+          LEAF_KEY_ALIAS: ${{ secrets.LEAF_KEY_ALIAS }}
+          LEAF_KEY_PASSWORD: ${{ secrets.LEAF_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::LEAF_KEYSTORE_BASE64 isn't in the release environment"; exit 1; }
+          export LEAF_KEYSTORE="$RUNNER_TEMP/leaf.jks"
+          trap 'rm -f "$LEAF_KEYSTORE"' EXIT
+          (umask 077; base64 -d <<< "$KEYSTORE_BASE64" > "$LEAF_KEYSTORE")
+          unset KEYSTORE_BASE64
+          ./gradlew -I ../tools/release/signing.init.gradle assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --console=plain
+      - run: mkdir out && mv android/app/build/outputs/apk/release/app-release.apk out/Leaf.apk
+      - name: It has the right name, version and key
+        env:
+          SIGNER: 254963c261745e154cc7dbb96659e988ebce4f76d0959283639fcafd9ef181d6
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          about=$("$tools/aapt2" dump badging out/Leaf.apk)
+          grep -E '^(package|minSdkVersion|sdkVersion|native-code)' <<< "$about"
+          version=$(bun -p 'require("./app.json").expo.version')
+          grep -q "^package: name='com.harshpatel.leaf' .*versionName='$version'" <<< "$about"
+          grep -q "^native-code: 'arm64-v8a'$" <<< "$about"
+          # So phones too old for it aren't offered it.
+          oldest=$(sed -nE "s/^(minSdkVersion|sdkVersion):'([0-9]+)'.*/\2/p" <<< "$about" | head -1)
+          echo "{\"minAndroid\":${oldest:?}}" > out/Leaf.apk.json
+          "$tools/apksigner" verify --print-certs out/Leaf.apk | tee certs
+          if [ "$REAL" = true ]; then grep -qi "SHA-256 digest: $SIGNER" certs || { echo "::error::That isn't Leaf's key"; exit 1; }; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: leaf
+          path: out/
+          retention-days: 5
+          if-no-files-found: error
+
+  desktop:
+    name: LeafDesk and Leaf Installer (${{ matrix.name }})
+    needs: leaf
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    strategy:
+      matrix:
+        include:
+          - { name: Windows, os: windows-2025, desk: nsis, installer: nsis }
+          # The oldest Ubuntu there is: what's built on it runs on that and anything newer.
+          - { name: Linux, os: ubuntu-22.04, desk: 'appimage,deb', installer: appimage }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What Tauri needs on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf file xdg-utils libfuse2
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: leaf
+          path: leaf-apk
+      - name: LeafDesk, for a rehearsal
+        if: env.REAL != 'true'
+        working-directory: desktop
+        run: bunx tauri build --bundles ${{ matrix.desk }}
+      - name: LeafDesk, with signed updates
+        if: env.REAL == 'true'
+        working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.LEAFDESK_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::LEAFDESK_UPDATER_KEY isn't in the release environment"; exit 1; }
+          bunx tauri build --bundles ${{ matrix.desk }} --config src-tauri/tauri.release.conf.json
+      - name: Leaf Installer
+        working-directory: desktop/installer
+        env:
+          LEAF_APK_FOR_TESTS: ${{ github.event_name != 'push' && '1' || '' }}
+        run: |
+          export LEAF_APK="$GITHUB_WORKSPACE/leaf-apk/Leaf.apk"
+          bunx tauri build --bundles ${{ matrix.installer }}
+      - name: Give them their names
+        run: |
+          mkdir out
+          cd desktop/target/release/bundle
+          # There has to be exactly one of each.
+          take() { local found=("$1"/$2); [ ${#found[@]} = 1 ] && [ -f "${found[0]}" ] || { echo "::error::Expected one $1/$2"; ls -R .; exit 1; }; mv "${found[0]}" "$GITHUB_WORKSPACE/out/$3"; if [ -f "${found[0]}.sig" ]; then mv "${found[0]}.sig" "$GITHUB_WORKSPACE/out/$3.sig"; fi; }
+          if [ "$RUNNER_OS" = Windows ]; then
+            take nsis 'LeafDesk_*-setup.exe' LeafDesk-Windows.exe
+            take nsis 'Leaf Installer_*-setup.exe' Leaf-Installer-Windows.exe
+          else
+            take appimage 'LeafDesk_*.AppImage' LeafDesk-Linux.AppImage
+            take deb 'LeafDesk_*.deb' LeafDesk-Linux.deb
+            take appimage 'Leaf Installer_*.AppImage' Leaf-Installer-Linux.AppImage
+          fi
+          ls -la "$GITHUB_WORKSPACE/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.name }}
+          path: out/
+          retention-days: 5
+          if-no-files-found: error
+
+  draft:
+    name: Draft release
+    needs: [leaf, desktop]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+      - run: bun tools/release/licences.ts release/LICENCES.txt
+      - run: bun tools/release/run.ts finish release "$GITHUB_REF_NAME"
+      - run: bun tools/release/run.ts notes > notes.md
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag --title "Leaf ${GITHUB_REF_NAME#v}" --notes-file notes.md

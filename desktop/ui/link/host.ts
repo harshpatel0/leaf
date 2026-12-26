@@ -142,6 +142,13 @@ export type ScreenInput =
 /** `Unlocked` in mirror/src/unlock.rs. */
 export type Unlocked = 'open' | 'openWithPin' | 'needsPin' | 'wrong';
 
+/** `NewVersion` in src-tauri/src/features/updates.rs. */
+export interface NewVersion {
+  version: string;
+  /** There's one for this system that LeafDesk can put in place itself. Otherwise the website says what there is. */
+  able: boolean;
+}
+
 /** `Begun` in src-tauri/src/running.rs. `noKeys`: the system's keychain can't be used. */
 export type Begun = { state: 'ready' } | { state: 'locked' } | { state: 'noKeys' | 'broken'; why: string };
 
@@ -278,6 +285,10 @@ export interface Commands {
   /** The same as a PDF of a page of HTML, printed by the computer's own Chromium browser. */
   save_note_pdf: (args: { name: string; page: string }) => string | null;
   stop_file: (args: { id: number }) => void;
+  /** Asks GitHub for the newest LeafDesk. Null: this is it. */
+  look_for_update: () => NewVersion | null;
+  /** Downloads and installs the one that was found, then starts it. How far along it is comes as `update` events. */
+  update: () => void;
   /** Shows a file that came from the phone, in the file manager. */
   show_file: (args: { id: number }) => void;
   /** Starts adb if it isn't running. */
@@ -334,6 +345,8 @@ export type HostEvent =
   | { event: 'popped'; phone: string; key: string; did: Popped }
   /** Files were dropped on the window. */
   | { event: 'dropped' }
+  /** How much of a new LeafDesk has downloaded. */
+  | { event: 'update'; percent: number }
   /** This window came up, or was put away. */
   | { event: 'shown'; on: boolean };
 

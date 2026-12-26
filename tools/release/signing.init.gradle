@@ -1,0 +1,17 @@
+// Signs the release APK with the key the LEAF_* environment variables name, for .github/workflows/release.yml:
+//   ./gradlew -I ../tools/release/signing.init.gradle assembleRelease
+// It holds no secrets itself. Without the key it fails, rather than use Expo's debug key.
+def need = { name -> System.getenv(name) ?: { throw new GradleException("$name isn't set, so this can't be signed") }() }
+
+allprojects { p ->
+  p.afterEvaluate { project ->
+    if (!project.plugins.hasPlugin('com.android.application')) return
+    def android = project.extensions.getByName('android')
+    def key = android.signingConfigs.maybeCreate('leafRelease')
+    key.storeFile = new File(need('LEAF_KEYSTORE'))
+    key.storePassword = need('LEAF_KEYSTORE_PASSWORD')
+    key.keyAlias = need('LEAF_KEY_ALIAS')
+    key.keyPassword = System.getenv('LEAF_KEY_PASSWORD') ?: need('LEAF_KEYSTORE_PASSWORD')
+    android.buildTypes.release.signingConfig = key
+  }
+}

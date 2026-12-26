@@ -1,0 +1,10 @@
+# Only the actions, which are pinned to a commit. Expo decides most versions of the rest, so those are raised by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']

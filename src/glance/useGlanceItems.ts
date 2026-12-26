@@ -25,6 +25,8 @@ import { refreshCalendarCache, useCalendarCache } from '@/root/widgets/calendar/
 import { currentLeave, currentRides } from '@/transtrack/describe';
 import { useTransTrackOn, useTransTrackStore, useTransTrackWatch } from '@/transtrack/store';
 import { toast } from '@/ui/toast';
+import { updateFor, useUpdateStore } from '@/updates/store';
+import { useUpdateSheet } from '@/updates/UpdateSheet';
 import { haptics } from '@/utils/haptics';
 
 /** The last list handed out. Card data churns (timers, refreshes) without changing what shows, and a new list re-renders the whole stack. */
@@ -117,6 +119,8 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
     [wantsDesk, deskStatus, deskActivity, now],
   );
 
+  const update = useUpdateStore((s) => updateFor(s)?.version ?? null);
+
   return useMemo(
     () =>
       steady(buildGlance({
@@ -137,6 +141,8 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
           return { label: app?.label ?? pkg, iconUri: app?.iconUri ?? null };
         },
         desk,
+        update,
+        openUpdate: () => useUpdateSheet.getState().setOpen(true),
         copy: (code) => {
           haptics.step();
           void Clipboard.setStringAsync(code);
@@ -147,6 +153,6 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
         leave: currentLeave(journeys, now),
         open: (key) => void openNotification(key),
       })),
-    [now, off, cards, events, notifs, smsCodes, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed, journeys, remote, desk],
+    [now, off, cards, events, notifs, smsCodes, chats, liveNow, liveInGlance, media, mediaInGlance, glanceApps, installed, journeys, remote, desk, update],
   );
 }

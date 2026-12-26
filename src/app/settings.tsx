@@ -114,6 +114,8 @@ import { useHiddenAppsStore } from "@/data/hiddenAppsStore";
 import { useIconPackStore } from "@/data/iconPackStore";
 import { useDeskStore } from "@/desk/store";
 import { GLANCE_SOURCES } from "@/glance/sources";
+import { thisVersion, updateFor, useUpdateStore } from "@/updates/store";
+import { useUpdateSheet } from "@/updates/UpdateSheet";
 import { useUiStore, type FolderOpenStyle, type IconSource } from "@/data/uiStore";
 import { useColors } from "@/hooks/useColors";
 import { useFontFamily } from "@/hooks/useFontFamily";
@@ -204,7 +206,7 @@ const GROUPS: { title: string; items: (Page | Place)[] }[] = [
       { id: "cards", title: "Cards & data", description: "Which cards are on, their keys and what they’ve saved", Icon: ListChecks },
       { id: "apps", title: "Apps & access", description: "Hidden apps and permissions", Icon: EyeOff },
       { id: "backup", title: "Backup & advanced", description: "Back up, restore, remote cards, connection log", Icon: Database },
-      { id: "about", title: "About Leaf", description: "What’s new, the tour, credits, restart", Icon: History },
+      { id: "about", title: "About Leaf", description: "What’s new, updates, the tour, credits, restart", Icon: History },
     ],
   },
 ];
@@ -404,6 +406,7 @@ export default function SettingsScreen() {
   const presetId = useBackgroundStore((state) => state.presetId);
   const hapticStrength = useUiStore((state) => state.hapticStrength);
   const demoMode = useUiStore((state) => state.demoMode);
+  const newLeaf = useUpdateStore(updateFor);
   const showPinnedInRoot = useUiStore((state) => state.showPinnedInRoot);
   const pinnedStripOnRoot = useUiStore((state) => state.pinnedStripOnRoot);
   const searchHiddenApps = useUiStore((state) => state.searchHiddenApps);
@@ -1536,6 +1539,14 @@ export default function SettingsScreen() {
             label="What’s new"
             keywords="changelog whats new updates release notes versions history changes"
             onPress={() => useChangelogStore.getState().setOpen(true)}
+          />
+          <Row
+            variant="nav"
+            icon={<Download size={18} color={colors.textMuted} />}
+            label="Updates"
+            value={newLeaf ? `${newLeaf.version} is out` : thisVersion}
+            keywords="update version upgrade newest latest download github check"
+            onPress={() => useUpdateSheet.getState().setOpen(true)}
           />
           <Row
             variant="nav"

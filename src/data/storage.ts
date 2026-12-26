@@ -53,7 +53,7 @@ export function persistStorage<S>(): PersistStorage<S> {
 }
 
 /** Persisted stores that are rebuilt from the device itself, so a backup leaves them out. */
-const NOT_BACKED_UP = new Set(['canopy.installedApps.v2', 'canopy.songCache.v1', 'canopy.connectionLog.v1', 'canopy.transtrack.v1']);
+const NOT_BACKED_UP = new Set(['canopy.installedApps.v2', 'canopy.songCache.v1', 'canopy.connectionLog.v1', 'canopy.transtrack.v1', 'canopy.updates.v1']);
 
 /** Every saved setting, card and layout as `name → JSON`, for a backup file. */
 export function exportStorage(): Record<string, string> {

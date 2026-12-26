@@ -358,6 +358,16 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     move({ name: 'From the computer.docx', size: 40_000, toPhone: true });
   },
   stop_file: () => {},
+  look_for_update: () => {
+    if (newer.fails) throw new Error('Couldn’t look for updates. Try again later');
+    return newer.version ? { version: newer.version, able: newer.able } : null;
+  },
+  update: async () => {
+    for (let percent = 10; percent <= 100; percent += 10) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      heard({ event: 'update', percent });
+    }
+  },
   show_file: () => {},
   screen_phones: () => screen.phones,
   screen_code: () => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM3 3h1v1H3z"/></svg>',
@@ -395,6 +405,9 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   show_apps_taskbar: ({ on }) => void done.windows.push(`apps in the taskbar ${on ? 'on' : 'off'}`),
   show_apps_icon: ({ on }) => void done.windows.push(`apps icon ${on ? 'on' : 'off'}`),
 };
+
+/** A LeafDesk to update to: `?update` in the address has one. */
+const newer = { version: globalThis.location?.search.includes('update') ? '9.9.9' : null, able: !globalThis.location?.search.includes('byhand'), fails: false };
 
 const SCREEN: ScreenPhone = { serial: 'SERIAL1', hardware: 'SERIAL1', name: PHONE.name, wireless: true, state: 'ready' };
 /** Its screen, as adb would have it. */
