@@ -24,7 +24,7 @@ Each side is a small core that knows about connections, and features that don't:
 
 To add something: put its messages in `format.ts`, write a feature on each side, and list it in that side's `features/index.ts`. The core checks permissions, starts and stops it, and joins several changes into one message. A new permission also needs adding to `DeskPermission` in `src/native/desk` and a switch in `src/app/desk.tsx`.
 
-A window feature can also have a place on the first page (`home`: top, left, middle or right), a page of its own, a button in the title bar, and something drawn over everything. The window lays out whatever is listed, so none of them know about each other.
+A window feature can also have a place on the first page (`home`: top, left, middle or right), a page of its own, a button in the title bar, a `Toast` in the bottom right corner, and something drawn over everything. The window lays out whatever is listed, so none of them know about each other.
 
 ### The window
 
@@ -32,6 +32,8 @@ A window feature can also have a place on the first page (`home`: top, left, mid
 - **Its look is Leaf's**: theme, accent, font, surface style (Classic, Glass, Aurora or Pastel) and wallpaper all come in `hello`, and `src/ui/Surface.tsx` paints both apps. Cards of LeafDesk's own are a `Plate` (`desktop/ui/parts/Plate.tsx`), which paints what's on them as Leaf's cards do. Use it and `useInset()` rather than a colour, or it'll be wrong in Glass.
 - `desktop/metro.config.js` lists what stands in for each phone-only library.
 - What can't be drawn is left out, and never takes the rest of the window along (`ui/parts/Guarded.tsx`).
+
+**What's said in passing** is a `Toast` (`parts/Toast.tsx`) in the one stack in the bottom right corner (`Toasts.tsx`): each feature's own, what's being fetched over Bluetooth (`fetching`), and anything given to `tell`. Never place one by itself, or it covers another. **In the title bar** everything is on a `Pill`, as it can't be read straight on a wallpaper.
 
 **Movement** is in `ui/parts/motion.ts` (how) and `Moving.tsx` (what uses it): `Slide` for pages and what's inside them, `Glide` for anything in a column, `Over` for boxes over the window, `Moving` for the rest. What leaves is a copy, so React never waits for it. None of it runs if the computer is set to show fewer animations. Don't fade a card for long: Glass loses its blur while it's see-through.
 
@@ -146,7 +148,8 @@ Helps Bluetooth out with what's too much for it, when there's no WiFi between yo
   1. The phone says `{"t":"direct","can":true}` as it connects, if it has WiFi Direct and you haven't switched it off.
   2. The computer lets itself be found, sends `{"t":"direct","on":true,"turn":…,"computer":…}`, and stops looking for phones over Bluetooth for up to 15 seconds, as the two share an antenna. `computer` is its name on WiFi Direct. `turn` is random, and comes back with every answer, so a late one isn't taken for this try's.
   3. The phone looks for that name, says what it goes by itself (`called`), connects, listens on its address there alone, and answers with `address`. Or `why` it didn't: `wifi` (it's off), `permission`, `off`, `busy`, `unable`, `find`, `reach` or `failed`.
-     It keeps trying for a minute and a half. After each try that fails it says `"other":true`, and the computer changes between waiting to be asked and running a network from the start: some WiFi cards can only be found one of those ways. Which one worked is tried first until LeafDesk closes. Meanwhile `step` says how it's going, for the connection log only.
+     It keeps trying for a minute and a half. After each try that fails it says `"other":true`, and the computer lets itself be found afresh. It has two ways: waiting to be asked, and running a network from the start, as some WiFi cards can only be found one of those ways. It changes to the other after one failed try, or two if this way has worked before or the phone was heard asking (`swaps_way`). Which one worked is tried first until LeafDesk closes.
+     When the computer heard the phone but couldn't let it in, it also starts afresh, then sends `{"t":"direct","on":true,"again":true,"turn":…}`, so the phone tries again at once rather than waiting out its 25 seconds. Meanwhile `step` says how it's going, for the connection log only.
      The phone asks for a network that isn't remembered. One that is, Android tries to reopen by inviting the computer, and Windows always declines.
   4. The computer connects there from its own address on that network. It's a `/session`, with the same handshake.
 - **Bluetooth may go as WiFi Direct opens**, and with it that answer. So the phone listens on port 47126 when it's free, and the computer also tries that at each address Windows says has joined. If Bluetooth comes back first, the phone says its answer again. Until neither has worked, LeafDesk says the phone is still connected.

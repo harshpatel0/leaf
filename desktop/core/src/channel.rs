@@ -1,4 +1,4 @@
-use std::{io, net::{Ipv4Addr, SocketAddr}, time::{Duration, Instant}};
+use std::{io, net::{Ipv4Addr, SocketAddr}, sync::{atomic::{AtomicU64, Ordering}, Arc}, time::{Duration, Instant}};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -155,6 +155,13 @@ pub enum Heard {
     Missing(Vec<(u16, u16)>),
 }
 
+/// How many bytes have come and gone.
+#[derive(Default)]
+pub(crate) struct Moved {
+    pub came: AtomicU64,
+    pub went: AtomicU64,
+}
+
 /// A proved, encrypted conversation with one phone.
 pub struct Channel {
     wire: Wire,
@@ -163,6 +170,7 @@ pub struct Channel {
     arriving: Vec<u8>,
     /// When a frame last came. A long message is many, and the phone is there all the while.
     heard: Instant,
+    moved: Arc<Moved>,
 }
 
 impl Channel {
@@ -210,7 +218,7 @@ impl Channel {
     }
 
     fn ready(wire: Wire, noise: HandshakeState) -> io::Result<Self> {
-        Ok(Self { wire, noise: noise.into_transport_mode().map_err(bad)?, arriving: Vec::new(), heard: Instant::now() })
+        Ok(Self { wire, noise: noise.into_transport_mode().map_err(bad)?, arriving: Vec::new(), heard: Instant::now(), moved: Arc::default() })
     }
 
     pub fn way(&self) -> Way {
@@ -219,6 +227,10 @@ impl Channel {
 
     pub fn quiet_for(&self) -> Duration {
         self.heard.elapsed()
+    }
+
+    pub(crate) fn moved(&self) -> Arc<Moved> {
+        self.moved.clone()
     }
 
     pub(crate) fn odd(&self) -> Odd {
@@ -250,6 +262,7 @@ impl Channel {
         let mut sealed = vec![0; plain.len() + 16];
         let length = self.noise.write_message(plain, &mut sealed).map_err(bad)?;
         sealed.truncate(length);
+        self.moved.went.fetch_add(length as u64, Ordering::Relaxed);
         self.wire.feed(sealed).await
     }
 
@@ -261,6 +274,7 @@ impl Channel {
                 Next::Missing(gaps) => return Ok(Heard::Missing(gaps)),
             };
             self.heard = Instant::now();
+            self.moved.came.fetch_add(sealed.len() as u64, Ordering::Relaxed);
             let mut plain = vec![0; sealed.len()];
             // A frame changed, dropped, repeated or out of order fails here, and ends the connection.
             let length = self.noise.read_message(&sealed, &mut plain).map_err(bad)?;

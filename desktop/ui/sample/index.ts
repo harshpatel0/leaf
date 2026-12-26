@@ -409,6 +409,12 @@ const direct = {
   needs: new Set<string>(),
   going: undefined as ReturnType<typeof setTimeout> | undefined,
   say: (state: DirectState, why: string | null = null) => heard({ event: 'direct', phone: PHONE.id, state, why }),
+  /** As if photos were coming in. */
+  speeds: () => {
+    if (!direct.on) return;
+    heard({ event: 'directSpeed', phone: PHONE.id, down: 12_400_000, up: 86_000 });
+    setTimeout(direct.speeds, 1000);
+  },
   look: () => {
     const wanted = direct.needs.size > 0;
     if (direct.going || fast || wanted === direct.on) return;
@@ -419,6 +425,7 @@ const direct = {
         direct.on = true;
         heard({ event: 'connected', phone: PHONE.id, name: PHONE.name });
         direct.say('on');
+        direct.speeds();
       } else {
         if (direct.on) heard({ event: 'connected', phone: PHONE.id, name: PHONE.name });
         direct.on = false;
@@ -501,6 +508,7 @@ const samplePhone = {
     sayNotifications([n]);
   },
   status: (more: Partial<DeskPhoneStatus>) => say({ t: 'phone', status: { ...STATUS, ...more } }),
+  notice: (message: string) => say({ t: 'notice', message }),
   clip: (text: string) => say({ t: 'clip', text }),
   copy: (text: string) => done.sharing && heard({ event: 'copied', text }),
 };

@@ -322,6 +322,8 @@ export type HostEvent =
   | { event: 'disconnected' | 'unpaired' | 'able'; phone: string }
   /** `why`: it's off because it didn't work. */
   | { event: 'direct'; phone: string; state: DirectState; why: string | null }
+  /** What's moving over it right now, in bytes a second. `down`: from the phone. */
+  | { event: 'directSpeed'; phone: string; down: number; up: number }
   | { event: 'message'; phone: string; message: ToDesk }
   | { event: 'copied'; text: string }
   /** Everything playing or paused on this computer. `art` is a `data:` address. */

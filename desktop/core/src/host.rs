@@ -9,28 +9,28 @@ use std::{
     io,
     net::{IpAddr, Ipv4Addr},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc, Arc, Mutex,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use windows::{
     core::Ref,
     Devices::Bluetooth::{BluetoothLEDevice, GenericAttributeProfile::GattSession},
     Devices::Enumeration::{
-        DeviceInformation, DeviceInformationCustomPairing, DevicePairingKinds, DevicePairingProtectionLevel, DevicePairingRequestedEventArgs, DevicePairingResultStatus as Paired,
+        DeviceInformation, DeviceInformationPairing, DevicePairingKinds, DevicePairingProtectionLevel, DevicePairingRequestedEventArgs, DevicePairingResultStatus as Paired,
     },
     Devices::WiFiDirect::{
         WiFiDirectAdvertisementListenStateDiscoverability as Discoverability, WiFiDirectAdvertisementPublisher, WiFiDirectAdvertisementPublisherStatus as Status,
         WiFiDirectAdvertisementPublisherStatusChangedEventArgs, WiFiDirectConfigurationMethod as Method, WiFiDirectConnectionListener, WiFiDirectConnectionParameters,
-        WiFiDirectConnectionRequest, WiFiDirectConnectionRequestedEventArgs, WiFiDirectDevice, WiFiDirectError,
+        WiFiDirectConnectionRequest, WiFiDirectConnectionRequestedEventArgs, WiFiDirectConnectionStatus, WiFiDirectDevice, WiFiDirectError,
     },
     Foundation::TypedEventHandler,
     Win32::{
         Foundation::HANDLE,
-        NetworkManagement::IpHelper::{GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH},
+        NetworkManagement::IpHelper::{GetAdaptersAddresses, GetIfEntry2, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2},
         NetworkManagement::WiFi::{
             wlan_interface_state_connected, wlan_intf_opcode_channel_number, WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WlanQueryInterface, WLAN_INTERFACE_INFO,
         },
@@ -40,10 +40,12 @@ use windows::{
 
 use crate::{
     desk::lock,
-    direct::{is_same_name, Hosted, Note, Radio},
+    direct::{is_same_name, swaps_way, Hosted, LinkNow, Note, Radio},
 };
 
 const START: Duration = Duration::from_secs(15);
+/// Pairing takes seconds. Failing within this, Windows never got as far as the phone.
+const AT_ONCE: Duration = Duration::from_secs(2);
 
 pub(crate) struct Windows;
 
@@ -91,8 +93,8 @@ fn own_channel() -> Option<u32> {
     }
 }
 
-/// The speeds Windows gives for the connection that has this address of ours, out and in, in megabits a second.
-fn speed_at(ours: Ipv4Addr) -> Option<(u64, u64)> {
+/// How the connection that has this address of ours is doing.
+fn link_at(ours: Ipv4Addr) -> Option<LinkNow> {
     let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
     // Eight at a time, as what's in it has to be lined up that way.
     let mut size = 32 * 1024u32;
@@ -113,7 +115,13 @@ fn speed_at(ours: Ipv4Addr) -> Option<(u64, u64)> {
                 let place = one.Address.lpSockaddr.cast_const().cast::<SOCKADDR_IN>();
                 if let Some(place) = unsafe { place.as_ref() }.filter(|place| place.sin_family == AF_INET) {
                     if Ipv4Addr::from(u32::from_be(unsafe { place.sin_addr.S_un.S_addr })) == ours {
-                        return Some((card.TransmitLinkSpeed / 1_000_000, card.ReceiveLinkSpeed / 1_000_000));
+                        let mut row = MIB_IF_ROW2 { InterfaceLuid: card.Luid, ..Default::default() };
+                        return (unsafe { GetIfEntry2(&mut row) }.0 == 0).then(|| LinkNow {
+                            mbps_there: row.TransmitLinkSpeed / 1_000_000,
+                            mbps_back: row.ReceiveLinkSpeed / 1_000_000,
+                            went: row.OutOctets,
+                            came: row.InOctets,
+                        });
                     }
                 }
                 address = one.Next.cast_const();
@@ -157,7 +165,6 @@ pub(crate) fn keep_link(address: u64) -> Option<Box<dyn Send + Sync>> {
 
 struct On {
     group: Arc<Group>,
-    advert: Mutex<Option<Advert>>,
 }
 
 /// What this computer has on the air, and what hears a phone answer it.
@@ -174,6 +181,7 @@ impl Drop for Advert {
 }
 
 struct Group {
+    advert: Mutex<Option<Advert>>,
     /// Its link lasts for as long as this is held on to.
     phone: Mutex<Option<WiFiDirectDevice>>,
     /// The phone's name on WiFi Direct, once it has said.
@@ -182,11 +190,17 @@ struct Group {
     busy: AtomicBool,
     closed: AtomicBool,
     owner: AtomicBool,
+    /// The phone got as far as asking, in the try that's under way.
+    heard: AtomicBool,
+    /// Tries that came to nothing since it last changed which way round it is.
+    missed: AtomicU32,
+    /// See `Hosted::refused`.
+    refused: AtomicBool,
     note: Note,
 }
 
-/// Which way round a phone got in last, so that's tried first. See `Hosted::other_way`.
-static OWNER_WORKED: AtomicBool = AtomicBool::new(false);
+/// Which way round a phone got in last, so that's tried first: whether it was with a network of this computer's own.
+static WORKED: Mutex<Option<bool>> = Mutex::new(None);
 
 impl Hosted for On {
     fn called(&self) -> String {
@@ -197,24 +211,19 @@ impl Hosted for On {
         *lock(&self.group.guest) = Some(guest.into());
     }
 
-    fn other_way(&self) {
-        if self.group.busy.load(Ordering::SeqCst) || lock(&self.group.phone).is_some() {
-            return;
-        }
-        let mut advert = lock(&self.advert);
-        *advert = None;
-        // Started again at once, Windows sometimes ends the new one.
-        thread::sleep(Duration::from_millis(400));
-        let owner = !self.group.owner.load(Ordering::SeqCst);
-        match Advert::start(&self.group, owner) {
-            Ok(started) => *advert = Some(started),
-            Err(_) => *advert = Advert::start(&self.group, !owner).ok(),
+    fn missed(&self) {
+        if !self.group.busy.load(Ordering::SeqCst) && !self.group.is_linked() {
+            self.group.renew();
         }
     }
 
-    fn speed(&self) -> Option<(u64, u64)> {
+    fn refused(&self) -> bool {
+        self.group.refused.swap(false, Ordering::SeqCst)
+    }
+
+    fn link(&self) -> Option<LinkNow> {
         let ours = lock(&self.group.phone).as_ref()?.GetConnectionEndpointPairs().ok()?.into_iter().find_map(|pair| pair.LocalHostName().ok()?.ToString().ok()?.to_string().parse().ok())?;
-        speed_at(ours)
+        link_at(ours)
     }
 
     fn joined(&self) -> Vec<IpAddr> {
@@ -228,9 +237,22 @@ impl Hosted for On {
 impl On {
     fn start(note: Note) -> io::Result<Self> {
         note(own_channel().map_or_else(|| "this computer’s own WiFi isn’t on a network".into(), |channel| format!("this computer’s own WiFi is on channel {channel}")));
-        let group = Arc::new(Group { phone: Mutex::default(), guest: Mutex::default(), busy: AtomicBool::new(false), closed: AtomicBool::new(false), owner: AtomicBool::new(false), note });
-        let advert = Advert::start(&group, OWNER_WORKED.load(Ordering::SeqCst))?;
-        Ok(Self { group, advert: Mutex::new(Some(advert)) })
+        let group = Arc::new(Group {
+            advert: Mutex::default(),
+            phone: Mutex::default(),
+            guest: Mutex::default(),
+            busy: AtomicBool::new(false),
+            closed: AtomicBool::new(false),
+            owner: AtomicBool::new(false),
+            heard: AtomicBool::new(false),
+            missed: AtomicU32::new(0),
+            refused: AtomicBool::new(false),
+            note,
+        });
+        let first = lock(&WORKED).unwrap_or(false);
+        let advert = Advert::start(&group, first)?;
+        *lock(&group.advert) = Some(advert);
+        Ok(Self { group })
     }
 }
 
@@ -240,6 +262,9 @@ impl Drop for On {
         if let Some(phone) = lock(&self.group.phone).take() {
             let _ = phone.Close();
         }
+        // What hears the phone holds on to the group, so neither would go by itself.
+        let advert = lock(&self.group.advert).take();
+        drop(advert);
     }
 }
 
@@ -258,15 +283,22 @@ impl Advert {
             // Waiting here would keep Windows from getting on with it.
             thread::spawn(move || {
                 if group.busy.swap(true, Ordering::SeqCst) {
+                    (group.note)("something asks to connect while one is being let in, so it’s turned away".into());
                     let _ = request.Close();
                     return;
                 }
-                if let Err(why) = group.let_in(&request) {
-                    (group.note)(why);
+                let ended = group.let_in(&request);
+                if let Err(No::Stranger(why) | No::Failed(why)) = &ended {
+                    (group.note)(why.clone());
                     // Unanswered, Windows would keep the phone's next tries waiting too.
                     let _ = request.Close();
                 }
                 group.busy.store(false, Ordering::SeqCst);
+                if matches!(ended, Err(No::Failed(_))) {
+                    // After a failure Windows may hear nothing more from the phone on the same one.
+                    group.renew();
+                    group.refused.store(true, Ordering::SeqCst);
+                }
             });
             Ok(())
         }))?;
@@ -322,19 +354,67 @@ fn code(e: windows::core::Error) -> String {
     format!("code {:#010x}", e.code().0)
 }
 
+/// Why someone wasn't let in, in words for the diary.
+enum No {
+    /// Not who's expected.
+    Stranger(String),
+    Failed(String),
+}
+
+impl From<String> for No {
+    fn from(why: String) -> Self {
+        Self::Failed(why)
+    }
+}
+
 impl Group {
+    /// Whether the phone is on it. One that has gone again is let go of, so it can come back.
+    fn is_linked(&self) -> bool {
+        let mut phone = lock(&self.phone);
+        let Some(there) = phone.as_ref() else { return false };
+        if there.ConnectionStatus().is_ok_and(|now| now == WiFiDirectConnectionStatus::Disconnected) {
+            (self.note)("the phone had gone from it".into());
+            let _ = there.Close();
+            *phone = None;
+        }
+        phone.is_some()
+    }
+
+    /// Lets this computer be found afresh after a try that came to nothing, the other way round if this one isn't getting anywhere.
+    fn renew(self: &Arc<Self>) {
+        let mut advert = lock(&self.advert);
+        *advert = None;
+        // Started again at once, Windows sometimes ends the new one.
+        thread::sleep(Duration::from_millis(400));
+        if self.closed.load(Ordering::SeqCst) {
+            return;
+        }
+        let now = self.owner.load(Ordering::SeqCst);
+        let heard = self.heard.swap(false, Ordering::SeqCst);
+        let missed = self.missed.fetch_add(1, Ordering::SeqCst) + 1;
+        let owner = if swaps_way(heard, *lock(&WORKED) == Some(now), missed) {
+            (self.note)("trying it the other way round".into());
+            self.missed.store(0, Ordering::SeqCst);
+            !now
+        } else {
+            now
+        };
+        *advert = Advert::start(self, owner).or_else(|_| Advert::start(self, !owner)).ok();
+    }
+
     /// Lets the phone in, with no question from Windows. That gives it nothing but a link: it has to prove which phone it is before
-    /// LeafDesk says a word to it, and the link closes with the rest if it can't. Fails with words for the diary.
-    fn let_in(&self, request: &WiFiDirectConnectionRequest) -> Result<(), String> {
+    /// LeafDesk says a word to it, and the link closes with the rest if it can't.
+    fn let_in(&self, request: &WiFiDirectConnectionRequest) -> Result<(), No> {
         let info = request.DeviceInformation().map_err(code)?;
         let name = info.Name().map_err(code)?.to_string();
         (self.note)("something asks to connect".into());
-        if self.closed.load(Ordering::SeqCst) || lock(&self.phone).is_some() {
-            return Err("turned away, as nobody else is expected".into());
+        if self.closed.load(Ordering::SeqCst) || self.is_linked() {
+            return Err(No::Stranger("turned away, as nobody else is expected".into()));
         }
         if lock(&self.guest).as_ref().is_some_and(|guest| !is_same_name(guest, &name)) {
-            return Err("turned away, as it goes by another name than the phone does".into());
+            return Err(No::Stranger("turned away, as it goes by another name than the phone does".into()));
         }
+        self.heard.store(true, Ordering::SeqCst);
 
         let wanted = WiFiDirectConnectionParameters::new().map_err(code)?;
         // This computer runs the network, on the channel its own WiFi is on.
@@ -343,32 +423,40 @@ impl Group {
 
         let owner = self.owner.load(Ordering::SeqCst);
         let pairing = info.Pairing().map_err(code)?;
-        if !pairing.IsPaired().map_err(code)? {
-            let custom = pairing.Custom().map_err(code)?;
-            let token = custom.PairingRequested(&TypedEventHandler::new(|_, args: Ref<DevicePairingRequestedEventArgs>| args.ok()?.Accept())).map_err(code)?;
-            let ended = self.pair(&custom, &wanted);
-            let _ = custom.RemovePairingRequested(token);
+        if pairing.IsPaired().map_err(code)? {
+            (self.note)("Windows is still paired with it".into());
+        } else {
+            let began = Instant::now();
+            let mut ended = self.pair(&pairing, &wanted);
+            // Said this soon, it hasn't asked the phone: something of an earlier connection is in the way, so once more without that.
+            if !owner && !matches!(ended, Ok(Paired::Paired | Paired::AlreadyPaired)) && began.elapsed() < AT_ONCE {
+                (self.note)(format!("Windows wouldn’t pair with it, {}, so once more", ended.map_or_else(|why| why, |status| format!("code {}", status.0))));
+                self.forget(&info);
+                thread::sleep(Duration::from_millis(500));
+                ended = self.pair(&pairing, &wanted);
+            }
             match ended {
                 Ok(Paired::Paired | Paired::AlreadyPaired) => (self.note)("Windows paired with it".into()),
                 // Back on a network it has been on, a phone skips this step, and is on it all the same.
                 Ok(other) if owner => (self.note)(format!("Windows didn’t pair with it, code {}, going on", other.0)),
                 Ok(other) => {
-                    forget(&info);
-                    return Err(format!("Windows didn’t pair with it, code {}", other.0));
+                    self.forget(&info);
+                    return Err(No::Failed(format!("Windows didn’t pair with it, code {}", other.0)));
                 }
                 Err(why) => {
-                    forget(&info);
-                    return Err(format!("Windows didn’t pair with it, {why}"));
+                    self.forget(&info);
+                    return Err(No::Failed(format!("Windows didn’t pair with it, {why}")));
                 }
             }
         }
         let phone = self.open(&info, &wanted).map_err(|why| {
             // What Windows remembers of it may be out of date.
-            forget(&info);
+            self.forget(&info);
             format!("Windows didn’t connect, {why}")
         })?;
         (self.note)("Windows has connected to it".into());
-        OWNER_WORKED.store(owner, Ordering::SeqCst);
+        *lock(&WORKED) = Some(owner);
+        self.missed.store(0, Ordering::SeqCst);
         *lock(&self.phone) = Some(phone);
         // It closed in the meantime.
         if self.closed.load(Ordering::SeqCst) {
@@ -379,29 +467,34 @@ impl Group {
         Ok(())
     }
 
-    fn pair(&self, custom: &DeviceInformationCustomPairing, wanted: &WiFiDirectConnectionParameters) -> Result<Paired, String> {
-        within!(25, custom.PairWithProtectionLevelAndSettingsAsync(DevicePairingKinds::ConfirmOnly, DevicePairingProtectionLevel::Default, wanted))?.Status().map_err(code)
+    fn pair(&self, pairing: &DeviceInformationPairing, wanted: &WiFiDirectConnectionParameters) -> Result<Paired, String> {
+        let custom = pairing.Custom().map_err(code)?;
+        let token = custom.PairingRequested(&TypedEventHandler::new(|_, args: Ref<DevicePairingRequestedEventArgs>| args.ok()?.Accept())).map_err(code)?;
+        let asked = || within!(25, custom.PairWithProtectionLevelAndSettingsAsync(DevicePairingKinds::ConfirmOnly, DevicePairingProtectionLevel::Default, wanted))?.Status().map_err(code);
+        let ended = asked();
+        let _ = custom.RemovePairingRequested(token);
+        ended
     }
 
     fn open(&self, info: &DeviceInformation, wanted: &WiFiDirectConnectionParameters) -> Result<WiFiDirectDevice, String> {
         let id = info.Id().map_err(code)?;
         within!(20, WiFiDirectDevice::FromIdAsync2(&id, wanted))
     }
-}
 
-/// Has Windows forget a pairing that didn't work out, which would be in the way of the next.
-fn forget(info: &DeviceInformation) {
-    let gone = || -> Result<(), String> {
-        let id = info.Id().map_err(code)?;
-        let now = within!(5, DeviceInformation::CreateFromIdAsync(&id))?;
-        let pairing = now.Pairing().map_err(code)?;
-        if pairing.IsPaired().map_err(code)? {
-            within!(5, pairing.UnpairAsync())?;
-        }
-        Ok(())
-    };
-    // There may be nothing to forget.
-    let _ = gone();
+    /// Has Windows forget a pairing that didn't work out, which would be in the way of the next.
+    fn forget(&self, info: &DeviceInformation) {
+        let gone = || -> Result<String, String> {
+            let id = info.Id().map_err(code)?;
+            let now = within!(5, DeviceInformation::CreateFromIdAsync(&id))?;
+            let pairing = now.Pairing().map_err(code)?;
+            if !pairing.IsPaired().map_err(code)? {
+                return Ok("Windows had no pairing with it to forget".into());
+            }
+            let status = within!(5, pairing.UnpairAsync())?.Status().map_err(code)?;
+            Ok(format!("Windows was asked to forget its pairing with it, code {}", status.0))
+        };
+        (self.note)(gone().unwrap_or_else(|why| format!("Windows couldn’t look up its pairing with it, {why}")));
+    }
 }
 
 fn in_a_word(status: Status) -> &'static str {

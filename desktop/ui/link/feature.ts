@@ -35,6 +35,8 @@ export interface WindowFeature {
   Tool?: ComponentType;
   /** Its part of LeafDesk's own settings, phone or no phone. */
   Settings?: ComponentType;
+  /** Something to say in passing: a `Toast` (parts/Toast.tsx) or null. It goes in the corner with the others, while it's connected. */
+  Toast?: ComponentType;
   /** Over whatever page is open, while it's connected. It places itself. */
   Over?: ComponentType;
   /** On the first page, in the order features are listed. `permission`: only for phones that allow it. `wifi`: too much for Bluetooth. `lock`: what it's behind when that's locked. `roomy`: not in a narrow window. */

@@ -8,7 +8,8 @@ import { useLink } from '../../link/link';
 import { forgetFetched } from './drag';
 import { ended, problem } from './take';
 import { TakingChoice } from './TakingChoice';
-import { Over } from './Over';
+import { Dragged } from './Dragged';
+import { Transfers } from './Transfers';
 
 /** Newest first: those under way, and those that finished since you last cleared them. */
 export const useTransfers = create<{ list: Transfer[] }>()(() => ({ list: [] }));
@@ -47,6 +48,7 @@ export const transfers: WindowFeature = {
   name: 'transfers',
   event: { file: ({ file }) => heard(file) },
   gone: forgetFetched,
-  Over,
+  Toast: Transfers,
+  Over: Dragged,
   Settings: TakingChoice,
 };

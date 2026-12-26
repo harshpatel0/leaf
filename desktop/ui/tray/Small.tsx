@@ -53,7 +53,7 @@ export function Small({ status = [], children }: Props) {
   const problem = inTheWay();
   return (
     <>
-      <View style={styles.top}>
+      <Plate radius={20} style={styles.top}>
         <View style={styles.row}>
           {phone && running ? <View style={[styles.dot, { backgroundColor: here ? colors.accent : colors.danger }]} /> : null}
           <View style={styles.fill}>
@@ -63,7 +63,7 @@ export function Small({ status = [], children }: Props) {
           <IconButton bare hinted Icon={Power} label="Exit LeafDesk" onPress={() => void host.call('quit')} />
         </View>
         {running && here && status.length > 0 ? <View style={styles.row}>{status.map(({ name, Status }) => (Status ? <Status key={name} /> : null))}</View> : null}
-      </View>
+      </Plate>
       {problem ? <Column style={styles.column}>{problem}</Column> : children(here)}
     </>
   );
@@ -82,7 +82,7 @@ export function Elsewhere({ title, children }: { title: string; children: string
 }
 
 const styles = StyleSheet.create({
-  top: { paddingLeft: 20, paddingRight: 12, paddingTop: 8, paddingBottom: 4 },
+  top: { marginHorizontal: 12, marginTop: 10, marginBottom: 6, paddingLeft: 14, paddingRight: 6, paddingVertical: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   fill: { flex: 1, minWidth: 0 },
   dot: { width: 8, height: 8, borderRadius: 4 },

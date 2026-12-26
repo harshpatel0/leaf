@@ -33,7 +33,7 @@ private const val ROUND_MS = 6000L
 private const val CONNECT_MS = 25_000L
 private const val ADDRESS_MS = 20_000L
 
-/** Between tries, while the computer changes how it can be found. */
+/** Between tries, while the computer gets ready afresh. */
 private const val REST_MS = 2000L
 
 /** Android's numbers for a network it remembers and one it doesn't, and one of ours to find them by. */
@@ -77,6 +77,12 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   @Volatile
   private var attempt = 0
 
+  /** The computer's word for the attempt under way, and whether it has said it couldn't let this phone in. */
+  @Volatile
+  private var turnNow = ""
+  @Volatile
+  private var refused = false
+
   /** What this asks Android about connections came with Android 10. */
   val able: Boolean = Build.VERSION.SDK_INT >= 29 && manager != null && context.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)
 
@@ -97,6 +103,7 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   /** `turn` is the computer's own word for this try. `computer` is what it goes by on WiFi Direct. `say` goes to it, whichever way it's connected by then. */
   fun open(turn: String, computer: String, tell: (JSONObject) -> Unit) {
     val mine = ++attempt
+    turnNow = turn
     // It goes with every answer, so a late one isn't taken for another's.
     val say = { answer: JSONObject ->
       answer.put("turn", turn)
@@ -124,6 +131,11 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
         if (mine == attempt) say(answer().put("why", failed))
       }
     }
+  }
+
+  /** The computer heard this phone ask, couldn't let it in, and is ready for another try: there's no use waiting for the answer. */
+  fun again(turn: String) {
+    if (turn == turnNow) refused = true
   }
 
   /** A computer is connected again, and may have missed what was said. */
@@ -195,15 +207,16 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
         // So the computer lets nobody else in. Android only knows once it has begun looking.
         quietly { ownName(manager, line) }?.let { say(answer().put("called", it)) }
         step("found it and asking to connect")
-        val refused = ask { manager.connect(line, asking(there.deviceAddress), it) }
-        if (refused != null) step("Android refused to connect code $refused")
+        refused = false
+        val code = ask { manager.connect(line, asking(there.deviceAddress), it) }
+        if (code != null) step("Android refused to connect code $code")
         else here = connect(mine, manager, line, step)
         if (here == null) ask { manager.cancelConnect(line, it) }
       }
       if (there == null && blind) return "busy"
       if (here == null && mine == attempt) {
-        // Some computers can only be found one way round, or connected to.
-        say(answer().put("other", true))
+        // It gets itself ready afresh, maybe the other way round: some computers can only be found one way. If it said no itself, it has already.
+        if (there == null || !refused) say(answer().put("other", true))
         Thread.sleep(REST_MS)
       }
     }
@@ -263,7 +276,12 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     var joined = false
     while (mine == attempt && System.nanoTime() < until) {
       Thread.sleep(LOOK_MS)
-      val group = groupOf(manager, line) ?: if (joined) return null.also { step("the connection went") } else continue
+      val group = groupOf(manager, line)
+      if (group == null) {
+        if (joined) return null.also { step("the connection went") }
+        if (refused) return null.also { step("the computer couldn't let it in") }
+        continue
+      }
       if (group.isGroupOwner) {
         // The computer can't work that way.
         step("the wrong way round")

@@ -6,6 +6,11 @@ import type { WindowFeature } from './feature';
 import { lookAgain } from './guard';
 import { host, leads, type Begun, type HostEvent, type Phone } from './host';
 
+export interface Notice {
+  id: number;
+  text: string;
+}
+
 interface Link {
   /** Null while it's starting. */
   begun: Begun | null;
@@ -16,11 +21,11 @@ interface Link {
   may: DeskPermission[];
   /** When what's shown is from, if it isn't from now. */
   keptAt: number | null;
-  /** Something to tell you, once. */
-  notice: string | null;
+  /** Things to tell you, once. The latest is last. */
+  notices: Notice[];
 }
 
-export const useLink = create<Link>()(() => ({ begun: null, phones: [], phone: null, may: [], keptAt: null, notice: null }));
+export const useLink = create<Link>()(() => ({ begun: null, phones: [], phone: null, may: [], keptAt: null, notices: [] }));
 
 export const connected = ({ phones, phone }: Link = useLink.getState()): boolean => phones.some((p) => p.id === phone && p.connected);
 
@@ -32,7 +37,14 @@ export const way = ({ phones, phone }: Link = useLink.getState()): Phone['way'] 
 
 export const may = (what: DeskPermission): boolean => useLink.getState().may.includes(what);
 
-export const tell = (notice: string): void => useLink.setState({ notice });
+/** More at a time than this is too much to read. */
+const MOST_NOTICES = 3;
+let told = 0;
+
+/** Said again, it's only there once, for as long as if it was new. */
+export const tell = (text: string): void => useLink.setState(({ notices }) => ({ notices: [...notices.filter((n) => n.text !== text), { id: ++told, text }].slice(-MOST_NOTICES) }));
+
+export const forgetNotice = (id: number): void => useLink.setState(({ notices }) => ({ notices: notices.filter((n) => n.id !== id) }));
 
 /** To the phone that's shown. False when it isn't connected. */
 export async function send(message: FromDesk): Promise<boolean> {
@@ -110,7 +122,7 @@ export async function show(phone: string | null): Promise<void> {
   clearTimeout(keeping);
   goneQuiet();
   features.forEach((f) => f.clear?.());
-  useLink.setState({ phone, may: [], keptAt: null, notice: null });
+  useLink.setState({ phone, may: [], keptAt: null, notices: [] });
   if (!phone) return;
   // Asked for first: if it's connected, its answer may well beat what was kept here.
   void send({ t: 'refresh' });
@@ -142,7 +154,8 @@ async function onEvent(event: HostEvent) {
     return;
   }
   for (const f of features) (f.event?.[event.event] as ((said: HostEvent) => void) | undefined)?.(event);
-  if (!('phone' in event)) return;
+  // Every second, and nothing about the phones is any different.
+  if (!('phone' in event) || event.event === 'directSpeed') return;
 
   const phones = await host.call('phones');
   useLink.setState({ phones });

@@ -33,11 +33,14 @@ export const direct: WindowFeature = {
   event: {
     direct: ({ phone, state, why }) => {
       if (phone !== useLink.getState().phone) return;
-      useDirect.setState(state === 'off' ? { state, kept: false, failed: why !== null && why !== undefined } : { state, failed: false });
+      useDirect.setState(state === 'off' ? { state, kept: false, speed: null, failed: why !== null && why !== undefined } : { state, failed: false });
       if (why && leads) tell(`${why}.`);
     },
+    directSpeed: ({ phone, down, up }) => {
+      if (phone === useLink.getState().phone) useDirect.setState({ speed: { down, up } });
+    },
   },
-  clear: () => useDirect.setState({ state: 'off', failed: false, kept: false }),
-  Over: DirectNow,
+  clear: () => useDirect.setState({ state: 'off', failed: false, kept: false, speed: null }),
+  Toast: DirectNow,
   Settings: DirectChoice,
 };
