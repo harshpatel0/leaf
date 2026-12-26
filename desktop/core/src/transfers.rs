@@ -65,6 +65,9 @@ pub struct Transfer {
     pub state: TransferState,
     /// Why it failed.
     pub message: Option<String>,
+    /// How long it was on its way, once it's there. For the diary.
+    #[serde(skip)]
+    pub took: Option<Duration>,
 }
 
 enum Step {
@@ -129,6 +132,7 @@ struct Job {
     steps: mpsc::UnboundedReceiver<Step>,
     line: Line,
     told: Instant,
+    moving: Instant,
     /// Nobody watches it go: it isn't a file.
     quiet: bool,
 }
@@ -173,8 +177,8 @@ impl Transfers {
         let id = self.0.next.fetch_add(1, Ordering::Relaxed);
         let (steps, received) = mpsc::unbounded_channel();
         lock(&self.0.active).insert(id, Active { phone: phone.into(), steps });
-        let about = Transfer { id, phone: phone.into(), name, size: 0, bytes: 0, to_phone: !matches!(work, Work::Get { .. }), state: TransferState::Waiting, message: None };
-        let mut job = Job { all: self.clone(), about, steps: received, line, told: Instant::now(), quiet: only.is_some() };
+        let about = Transfer { id, phone: phone.into(), name, size: 0, bytes: 0, to_phone: !matches!(work, Work::Get { .. }), state: TransferState::Waiting, message: None, took: None };
+        let mut job = Job { all: self.clone(), about, steps: received, line, told: Instant::now(), moving: Instant::now(), quiet: only.is_some() };
         job.tell();
         self.0.runtime.spawn(async move {
             let ended = job.run(work).await;
@@ -311,6 +315,7 @@ impl Job {
         self.about.name = tidy(&name);
         self.about.size = size;
         self.about.state = TransferState::Moving;
+        self.moving = Instant::now();
         self.tell();
 
         fs::create_dir_all(folder).await?;
@@ -337,6 +342,7 @@ impl Job {
                 _ => return Err(muddled()),
             }
         }
+        self.about.took = Some(self.moving.elapsed());
         file.sync_all().await?;
         drop(file);
         let path = reserve(folder, &self.about.name).await?;
@@ -377,6 +383,7 @@ impl Job {
         };
         let Step::Go = go else { return Err(muddled()) };
         self.about.state = TransferState::Moving;
+        self.moving = Instant::now();
         self.tell();
 
         let (mut sent, mut seen) = (0, 0);
@@ -407,6 +414,7 @@ impl Job {
                 _ => return Err(muddled()),
             }
         }
+        self.about.took = Some(self.moving.elapsed());
         self.about.bytes = size;
         Ok(())
     }

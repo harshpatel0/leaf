@@ -31,6 +31,8 @@ const REACH: Duration = Duration::from_secs(15);
 /// For Bluetooth to be back before it closes.
 const BACK: Duration = Duration::from_secs(25);
 const LOOK: Duration = Duration::from_millis(300);
+/// For the link to get up to speed, before that's noted.
+const SETTLE: Duration = Duration::from_secs(10);
 /// Where Leaf listens on such a network, if it can (DeskDirect.kt). So it can be called without hearing from it: joining can cost the
 /// Bluetooth connection it would have said so over.
 const PORT: u16 = 47126;
@@ -56,6 +58,10 @@ pub trait Hosted: Send + Sync {
     /// Tries it the other way round: with a network that's there already, or one that's made when the phone asks. Some WiFi cards can only
     /// be found one way, and which can't be told beforehand. May block.
     fn other_way(&self) {}
+    /// How fast Windows says the link is right now, there and back, in megabits a second. May block.
+    fn speed(&self) -> Option<(u64, u64)> {
+        None
+    }
     /// Where whoever has joined is, if that can be told.
     fn joined(&self) -> Vec<IpAddr> {
         Vec::new()
@@ -278,13 +284,30 @@ async fn run(shared: &Arc<Shared>, phone: &str, turn: &str, mut wish: watch::Rec
     shared.diary.note("Direct: on");
     tell(shared, phone, DirectState::On, None);
 
+    // It settles once something has been sent, so it's looked at again as it closes.
+    let note_speed = |when: &'static str| {
+        let (hosted, diary) = (hosted.clone(), shared.diary.clone());
+        tokio::task::spawn_blocking(move || {
+            if let Some((there, back)) = hosted.speed() {
+                diary.note(format!("Direct: {when}, the link runs at {there} Mbps to the phone and {back} back"));
+            }
+        })
+    };
+    let settled = sleep(SETTLE);
+    tokio::pin!(settled);
+    let mut noted = false;
     // Until it isn't needed, has gone, or a better way has taken over.
     loop {
         tokio::select! {
             _ = wish.wait_for(|wish| *wish == Wish::Close) => break,
+            _ = &mut settled, if !noted => {
+                noted = true;
+                note_speed("a little way in");
+            }
             _ = sleep(LOOK) => if way(shared, phone) != Some(Way::Direct) { break },
         }
     }
+    let _ = note_speed("at the end").await;
     shared.diary.note("Direct: closing");
     tell(shared, phone, DirectState::Closing, None);
     if let Some(open) = lock(&shared.direct.open).get(phone) {
