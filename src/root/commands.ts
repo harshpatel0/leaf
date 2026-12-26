@@ -35,6 +35,7 @@ import { mediaLine } from '@/utils/mediaArtist';
 import { cancelTimerAlarm, scheduleTimerAlarm } from '@/utils/timerAlarm';
 import { pad } from '@/utils/formatTime';
 import { GAP } from '@/utils/gap';
+import { lookupFailed, online } from '@/utils/offline';
 
 /**
  * Root's command line: type into Root's search and it acts - 
@@ -235,8 +236,10 @@ const weather: Parser = (input) => {
     title: `Weather in ${place}`,
     sub: 'Opens a Weather card for it',
     run: async () => {
-      const found = (await searchPlaces(place).catch(() => []))[0];
-      if (!found) return;
+      const places = await online(searchPlaces(place));
+      if (!places) return;
+      const found = places[0];
+      if (!found) return toast(`Couldn’t find ${place}`);
       openCard('weather', { place: found, forecast: undefined }, (card) => {
         const current = (card.data as { place?: { name: string } }).place;
         return !current || current.name === found.name;
@@ -479,11 +482,11 @@ const time: Parser = (input) => {
     sub: 'Adds them to World time',
     run: async () => {
       // Places not in the built-in list: their time zone from the geocoder.
-      const zones = await Promise.all(
-        known.map(async ({ name, zone }) => zone ?? (await searchPlaces(name).catch(() => []))[0]?.timezone ?? null),
-      );
+      const found = await online(Promise.all(known.map(async ({ name, zone }) => zone ?? (await searchPlaces(name))[0]?.timezone ?? null)));
+      // Offline, the ones in the list still go on.
+      const zones = found ?? known.map(({ zone }) => zone);
       const typed = zones.filter((z): z is string => !!z);
-      if (typed.length === 0) return;
+      if (typed.length === 0) return found ? toast(`Couldn’t find ${names.join(' or ')}`) : undefined;
       const card = cardOf('worldtime');
       const existing = (card?.data as { zones?: string[] })?.zones ?? DEFAULT_ZONES;
       openCard('worldtime', { zones: [...typed, ...existing.filter((z) => !typed.includes(z))] });
@@ -669,7 +672,7 @@ const popcorn: Parser = (input) => {
     sub: apiKey ? 'In Popcorn: where it streams, cast, seasons' : 'Popcorn needs a TMDB key (Settings → Connections)',
     run: async () => {
       if (!apiKey) return void openCard('popcorn', {});
-      const hit = (await searchTitles(apiKey, q).catch(() => []))[0];
+      const hit = (await online(searchTitles(apiKey, q)))?.[0];
       openCard('popcorn', hit ? { viewing: hit } : {});
     },
   };
@@ -700,11 +703,16 @@ const sports: Parser = (input) => {
       const card = useRootStore.getState().cards.find((c) => c.type === 'sports');
       const current = (card?.data as { league?: string } | undefined)?.league;
       const order = [...LEAGUES].sort((a, b) => Number(b.key === current) - Number(a.key === current));
+      let failed: unknown = null;
       for (const league of order) {
-        const teams = await fetchTeams(league).catch(() => []);
+        const teams = await fetchTeams(league).catch((e: unknown) => {
+          failed ??= e;
+          return [];
+        });
         const team = teams.find((t) => t.name.toLowerCase().includes(q) || t.short.toLowerCase() === q);
         if (team) return void openCard('sports', { league: league.key, team, games: undefined, checkedAt: undefined });
       }
+      toast(failed ? lookupFailed(failed) : `Couldn’t find a team called ${typed}`);
     },
   };
 };

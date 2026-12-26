@@ -34,6 +34,7 @@ import { calendarAnswer, refreshCalendarCache } from '@/root/widgets/calendar/up
 import { todoLists, withNewTask } from '@/root/widgets/TodoWidget';
 import { cityFor, describeOffset, offsetMinutes, partsIn, placesNamed } from '@/root/widgets/WorldTimeWidget';
 import { GAP } from '@/utils/gap';
+import { neverGotOnline } from '@/utils/offline';
 
 /**
  * What Leaf Assistant says back. Every word is a fixed template filled in from a card's own data - the
@@ -59,13 +60,15 @@ export interface Act {
 }
 
 /** What an act found out, to put in place of the question's reply. */
-interface ActResult {
+export interface ActResult {
   say: string;
   lines?: string[];
   /** What to offer next - "Keep it as a Weather card". */
   then?: Act;
   /** More to offer beside it (a second place to open). */
   more?: Act[];
+  /** It couldn't get online: `then` tries again, and the sheet does that by itself once there's a connection. */
+  offline?: boolean;
 }
 
 export interface Reply {
@@ -279,8 +282,10 @@ async function runLookup(type: WidgetType, lookup: Lookup): Promise<ActResult> {
       // The answer was one-time: it can be read further, put on Root as a real card (set up the same way), or opened where it came from.
       ...followUps(type, found),
     };
-  } catch {
-    return { say: 'I couldn’t look that up - are you online?' };
+  } catch (e) {
+    const again: Act = { label: 'Try again', doneSay: '', auto: false, closes: false, shows: true, run: () => runLookup(type, lookup) };
+    if (neverGotOnline(e)) return { say: 'I couldn’t get online.', then: again, offline: true };
+    return { say: `I couldn’t look up ${lookup.name}.`, lines: ['The service I asked didn’t answer properly.'], then: again };
   }
 }
 

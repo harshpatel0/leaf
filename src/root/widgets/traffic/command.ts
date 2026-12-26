@@ -16,7 +16,9 @@ import type { Command } from '@/root/commands';
 import { cardName } from '@/root/registry';
 import { trafficSummary } from '@/root/widgets/TrafficWidget';
 import { CLEARED, trafficTitle, type TrafficData } from '@/root/widgets/traffic/model';
+import { toast } from '@/ui/toast';
 import { GAP } from '@/utils/gap';
+import { online } from '@/utils/offline';
 
 const trafficCards = () => useRootStore.getState().cards.filter((c) => c.type === 'traffic');
 
@@ -99,8 +101,10 @@ export function trafficCommand(input: string): Command | null {
     title: from ? `Drive from ${from} to ${to}` : `Drive to ${to}`,
     sub: leaving ? 'Adds a Traffic card with the best time to leave' : 'Adds a Traffic card: live traffic, best time to leave',
     run: async () => {
-      const [dest, start] = await Promise.all([lookUp(to), from ? lookUp(from) : Promise.resolve(null)]);
-      if (!dest || (from && !start)) return;
+      const found = await online(Promise.all([lookUp(to), from ? lookUp(from) : Promise.resolve(null)]));
+      if (!found) return;
+      const [dest, start] = found;
+      if (!dest || (from && !start)) return toast(`Couldn’t find ${dest ? from : to}`);
       const id = useRootStore.getState().addCard('traffic', { ...shared(), ...CLEARED, to: dest, from: start });
       focus(id);
     },

@@ -24,6 +24,7 @@ import { keyFor, origin, pickedWay, sourceOf, spotAt, trafficKeys, waysOf, type 
 import { trafficSummary } from '@/root/widgets/TrafficWidget';
 import { fetchForecast, searchPlaces, type Forecast, type Place } from '@/root/widgets/weather/api';
 import { GAP } from '@/utils/gap';
+import { neverGotOnline } from '@/utils/offline';
 
 /**
  * One-time answers without adding a card. For the kinds of card that ask the web (weather, traffic, trains,
@@ -149,15 +150,21 @@ export function webLookup(query: string, article: boolean): Lookup {
     name: `“${query}”`,
     run: async () => {
       // "Search the web for…" goes to the real search engine when there's a key; DuckDuckGo's instant answer is the fallback.
-      const order = article ? [fromWikipedia, fromDuckDuckGo, fromWeb] : webSearchKey() ? [fromWeb, fromDuckDuckGo] : [fromDuckDuckGo];
+      const order = article ? [fromWikipedia, fromDuckDuckGo, ...(webSearchKey() ? [fromWeb] : [])] : webSearchKey() ? [fromWeb, fromDuckDuckGo] : [fromDuckDuckGo];
+      let failed: unknown = null;
+      let answered = false;
       for (const source of order) {
         try {
           const found = await source();
           if (found) return found;
-        } catch {
+          answered = true;
+        } catch (e) {
           // That source didn't answer: the next may.
+          if (!neverGotOnline(failed)) failed = e;
         }
       }
+      // Not being able to ask isn't the same as finding nothing.
+      if (failed && (!answered || neverGotOnline(failed))) throw failed;
       return { say: `Couldn’t find “${query}”.`, lines: [webSearchKey() ? 'Wikipedia, DuckDuckGo and the web search had nothing - the full search is a tap away.' : 'Neither Wikipedia nor DuckDuckGo had anything - the full search is a tap away.'], keep: null, opens: [search] };
     },
   };
@@ -249,8 +256,13 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
             if (!hit) return null;
             symbols = [hit.symbol];
           }
-          const quotes = (await Promise.all(symbols.map((s) => fetchQuote(s).catch(() => null)))).filter((q): q is NonNullable<typeof q> => !!q);
-          if (quotes.length === 0) return null;
+          const asked = await Promise.allSettled(symbols.map((s) => fetchQuote(s)));
+          const quotes = asked.flatMap((q) => (q.status === 'fulfilled' ? [q.value] : []));
+          if (quotes.length === 0) {
+            const offline = asked.find((q) => q.status === 'rejected' && neverGotOnline(q.reason));
+            if (offline?.status === 'rejected') throw offline.reason;
+            return null;
+          }
           const lines = quotes.map((q) => {
             const { percent } = changeOf(q);
             return `${q.name !== q.symbol ? `${q.name} ` : ''}${q.symbol} ${formatPrice(q.price, q.currency)} ${percent >= 0 ? '+' : ''}${percent.toFixed(1)}%`;

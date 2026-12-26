@@ -40,6 +40,8 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'Search when adding a card.' },
       { kind: 'new', text: 'App cards: uninstall an app from where you trust it. Its cards go with it.' },
       { kind: 'improved', text: 'Converter: many more currencies to choose from, with the popular ones first.' },
+      { kind: 'fixed', text: 'Leaf Assistant: a question asked while you’re offline answers itself once you’re back online, or tap Try again.' },
+      { kind: 'fixed', text: 'Searching your apps for something that isn’t one: Enter now asks Leaf.' },
       { kind: 'fixed', text: 'Replying to a message keeps the keyboard up, so you can send another straight away.' },
       { kind: 'fixed', text: 'The backgrounds that come with Leaf load again.' },
       { kind: 'fixed', text: 'Cards on Root no longer get squashed.' },

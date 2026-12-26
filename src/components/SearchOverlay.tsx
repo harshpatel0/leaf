@@ -53,6 +53,13 @@ export function SearchOverlay({ visible, onClose }: SearchOverlayProps) {
   );
 }
 
+/** Close search and put what was typed to Leaf Assistant. */
+function askLeaf(query: string, close: () => void) {
+  haptics.step();
+  close();
+  useAssistantSheet.getState().show(query);
+}
+
 type WidgetResult = { kind: 'card'; card: RootCard } | { kind: 'add'; type: WidgetType };
 
 function SearchScreen({ onClose }: { onClose: () => void }) {
@@ -66,14 +73,23 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
   // Worked out just behind the typing, so letters land at once however long the answer takes.
   const settled = useDeferredValue(query);
   const command = useMemo(() => (mode === 'widgets' ? parseCommand(settled) : null), [mode, settled]);
+  // What's typed that no app matches: Enter then asks Leaf, the first thing offered for it.
+  const noMatch = useRef<string | null>(null);
+  const setNoMatch = useCallback((text: string | null) => {
+    noMatch.current = text;
+  }, []);
   const runCommand = useCallback(() => {
+    if (mode === 'apps' && assistantOn && noMatch.current && query.trim().startsWith(noMatch.current)) {
+      askLeaf(query.trim(), onClose);
+      return;
+    }
     // Enter can beat the deferred answer: run what's typed now, not what was typed a moment ago.
     const latest = settled === query ? command : mode === 'widgets' ? parseCommand(query) : null;
     if (!latest) return;
     haptics.success();
     void latest.run();
     onClose();
-  }, [command, onClose, settled, query, mode]);
+  }, [command, onClose, settled, query, mode, assistantOn]);
 
   // Focus once the sheet is on screen, so the keyboard reliably pops up.
   useEffect(() => {
@@ -87,7 +103,7 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
       {mode === 'widgets' ? (
         <WidgetResults query={command ? '' : settled} hideEmpty={!!command} onDone={onClose} />
       ) : (
-        <AppResults query={settled} onDone={onClose} />
+        <AppResults query={settled} onDone={onClose} onNoMatch={setNoMatch} />
       )}
       {command ? (
         <Appear>
@@ -111,11 +127,7 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
           // Leaf Assistant, with what's typed so far - on Root's search and on Tiles' / the drawer's app search alike.
           <Pressable
             hitSlop={12}
-            onPress={() => {
-              haptics.step();
-              onClose();
-              useAssistantSheet.getState().show(query);
-            }}
+            onPress={() => askLeaf(query, onClose)}
           >
             <Sparkles size={18} color={colors.accent} />
           </Pressable>
@@ -127,7 +139,7 @@ function SearchScreen({ onClose }: { onClose: () => void }) {
 
 type AppResult = { kind: 'app'; app: InstalledApp } | { kind: 'shortcut'; shortcut: NativeShortcut; appLabel: string };
 
-function AppResults({ query, onDone }: { query: string; onDone: () => void }) {
+function AppResults({ query, onDone, onNoMatch }: { query: string; onDone: () => void; onNoMatch: (text: string | null) => void }) {
   const visibleApps = useVisibleApps();
   const allApps = useInstalledAppsStore((state) => state.apps);
   const searchHiddenApps = useUiStore((state) => state.searchHiddenApps);
@@ -175,8 +187,14 @@ function AppResults({ query, onDone }: { query: string; onDone: () => void }) {
     return [...appHits, ...shortcutHits];
   }, [appIndex, shortcutIndex, query]);
 
-  if (query.trim() && results.length === 0) {
-    return <NoMatch query={query.trim()} onDone={onDone} />;
+  const none = query.trim() && results.length === 0 ? query.trim() : null;
+  useEffect(() => {
+    onNoMatch(none);
+    return () => onNoMatch(null);
+  }, [none, onNoMatch]);
+
+  if (none) {
+    return <NoMatch query={none} onDone={onDone} />;
   }
 
   return (
@@ -223,11 +241,7 @@ function NoMatch({ query, onDone }: { query: string; onDone: () => void }) {
     <View>
       <Text style={[styles.empty, { color: colors.textFaint, fontFamily: fonts.regular }]}>Nothing matches “{query}”</Text>
       {assistantOn
-        ? row(Sparkles, 'Ask Leaf', `Ask Leaf Assistant about “${query}”`, () => {
-            haptics.step();
-            onDone();
-            useAssistantSheet.getState().show(query);
-          })
+        ? row(Sparkles, 'Ask Leaf', `Ask Leaf Assistant about “${query}”`, () => askLeaf(query, onDone))
         : null}
       {row(Download, 'Find it on the Play Store', `Search for “${query}” to download`, () => {
         haptics.step();

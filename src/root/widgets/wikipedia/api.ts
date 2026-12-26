@@ -107,8 +107,11 @@ export async function findArticle(lang: string, query: string): Promise<WikiSumm
   const candidates = pages
     .filter((p) => !/^(?:lists?|index|outline|timeline|glossary|history|geography|demographics)\b/i.test(p.title) && !/\b(?:cases?|disambiguation)\b/i.test(p.title))
     .slice(0, 4);
-  const summaries = (await Promise.all(candidates.map((p) => fetchSummary(lang, p.title).catch(() => null)))).filter(
-    (s): s is WikiSummary => !!s && !!s.extract && !/^this is (?:a|an) (?:\w+ )?list\b/i.test(s.extract),
+  const asked = await Promise.allSettled(candidates.map((p) => fetchSummary(lang, p.title)));
+  // One that won't load is passed over; when none do, that's the answer.
+  if (asked.length && asked.every((s) => s.status === 'rejected')) throw asked[0].reason;
+  const summaries = asked.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : [])).filter(
+    (s) => !!s.extract && !/^this is (?:a|an) (?:\w+ )?list\b/i.test(s.extract),
   );
   const words = keyWords(query);
   const fits = summaries.filter((s) => words.every((w) => firstSentence(s.extract).toLowerCase().includes(w)));

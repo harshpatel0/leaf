@@ -1,9 +1,9 @@
 import { CornerDownLeft, Mic, Sparkles, Square } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useCalendarCache } from '@/root/widgets/calendar/upcoming';
-import { ask, type Act, type Reply } from '@/assistant/answer';
+import { ask, type Act, type ActResult, type Reply } from '@/assistant/answer';
 import { pickSuggestions } from '@/assistant/suggestions';
 import { naasActive, useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { runAsAssistant } from '@/data/requestLog';
@@ -54,6 +54,10 @@ export function AssistantSheet() {
 /** How long after the last keystroke the answer updates. The assistant is quick, so this is only to skip mid-word flicker. */
 const LIVE_DELAY_MS = 160;
 
+/** A lookup that couldn't get online is tried again this often, for this many tries (then only when you come back to Leaf). */
+const RETRY_MS = 4_000;
+const RETRIES = 45;
+
 function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void }) {
   const note = useAssistantNote();
   const colors = useColors();
@@ -64,7 +68,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
   const [asked, setAsked] = useState(seed.trim());
   // The answer read at the moment of submit (fresh from the cards), which stands in for the typing-time one.
   const [submitted, setSubmitted] = useState<{ q: string; reply: Reply | null } | null>(null);
-  const [done, setDone] = useState<{ q: string; say: string; lines?: string[]; then?: Act; more?: Act[] } | null>(null);
+  const [done, setDone] = useState<({ q: string } & ActResult) | null>(null);
   // An act whose answer arrives when it finishes (a temporary card) is working on this question.
   const [working, setWorking] = useState<string | null>(null);
   const [naas, setNaas] = useState<{ q: string; reply: Reply } | null>(null);
@@ -127,7 +131,7 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
       void Promise.resolve(act.run())
         .then((found) => {
           // Some acts report what they found (a temporary card read); the rest just say it's done.
-          setDone({ q: question, say: found?.say ?? act.doneSay, lines: found?.lines, then: found?.then, more: found?.more });
+          setDone({ q: question, say: found?.say ?? act.doneSay, lines: found?.lines, then: found?.then, more: found?.more, offline: found?.offline });
           if (spokenQuestion.current === question && useAssistantStore.getState().speakReplies) speak(spokenText(found?.say ?? act.doneSay, found?.lines));
           if (act.closes) onClose();
         })
@@ -136,6 +140,42 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
     },
     [onClose],
   );
+  // Couldn't get online: the answer turns up by itself once there's a connection, without asking again.
+  const waiting = finished?.offline && !busy ? finished : null;
+  useEffect(() => {
+    if (!waiting?.then) return;
+    const { q, then } = waiting;
+    let stopped = false;
+    let asking = false;
+    let tries = 0;
+    const again = () => {
+      if (asking || AppState.currentState !== 'active') return;
+      asking = true;
+      void Promise.resolve(then.run())
+        .then((found) => {
+          if (stopped || !found || found.offline) return;
+          haptics.success();
+          setDone({ q, ...found });
+          if (spokenQuestion.current === q && useAssistantStore.getState().speakReplies) speak(spokenText(found.say, found.lines));
+        })
+        .catch(() => {})
+        .finally(() => {
+          asking = false;
+        });
+    };
+    const timer = setInterval(() => {
+      if (++tries > RETRIES) clearInterval(timer);
+      else again();
+    }, RETRY_MS);
+    // Back from Settings, or the notification shade closed: where a connection gets switched on.
+    const back = [AppState.addEventListener('change', again), AppState.addEventListener('focus', again)];
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      back.forEach((s) => s.remove());
+    };
+  }, [waiting]);
+
   const perform = useCallback(
     (answer: Reply, question: string) => {
       if (answer.act) performAct(answer.act, question);
@@ -238,12 +278,12 @@ function AssistantBody({ seed, onClose }: { seed: string; onClose: () => void })
             </View>
             {busy
               ? null
-              : (finished ? (finished.lines ?? []) : reply.lines).map((line) => (
+              : (finished ? (finished.offline ? ['The answer will show here once you’re back online.'] : (finished.lines ?? [])) : reply.lines).map((line) => (
                   <Text key={line} style={[styles.line, { color: colors.textMuted, fontFamily: fonts.regular }]}>
                     {line}
                   </Text>
                 ))}
-            {reply.source && !(finished && reply.source.startsWith('Press go')) ? <Text style={[styles.source, { color: colors.textFaint, fontFamily: fonts.medium }]}>{reply.source}</Text> : null}
+            {reply.source && !((finished || busy) && reply.source.startsWith('Press go')) ? <Text style={[styles.source, { color: colors.textFaint, fontFamily: fonts.medium }]}>{reply.source}</Text> : null}
             <View style={styles.buttons}>
               {finished?.then ? (
                 <PressableSurface material="accent" radius={16} style={styles.jump} onPress={() => performAct(finished.then as Act, asked)}>
