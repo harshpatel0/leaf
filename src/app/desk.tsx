@@ -16,7 +16,8 @@ import { useOnReturn } from '@/hooks/useOnReturn';
 import { hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
 import { allowDeskFiles, askDeskDirect, askDeskNearby, cancelDeskPairing, checkDeskDirect, checkDeskNearby, pairDesk, setDeskCable, setDeskDirect, setDeskMay, setDeskNearby, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
 import { hasNotificationAccess } from '@/native/notifications';
-import { Clip } from '@/showcase/Clip';
+import { isDeskClip, type DeskClip } from '@/showcase/clips';
+import { ClipStage, DemoContext } from '@/showcase/DemoStage';
 import { Row } from '@/ui/Row';
 import { BlurOverlay, PressableSurface, Surface } from '@/ui/Surface';
 
@@ -69,7 +70,7 @@ export default function DeskScreen() {
   const [usedCode, setUsedCode] = useState<string | null>(null);
   const scanned = params.k && params.s && params.s !== usedCode ? { version: params.v, key: params.k, secret: params.s } : null;
   const focused = useIsFocused();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const faint = { fontFamily: fonts.regular, color: colors.textMuted };
 
   // The question about it is at the top, and this screen may have been open already.
@@ -115,11 +116,18 @@ export default function DeskScreen() {
   // Which way the last change of page went, so the new one slides in from that side.
   const [back, setBack] = useState(false);
   const shown = scanned ? undefined : computers.find(({ id }) => id === open);
+  /** The setting you last touched, in the recording at the top. */
+  const [asked, setAsked] = useState<DeskClip | null>(null);
   const goBack = () => {
     setBack(true);
     setOpen(null);
+    setAsked(null);
   };
   useBack(shown !== undefined, goBack);
+
+  // A question comes before the show.
+  const isAsking = !!scanned || pairing || computers.some(({ files, wantsWifi }) => files === 'asking' || wantsWifi);
+  const clip = asked ?? (shown ? 'deskCards' : 'desk');
 
   const nobody = !computers.some((computer) => computer.connected);
 
@@ -168,6 +176,12 @@ export default function DeskScreen() {
         </PressableSurface>
       </View>
 
+      <DemoContext.Provider value={isAsking || computers.length === 0 ? null : { demo: clip, show: (next) => isDeskClip(next) && setAsked(next) }}>
+      {isAsking ? null : (
+        <View style={styles.stage}>
+          <ClipStage clip={clip} height={Math.round(Math.min(height * 0.32, (width - 32) * 0.625))} playing={focused} />
+        </View>
+      )}
       <Animated.ScrollView key={shown?.id ?? 'all'} ref={list} entering={(back ? FadeInLeft : FadeInRight).duration(220)} contentContainerStyle={styles.content}>
         {/* What needs an answer is in a card of its own, over everything else. */}
         {scanned ? (
@@ -281,10 +295,7 @@ export default function DeskScreen() {
           <>
             {/* What it is, until there's a computer paired and you know. */}
             {computers.length === 0 && !scanned ? (
-              <>
-                <Clip id="desk" playing={focused} viewWidth={width} viewHeight={Math.round(width * 0.62)} />
-                <Text style={[styles.lead, { fontFamily: fonts.medium, color: colors.text }]}>Your cards, chats, photos and files, on your computer.</Text>
-              </>
+              <Text style={[styles.lead, { fontFamily: fonts.medium, color: colors.text }]}>Your cards, chats, photos and files, on your computer.</Text>
             ) : null}
             {computers.length > 0 ? <Row variant="header" label="Your computers" /> : null}
             {computers.map((computer) => (
@@ -297,6 +308,7 @@ export default function DeskScreen() {
                 onPress={() => {
                   setBack(false);
                   setOpen(computer.id);
+                  setAsked(null);
                 }}
               />
             ))}
@@ -309,6 +321,7 @@ export default function DeskScreen() {
                   variant="toggle"
                   icon={icon(Cable, cable && cableFailed)}
                   label="Cable"
+                  demo="deskPhone"
                   description={cable && cableFailed ? 'That didn’t start. Turn it off and on again' : 'Used first. Needs USB debugging, in Android’s developer options'}
                   value={cable}
                   onValueChange={setDeskCable}
@@ -345,6 +358,7 @@ export default function DeskScreen() {
                     variant="toggle"
                     icon={icon(RadioTower)}
                     label="WiFi Direct"
+                    demo="deskDirect"
                     description={directState === 'on' ? 'On now, for your computer. It closes by itself' : directState === 'opening' ? 'Joining your computer…' : 'Helps Bluetooth with photos, files and your screen. It uses more battery, so it’s only on while it’s needed'}
                     value={direct}
                     onValueChange={(yes) => void switchDirect(yes)}
@@ -370,6 +384,7 @@ export default function DeskScreen() {
                   variant="toggle"
                   icon={icon(ImageIcon)}
                   label="Offer screenshots"
+                  demo="deskScreenshot"
                   description="Take one, and LeafDesk offers to copy it, for ten minutes"
                   value={offerScreenshots}
                   onValueChange={useUiStore.getState().setOfferScreenshots}
@@ -379,6 +394,7 @@ export default function DeskScreen() {
           </>
         )}
       </Animated.ScrollView>
+      </DemoContext.Provider>
     </SafeAreaView>
   );
 }
@@ -387,21 +403,21 @@ const usesFiles = ({ may }: Pick<DeskComputer, 'may'>) => may.includes('photos')
 
 const fileWords = ({ may }: DeskComputer) => (may.includes('files') ? (may.includes('photos') ? 'photos and files' : 'files') : 'photos');
 
-const PERMISSIONS: { id: DeskPermission; Icon: LucideIcon; label: string; description: string }[] = [
-  { id: 'edit', Icon: Pencil, label: 'Change cards', description: 'Edit notes, tick tasks, start timers' },
-  { id: 'notifications', Icon: BellRing, label: 'Notifications', description: 'See, dismiss and reply to them' },
+const PERMISSIONS: { id: DeskPermission; Icon: LucideIcon; label: string; description: string; demo?: DeskClip }[] = [
+  { id: 'edit', Icon: Pencil, label: 'Change cards', description: 'Edit notes, tick tasks, start timers', demo: 'deskCards' },
+  { id: 'notifications', Icon: BellRing, label: 'Notifications', description: 'See, dismiss and reply to them', demo: 'deskMessages' },
   { id: 'clipboard', Icon: Clipboard, label: 'Share clipboard', description: 'What you copy goes both ways. From your phone, only while you’re in Leaf' },
   { id: 'keys', Icon: KeyRound, label: 'Keys for services', description: 'Popcorn, Traffic and others use your keys from Connections. They’re kept in the computer’s own password store' },
-  { id: 'photos', Icon: ImageIcon, label: 'Photos', description: 'See and copy them. Your phone asks you each time, unless you always allow it' },
-  { id: 'files', Icon: Folder, label: 'Files', description: 'Look through them, copy them and add more. Your phone asks for this too' },
+  { id: 'photos', Icon: ImageIcon, label: 'Photos', description: 'See and copy them. Your phone asks you each time, unless you always allow it', demo: 'deskPhotos' },
+  { id: 'files', Icon: Folder, label: 'Files', description: 'Look through them, copy them and add more. Your phone asks for this too', demo: 'deskFiles' },
   { id: 'organise', Icon: FolderPen, label: 'Change files', description: 'Rename, move, copy and delete them, and make folders. Deleted photos go to your phone’s bin, where it has one. Other files can’t be brought back' },
 ];
 
 function Permissions({ may, onChange }: { may: DeskPermission[]; onChange: (may: DeskPermission[]) => void }) {
   const colors = useColors();
   // Nothing to change without either.
-  return PERMISSIONS.filter(({ id }) => id !== 'organise' || usesFiles({ may })).map(({ id, Icon, label, description }) => (
-    <Row key={id} variant="toggle" icon={<Icon size={18} color={colors.textMuted} />} label={label} description={description} value={may.includes(id)} onValueChange={(on) => onChange(on ? [...may, id] : may.filter((p) => p !== id))} />
+  return PERMISSIONS.filter(({ id }) => id !== 'organise' || usesFiles({ may })).map(({ id, Icon, label, description, demo }) => (
+    <Row key={id} variant="toggle" icon={<Icon size={18} color={colors.textMuted} />} label={label} description={description} demo={demo} value={may.includes(id)} onValueChange={(on) => onChange(on ? [...may, id] : may.filter((p) => p !== id))} />
   ));
 }
 
@@ -412,6 +428,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 34, marginLeft: 4 },
   beside: { marginLeft: 14 },
   close: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  stage: { marginTop: 8 },
   content: { paddingBottom: BOTTOM_BAR_SPACE },
   lead: { fontSize: 18, lineHeight: 24, paddingHorizontal: 20, paddingVertical: 12 },
   note: { fontSize: 13, lineHeight: 18, paddingHorizontal: 20, paddingVertical: 8 },

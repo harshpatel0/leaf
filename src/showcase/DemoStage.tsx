@@ -4,13 +4,15 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
+import { Clip } from '@/showcase/Clip';
+import type { DeskClip } from '@/showcase/clips';
 import { Camera, ShotContext, WHOLE, type Shot } from '@/showcase/Camera';
 import { DEMOS, type DemoId } from '@/showcase/demos';
 import { PHONE, useYourLook } from '@/showcase/look';
 import { MiniPhone } from '@/showcase/MiniPhone';
 
 /** Which demo a settings page is showing, and how a row asks for its own. Null where there's no small phone (the search). */
-export const DemoContext = createContext<{ demo: DemoId | null; show: (demo: DemoId) => void } | null>(null);
+export const DemoContext = createContext<{ demo: DemoId | DeskClip | null; show: (demo: DemoId | DeskClip) => void } | null>(null);
 export const useDemo = () => useContext(DemoContext);
 
 /** A small phone in your own look, acting out a setting, with the camera on the part it's about. */
@@ -34,6 +36,22 @@ export function DemoStage({ demo, height, whole, edge = 'round', playing = true,
             </Animated.View>
           </MiniPhone>
         </Camera>
+      ) : null}
+    </View>
+  );
+}
+
+/** The same place on LeafDesk's page: a recording of it on a computer. */
+export function ClipStage({ clip, height, playing }: { clip: DeskClip; height: number; playing: boolean }) {
+  const colors = useColors();
+  const active = useAppActive();
+  const [width, setWidth] = useState(0);
+  return (
+    <View style={[{ height }, styles.panel, { backgroundColor: colors.tile }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width > 0 ? (
+        <Animated.View key={clip} entering={FadeIn.duration(260)} exiting={FadeOut.duration(180)} style={StyleSheet.absoluteFill}>
+          <Clip id={clip} playing={active && playing} viewWidth={width} viewHeight={height} fill />
+        </Animated.View>
       ) : null}
     </View>
   );

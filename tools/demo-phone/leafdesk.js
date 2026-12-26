@@ -3,7 +3,8 @@
  *
  *   node tools/demo-phone/leafdesk.js <web export of desktop/> <folder of photos> <wallpaper.jpg> <output folder> [clip…]
  *
- * `leafdesk` is the one in the phone's tour (assets/showcase/desk). The rest are LeafDesk's own (desktop/ui/tour/clips).
+ * `leafdesk` is the one in the phone's tour (assets/showcase/desk), and those named `desk…` are for Leaf's own settings, beside it.
+ * The rest are LeafDesk's own (desktop/ui/tour/clips); the settings have smaller copies of some (1280 across).
  *
  * The folder also has `faces/`: `mia.jpg`, `messages.png` and `mail.png`, for the notifications.
  *
@@ -35,6 +36,9 @@ const files = fs.readdirSync(photoFolder).filter((f) => f.endsWith('.jpg')).sort
 const photos = { wallpaper: base64(wallpaper) };
 for (let i = 0; i < 30; i++) photos[`p${i}`] = base64(path.join(photoFolder, files[(i * 7) % files.length]));
 for (const face of fs.readdirSync(path.join(photoFolder, 'faces'))) photos[path.parse(face).name] = base64(path.join(photoFolder, 'faces', face));
+
+// For the clip of one being offered.
+photos.shot = base64(path.join(__dirname, '../../assets/showcase/tiles.jpg'));
 
 /** Runs in the page: a phone someone lives with. */
 function pose() {
@@ -155,9 +159,10 @@ async function film(page, name, act) {
   if (name === 'leafdesk') execFileSync('ffmpeg', [...all, '-vf', 'scale=1600:-2:flags=lanczos', '-crf', '25', ...encode]);
   else {
     // Ends on the picture it starts with, so it loops without a jump.
+    const [wide, crf] = name.startsWith('desk') ? [1280, '30'] : [1920, '29'];
     const first = ['-loop', '1', '-framerate', String(FPS), '-t', String(FADE), '-i', path.join(frames, '00000.jpg')];
-    execFileSync('ffmpeg', [...all, ...first, '-filter_complex', `[0][1]xfade=duration=${FADE}:offset=${(length - FADE).toFixed(3)},scale=1920:-2:flags=lanczos`, '-crf', '29', ...encode]);
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(frames, '00000.jpg'), '-vf', 'scale=1920:-2:flags=lanczos', '-q:v', '4', path.join(out, `${name}.jpg`)]);
+    execFileSync('ffmpeg', [...all, ...first, '-filter_complex', `[0][1]xfade=duration=${FADE}:offset=${(length - FADE).toFixed(3)},scale=${wide}:-2:flags=lanczos`, '-crf', crf, ...encode]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(frames, '00000.jpg'), '-vf', `scale=${wide}:-2:flags=lanczos`, '-q:v', '4', path.join(out, `${name}.jpg`)]);
   }
   fs.rmSync(frames, { recursive: true });
   console.log(`${name}: ${time()}s, ${Math.round(fs.statSync(path.join(out, `${name}.mp4`)).size / 1024)} KB`);
@@ -320,6 +325,53 @@ const CLIPS = {
     await f.wait(0.9);
     phone.end();
   },
+  deskDirect: async (f, page) => {
+    await f.wait(0.6);
+    await f.to(page.getByText('Photos', { exact: true }).first(), 0.8);
+    await f.click();
+    f.note('opening');
+    await f.wait(2.4);
+    f.note('on');
+    await f.wait(1.2);
+    await f.to(page.getByText('Home', { exact: true }).first(), 0.7);
+    await f.click();
+    f.note('closing');
+    await f.wait(2.2);
+  },
+  deskFiles: async (f, page) => {
+    await f.wait(0.5);
+    await f.to(page.getByText('Files', { exact: true }).first(), 0.7);
+    await f.click();
+    f.note('files');
+    await f.wait(0.6);
+    await f.to(page.getByText('Downloads', { exact: true }).first(), 0.7);
+    await f.click();
+    f.note('folder');
+    await f.wait(0.6);
+    await f.to(page.getByText('Ferry tickets.pdf', { exact: true }).first(), 0.7);
+    await f.click();
+    await f.wait(0.3);
+    await f.press('Control+c');
+    f.note('copied');
+    await f.wait(2.6);
+  },
+  deskScreenshot: async (f, page) => {
+    await f.wait(0.8);
+    await page.evaluate(() => globalThis.samplePhone.glance([
+      { id: 'desk:shot', source: 'desk', title: 'New screenshot', text: 'Ready to copy', card: null, photo: 'shot' },
+      { id: 'sms:1', source: 'codes', title: '482 913', code: '482 913', text: 'MyBank', card: null },
+    ]));
+    await f.wait(1.2);
+    f.note('offered');
+    await f.to(page.getByText('New screenshot'), 0.8);
+    await f.click();
+    f.note('opened');
+    await f.wait(1.4);
+    await f.to(page.getByLabel('Copy the picture').first(), 0.6);
+    await f.click();
+    f.note('copied');
+    await f.wait(2);
+  },
   assistant: async (f, page) => {
     await f.wait(0.6);
     await f.press('Control+k');
@@ -354,6 +406,10 @@ server.listen(0, '127.0.0.1', async () => {
       await page.evaluate(() => (document.getElementById('pointer').style.opacity = 0));
       await page.screenshot({ path: path.join(out, 'leafdesk.png') });
       await page.evaluate(() => (document.getElementById('pointer').style.opacity = 1));
+    }
+    if (name === 'deskDirect') {
+      await page.evaluate(() => globalThis.samplePhone.wifi(false));
+      await settle(page);
     }
     await film(page, name, (f) => act(f, page));
     await page.close();

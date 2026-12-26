@@ -5,6 +5,7 @@ import { useSettingsSearchQuery } from '@/context/SettingsSearchContext';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useDemo } from '@/showcase/DemoStage';
+import type { DeskClip } from '@/showcase/clips';
 import type { DemoId } from '@/showcase/demos';
 import { haptics } from '@/utils/haptics';
 
@@ -14,8 +15,8 @@ interface BaseRowProps {
   icon?: React.ReactNode;
   /** Extra words the settings search matches on (not shown). */
   keywords?: string;
-  /** What the small phone at the top of the page can act out for this row: changing the setting plays it, and so does its play button. */
-  demo?: DemoId;
+  /** What the small phone (or the recording, on LeafDesk's page) at the top can show for this row: changing the setting plays it, and so does its play button. */
+  demo?: DemoId | DeskClip;
 }
 
 interface NavRowProps extends BaseRowProps {

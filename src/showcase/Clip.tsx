@@ -16,7 +16,7 @@ const SIDE = 14;
  * A recording of Leaf or LeafDesk, looping without sound in its frame, with the camera moving in on what's happening. Only
  * plays while `playing`; with motion turned down in Android it's a still picture.
  */
-export function Clip({ id, playing, viewWidth, viewHeight }: { id: ClipId; playing: boolean; viewWidth: number; viewHeight: number }) {
+export function Clip({ id, playing, viewWidth, viewHeight, fill = false }: { id: ClipId; playing: boolean; viewWidth: number; viewHeight: number; /** To the edges of what it's in, which has a frame already. */ fill?: boolean }) {
   const clip = CLIPS[id];
   const calm = useReducedMotion();
   const [started, setStarted] = useState(false);
@@ -47,9 +47,9 @@ export function Clip({ id, playing, viewWidth, viewHeight }: { id: ClipId; playi
   }, [playing, calm, player]);
 
   const phone = clip.frame === 'phone';
-  const room = viewWidth - SIDE * 2;
+  const room = fill ? viewWidth : viewWidth - SIDE * 2;
   // As big as fits, leaving some air around it.
-  const height = phone ? Math.min(viewHeight - 16, (room - 24) / clip.ratio) : Math.min(viewHeight - 16, room / clip.ratio);
+  const height = fill ? viewWidth / clip.ratio : phone ? Math.min(viewHeight - 16, (room - 24) / clip.ratio) : Math.min(viewHeight - 16, room / clip.ratio);
   const width = height * clip.ratio;
   const to: Shot = started ? clip.shots[now] : WHOLE;
   // A phone only comes as close as its whole width allows, so nothing at the sides is lost.
@@ -83,7 +83,7 @@ export function Clip({ id, playing, viewWidth, viewHeight }: { id: ClipId; playi
             {film}
           </PhoneFrame>
         ) : (
-          <View style={styles.window}>{film}</View>
+          <View style={fill ? styles.fill : styles.window}>{film}</View>
         )}
       </Camera>
     </View>
@@ -91,5 +91,6 @@ export function Clip({ id, playing, viewWidth, viewHeight }: { id: ClipId; playi
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   window: { flex: 1, borderRadius: 10, overflow: 'hidden', backgroundColor: '#000', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255, 255, 255, 0.25)' },
 });

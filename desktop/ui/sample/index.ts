@@ -434,6 +434,11 @@ const samplePhone = {
     heard({ event: 'connected', phone: PHONE.id, name: PHONE.name });
     void sayAll();
   },
+  /** What's in At a Glance now. */
+  glance: (list: typeof GLANCE) => {
+    glance = list;
+    sayCards([]);
+  },
   /** Moves over to WiFi, or from it to Bluetooth. */
   wifi: (on: boolean) => {
     fast = on;

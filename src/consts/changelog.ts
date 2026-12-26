@@ -29,7 +29,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'LeafDesk in At a Glance: which computer is connected, files on their way, text you copied on it, and what it last did. Switch it off in Settings → At a Glance.' },
       { kind: 'new', text: 'LeafDesk: a tour of its own when you first open it, and again from LeafDesk settings.' },
       { kind: 'new', text: 'Credits for the icons, photos, fonts and services Leaf uses, at the end of the tour and in Settings → About Leaf.' },
-      { kind: 'improved', text: 'LeafDesk and Digital Wellbeing have their own places in Settings, and each computer you pair has its own page.' },
+      { kind: 'improved', text: 'LeafDesk and Digital Wellbeing have their own places in Settings, and each computer you pair has its own page. LeafDesk’s settings play recordings of what they do.' },
       { kind: 'improved', text: 'Digital Wellbeing: a calmer screen when an app is paused, over your own background.' },
       { kind: 'new', text: 'LeafDesk: notifications on your computer show who they’re from, with their buttons and replies.' },
       { kind: 'new', text: 'LeafDesk: Leaf on your computer. Use your cards and pinned cards, see At a Glance, and answer notifications there. It’s off until you pair a computer in Settings → LeafDesk.' },

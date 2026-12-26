@@ -122,6 +122,7 @@ import { isLockAccessEnabled, openAccessibilitySettings, restartApp } from "@/na
 import { hasNotificationAccess, setDemoMode, setSmsCodes } from "@/native/notifications";
 import { hasUsageAccess } from "@/native/usageStats";
 import { DemoContext, DemoStage } from "@/showcase/DemoStage";
+import { isDeskClip } from "@/showcase/clips";
 import type { DemoId } from "@/showcase/demos";
 import { OptionSheet, type SheetOption } from "@/ui/OptionSheet";
 import { Row } from "@/ui/Row";
@@ -689,7 +690,7 @@ export default function SettingsScreen() {
       </View>
 
       <SettingsSearchContext.Provider value={settingsQuery}>
-      <DemoContext.Provider value={stage ? { demo: stage, show: setDemo } : null}>
+      <DemoContext.Provider value={stage ? { demo: stage, show: (next) => !isDeskClip(next) && setDemo(next) } : null}>
         {stage ? (
           <Animated.View key={page} entering={FadeIn.duration(260)} style={[styles.stage, sheet !== null && styles.aside]}>
             {/* A sheet has its own, so this one steps aside. */}
