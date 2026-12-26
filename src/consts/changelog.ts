@@ -21,7 +21,7 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
-    version: '2.1.0',
+    version: '2.0.0',
     date: '2026-12-26',
     changes: [
       { kind: 'new', text: 'A new welcome: see what Leaf does, try Leaf Assistant, add some cards, then make it yours with a small phone that shows each choice as you make it. Settings → About Leaf → Take the tour.' },
@@ -32,16 +32,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'improved', text: 'LeafDesk and Digital Wellbeing have their own places in Settings.' },
       { kind: 'improved', text: 'Digital Wellbeing: a calmer screen when an app is paused, over your own background.' },
       { kind: 'new', text: 'LeafDesk: notifications on your computer show who they’re from, with their buttons and replies.' },
-      { kind: 'fixed', text: 'Replying to a message keeps the keyboard up, so you can send another straight away.' },
-      { kind: 'fixed', text: 'The backgrounds that come with Leaf load again.' },
-      { kind: 'fixed', text: 'Cards on Root no longer get squashed.' },
-    ],
-  },
-  {
-    version: '2.0.0',
-    date: '2026-12-26',
-    changes: [
-      { kind: 'new', text: 'LeafDesk: Leaf on your computer. Use your cards and pinned cards, see At a Glance, and answer notifications there. It’s off until you pair a computer in Settings → Backup & advanced → LeafDesk.' },
+      { kind: 'new', text: 'LeafDesk: Leaf on your computer. Use your cards and pinned cards, see At a Glance, and answer notifications there. It’s off until you pair a computer in Settings → LeafDesk.' },
       { kind: 'new', text: 'LeafDesk: look through your phone’s photos, videos and files, copy them either way, and share what you copy. You choose what each computer may do.' },
       { kind: 'new', text: 'LeafDesk: see and use your phone’s screen, open its apps, or have a desktop beside it. This needs USB debugging.' },
       { kind: 'new', text: 'LeafDesk connects over WiFi or a USB cable, and by Bluetooth for small things. What Leaf sends it is encrypted.' },
@@ -49,6 +40,9 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'Search when adding a card.' },
       { kind: 'new', text: 'App cards: uninstall an app from where you trust it. Its cards go with it.' },
       { kind: 'improved', text: 'Converter: many more currencies to choose from, with the popular ones first.' },
+      { kind: 'fixed', text: 'Replying to a message keeps the keyboard up, so you can send another straight away.' },
+      { kind: 'fixed', text: 'The backgrounds that come with Leaf load again.' },
+      { kind: 'fixed', text: 'Cards on Root no longer get squashed.' },
     ],
   },
   {
