@@ -1,8 +1,8 @@
 //! WiFi Direct on Windows. The phone looks for this computer and asks to connect, and this lets it in without asking you. It's on the
 //! WiFi card's second line, the one wireless displays use, so this computer stays on its own WiFi.
 //!
-//! Until 27 December 2026 Windows made a network with a password instead, as for devices without WiFi Direct (`LegacySettings`). A Galaxy
-//! S21 FE never got onto it: Android only joins what says it's WiFi Direct. This way is the usual one, and much of what's known here
+//! Until 27 December 2026 Windows made a network with a password instead, as for devices without WiFi Direct (`LegacySettings`). A Samsung
+//! phone never got onto it: Android only joins what says it's WiFi Direct. This way is the usual one, and much of what's known here
 //! about how Windows goes about it comes from WinDrop (github.com/Skyblock127/WinDrop), which does the same.
 
 use std::{

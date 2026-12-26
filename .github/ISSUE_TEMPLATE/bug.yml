@@ -1,0 +1,23 @@
+name: Something's wrong
+description: A bug in Leaf, LeafDesk or Leaf Installer
+labels: [bug]
+body:
+  - type: dropdown
+    attributes:
+      label: Which app?
+      options: [Leaf, LeafDesk, Leaf Installer, Card kits]
+    validations: { required: true }
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps to see it help a lot. Please cover up anything private in screenshots.
+    validations: { required: true }
+  - type: input
+    attributes:
+      label: Versions
+      description: Leaf's version, your phone and its Android version, and your computer's system for LeafDesk
+    validations: { required: true }
+  - type: textarea
+    attributes:
+      label: Connection details
+      description: For LeafDesk connection trouble, LeafDesk settings → Copy connection details. Read it through before posting.

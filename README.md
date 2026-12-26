@@ -1,0 +1,64 @@
+# Leaf
+
+A calm home screen for Android, with your apps, cards and messages in one place. It comes with LeafDesk, which puts the same things on your computer.
+
+<p>
+  <img src="assets/showcase/tiles.jpg" width="32%" alt="Tiles: drawers of apps over a wallpaper">
+  <img src="assets/showcase/root.jpg" width="32%" alt="Root: cards for the weather, a to-do list and a timer">
+  <img src="assets/showcase/glance.jpg" width="32%" alt="At a Glance: a message on the home screen">
+</p>
+
+<img src="assets/showcase/desk.jpg" alt="LeafDesk on a computer: notifications, cards, photos and files from the phone">
+
+The phone, messages and photos in these pictures are made up.
+
+## What's here
+
+| | |
+|---|---|
+| **Leaf** | The launcher: drawers and pinned apps (Tiles), cards (Root), every app (Drawer), At a Glance, Digital Wellbeing, and Leaf Assistant, which runs on your phone |
+| **LeafDesk** (`desktop/`) | Leaf on Windows or Linux: cards, notifications, photos, files, the clipboard and your phone's screen |
+| **Leaf Installer** (`desktop/installer/`) | Puts Leaf on a phone from a computer |
+| **Card kits** (`tools/card-kits/`) | Make your own cards from a server or an Android app. Start with [the guide](docs/MAKING_CARDS.md) |
+
+They're in one repo because they share their code: LeafDesk draws Leaf's own cards, and both ends of the connection have to match.
+
+## Good to know
+
+- Leaf asks for a lot of permissions, such as notification access and all files. Each is for a feature you can leave off.
+- Cards ask outside services for things like the weather and share prices. Some of those aren't official and may stop working. Some need a key of your own, in Settings → Connections.
+- What Leaf and LeafDesk send each other is encrypted with the Noise protocol, but **nobody independent has reviewed it**.
+- LeafDesk is new. It's mostly used on Windows, less on Linux, and has never been built for macOS.
+- The TransTrack card shows trains and buses from a separate app that isn't public yet. Without it, the card has nothing to show.
+
+## Building Leaf
+
+You need [Bun](https://bun.sh), Node 20 or newer, JDK 17, and the Android SDK with platform 36, build tools 36.0.0, NDK 27.1.12297006 and CMake 3.22.1. Expo Go won't work, as Leaf has native code of its own.
+
+```bash
+bun install
+bunx expo prebuild -p android
+cd android
+./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+The APK is in `android/app/build/outputs/apk/release/`. It's signed with a debug key, so it can't be installed over a Leaf signed with another one.
+
+For LeafDesk, install Rust and [what Tauri needs](https://tauri.app/start/prerequisites/), then:
+
+```bash
+cd desktop
+bun run ui           # in a browser, with a made-up phone
+bun run app          # the real app
+bun run build:app    # an installer
+```
+
+[LEAF_INSTALLER.md](docs/LEAF_INSTALLER.md) covers Leaf Installer.
+
+## Finding your way around
+
+[docs/README.md](docs/README.md) lists the docs, and `CLAUDE.md` describes how the code is laid out. Leaf was written with a lot of help from Claude, and that file is for it, but it's useful to people too. [CONTRIBUTING.md](CONTRIBUTING.md) is for making changes.
+
+## Licence
+
+[GPL version 3](LICENSE), for the code. Photos, fonts, icons and a few other things have licences of their own, listed in [THIRD_PARTY.md](THIRD_PARTY.md).

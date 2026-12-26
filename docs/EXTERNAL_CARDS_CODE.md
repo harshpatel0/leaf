@@ -193,7 +193,7 @@ Answers are kept apart from cards because Leaf Assistant searches card data. `SA
 
 ## What must stay true
 
-Check a change against these. [Custom cards with LeafDesk](CUSTOM_CARDS_LEAFDESK.md#when-custom-cards-change) says what else to change for LeafDesk.
+Check a change against these. [LeafDesk needs changes too](#leafdesk-needs-changes-too) says what else to change for LeafDesk.
 
 1. Every answer goes through `format.ts`, and every request through `ask.ts`.
 2. Redirects are never followed, and plain `http` only goes to the home network or Tailscale.
@@ -220,6 +220,16 @@ Check a change against these. [Custom cards with LeafDesk](CUSTOM_CARDS_LEAFDESK
 **Add an icon:** its name in `iconList.ts`, the icon in `icons.ts`, and the list in the guide.
 
 **Change a limit:** `LIMITS` in `format.ts`, and the table in [Limits](EXTERNAL_CARDS.md#8-limits-and-safety). Raising one is safe. Lowering one can break cards.
+
+## LeafDesk needs changes too
+
+LeafDesk draws these cards with the same code ([how](LEAFDESK_PROTOCOL.md#cards-from-outside-leaf)). Nothing fails if one of these is missed:
+
+1. Something new on `CardServer` that a card needs to be drawn: `DeskSource` (`src/desk/format.ts`) and `sourceFor` (`src/desk/cards/external.ts`). Never a key or an app's certificate.
+2. A new kind of question: `Relayed` in `ask.ts`, `readQuestion` in `src/desk/features/cardSources.ts`, and `forPhone` in `desktop/shims/carry.ts`. Otherwise it's refused.
+3. Something new in a card's own data that a computer may change: `editable` in `external.ts`.
+4. A change to `carry.ts` or `pictureFile.ts` probably has to be made in `desktop/shims/` too.
+5. A new phone-only library used by `RemoteWidget`, `Parts` or `SettingFields`: a stand-in in `desktop/shims/`, listed in `desktop/metro.config.js`.
 
 ## Testing a change
 

@@ -1,6 +1,6 @@
 # How Leaf and LeafDesk talk
 
-What the code does today. The plan, and why things are this way, is in [LEAFDESK.md](LEAFDESK.md).
+What the code does today. Why things are this way is in [LEAFDESK_NOTES.md](LEAFDESK_NOTES.md).
 
 | Part | Where |
 | --- | --- |
@@ -345,4 +345,4 @@ bun run app            # the real app
 cargo run -p leafdesk-core --example desk -- <folder> [address:port]   # no window: a pairing link and raw messages
 ```
 
-Leaf's `bun run typecheck` doesn't cover `desktop/`. Testing on homeserver is in [WORKING_ON_LEAF.md](WORKING_ON_LEAF.md).
+Leaf's `bun run typecheck` doesn't cover `desktop/`.

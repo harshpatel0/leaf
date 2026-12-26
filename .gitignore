@@ -13,6 +13,7 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
@@ -31,7 +32,9 @@ yarn-error.*
 *.pem
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo
@@ -46,23 +49,21 @@ modules/*/android/.gradle/
 modules/*/android/.cxx/
 
 # Claude Code local state
-.claude/scheduled_tasks.lock
+.claude/
+CLAUDE.local.md
 
-# shared release builds (scripts/serve-builds.mjs)
+# the maintainer's own notes, kept beside the repo and never in it
+/private/
+
+# finished builds
 /builds/
-
-# build server runtime data (clone, APKs, token)
-build-server/data/
-builds/
-build-server/src/
+*.apk
+*.aab
 
 # Assistant model training
 tools/assistant-model/.venv/
 tools/assistant-model/out/
 tools/assistant-model/__pycache__/
-
-# build server secrets
-build-server/.env
 
 # Distillation teacher cache (downloaded model)
 tools/assistant-model/hf/

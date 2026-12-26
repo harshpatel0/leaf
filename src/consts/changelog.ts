@@ -1,9 +1,9 @@
 /**
  * What changed in each version of Leaf - shown in the app (Settings → What's new, and once after an
- * update) and on the builds page. Newest first. Every release adds its entry here before the version
+ * update). Newest first. Every release adds its entry here before the version
  * is bumped in app.json / package.json.
  *
- * Plain data with no imports, so the builds server can read it too.
+ * Plain data with no imports, so a build tool can read it too.
  */
 export type ChangeKind = 'new' | 'improved' | 'fixed' | 'removed';
 
