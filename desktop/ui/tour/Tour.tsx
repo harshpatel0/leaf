@@ -31,6 +31,7 @@ const CHAPTERS: Chapter[] = [
   { id: 'messages', film: 'messages', title: 'Reply without reaching', sub: 'Messages and codes come to you. Answer on the spot.' },
   { id: 'photos', film: 'photos', title: 'Photos and files, no cable', sub: 'Open one, copy it, paste it anywhere.' },
   { id: 'copying', live: 'copying', title: 'Copy here, paste there', sub: 'Text you copy on one is on the other.' },
+  { id: 'apps', film: 'apps', title: 'Phone apps, side by side', sub: 'Open as many as you like, each in its own window. Your phone stays free.' },
   { id: 'phone', film: 'phone', title: 'Your whole phone, in a window', sub: 'Phone view needs setting up once. LeafDesk shows you how.' },
   // A Mac has its own frame.
   { id: 'assistant', film: 'assistant', title: 'Just ask', sub: `${host.frame ? 'Ctrl+K' : '⌘K'} brings up Leaf Assistant.` },

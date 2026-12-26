@@ -8,7 +8,7 @@ Makes an emulator look lived in, and records the clips in `assets/showcase/` (li
 | `pose.py` | Fills Leaf's stores: drawers, cards, pins, a wallpaper, limits. `mmkv.py` reads and writes them |
 | `slow-build.sh` | Builds a Leaf that runs several times slower, because an emulator without a graphics card can't draw every frame. It puts the source back afterwards. Never hand this build to anyone |
 | `record.py` | Plays a script of touches (JSON, timed as in the finished clip), records it and speeds it back up |
-| `leafdesk.js` | The same for LeafDesk, in a browser with its sample data. Also films the clips in LeafDesk's own tour (`desktop/ui/tour/clips`) |
+| `leafdesk.js` | The same for LeafDesk, in a browser with its sample data. `apps` is several windows on a made-up computer, with what is in them drawn by the script. Also films the clips in LeafDesk's own tour (`desktop/ui/tour/clips`) |
 
 To redo a clip: slow build, install, pose, Demo mode on, then `record.py`. Save the video and its first frame as a `.jpg` in `assets/showcase/`, and set where the camera goes in `clips.ts`. Then install a normal build.
 

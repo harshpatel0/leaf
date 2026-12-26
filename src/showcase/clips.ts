@@ -83,6 +83,19 @@ export const CLIPS = {
       { at: 7.5, x: 0.5, y: 0.5, zoom: 1 },
     ],
   },
+  deskApps: {
+    ...WINDOW,
+    video: require('../../assets/showcase/deskApps.mp4'),
+    still: require('../../assets/showcase/deskApps.jpg'),
+    label: 'Three of the phone’s apps open on a computer, each in a window of its own',
+    shots: [
+      { at: 0, x: 0.5, y: 0.5, zoom: 1 },
+      { at: 0.9, x: 0.84, y: 0.5, zoom: 2.3 },
+      { at: 2.6, x: 0.5, y: 0.5, zoom: 1 },
+      { at: 8.1, x: 0.142, y: 0.55, zoom: 2.3 },
+      { at: 10, x: 0.5, y: 0.5, zoom: 1 },
+    ],
+  },
   // For LeafDesk's settings.
   deskCards: {
     ...WINDOW,

@@ -56,6 +56,18 @@ export const FILMS = {
       { at: 7.1, x: 0.5, y: 0.5, zoom: 1 },
     ],
   },
+  apps: {
+    video: require('./clips/apps.mp4'),
+    still: require('./clips/apps.jpg'),
+    label: 'Opening Messages, Photos and Spotify from the phone, each in a window of its own, and using them side by side',
+    shots: [
+      { at: 0, x: 0.5, y: 0.5, zoom: 1 },
+      { at: 0.9, x: 0.82, y: 0.6, zoom: 1.7 },
+      { at: 2.6, x: 0.5, y: 0.5, zoom: 1 },
+      { at: 8.1, x: 0.142, y: 0.66, zoom: 1.8 },
+      { at: 10, x: 0.5, y: 0.5, zoom: 1 },
+    ],
+  },
   assistant: {
     video: require('./clips/assistant.mp4'),
     still: require('./clips/assistant.jpg'),

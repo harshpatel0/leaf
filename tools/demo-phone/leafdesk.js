@@ -4,9 +4,10 @@
  *   node tools/demo-phone/leafdesk.js <web export of desktop/> <folder of photos> <wallpaper.jpg> <output folder> [clip…]
  *
  * `leafdesk` is the one in the phone's tour (assets/showcase/desk), and those named `desk…` are for Leaf's own settings, beside it.
- * The rest are LeafDesk's own (desktop/ui/tour/clips); the settings have smaller copies of some (1280 across).
+ * The rest are LeafDesk's own (desktop/ui/tour/clips); Leaf has smaller copies of some (1280 across, `deskApps` and so on).
  *
- * The folder also has `faces/`: `mia.jpg`, `messages.png` and `mail.png`, for the notifications.
+ * The folder also has `faces/`: `mia.jpg`, `messages.png` and `mail.png`, for the notifications, and `app-<name>.png` for the apps in
+ * `apps` (`APPS` below), from Delta Icon Pack.
  *
  * Needs playwright and ffmpeg. The page's clock is stepped a frame at a time, so a slow computer still gives a smooth clip.
  */
@@ -25,6 +26,7 @@ const START = new Date('2026-12-27T10:12:00');
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/ttf', '.png': 'image/png' };
 const server = http.createServer((ask, answer) => {
+  if (ask.url === '/computer') return answer.setHeader('content-type', 'text/html').end(COMPUTER);
   let file = path.join(root, path.normalize(decodeURIComponent(ask.url.split('?')[0])));
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, 'index.html');
   answer.setHeader('content-type', types[path.extname(file)] ?? 'application/octet-stream');
@@ -39,6 +41,24 @@ for (const face of fs.readdirSync(path.join(photoFolder, 'faces'))) photos[path.
 
 // For the clip of one being offered.
 photos.shot = base64(path.join(__dirname, '../../assets/showcase/tiles.jpg'));
+
+/** The computer LeafDesk's windows are on, in the clip of several: no system's in particular. */
+const COMPUTER = `<!doctype html><style>
+  body { margin: 0; height: 100vh; overflow: hidden; background: #234; font: 14px 'Inter', 'Noto Sans', sans-serif; color: #fff; user-select: none }
+  #wall { position: absolute; inset: 0; background-size: cover; background-position: center }
+  #bar { position: absolute; inset: auto 0 0 0; height: 46px; background: #0d1a24b8; backdrop-filter: blur(24px); display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-right: 20px; z-index: 50 }
+  #leaf { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center }
+  #leaf.on { background: #ffffff24 }
+  #leaf i { width: 9px; height: 9px; border-radius: 2.5px; background: #fff; box-shadow: 0 0 0 0 #fff }
+  #leaf span { display: grid; grid-template-columns: 9px 9px; gap: 3px }
+  #time { margin-left: 10px; text-align: right; font-size: 12.5px; line-height: 17px }
+  iframe { position: absolute; border: 0; border-radius: 12px; opacity: 0; box-shadow: 0 0 0 1px #ffffff26, 0 24px 70px #0009 }
+</style><div id="wall"></div><div id="bar"><div id="leaf"><span><i></i><i></i><i></i><i></i></span></div><div id="time">10:12<br>27/12/2026</div></div>
+<script>document.getElementById('wall').style.backgroundImage = 'url(data:image/jpeg;base64,' + samplePhotos.wallpaper + ')'</script>`;
+
+/** Those on the phone, for the small Leaf: name, and its icon's. */
+const APPS = ['Airbnb', 'Calendar', 'Camera', 'Chrome', 'Clock', 'Discord', 'Duolingo', 'Gmail', 'Instagram', 'Keep Notes', 'Maps', 'Messages', 'Netflix', 'Phone', 'Photos', 'Reddit', 'Slack', 'Spotify', 'Strava', 'Uber', 'WhatsApp', 'YouTube']
+  .map((name) => ({ app: `com.sample.${name.toLowerCase().split(' ')[0]}`, name, icon: `file:///app-${name.toLowerCase().split(' ')[0]}.png` }));
 
 /** Runs in the page: a phone someone lives with. */
 function pose() {
@@ -81,6 +101,50 @@ function drawPointer() {
 
 const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 
+/** Runs in an app's own window: what the phone would send of it. All made up, and laid out by how wide the window is. */
+function drawApp(name) {
+  const box = document.createElement('div');
+  box.id = 'app';
+  document.querySelector('canvas').parentElement.append(box);
+  const photo = (id) => `data:image/jpeg;base64,${globalThis.samplePhotos[id]}`;
+  const base = 'position:absolute;inset:0;overflow:hidden;container-type:inline-size;font-family:Roboto,"Noto Sans",sans-serif;box-sizing:border-box;';
+  if (name === 'Messages') {
+    box.style.cssText = `${base}background:#111418;color:#e3e6eb;display:flex;flex-direction:column`;
+    const said = (mine, text) => `<div class="b" style="align-self:${mine ? 'flex-end' : 'flex-start'};background:${mine ? '#a8c7fa' : '#282c33'};color:${mine ? '#0b2a57' : '#e3e6eb'}">${text}</div>`;
+    box.innerHTML = `<style>#app .b{max-width:76%;padding:10px 15px;border-radius:21px;font-size:15px;line-height:21px}</style>
+      <div style="display:flex;align-items:center;gap:12px;padding:14px 18px;font-size:18px"><img src="${photo('mia')}" style="width:38px;height:38px;border-radius:50%">Mia</div>
+      <div id="chat" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:7px;padding:0 14px 12px">
+        ${said(true, 'Home yet?')}${said(false, 'Just got in. That was a big one')}${said(false, 'Still on for Rotto?')}${said(true, 'Yep, 11 o’clock ferry')}${said(false, 'Look what I found from last time')}
+        <img src="${photo('p2')}" style="width:62%;aspect-ratio:4/3;object-fit:cover;border-radius:21px">${said(false, 'Shall I bring the esky?')}</div>
+      <div style="display:flex;align-items:center;gap:10px;padding:8px 14px 16px"><div id="write" style="flex:1;background:#282c33;border-radius:24px;padding:12px 18px;font-size:15px;line-height:20px;color:#a9afb8">Text message</div>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="#a8c7fa"><path d="M3 20.5v-6.8L12 12 3 10.3V3.5L22 12z"/></svg></div>`;
+  }
+  if (name === 'Photos') {
+    box.style.cssText = `${base}background:#101316;color:#e6e8ea`;
+    const grid = (from, count) => `<div class="g">${Array.from({ length: count }, (_, i) => `<img src="${photo(`p${from + i}`)}">`).join('')}</div>`;
+    box.innerHTML = `<style>#app .g{display:grid;gap:3px;grid-template-columns:repeat(3,1fr)}#app img{width:100%;aspect-ratio:1;object-fit:cover;display:block}#app h4{margin:0;padding:18px 16px 10px;font-weight:500;font-size:15px}
+      @container (min-width:470px){#app .g{grid-template-columns:repeat(4,1fr)}} @container (min-width:560px){#app .g{grid-template-columns:repeat(5,1fr)}}</style>
+      <h4>Today</h4>${grid(0, 6)}<h4>Yesterday</h4>${grid(6, 9)}<h4>Sunday</h4>${grid(15, 15)}`;
+  }
+  if (name === 'Spotify') {
+    box.style.cssText = `${base}background:linear-gradient(#2f6277,#11202a 72%);color:#fff;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:24px`;
+    const icon = (path, size, more = '') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#fff" ${more}><path d="${path}"/></svg>`;
+    box.innerHTML = `<img src="${photo('p5')}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;box-shadow:0 12px 40px #0007">
+      <div><div style="font-size:23px;font-weight:700">Harbour Lights</div><div style="opacity:.7;font-size:16px;margin-top:4px">The Jetty</div></div>
+      <div><div style="height:4px;border-radius:2px;background:#ffffff40"><div id="gone" style="height:100%;border-radius:2px;background:#fff"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;opacity:.7;margin-top:8px"><span id="now"></span><span>3:30</span></div></div>
+      <div style="display:flex;align-items:center;justify-content:center;gap:34px">${icon('M6 5h2.5v14H6zM19 5v14L9 12z', 30)}
+        <div id="play" style="width:62px;height:62px;border-radius:50%;background:#fff;display:grid;place-items:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="#11202a"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg></div>${icon('M15.5 5H18v14h-2.5zM5 5v14l10-7z', 30)}</div>`;
+    // Told how far it is, as time in a frame of the page runs faster than in the page itself.
+    globalThis.play = (seconds) => {
+      const at = 71 + seconds;
+      document.getElementById('gone').style.width = `${(at / 210) * 100}%`;
+      document.getElementById('now').textContent = `${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, '0')}`;
+    };
+    globalThis.play(0);
+  }
+}
+
 /** Fonts and pictures load in real time, the rest on the page's clock. */
 async function settle(page) {
   for (let i = 0; i < 20; i++) {
@@ -102,6 +166,56 @@ async function open(browser) {
   await page.evaluate(drawPointer);
   await settle(page);
   return page;
+}
+
+/** A computer with nothing open but LeafDesk's icon by the clock, and the windows that will be, unseen. */
+async function openComputer(browser) {
+  const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2 });
+  page.on('pageerror', (e) => console.log('page error:', String(e).slice(0, 300)));
+  await page.addInitScript((all) => void (globalThis.samplePhotos = all), photos);
+  await page.addInitScript(() => localStorage.setItem('leafdesk', JSON.stringify({ state: { toured: true }, version: 2 })));
+  await page.clock.install({ time: START });
+  await page.goto(`http://127.0.0.1:${server.address().port}/computer`);
+  await page.evaluate(drawPointer);
+  const windows = {};
+  const add = async (id, query, { x, y, width, height }) => {
+    await page.evaluate(([id, query, css]) => {
+      const view = document.createElement('iframe');
+      view.id = id;
+      view.src = `/?${query}`;
+      view.style.cssText = css;
+      document.body.append(view);
+    }, [id, query, `left:${x}px;top:${y}px;width:${width}px;height:${height}px;pointer-events:none`]);
+    windows[id] = await (await page.$(`#${id}`)).contentFrame();
+    await windows[id].waitForLoadState();
+  };
+  await add('tray', 'apps', { x: 972, y: 182, width: 456, height: 660 });
+  await add('Messages', 'screen&alone=Messages', { x: 32, y: 40, width: 380, height: 772 });
+  await add('Photos', 'screen&alone=Photos', { x: 440, y: 40, width: 380, height: 772 });
+  await add('Spotify', 'screen&alone=Spotify', { x: 1028, y: 40, width: 380, height: 772 });
+  await settle(page);
+  await windows.tray.evaluate(pose);
+  await windows.tray.evaluate((apps) => {
+    const { samplePhone } = globalThis;
+    const { name, cards, glance } = { name: 'Pixel 10', cards: [...samplePhone.cards.values()], glance: [] };
+    samplePhone.pose({ name, cards, glance, pinned: [], notifications: [], apps: { apps, tucked: [], drawers: [], pinned: ['phone', 'messages', 'photos', 'spotify', 'whatsapp', 'maps', 'youtube', 'camera'].map((app) => `com.sample.${app}`) } });
+    // It asks for them each time it comes up.
+    samplePhone.show(false);
+    setTimeout(() => samplePhone.show(true), 100);
+  }, APPS);
+  for (const name of ['Messages', 'Photos', 'Spotify']) {
+    await windows[name].evaluate(() => {
+      const head = new DataView(new ArrayBuffer(13));
+      head.setUint8(1, 0x80);
+      head.setUint32(5, 760);
+      head.setUint32(9, 1400);
+      globalThis.samplePhone.screen.piece(head.buffer);
+    });
+  }
+  await settle(page);
+  for (const name of ['Messages', 'Photos', 'Spotify']) await windows[name].evaluate(drawApp, name);
+  await settle(page);
+  return { page, windows };
 }
 
 /** Films a page: each step is so many frames. `left` aims that far from a thing's left edge, not at its middle. */
@@ -153,6 +267,7 @@ async function film(page, name, act) {
       }
     },
     press: (key) => page.keyboard.press(key),
+    at: () => at,
   };
   await act(film);
   const length = n / FPS;
@@ -327,6 +442,72 @@ const CLIPS = {
     await f.wait(0.9);
     phone.end();
   },
+  apps: async (f, page, windows) => {
+    const fade = async (id, to, seconds) => {
+      const steps = Math.round(seconds * FPS);
+      for (let i = 1; i <= steps; i++) {
+        await page.evaluate(([id, part]) => {
+          const { style } = document.getElementById(id);
+          style.opacity = part;
+          style.scale = 0.95 + 0.05 * part;
+          style.pointerEvents = part === 1 ? 'auto' : 'none';
+        }, [id, ease(to ? i / steps : 1 - i / steps)]);
+        await f.wait(1 / FPS);
+      }
+    };
+    let shown = 0;
+    const playing = () => windows.Spotify.evaluate((seconds) => globalThis.play(seconds), shown++ / FPS);
+    f.each(playing);
+    const leaf = page.locator('#leaf');
+    const lit = (on) => page.evaluate((on) => void document.getElementById('leaf').classList.toggle('on', on), on);
+    await f.wait(0.5);
+    for (const [i, name] of ['Messages', 'Photos', 'Spotify'].entries()) {
+      await f.to(leaf, i === 0 ? 0.7 : 0.55);
+      await lit(true);
+      await fade('tray', true, 0.2);
+      f.note('small Leaf');
+      await f.wait(i === 0 ? 0.5 : 0.1);
+      await f.to(windows.tray.getByLabel(name, { exact: true }).first(), 0.6);
+      await f.wait(0.1);
+      await lit(false);
+      await fade('tray', false, 0.13);
+      await fade(name, true, 0.27);
+      f.note(`${name} open`);
+      await f.wait(0.25);
+    }
+    await f.wait(0.3);
+    await f.to(windows.Messages.locator('#write'), 0.7);
+    await windows.Messages.evaluate(() => Object.assign(document.getElementById('write'), { textContent: '' }).style.color = '#e3e6eb');
+    for (const letter of 'Yes please!') {
+      await windows.Messages.evaluate((letter) => void (document.getElementById('write').textContent += letter), letter);
+      await f.wait(1.5 / FPS);
+    }
+    await f.wait(0.2);
+    await windows.Messages.evaluate(() => {
+      const mine = document.createElement('div');
+      mine.className = 'b';
+      mine.textContent = 'Yes please!';
+      mine.style.cssText = 'align-self:flex-end;background:#a8c7fa;color:#0b2a57';
+      document.getElementById('chat').append(mine);
+      Object.assign(document.getElementById('write'), { textContent: 'Text message' }).style.color = '#a9afb8';
+    });
+    f.note('sent');
+    await f.wait(0.6);
+    // Wider, by its edge: the app makes use of the room.
+    const [from, to] = [380, 566];
+    const edge = (width) => ({ boundingBox: async () => ({ x: 440 + width, y: 470, width: 0, height: 0 }) });
+    await f.to(edge(from), 0.7);
+    f.note('widening');
+    f.each(async () => {
+      await playing();
+      const { x } = f.at();
+      await page.evaluate((width) => void (document.getElementById('Photos').style.width = `${width}px`), Math.max(from, x - 440));
+    });
+    await f.to(edge(to), 1);
+    f.each(playing);
+    f.note('wide');
+    await f.wait(2);
+  },
   deskDirect: async (f, page) => {
     await f.wait(0.6);
     await f.to(page.getByText('Photos', { exact: true }).first(), 0.8);
@@ -403,7 +584,7 @@ server.listen(0, '127.0.0.1', async () => {
   const browser = await chromium.launch();
   for (const [name, act] of Object.entries(CLIPS)) {
     if (only.length > 0 && !only.includes(name)) continue;
-    const page = await open(browser);
+    const { page, windows } = name === 'apps' ? await openComputer(browser) : { page: await open(browser) };
     if (name === 'leafdesk') {
       await page.evaluate(() => (document.getElementById('pointer').style.opacity = 0));
       await page.screenshot({ path: path.join(out, 'leafdesk.png') });
@@ -413,7 +594,7 @@ server.listen(0, '127.0.0.1', async () => {
       await page.evaluate(() => globalThis.samplePhone.wifi(false));
       await settle(page);
     }
-    await film(page, name, (f) => act(f, page));
+    await film(page, name, (f) => act(f, page, windows));
     await page.close();
   }
   await browser.close();

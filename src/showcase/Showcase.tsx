@@ -31,6 +31,7 @@ const CHAPTERS: Chapter[] = [
   { id: 'assistant', live: 'assistant', title: 'Just ask', sub: 'Leaf Assistant works on your phone, from your cards.' },
   { id: 'pause', clip: 'pause', title: 'A moment to think', sub: 'Digital Wellbeing asks before the apps that eat your day.' },
   { id: 'desk', clip: 'desk', title: 'On your computer too', sub: 'LeafDesk, for Windows, Mac and Linux.' },
+  { id: 'apps', clip: 'deskApps', title: 'Phone apps, side by side', sub: 'Open as many as you like on your computer, each in its own window.' },
   { id: 'thanks', live: 'thanks', title: 'With thanks', sub: 'To the people whose work you’ve just seen.' },
 ];
 
