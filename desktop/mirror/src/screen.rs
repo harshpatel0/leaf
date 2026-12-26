@@ -46,11 +46,11 @@ pub struct Desktop {
 }
 
 impl Desktop {
-    /// It follows the window's size, its keyboard stays on it, and Android 17 needs to be told it's a desktop. The phone doesn't fall asleep meanwhile.
+    /// It follows the window's size, its keyboard stays on it (or away, for one app: you have a real one, and it'd take half the window), and Android 17 needs to be told it's a desktop. The phone doesn't fall asleep meanwhile.
     fn options(self) -> String {
         let Self { width, height, dpi, bare } = self;
-        let kind = if bare { "vd_system_decorations=false" } else { "vd_desktop_mode=true" };
-        format!(" new_display={width}x{height}/{dpi} flex_display=true {kind} display_ime_policy=local vd_name=LeafDesk keep_active=true")
+        let kind = if bare { "vd_system_decorations=false display_ime_policy=hide" } else { "vd_desktop_mode=true display_ime_policy=local" };
+        format!(" new_display={width}x{height}/{dpi} flex_display=true {kind} vd_name=LeafDesk keep_active=true")
     }
 }
 

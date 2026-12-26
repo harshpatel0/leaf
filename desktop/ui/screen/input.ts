@@ -7,8 +7,6 @@ const SPECIAL: Record<string, number> = {
   ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Tab: 61, Enter: 66, Backspace: 67, PageUp: 92, PageDown: 93, Delete: 112, Home: 122, End: 123,
 };
 const FIRST_LETTER = 29;
-/** Sent as Back, so it only has to be unlike the rest. */
-const ESCAPE = 111;
 const SHIFT = 0x1;
 const CTRL = 0x1000;
 
@@ -157,33 +155,51 @@ export function followMouse(canvas: HTMLCanvasElement, size: () => Size | null):
   });
 }
 
+const MAC = /Mac/.test(navigator.userAgent);
+
 /** Typing goes to the phone, unless it's for something of this window's own. */
 export function followKeys(): () => void {
-  const mine = ({ target }: Event) => document.querySelector('[data-asks]') !== null || (target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(target.tagName));
-  // One that went down here comes up here, and one that closed a sheet doesn't.
-  const down = new Set<number>();
-  const key = (event: KeyboardEvent) => {
+  const mine = ({ target }: { target: EventTarget | null }) => document.querySelector('[data-asks]') !== null || (target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(target.tagName));
+  /** How to let go of each key that's held on the phone, by where it is on the keyboard. What it was sent as can't be worked out again as it comes up: Ctrl may have come up first. */
+  const held = new Map<string, () => void>();
+  const letGo = () => {
+    for (const release of held.values()) release();
+    held.clear();
+  };
+  const up = (event: KeyboardEvent) => {
+    const release = held.get(event.code);
+    // One that went down here comes up here, and one that closed a sheet doesn't.
+    if (!release) return;
+    event.preventDefault();
+    held.delete(event.code);
+    release();
+  };
+  const down = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || mine(event) || event.altKey) return;
-    const pressed = event.type === 'keydown';
+    // With the Windows key it's for Windows. On a Mac that's Cmd, which is its Ctrl.
+    if (event.metaKey && !MAC) return;
     const ctrl = event.ctrlKey || event.metaKey;
     if (event.key === 'Escape') {
       event.preventDefault();
       if (event.repeat) return;
-      if (pressed) down.add(ESCAPE);
-      else if (!down.delete(ESCAPE)) return;
-      send({ do: 'back', press: pressed ? 'down' : 'up' });
+      held.set(event.code, () => send({ do: 'back', press: 'up' }));
+      send({ do: 'back', press: 'down' });
       return;
     }
-    const letter = ctrl && /^Key[A-Z]$/.test(event.code) ? event.code.charCodeAt(3) - 65 : -1;
     // That one comes as a `paste`, with what's on this computer's clipboard.
     if (event.code === 'KeyV' && ctrl) return;
-    const code = letter >= 0 ? FIRST_LETTER + letter : SPECIAL[event.key];
+    const code = ctrl && /^Key[A-Z]$/.test(event.code) ? FIRST_LETTER + event.code.charCodeAt(3) - 65 : SPECIAL[event.key];
     if (code !== undefined) {
       event.preventDefault();
-      if (pressed) down.add(code);
-      else if (!down.delete(code)) return;
-      send({ do: 'key', press: pressed ? 'down' : 'up', code, repeat: event.repeat ? 1 : 0, meta: (event.shiftKey ? SHIFT : 0) | (ctrl ? CTRL : 0) });
-    } else if (pressed && !ctrl && [...event.key].length === 1) {
+      const meta = (event.shiftKey ? SHIFT : 0) | (ctrl ? CTRL : 0);
+      held.set(event.code, () => send({ do: 'key', press: 'up', code, repeat: 0, meta: 0 }));
+      send({ do: 'key', press: 'down', code, repeat: event.repeat ? 1 : 0, meta });
+    } else if (ctrl || /^F\d+$/.test(event.key)) {
+      // F11 is this window's.
+      if (event.key === 'F11') return;
+      // Nor are they for the web view, which would start over with some, or print.
+      event.preventDefault();
+    } else if ([...event.key].length === 1) {
       event.preventDefault();
       // Android has keys for these letters only. Anything else has to be pasted.
       send(/^[ -~]$/.test(event.key) ? { do: 'text', text: event.key } : { do: 'paste', text: event.key });
@@ -195,12 +211,25 @@ export function followKeys(): () => void {
     event.preventDefault();
     send({ do: 'paste', text });
   };
-  window.addEventListener('keydown', key);
-  window.addEventListener('keyup', key);
+  /** A button you've clicked would take the next space or Enter you type as another click: Maximise would keep going back and forth. */
+  const free = () => {
+    const { activeElement: on } = document;
+    if (on instanceof HTMLElement && !mine({ target: on })) on.blur();
+  };
+  free();
+  // On its way down: buttons keep their clicks to themselves.
+  window.addEventListener('click', free, true);
+  window.addEventListener('keydown', down);
+  window.addEventListener('keyup', up);
   window.addEventListener('paste', paste);
+  // It isn't told of what comes up while you're in another window.
+  window.addEventListener('blur', letGo);
   return () => {
-    window.removeEventListener('keydown', key);
-    window.removeEventListener('keyup', key);
+    letGo();
+    window.removeEventListener('click', free, true);
+    window.removeEventListener('keydown', down);
+    window.removeEventListener('keyup', up);
     window.removeEventListener('paste', paste);
+    window.removeEventListener('blur', letGo);
   };
 }

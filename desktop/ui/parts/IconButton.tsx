@@ -5,6 +5,7 @@ import { useColors } from '@/hooks/useColors';
 
 import { useInset } from './Plate';
 import { hint, pressed, type Mouse } from './mouse';
+import { useOnPage } from './onPage';
 
 interface Props {
   Icon: LucideIcon;
@@ -23,6 +24,7 @@ interface Props {
 export function IconButton({ Icon, label, onPress, disabled = false, on = false, bare = false, size = 18, hinted = false }: Props) {
   const colors = useColors();
   const inset = useInset();
+  const page = useOnPage();
   return (
     <Pressable
       {...presses}
@@ -33,7 +35,7 @@ export function IconButton({ Icon, label, onPress, disabled = false, on = false,
       onPress={pressed(onPress)}
       style={(state) => [styles.button, { opacity: disabled ? 0.35 : 1 }, (on || (state as { hovered?: boolean }).hovered) && { backgroundColor: bare ? '#8883' : inset }]}
     >
-      <Icon size={size} color={on ? colors.accentText : bare ? colors.onPage : colors.text} />
+      <Icon size={size} color={on ? colors.accentText : bare ? page.strong : colors.text} />
     </Pressable>
   );
 }

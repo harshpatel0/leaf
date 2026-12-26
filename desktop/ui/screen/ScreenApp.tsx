@@ -31,6 +31,7 @@ import { Button } from '../parts/Button';
 import { loadFont } from '../parts/fonts';
 import { IconButton } from '../parts/IconButton';
 import { useKeys } from '../parts/mouse';
+import { PlainContext } from '../parts/onPage';
 import { TitleText } from '../parts/TitleText';
 import { Faint } from '../parts/Words';
 
@@ -67,10 +68,12 @@ export function ScreenApp() {
   }, []);
   return (
     <GestureHandlerRootView style={styles.fill}>
-      <View style={[styles.fill, { backgroundColor: colors.backgroundSolid }]}>
-        {about ? <Phone about={about} onAbout={setAbout} /> : null}
-        <PortalHost />
-      </View>
+      <PlainContext.Provider value>
+        <View style={[styles.fill, { backgroundColor: colors.backgroundSolid }]}>
+          {about ? <Phone about={about} onAbout={setAbout} /> : null}
+          <PortalHost />
+        </View>
+      </PlainContext.Provider>
     </GestureHandlerRootView>
   );
 }
@@ -240,8 +243,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
   return (
     <>
       {full ? null : (
-        <View {...drag} style={[styles.top, alone && styles.close, !host.frame && styles.mac]}>
-          {alone ? <IconButton bare hinted size={18} Icon={ChevronLeft} label="Back (Esc)" disabled={!on} onPress={back} /> : null}
+        <View {...drag} style={[styles.top, !host.frame && styles.mac]}>
           <View style={styles.name}>
             <TitleText strong>{desktop && !alone ? `${about.name}: desktop` : about.name}</TitleText>
           </View>
@@ -286,19 +288,20 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
           </View>
         ) : null}
         {on && locked && !asking ? (
-          <View style={[styles.said, styles.locked, { backgroundColor: colorsOver }]}>
+          <View style={[styles.said, styles.locked, { backgroundColor: colors.backgroundSolid }]}>
             <TitleText strong>Your phone is locked</TitleText>
             <Button main label={unlocking ? 'Unlocking…' : 'Unlock'} onPress={() => void unlock()} />
           </View>
         ) : null}
-        {said ? <View style={[styles.said, { backgroundColor: colorsOver }]}><TitleText strong>{said}</TitleText></View> : null}
+        {said ? <View style={[styles.said, { backgroundColor: colors.backgroundSolid }]}><TitleText strong>{said}</TitleText></View> : null}
       </View>
-      {alone ? null : <View style={styles.bottom}>
+      <View style={styles.bottom}>
         <Do Icon={ChevronLeft} label={desktop ? 'Back (Esc)' : 'Back (Esc, or right click)'} on={on} go={back} />
-        <Do Icon={Circle} label={desktop ? 'Home' : 'Home (middle click)'} on={on} go={() => press(KEYS.home)} size={15} />
-        <Do Icon={Square} label="Recent apps" on={on} go={() => press(KEYS.recents)} size={14} />
+        {/* An app with a window to itself has nowhere else to go. */}
+        {alone ? null : <Do Icon={Circle} label={desktop ? 'Home' : 'Home (middle click)'} on={on} go={() => press(KEYS.home)} size={15} />}
+        {alone ? null : <Do Icon={Square} label="Recent apps" on={on} go={() => press(KEYS.recents)} size={14} />}
         <View style={styles.gap} />
-        {desktop ? <Do Icon={AppWindow} label="Open an app" on={on} go={() => setChoosing(true)} /> : null}
+        {desktop && !alone ? <Do Icon={AppWindow} label="Open an app" on={on} go={() => setChoosing(true)} /> : null}
         <Do Icon={LockOpen} label={unlocking ? 'Unlocking…' : 'Unlock your phone'} on={on && !unlocking} go={() => void unlock()} />
         {remembered ? <Do Icon={KeyRound} label="Change or forget the PIN it remembers" on={on && !unlocking} go={() => setAsking({ wrong: 0, changing: true })} /> : null}
         {desktop ? null : <Do Icon={Power} label="Lock or wake your phone" on={on} go={() => press(KEYS.power)} />}
@@ -315,7 +318,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
           }}
         />
         <Do Icon={full ? Minimize : Maximize} label={full ? 'Leave full screen (F11)' : 'Full screen (F11)'} on={on} go={toggleFull} />
-      </View>}
+      </View>
       <Sheet visible={choosing} onClose={() => setChoosing(false)} title="Open an app">
         {choosing ? <OpenApp onOpened={() => setChoosing(false)} /> : null}
       </Sheet>
@@ -323,8 +326,6 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
     </>
   );
 }
-
-const colorsOver = '#000B';
 
 /** How often to look whether an app is still in its window, and how soon after Back, which may close it. */
 const LOOK = 4000;
@@ -400,11 +401,7 @@ function Do({ Icon, label, on, go, size = 18 }: { Icon: typeof Power; label: str
       Icon={Icon}
       label={label}
       disabled={!on}
-      onPress={() => {
-        go();
-        // Or the next Enter you type presses it again.
-        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      }}
+      onPress={go}
     />
   );
 }
@@ -425,7 +422,6 @@ function fit({ width, height }: Size) {
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   top: { height: TOP, flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 16, paddingRight: 6, cursor: 'auto', userSelect: 'none' } as object,
-  close: { paddingLeft: 6 },
   mac: { paddingLeft: 84 },
   name: { flex: 1, minWidth: 0 },
   screen: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },

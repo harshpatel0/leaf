@@ -61,8 +61,9 @@ export async function show(chosen: ScreenPhone): Promise<void> {
   if (!phone) return;
   close();
   const alone = kind === 'window' && app ? { package: app.app, name: app.name, icon: app.icon ?? null, ...(appSizes[app.app] ?? PHONE) } : null;
+  // With only one app here, the phone is still yours to use.
   const { size, rate } = QUALITY[screen.quality];
-  const target = { phone, hardware: chosen.hardware, name: chosen.name, desktop: kind !== 'screen', app: app?.app ?? null, alone, size, rate, sound: screen.sound, dark: screen.dark, look: lookNow() };
+  const target = { phone, hardware: chosen.hardware, name: chosen.name, desktop: kind !== 'screen', app: app?.app ?? null, alone, size, rate, sound: screen.sound, dark: screen.dark && !alone, look: lookNow() };
   await host.call('open_screen', { target }).catch((e: unknown) => tell(String(e)));
 }
 

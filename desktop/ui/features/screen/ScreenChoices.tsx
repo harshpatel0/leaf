@@ -41,7 +41,7 @@ export function ScreenChoices() {
         onChoose={(where) => usePrefs.setState({ opensIn: where })}
       />
       <Row variant="toggle" label="Play its sound here" description="Instead of on your phone. Android 11 or later" value={screen.sound} onValueChange={(sound) => set({ sound })} />
-      <Row variant="toggle" label="Turn off its own screen" description="Your phone stays dark while you use it from here" value={screen.dark} onValueChange={(dark) => set({ dark })} />
+      <Row variant="toggle" label="Turn off its own screen" description="Your phone stays dark in Phone and Desktop view. Apps in their own window leave it on" value={screen.dark} onValueChange={(dark) => set({ dark })} />
     </View>
   );
 }
