@@ -6,7 +6,7 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
-    sync::{Arc, Mutex},
+    sync::{atomic::Ordering, Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -18,7 +18,7 @@ use tokio::{
 };
 
 use crate::{
-    channel::{Channel, Mode, Way, Wire},
+    channel::{Channel, Mode, Moved, Way, Wire},
     desk::{is_at_home, known, lock, talk, DeskEvent, Shared},
     diary::Diary,
     phones::Phone,
@@ -33,6 +33,8 @@ const BACK: Duration = Duration::from_secs(25);
 const LOOK: Duration = Duration::from_millis(300);
 /// For the link to get up to speed, before that's noted.
 const SETTLE: Duration = Duration::from_secs(10);
+/// How often the window hears how fast things are moving.
+const SPEED_EVERY: Duration = Duration::from_secs(1);
 /// Where Leaf listens on such a network, if it can (DeskDirect.kt). So it can be called without hearing from it: joining can cost the
 /// Bluetooth connection it would have said so over.
 const PORT: u16 = 47126;
@@ -50,6 +52,17 @@ pub trait Radio: Send + Sync {
 
 pub type Note = Arc<dyn Fn(String) + Send + Sync>;
 
+/// `there`: to the phone.
+#[derive(Clone, Copy, Debug)]
+pub struct LinkNow {
+    /// What the radio could do right now, in megabits a second.
+    pub mbps_there: u64,
+    pub mbps_back: u64,
+    /// Everything it has carried, in bytes: the phone's screen too, which doesn't go through here.
+    pub went: u64,
+    pub came: u64,
+}
+
 pub trait Hosted: Send + Sync {
     /// What this computer goes by on WiFi Direct, for the phone to know it by.
     fn called(&self) -> String;
@@ -58,8 +71,8 @@ pub trait Hosted: Send + Sync {
     /// Tries it the other way round: with a network that's there already, or one that's made when the phone asks. Some WiFi cards can only
     /// be found one way, and which can't be told beforehand. May block.
     fn other_way(&self) {}
-    /// How fast Windows says the link is right now, there and back, in megabits a second. May block.
-    fn speed(&self) -> Option<(u64, u64)> {
+    /// How this computer says the link is doing. May block.
+    fn link(&self) -> Option<LinkNow> {
         None
     }
     /// Where whoever has joined is, if that can be told.
@@ -133,13 +146,15 @@ pub(crate) struct Direct {
     able: Mutex<HashSet<String>>,
     /// Where each phone's debugging answers on its network, for its screen.
     adb: Mutex<HashMap<String, SocketAddr>>,
+    /// What LeafDesk has sent and heard over each.
+    moved: Mutex<HashMap<String, Arc<Moved>>>,
     /// Phones that Bluetooth has lost while this opens, and since when.
     between: Mutex<HashMap<String, Instant>>,
 }
 
 impl Direct {
     pub fn new(radio: Arc<dyn Radio>) -> Self {
-        Self { radio, open: Mutex::default(), able: Mutex::default(), adb: Mutex::default(), between: Mutex::default() }
+        Self { radio, open: Mutex::default(), able: Mutex::default(), adb: Mutex::default(), moved: Mutex::default(), between: Mutex::default() }
     }
 
     /// Both ends can, and may.
@@ -171,6 +186,10 @@ impl Direct {
     /// Bluetooth should keep out of the way for now.
     pub fn wants_quiet(&self, phone: &str) -> bool {
         self.is_opening(phone) && lock(&self.between).get(phone).is_some_and(|since| since.elapsed() < ALONE)
+    }
+
+    pub fn count(&self, phone: &str, moved: Arc<Moved>) {
+        lock(&self.moved).insert(phone.into(), moved);
     }
 
     pub fn places(&self) -> Vec<SocketAddr> {
@@ -258,11 +277,49 @@ pub(crate) fn set(shared: &Arc<Shared>, phone: &str, on: bool) {
         tell(&shared, &phone, DirectState::Opening, None);
         let why = run(&shared, &phone, &turn, wished, answered).await.err();
         lock(&shared.direct.adb).remove(&phone);
+        lock(&shared.direct.moved).remove(&phone);
         lock(&shared.direct.open).remove(&phone);
         shared.diary.note(format!("Direct: off{}", why.as_ref().map(|why| format!(", {why}")).unwrap_or_default()));
         tell(&shared, &phone, DirectState::Off, why);
         shared.nearby.look.notify_one();
     });
+}
+
+/// Tells the window how much moved since the last look, when that's something else than it was.
+struct Speed {
+    at: Instant,
+    /// Down and up, in all: by LeafDesk's count, and by the system's.
+    ours: (u64, u64),
+    all: Option<(u64, u64)>,
+    said: Option<(u64, u64)>,
+}
+
+impl Speed {
+    fn new() -> Self {
+        Self { at: Instant::now(), ours: (0, 0), all: None, said: None }
+    }
+
+    async fn look(&mut self, shared: &Shared, phone: &str, hosted: &Arc<dyn Hosted>) {
+        let asked = hosted.clone();
+        let all = tokio::task::spawn_blocking(move || asked.link()).await.ok().flatten().map(|link| (link.came, link.went));
+        let ours = lock(&shared.direct.moved).get(phone).map(|moved| (moved.came.load(Ordering::Relaxed), moved.went.load(Ordering::Relaxed))).unwrap_or_default();
+        let now = self.since(ours, all, self.at.elapsed());
+        self.at = Instant::now();
+        if self.said != Some(now) {
+            self.said = Some(now);
+            let _ = shared.events.send(DeskEvent::DirectSpeed { phone: phone.into(), down: now.0, up: now.1 });
+        }
+    }
+
+    /// A second's worth. The system sees everything on the link, but not every card's driver counts, so it's whichever saw more.
+    fn since(&mut self, ours: (u64, u64), all: Option<(u64, u64)>, took: Duration) -> (u64, u64) {
+        let more = |now: (u64, u64), before: (u64, u64)| (now.0.saturating_sub(before.0), now.1.saturating_sub(before.1));
+        let mine = more(ours, self.ours);
+        let seen = all.zip(self.all).map(|(now, before)| more(now, before)).unwrap_or_default();
+        (self.ours, self.all) = (ours, all);
+        let each = |bytes: u64| (bytes as f64 / took.as_secs_f64().max(0.1)) as u64;
+        (each(mine.0.max(seen.0)), each(mine.1.max(seen.1)))
+    }
 }
 
 /// From asking for it until it has closed.
@@ -288,23 +345,31 @@ async fn run(shared: &Arc<Shared>, phone: &str, turn: &str, mut wish: watch::Rec
     let note_speed = |when: &'static str| {
         let (hosted, diary) = (hosted.clone(), shared.diary.clone());
         tokio::task::spawn_blocking(move || {
-            if let Some((there, back)) = hosted.speed() {
-                diary.note(format!("Direct: {when}, the link runs at {there} Mbps to the phone and {back} back"));
+            if let Some(link) = hosted.link() {
+                diary.note(format!("Direct: {when}, the link runs at {} Mbps to the phone and {} back", link.mbps_there, link.mbps_back));
             }
         })
     };
     let settled = sleep(SETTLE);
     tokio::pin!(settled);
     let mut noted = false;
+    let mut each = tokio::time::interval(SPEED_EVERY);
+    each.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut speed = Speed::new();
     // Until it isn't needed, has gone, or a better way has taken over.
     loop {
-        tokio::select! {
+        let due = tokio::select! {
             _ = wish.wait_for(|wish| *wish == Wish::Close) => break,
             _ = &mut settled, if !noted => {
                 noted = true;
                 note_speed("a little way in");
+                false
             }
-            _ = sleep(LOOK) => if way(shared, phone) != Some(Way::Direct) { break },
+            _ = each.tick() => true,
+            _ = sleep(LOOK) => if way(shared, phone) != Some(Way::Direct) { break } else { false },
+        };
+        if due {
+            speed.look(shared, phone, &hosted).await;
         }
     }
     let _ = note_speed("at the end").await;
@@ -443,6 +508,19 @@ fn say(shared: &Shared, phone: &str, message: Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn takes_whichever_count_saw_more() {
+        let mut speed = Speed::new();
+        let second = Duration::from_secs(1);
+        // What the link had carried before the first look isn't from now.
+        assert_eq!(speed.since((1000, 10), Some((900_000, 50)), second), (1000, 10));
+        // The phone's screen, which only the system sees.
+        assert_eq!(speed.since((1000, 10), Some((4_900_000, 80)), second), (4_000_000, 30));
+        // A driver that doesn't count.
+        assert_eq!(speed.since((5000, 10), Some((4_900_000, 80)), second * 2), (2000, 0));
+        assert_eq!(speed.since((5000, 10), None, second), (0, 0));
+    }
 
     #[test]
     fn makes_names_and_passwords() {
@@ -603,6 +681,7 @@ mod tests {
         let now = &desk.phones()[0];
         assert!(now.fast && now.way == Some(Way::Direct));
         assert_eq!(nets.load(Ordering::SeqCst), 1);
+        while !matches!(events.recv().await.unwrap(), DeskEvent::DirectSpeed { .. }) {}
 
         // Bluetooth may only take over once it's to close.
         assert!(desk.shared.still_better(&phone.id, Way::Bluetooth).is_err());
@@ -675,7 +754,9 @@ mod tests {
         while desk.shared.direct.is_between(&phone.id) {
             sleep(Duration::from_millis(10)).await;
         }
-        assert!(events.try_recv().is_err(), "nothing was said of it going");
+        while let Ok(event) = events.try_recv() {
+            assert!(!matches!(event, DeskEvent::Disconnected { .. }), "nothing is said of it going");
+        }
     }
 
     /// Neither came of it: then it's gone, and that's said once.

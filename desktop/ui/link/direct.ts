@@ -16,9 +16,11 @@ interface Direct {
   active: boolean;
   /** You asked for it in place of Bluetooth, from the phone's menu. */
   kept: boolean;
+  /** Bytes a second, from the phone and to it. Null while it isn't on. */
+  speed: { down: number; up: number } | null;
 }
 
-export const useDirect = create<Direct>()(() => ({ state: 'off', failed: false, unable: undefined, active: true, kept: false }));
+export const useDirect = create<Direct>()(() => ({ state: 'off', failed: false, unable: undefined, active: true, kept: false, speed: null }));
 
 /** Both can. Whether it's to be used by itself is `prefs.direct`. */
 export const canDirect = (link = useLink.getState(), { unable }: Pick<Direct, 'unable'> = useDirect.getState()): boolean => unable === null && link.phones.some((p) => p.id === link.phone && p.direct);

@@ -30,7 +30,7 @@ use windows::{
     Foundation::TypedEventHandler,
     Win32::{
         Foundation::HANDLE,
-        NetworkManagement::IpHelper::{GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH},
+        NetworkManagement::IpHelper::{GetAdaptersAddresses, GetIfEntry2, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2},
         NetworkManagement::WiFi::{
             wlan_interface_state_connected, wlan_intf_opcode_channel_number, WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WlanQueryInterface, WLAN_INTERFACE_INFO,
         },
@@ -40,7 +40,7 @@ use windows::{
 
 use crate::{
     desk::lock,
-    direct::{is_same_name, Hosted, Note, Radio},
+    direct::{is_same_name, Hosted, LinkNow, Note, Radio},
 };
 
 const START: Duration = Duration::from_secs(15);
@@ -91,8 +91,8 @@ fn own_channel() -> Option<u32> {
     }
 }
 
-/// The speeds Windows gives for the connection that has this address of ours, out and in, in megabits a second.
-fn speed_at(ours: Ipv4Addr) -> Option<(u64, u64)> {
+/// How the connection that has this address of ours is doing.
+fn link_at(ours: Ipv4Addr) -> Option<LinkNow> {
     let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
     // Eight at a time, as what's in it has to be lined up that way.
     let mut size = 32 * 1024u32;
@@ -113,7 +113,13 @@ fn speed_at(ours: Ipv4Addr) -> Option<(u64, u64)> {
                 let place = one.Address.lpSockaddr.cast_const().cast::<SOCKADDR_IN>();
                 if let Some(place) = unsafe { place.as_ref() }.filter(|place| place.sin_family == AF_INET) {
                     if Ipv4Addr::from(u32::from_be(unsafe { place.sin_addr.S_un.S_addr })) == ours {
-                        return Some((card.TransmitLinkSpeed / 1_000_000, card.ReceiveLinkSpeed / 1_000_000));
+                        let mut row = MIB_IF_ROW2 { InterfaceLuid: card.Luid, ..Default::default() };
+                        return (unsafe { GetIfEntry2(&mut row) }.0 == 0).then(|| LinkNow {
+                            mbps_there: row.TransmitLinkSpeed / 1_000_000,
+                            mbps_back: row.ReceiveLinkSpeed / 1_000_000,
+                            went: row.OutOctets,
+                            came: row.InOctets,
+                        });
                     }
                 }
                 address = one.Next.cast_const();
@@ -212,9 +218,9 @@ impl Hosted for On {
         }
     }
 
-    fn speed(&self) -> Option<(u64, u64)> {
+    fn link(&self) -> Option<LinkNow> {
         let ours = lock(&self.group.phone).as_ref()?.GetConnectionEndpointPairs().ok()?.into_iter().find_map(|pair| pair.LocalHostName().ok()?.ToString().ok()?.to_string().parse().ok())?;
-        speed_at(ours)
+        link_at(ours)
     }
 
     fn joined(&self) -> Vec<IpAddr> {

@@ -5,10 +5,9 @@ import { Surface } from '@/ui/Surface';
 
 import { host, type Transfer } from '../../link/host';
 import { Button } from '../../parts/Button';
-import { Moving } from '../../parts/Moving';
 import { useInset } from '../../parts/Plate';
 import { sizeText } from '../../parts/size';
-import { Body, Faint, Title } from '../../parts/Words';
+import { Body, Faint } from '../../parts/Words';
 
 import { clearFinished, isGoing, useTransfers } from '.';
 import { useOnClipboard } from './take';
@@ -23,18 +22,16 @@ export function Transfers() {
   const shown = [...list.filter(isGoing), ...list.filter((t) => !isGoing(t))];
   const going = list.filter(isGoing).length;
   return (
-    <Moving way="rise" style={styles.at}>
-      <Surface material="sheet" radius={26} style={styles.card}>
-        <View style={styles.row}>
-          <View style={styles.fill}>
-            <Title>{going > 0 ? `Copying ${going} ${going === 1 ? 'file' : 'files'}` : 'Files'}</Title>
-          </View>
-          {going < list.length ? <Button label="Clear" onPress={clearFinished} /> : null}
+    <Surface material="sheet" radius={16} style={styles.card}>
+      <View style={styles.row}>
+        <View style={styles.fill}>
+          <Body>{going > 0 ? `Copying ${going} ${going === 1 ? 'file' : 'files'}` : 'Files'}</Body>
         </View>
-        {shown.slice(0, FEW).map((t) => <Item key={t.id} transfer={t} />)}
-        {shown.length > FEW ? <Faint>{`And ${shown.length - FEW} more`}</Faint> : null}
-      </Surface>
-    </Moving>
+        {going < list.length ? <Button small label="Clear" onPress={clearFinished} /> : null}
+      </View>
+      {shown.slice(0, FEW).map((t) => <Item key={t.id} transfer={t} />)}
+      {shown.length > FEW ? <Faint>{`And ${shown.length - FEW} more`}</Faint> : null}
+    </Surface>
   );
 }
 
@@ -66,8 +63,8 @@ function Item({ transfer: t }: { transfer: Transfer }) {
           </View>
         ) : null}
       </View>
-      {isGoing(t) ? <Button label="Stop" onPress={() => void host.call('stop_file', { id: t.id })} /> : null}
-      {t.state === 'done' && !t.toPhone && !onClipboard ? <Button label="Open folder" onPress={() => void host.call('show_file', { id: t.id })} /> : null}
+      {isGoing(t) ? <Button small label="Stop" onPress={() => void host.call('stop_file', { id: t.id })} /> : null}
+      {t.state === 'done' && !t.toPhone && !onClipboard ? <Button small label="Open folder" onPress={() => void host.call('show_file', { id: t.id })} /> : null}
     </View>
   );
 }
@@ -76,8 +73,7 @@ function Item({ transfer: t }: { transfer: Transfer }) {
 const grows = { dataSet: { grows: '' } } as object;
 
 const styles = StyleSheet.create({
-  at: { position: 'absolute', right: 24, bottom: 88, width: 360, maxWidth: '90%' },
-  card: { padding: 18, gap: 12 },
+  card: { width: '100%', padding: 14, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fill: { flex: 1, gap: 2 },
   track: { height: 4, borderRadius: 2, marginTop: 6, overflow: 'hidden' },

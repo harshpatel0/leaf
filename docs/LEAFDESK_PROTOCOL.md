@@ -24,7 +24,7 @@ Each side is a small core that knows about connections, and features that don't:
 
 To add something: put its messages in `format.ts`, write a feature on each side, and list it in that side's `features/index.ts`. The core checks permissions, starts and stops it, and joins several changes into one message. A new permission also needs adding to `DeskPermission` in `src/native/desk` and a switch in `src/app/desk.tsx`.
 
-A window feature can also have a place on the first page (`home`: top, left, middle or right), a page of its own, a button in the title bar, and something drawn over everything. The window lays out whatever is listed, so none of them know about each other.
+A window feature can also have a place on the first page (`home`: top, left, middle or right), a page of its own, a button in the title bar, a `Toast` in the bottom right corner, and something drawn over everything. The window lays out whatever is listed, so none of them know about each other.
 
 ### The window
 
@@ -32,6 +32,8 @@ A window feature can also have a place on the first page (`home`: top, left, mid
 - **Its look is Leaf's**: theme, accent, font, surface style (Classic, Glass, Aurora or Pastel) and wallpaper all come in `hello`, and `src/ui/Surface.tsx` paints both apps. Cards of LeafDesk's own are a `Plate` (`desktop/ui/parts/Plate.tsx`), which paints what's on them as Leaf's cards do. Use it and `useInset()` rather than a colour, or it'll be wrong in Glass.
 - `desktop/metro.config.js` lists what stands in for each phone-only library.
 - What can't be drawn is left out, and never takes the rest of the window along (`ui/parts/Guarded.tsx`).
+
+**What's said in passing** is a `Toast` (`parts/Toast.tsx`) in the one stack in the bottom right corner (`Toasts.tsx`): each feature's own, what's being fetched over Bluetooth (`fetching`), and anything given to `tell`. Never place one by itself, or it covers another. **In the title bar** everything is on a `Pill`, as it can't be read straight on a wallpaper.
 
 **Movement** is in `ui/parts/motion.ts` (how) and `Moving.tsx` (what uses it): `Slide` for pages and what's inside them, `Glide` for anything in a column, `Over` for boxes over the window, `Moving` for the rest. What leaves is a copy, so React never waits for it. None of it runs if the computer is set to show fewer animations. Don't fade a card for long: Glass loses its blur while it's see-through.
 

@@ -83,6 +83,8 @@ pub enum DeskEvent {
     Able { phone: String },
     /// WiFi Direct is opening, closing and so on. `why`: it's off because it didn't work.
     Direct { phone: String, state: DirectState, why: Option<String> },
+    /// What's moving over WiFi Direct right now, in bytes a second. `down`: from the phone.
+    DirectSpeed { phone: String, down: u64, up: u64 },
 }
 
 struct Code {
@@ -516,6 +518,9 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
         if before.is_some() {
             shared.asks.gone(&phone.id);
             shared.transfers.gone(&phone.id);
+        }
+        if way == Way::Direct {
+            shared.direct.count(&phone.id, channel.moved());
         }
         links.insert(phone.id.clone(), Link { number, way, asked: Instant::now(), send });
         let _ = shared.events.send(DeskEvent::Connected { phone: phone.id.clone(), name: phone.name.clone() });

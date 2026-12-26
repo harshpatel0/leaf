@@ -23,6 +23,7 @@ import { useColors } from '@/hooks/useColors';
 
 import type { WindowFeature } from '../link/feature';
 import { hint } from '../parts/mouse';
+import { useOnPage } from '../parts/onPage';
 import { TitleText } from '../parts/TitleText';
 import { Faint } from '../parts/Words';
 
@@ -81,14 +82,15 @@ function statsOf(status: DeskPhoneStatus): Stat[] {
 function Status() {
   const { status } = useStatus();
   const colors = useColors();
+  const page = useOnPage();
   const { width } = useWindowDimensions();
   if (!status) return null;
   return (
     <View style={styles.row}>
       {statsOf(status).map(({ Icon, label, text, short, look }) => (
         <View key={label} {...hint(label)} accessible accessibilityLabel={label} style={styles.stat}>
-          <Icon size={16} color={look === 'bad' ? colors.danger : look === 'good' ? colors.accent : colors.onPageMuted} />
-          {text ? <TitleText>{width < LONG && short ? short : text}</TitleText> : null}
+          <Icon size={16} color={look === 'bad' ? colors.danger : look === 'good' ? colors.accentText : page.strong} />
+          {text ? <TitleText strong>{width < LONG && short ? short : text}</TitleText> : null}
         </View>
       ))}
     </View>
