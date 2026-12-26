@@ -62,6 +62,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'improved', text: 'LeafDesk: backgrounds from Unsplash and other sources are shown there in full quality.' },
       { kind: 'fixed', text: 'LeafDesk: photos you open are in full quality, and it says how much of one is still loading.' },
       { kind: 'fixed', text: 'LeafDesk: Bluetooth holds on better while your phone is locked, and while WiFi Direct opens. How it’s going has a card of its own on the first page.' },
+      { kind: 'improved', text: 'LeafDesk: words you select are highlighted in your accent colour.' },
       { kind: 'fixed', text: 'Searching Settings: the search bar stays above the keyboard, so you can see what you type.' },
       { kind: 'fixed', text: 'A sheet no longer floats in the middle of the screen after the keyboard closes.' },
       { kind: 'fixed', text: 'LeafDesk: Ctrl+A in Leaf Assistant selects your question, not the whole window.' },

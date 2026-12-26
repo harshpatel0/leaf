@@ -36,6 +36,12 @@ export function Shell({ features, children }: { features: WindowFeature[]; child
   const drawsPicture = THEME_SHOWS_WALLPAPER[theme] && uri !== null;
   useEffect(() => void loadFont(family), [family]);
   useEffect(() => {
+    // For what you select (web.ts).
+    const { style } = document.documentElement;
+    style.setProperty('--accent', colors.accent);
+    style.setProperty('--accent-ink', colors.accentInk);
+  }, [colors.accent, colors.accentInk]);
+  useEffect(() => {
     void start(features);
   }, [features]);
   return (
