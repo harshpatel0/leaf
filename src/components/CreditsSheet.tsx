@@ -1,4 +1,5 @@
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as Linking from 'expo-linking';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { create } from 'zustand';
 
 import { BACKGROUND_PHOTOGRAPHERS, CREDITS, DEMO_PHOTOGRAPHERS, TOUR_CREDITS, type Credit } from '@/consts/credits';

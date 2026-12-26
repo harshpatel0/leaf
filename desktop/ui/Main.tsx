@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { DemoBackdrop } from '@/showcase/look';
+
 import { FEATURES } from './features';
 import { LeaveKeychain } from './KeyStorage';
 import { isShut, useGuard } from './link/guard';
 import { begin, connected, fast, useLink } from './link/link';
+import { usePrefs } from './link/prefs';
 import { usePages } from './pages';
 import { AddressRow, Pairing } from './Pairing';
 import { Column, usePanels } from './Panels';
@@ -16,6 +19,8 @@ import { Plate } from './parts/Plate';
 import { NARROW, WIDE } from './parts/widths';
 import { Faint, Problem, Title } from './parts/Words';
 import { TitleBar } from './TitleBar';
+import { endTour, useTour } from './tour/store';
+import { Tour } from './tour/Tour';
 
 /** Everything in the window: pairing, or the phone that's shown. */
 export function Main() {
@@ -25,6 +30,8 @@ export function Main() {
   /** How many phones there were when "Pair another" was chosen: one more, and it's done. */
   const [pairing, setPairing] = useState<number | null>(null);
   const phone = link.phones.find((p) => p.id === link.phone);
+  const toured = usePrefs((state) => state.toured);
+  const again = useTour((state) => state.open);
   const adding = !phone || pairing === link.phones.length;
   const here = connected(link);
   const place = here ? FEATURES.findIndex((f) => f.name === open && f.page && (!f.page.permission || link.may.includes(f.page.permission))) : -1;
@@ -34,22 +41,26 @@ export function Main() {
   const shut = begun?.state === 'locked' || isShut('app', guard);
   const running = begun?.state === 'ready' && !shut;
 
+  const touring = running && (again || (!phone && !toured));
+
   const body = () => {
     if (shut) return <Middle><Locked area="app" title="LeafDesk" onOpen={() => void begin()} /></Middle>;
     if (begun?.state === 'broken') return <Middle><Problem>{begun.why}</Problem></Middle>;
     if (begun?.state === 'noKeys') return <Middle><NoKeys why={begun.why} /></Middle>;
     if (!begun) return <Middle><Faint>Starting… If your system asks to unlock its keychain, allow it: LeafDesk’s key is kept there.</Faint></Middle>;
+    if (touring) return <Tour hello={!again} doneLabel={phone ? 'Done' : 'Pair your phone'} onDone={endTour} />;
     if (adding) return <Middle><Pairing onCancel={phone ? () => setPairing(null) : null} /></Middle>;
     if (current) return <View style={styles.page}>{current.wifi && !fast(link) ? <NeedsWifi what={current.label} /> : current.lock && isShut(current.lock, guard) ? <Middle><Locked area={current.lock} title={current.label} /></Middle> : <current.Page />}</View>;
     return <Home here={here} keptAt={link.keptAt} />;
   };
   /** The pages are in a row, with the first one at its start (-1). */
-  const paged = running && !adding;
+  const paged = running && !adding && !touring;
   return (
     <>
-      <TitleBar running={running} pairing={adding} onPair={() => setPairing(link.phones.length)} />
-      <Slide id={paged ? (current ? `page ${open}` : 'home') : `${begun?.state} ${shut}`} at={paged ? place : null}>{body()}</Slide>
-      {running && here && !adding ? FEATURES.map(({ name, Over }) => (Over ? <Over key={name} /> : null)) : null}
+      {touring ? <View style={styles.behind}><View style={styles.larger}><DemoBackdrop /></View></View> : null}
+      <TitleBar running={running} pairing={adding || touring} onPair={() => setPairing(link.phones.length)} />
+      <Slide id={paged ? (current ? `page ${open}` : 'home') : touring ? 'tour' : `${begun?.state} ${shut}`} at={paged ? place : null}>{body()}</Slide>
+      {running && here && !adding && !touring ? FEATURES.map(({ name, Over }) => (Over ? <Over key={name} /> : null)) : null}
     </>
   );
 }
@@ -111,6 +122,9 @@ function Away({ keptAt }: { keptAt: number | null }) {
 }
 
 const styles = StyleSheet.create({
+  behind: { ...StyleSheet.absoluteFill, overflow: 'hidden', pointerEvents: 'none' },
+  // A blur fades out at its edges, so they're kept out of sight.
+  larger: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.15 }] },
   stack: { gap: 14, alignItems: 'flex-start' },
   fill: { flex: 1, minHeight: 0 },
   page: { flex: 1, minHeight: 0, paddingHorizontal: 12, paddingBottom: 12 },

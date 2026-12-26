@@ -11,6 +11,8 @@ export interface Prefs {
   cardOrder: 'lastFirst' | 'firstFirst';
   /** Where pressing an app opens it. */
   opensIn: 'screen' | 'desktop';
+  /** The tour has been seen, or skipped. */
+  toured: boolean;
   screen: {
     quality: 'sharp' | 'balanced' | 'light';
     /** Its sound plays here. */
@@ -20,7 +22,7 @@ export interface Prefs {
   };
 }
 
-export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: false, cardOrder: 'lastFirst', opensIn: 'screen', screen: { quality: 'balanced', sound: true, dark: false } }), { name: 'leafdesk' }));
+export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: false, cardOrder: 'lastFirst', opensIn: 'screen', toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), { name: 'leafdesk' }));
 
 // Chosen in another of LeafDesk's windows.
 window.addEventListener('storage', ({ key }) => key === usePrefs.persist.getOptions().name && void usePrefs.persist.rehydrate());

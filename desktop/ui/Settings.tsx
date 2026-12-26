@@ -1,11 +1,15 @@
 import { useEffect } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { create } from 'zustand';
 
+import { useCreditsStore } from '@/components/CreditsSheet';
 import { Sheet } from '@/ui/Sheet';
 
 import { FEATURES } from './features';
 import { isShut, useGuard } from './link/guard';
+import { Button } from './parts/Button';
+import { Title } from './parts/Words';
+import { useTour } from './tour/store';
 
 const useOpen = create<{ open: boolean }>()(() => ({ open: false }));
 
@@ -22,9 +26,40 @@ export function Settings() {
   }, [locked]);
   return (
     <Sheet visible={open && !locked} onClose={close} title="LeafDesk settings">
-      <ScrollView contentContainerStyle={styles.list}>{FEATURES.map(({ name, Settings: Part }) => (Part ? <Part key={name} /> : null))}</ScrollView>
+      <ScrollView contentContainerStyle={styles.list}>
+        {FEATURES.map(({ name, Settings: Part }) => (Part ? <Part key={name} /> : null))}
+        <About />
+      </ScrollView>
     </Sheet>
   );
 }
 
-const styles = StyleSheet.create({ list: { padding: 20, paddingTop: 4, gap: 28 } });
+function About() {
+  return (
+    <View style={styles.about}>
+      <Title>About LeafDesk</Title>
+      <View style={styles.row}>
+        <Button
+          label="Take the tour"
+          onPress={() => {
+            close();
+            useTour.setState({ open: true });
+          }}
+        />
+        <Button
+          label="Credits"
+          onPress={() => {
+            close();
+            useCreditsStore.getState().setOpen(true);
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { padding: 20, paddingTop: 4, gap: 28 },
+  about: { gap: 12 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+});

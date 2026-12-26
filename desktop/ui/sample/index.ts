@@ -185,6 +185,8 @@ const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) =>
     }
   },
   clip: ({ text }) => void done.copied.push(text),
+  // Only Leaf's At a Glance shows it.
+  screen: () => {},
   // As if you said yes there.
   wifi: () => void setTimeout(() => samplePhone.wifi(true), 1500),
   answer: (asked) => {

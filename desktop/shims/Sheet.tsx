@@ -26,7 +26,10 @@ export function Sheet({ visible, onClose, title, children }: Props) {
   useEffect(() => {
     if (!visible) return;
     const press = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      // So what's behind it doesn't take it for its own (useKeys): by then this one may be gone.
+      event.preventDefault();
+      onClose();
     };
     // Before a field gets it, which would keep it.
     window.addEventListener('keydown', press, true);

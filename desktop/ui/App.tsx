@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { BlurTargetContext } from '@/context/BlurTargetContext';
+import { CreditsSheet } from '@/components/CreditsSheet';
 import { useBackgroundUri } from '@/data/backgroundStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
@@ -70,6 +71,7 @@ export function App() {
     <Shell features={FEATURES}>
       <Main />
       <Settings />
+      <CreditsSheet />
     </Shell>
   );
 }
