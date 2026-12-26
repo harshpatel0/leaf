@@ -49,8 +49,12 @@ private const val PROVE_WITHIN_S = 90L
 /** Long enough to deal with one thing, and short enough not to matter to the battery. */
 private const val STAY_UP_MS = 2000L
 
-/** Waiting to go out to one computer. More than this and it isn't keeping up. */
-private const val MOST_WAITING = 4 * 1024 * 1024
+/** Pieces kept in case the computer asks for them again. The same in desktop/core/src/stream.rs. */
+private const val REMEMBERED = 2048
+
+/** Android may be too busy to take a piece. It's offered again after a while, up to so many times in a row. */
+private const val OFFER_AGAIN_MS = 60L
+private const val OFFERS = 100
 
 /**
  * The way in over Bluetooth, for small things while there's no WiFi between you. The phone says it's nearby, quietly and at the
@@ -82,52 +86,102 @@ class DeskNearby(private val context: Context, private val callers: DeskCallers,
     override fun onReceive(context: Context, intent: Intent) = refresh()
   }
 
+  /** What it does is done on `worker`, one thing at a time. */
   private inner class Wire(val device: BluetoothDevice) : DeskWire {
     override val way = DeskWay.BLUETOOTH
+    override val asks = true
     val stream = DeskStream()
 
     @Volatile
     var mtu = SMALLEST_MTU
     private val waiting = ArrayDeque<ByteArray>()
-    private var bytes = 0
-    private var busy = false
-    private var ending = false
 
-    override fun send(frame: ByteArray) {
-      stayUp()
-      synchronized(this) {
-        if (bytes + frame.size > MOST_WAITING) throw IOException("not keeping up")
-        // Three bytes of each are Bluetooth's.
-        for (piece in DeskStream.cut(frame, minOf(mtu - 3, LONGEST_VALUE))) {
-          waiting.addLast(piece)
-          bytes += piece.size
-        }
-      }
+    /** The one Android has, or null while it has none. */
+    private var out: ByteArray? = null
+    private var refused = 0
+    private var ending = false
+    private var gone = false
+
+    /** Of the next piece, once they're numbered, and what the last few were. */
+    private var number = -1
+    private val sent = LinkedHashMap<Int, ByteArray>()
+
+    override fun send(frame: ByteArray) = later {
+      cut(frame)
       next()
+    }
+
+    override fun wake() {
+      stayUp()
+      later(::next)
+    }
+
+    override fun number() = later { number = 0 }
+
+    override fun again(gaps: List<Pair<Int, Int>>) = later {
+      // In front, in their order. One that's too old is gone, and the computer hangs up.
+      val numbers = gaps.flatMap { (from, count) -> (0 until count.coerceAtMost(REMEMBERED)).map { (from + it) and 0xffff } }
+      numbers.take(REMEMBERED).asReversed().forEach { sent[it]?.let(waiting::addFirst) }
+      next()
+    }
+
+    private fun cut(frame: ByteArray) {
+      // Three bytes of each are Bluetooth's.
+      val most = minOf(mtu - 3, LONGEST_VALUE)
+      if (number < 0) {
+        waiting.addAll(DeskStream.cut(frame, most))
+        return
+      }
+      for (piece in DeskStream.cut(frame, most - 2)) {
+        val whole = byteArrayOf((number shr 8).toByte(), number.toByte()) + piece
+        waiting.addLast(whole)
+        sent[number] = whole
+        if (sent.size > REMEMBERED) sent.remove(sent.keys.first())
+        number = (number + 1) and 0xffff
+      }
     }
 
     /** One at a time: Android says when the last has gone. */
     private fun next() {
-      val failed = synchronized(this) {
-        if (busy) return
-        val piece = waiting.removeFirstOrNull()
-        if (piece == null) {
-          ending
-        } else {
-          bytes -= piece.size
-          busy = tell(device, piece)
-          !busy
+      if (gone || out != null) return
+      if (waiting.isEmpty()) {
+        try {
+          callers.next(this)?.forEach(::cut)
+        } catch (_: Exception) {
+          return drop()
         }
       }
-      if (failed) drop()
+      val piece = waiting.removeFirstOrNull() ?: return if (ending) drop() else Unit
+      stayUp()
+      out = piece
+      if (tell(device, piece)) refused = 0 else offerAgain()
+    }
+
+    private fun offerAgain() {
+      if (++refused > OFFERS) return drop()
+      try {
+        worker.schedule({
+          out?.let(waiting::addFirst)
+          out = null
+          next()
+        }, OFFER_AGAIN_MS, TimeUnit.MILLISECONDS)
+      } catch (_: RejectedExecutionException) {
+        // Leaf is closing.
+      }
     }
 
     fun sent(well: Boolean) {
-      synchronized(this) { busy = false }
-      if (well) next() else drop()
+      if (out == null) return
+      if (well) {
+        out = null
+        return next()
+      }
+      // It may or may not have got there. A computer that goes by numbers doesn't mind having it twice.
+      if (number < 0) drop() else offerAgain()
     }
 
     override fun drop() {
+      gone = true
       wires.remove(device.address, this)
       callers.closed(this)
       try {
@@ -137,8 +191,8 @@ class DeskNearby(private val context: Context, private val callers: DeskCallers,
       }
     }
 
-    override fun hangUp() {
-      synchronized(this) { ending = true }
+    override fun hangUp() = later {
+      ending = true
       next()
     }
   }

@@ -3,9 +3,8 @@ import { useUiStore } from '@/data/uiStore';
 import type { DeskLook } from '@/desk/format';
 
 import type { WindowFeature } from '../link/feature';
-import { fetching } from '../link/fetching';
 import { leads } from '../link/host';
-import { ask, keepSoon } from '../link/link';
+import { ask, fast, keepSoon, useLink } from '../link/link';
 
 interface Worn {
   look: DeskLook;
@@ -19,7 +18,8 @@ function wear(next: Worn) {
   worn = next;
   const { seed, wallpaper, ...ui } = next.look;
   useUiStore.setState(ui);
-  const photoUri = next.picture && next.picture.of === wallpaper ? next.picture.uri : null;
+  // An older one stays until the new one is here, which Bluetooth isn't up to.
+  const photoUri = wallpaper ? (next.picture?.uri ?? null) : null;
   // Leaf's store forgets the colour along with a picture, so it's said again after.
   useBackgroundStore.setState({ source: photoUri ? 'photo' : 'none', photoUri, seed });
   useBackgroundStore.setState({ seed });
@@ -28,9 +28,11 @@ function wear(next: Worn) {
 /** As many pixels as this screen has, whichever way round the picture is: sharp when it fills the window. The tray's window is small. */
 const longest = () => (leads ? Math.min(3840, Math.max(1920, Math.round(2 * Math.max(window.screen.width, window.screen.height) * window.devicePixelRatio))) : 1920);
 
-async function fetchPicture(of: string) {
-  const done = fetching('Fetching your wallpaper…');
-  const { type, data } = await ask('image', { uri: of, size: longest() }).finally(done);
+/** Never over Bluetooth: it waits for something faster. */
+async function fetchPicture() {
+  const of = worn?.look.wallpaper;
+  if (!of || worn?.picture?.of === of || !fast()) return;
+  const { type, data } = await ask('image', { uri: of, size: longest() });
   if (worn?.look.wallpaper !== of) return;
   wear({ look: worn.look, picture: { of, uri: `data:${type};base64,${data}` } });
   keepSoon();
@@ -49,8 +51,13 @@ export const look: WindowFeature = {
     hello: ({ look: next }) => {
       wear({ look: next, picture: worn?.picture ?? null });
       // Without it, LeafDesk is as Leaf is with no picture.
-      if (next.wallpaper && worn?.picture?.of !== next.wallpaper) fetchPicture(next.wallpaper).catch(() => {});
+      fetchPicture().catch(() => {});
     },
+  },
+  start: () => {
+    useLink.subscribe((now, before) => {
+      if (fast(now) && !fast(before)) fetchPicture().catch(() => {});
+    });
   },
   clear: () => {
     worn = null;

@@ -16,6 +16,7 @@ use tokio::{net::TcpStream, sync::{mpsc, Notify}, time::timeout};
 use crate::{
     asks::Asks,
     channel::{bad, Channel, Heard, Mode, Way, Wire},
+    stream::Odd,
     diary::Diary,
     direct::{self, Direct, DirectState, Radio},
     nearby::{self, Nearby, NearbyNow},
@@ -248,6 +249,11 @@ impl Desk {
 
     pub fn nearby(&self) -> NearbyNow {
         self.shared.nearby.now()
+    }
+
+    /// WiFi Direct is being opened with it, which goes better with little on Bluetooth: they share an antenna.
+    pub fn is_opening_direct(&self, phone: &str) -> bool {
+        self.shared.direct.is_opening(phone)
     }
 
     /// Opens a network for just the two of them, for photos, files and its screen, or closes it. How that goes comes as events.
@@ -512,7 +518,6 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
 
     let silence = if way.is_fast() { SILENCE } else { SLOW_SILENCE };
     let mut ping = tokio::time::interval(PING_EVERY);
-    let mut heard = Instant::now();
     let why = loop {
         tokio::select! {
             message = outgoing.recv() => match message {
@@ -521,17 +526,23 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                 None => break "let go of here",
             },
             _ = ping.tick() => {
-                if heard.elapsed() > silence {
+                if channel.quiet_for() > silence {
                     break "the phone went quiet";
                 }
                 if !matches!(timeout(silence, channel.send(&json!({ "t": "ping" }))).await, Ok(Ok(()))) { break "a ping didn’t go out" }
             }
             message = channel.receive() => {
-                let Ok(message) = message else { break "it ended at the phone’s end, or the line went" };
-                heard = Instant::now();
+                let message = match message {
+                    Ok(message) => message,
+                    Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                        shared.diary.note(format!("{way:?}: {e}"));
+                        break "what the phone sent got mixed up on the way";
+                    }
+                    Err(_) => break "the phone hung up, or the line went",
+                };
                 if matches!(&message, Heard::Message(message) if message["t"] == "reply") {
                     if let Some(link) = lock(&shared.links).get_mut(&phone.id) {
-                        link.asked = heard;
+                        link.asked = Instant::now();
                     }
                 }
                 let mut message = match message {
@@ -540,17 +551,22 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                         shared.transfers.piece(&phone.id, id, bytes);
                         continue;
                     }
+                    Heard::Missing(gaps) => {
+                        if !matches!(timeout(SLOW_SILENCE, channel.send(&json!({ "t": "again", "gaps": gaps }))).await, Ok(Ok(()))) { break "a message didn’t go out" }
+                        continue;
+                    }
                 };
                 if shared.asks.heard(&phone.id, &mut message) {
                     continue;
                 }
                 match message["t"].as_str() {
-                    None | Some("pong") => {}
+                    Some("pong") => {}
+                    None => shared.diary.note(format!("{way:?}: a message couldn’t be read")),
                     // It's still listened for: this may have changed by the time that matters.
                     Some("nearby") => shared.nearby.heard(&phone.id, &message),
                     Some("direct") => {
                         let could = shared.direct.is_able(&phone.id);
-                        shared.direct.heard(&phone.id, &message);
+                        shared.direct.heard(&phone.id, &message, &shared.diary);
                         // So the window looks at the phones again.
                         if could != shared.direct.is_able(&phone.id) {
                             let _ = shared.events.send(DeskEvent::Able { phone: phone.id.clone() });
@@ -578,6 +594,10 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
         }
     };
     shared.diary.note(format!("{way:?}: ended after {} s, {why}", began.elapsed().as_secs()));
+    let odd = channel.odd();
+    if odd != Odd::default() {
+        shared.diary.note(format!("{way:?}: of its pieces, {} came early, {} came twice and {} had to be asked for", odd.early, odd.twice, odd.asked));
+    }
     channel.close().await;
     // Moving to a better way, the phone ends this one a moment before the other is ready: that isn't it being gone.
     tokio::time::sleep(MOVING).await;

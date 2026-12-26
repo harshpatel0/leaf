@@ -31,6 +31,7 @@ pub struct Pop {
     body: String,
     /// An address on the phone, as for `leaf://localhost/phone`.
     picture: Option<String>,
+    icon: bool,
     person: bool,
     reply: Option<String>,
     actions: Vec<PopAction>,
@@ -83,8 +84,9 @@ fn answered(app: &AppHandle, phone: &str, key: &str, what: Heard) {
     say(app, json!({ "event": "popped", "phone": phone, "key": key, "did": did }));
 }
 
-async fn picture(app: &AppHandle, phone: &str, uri: &str) -> Option<PathBuf> {
-    let found = tokio::time::timeout(PICTURE_WAIT, scheme::phone_picture(app, phone, uri)).await.ok()??;
+async fn picture(app: &AppHandle, phone: &str, uri: &str, icon: bool) -> Option<PathBuf> {
+    let come = async { if icon { scheme::app_icon(app, phone, uri).await } else { scheme::phone_picture(app, phone, uri).await } };
+    let found = tokio::time::timeout(PICTURE_WAIT, come).await.ok()??;
     let kind = match found.kind.as_str() {
         "image/png" => "png",
         "image/jpeg" => "jpg",
@@ -111,7 +113,7 @@ pub async fn notify(app: AppHandle, pop: Pop) -> Result<(), String> {
     // While LeafDesk is locked, someone passing by can't answer for you.
     let shut = app.state::<Locks>().is_shut(Area::App);
     let picture = match &pop.picture {
-        Some(uri) => picture(&app, &pop.phone, uri).await,
+        Some(uri) => picture(&app, &pop.phone, uri, pop.icon).await,
         None => None,
     };
     let notice = Notice {

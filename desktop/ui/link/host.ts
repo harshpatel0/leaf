@@ -176,8 +176,8 @@ export interface WebAnswer {
 /** Pictures and videos at addresses of LeafDesk's own (src-tauri/src/scheme.rs): one on the internet, one of Leaf's on the phone, or part of a video on it. */
 export interface Addresses {
   web: { url: string };
-  /** `icon`: it's an app's, to be kept on this computer. `small`: as it's Bluetooth. */
-  phone: { phone: string; uri: string; icon?: 'small' | 'full' };
+  /** `icon`: it's an app's, to be kept on this computer. `kept`: only if it's here already, as it's Bluetooth. */
+  phone: { phone: string; uri: string; icon?: 'kept' | 'full' };
   video: { phone: string } & DeskFileRef;
 }
 
@@ -188,8 +188,9 @@ export interface Pop {
   app: string;
   title: string;
   body: string;
-  /** A picture on the phone. `person`: it's of who wrote. */
+  /** A picture on the phone. `person`: it's of who wrote. `icon`: it's the app's. */
   picture: string | null;
+  icon: boolean;
   person: boolean;
   /** What to say in the empty reply box. Null: it can't be replied to. */
   reply: string | null;

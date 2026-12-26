@@ -46,7 +46,7 @@ function popUp(n: DeskNotification) {
   // A chat can be from a few people.
   const sender = messages?.at(-1)?.sender;
   host
-    .call('notify', { pop: { phone, key, app, title, body: sender && sender !== title && !body.startsWith(sender) ? `${sender}: ${body}` : body, picture: n.picture ?? n.icon ?? null, person: !!messages && !!n.picture, reply: n.canReply ? `Reply to ${title || app}` : null, actions: oneOfEach(n.actions) } })
+    .call('notify', { pop: { phone, key, app, title, body: sender && sender !== title && !body.startsWith(sender) ? `${sender}: ${body}` : body, picture: n.picture ?? n.icon ?? null, icon: !n.picture, person: !!messages && !!n.picture, reply: n.canReply ? `Reply to ${title || app}` : null, actions: oneOfEach(n.actions) } })
     .catch((e: unknown) => console.error(e));
 }
 
@@ -70,7 +70,7 @@ async function onPopped(phone: string, key: string, did: Popped) {
   // The window is likely put away, so it's said where you'll see it.
   const why = 'Your phone isn’t connected.';
   tell(did.do === 'reply' ? `Your reply wasn’t sent. ${why}` : why);
-  void host.call('notify', { pop: { phone, key: 'unsent', app: 'LeafDesk', title: did.do === 'reply' ? 'Your reply wasn’t sent' : 'That didn’t work', body: why, picture: null, person: false, reply: null, actions: [] } });
+  void host.call('notify', { pop: { phone, key: 'unsent', app: 'LeafDesk', title: did.do === 'reply' ? 'Your reply wasn’t sent' : 'That didn’t work', body: why, picture: null, icon: false, person: false, reply: null, actions: [] } });
 }
 
 /** Dismisses a notification on the phone, replies to it, or presses one of its buttons. The phone says so if it couldn't. */

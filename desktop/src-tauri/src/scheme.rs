@@ -1,10 +1,10 @@
 //! Pictures and videos for the window, at addresses of LeafDesk's own (`leaf://localhost/…`, made in ui/link/pictures.ts). A
 //! video is played while it's still on the phone: the player asks for a part at a time, and so does this.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use base64::{prelude::BASE64_STANDARD, Engine};
-use leafdesk_core::KeptPicture;
+use leafdesk_core::{Desk, KeptPicture};
 use serde_json::{json, Value};
 use tauri::{
     http::{header, Request, Response, StatusCode},
@@ -21,10 +21,12 @@ use crate::{
 pub const NAME: &str = "leaf";
 /// Of a video at a time. The phone gives no more than this either (DeskShare.kt).
 const PART: u64 = 1024 * 1024;
-/// Enough for a tile on a sharp screen.
-const SMALL_ICON: u32 = 96;
+/// Over Bluetooth: a cover, someone's face.
+const SMALL_PICTURE: u32 = 256;
 /// Held by the one that's coming over Bluetooth.
-static ICONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static SLOWLY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// Between two of those, for everything else.
+const APART: Duration = Duration::from_millis(60);
 
 type Reply = Response<Vec<u8>>;
 
@@ -38,6 +40,25 @@ fn nothing(status: StatusCode) -> Reply {
 fn asked(request: &Request<Vec<u8>>, name: &str) -> Option<String> {
     let query = request.uri().query()?;
     url::form_urlencoded::parse(query.as_bytes()).find(|(n, _)| n == name).map(|(_, value)| value.into_owned())
+}
+
+fn is_slow(desk: &Desk, phone: &str) -> bool {
+    desk.phones().iter().any(|p| p.id == phone && p.connected && !p.fast)
+}
+
+/// Asks for a picture over Bluetooth, once it's the only one and WiFi Direct isn't being opened.
+async fn slowly(desk: &Desk, phone: &str, uri: &str) -> Option<Picture> {
+    while desk.is_opening_direct(phone) {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    let mut question = json!({ "what": "image", "uri": uri });
+    // Something faster may have come along.
+    if is_slow(desk, phone) {
+        question["size"] = SMALL_PICTURE.into();
+    }
+    let picture = given(desk.ask(phone, question).await.ok());
+    tokio::time::sleep(APART).await;
+    picture
 }
 
 fn show(picture: Picture) -> Reply {
@@ -73,37 +94,37 @@ async fn ask(app: &AppHandle, phone: &str, question: Value) -> Option<Value> {
 async fn from_phone(app: &AppHandle, request: &Request<Vec<u8>>) -> Option<Reply> {
     let (phone, uri) = (asked(request, "phone")?, asked(request, "uri")?);
     match asked(request, "icon").as_deref() {
-        Some(size) => icon(app, &phone, &uri, size == "small").await.map(show),
+        Some(which) => icon(app, &phone, &uri, which == "kept").await.map(show),
         None => phone_picture(app, &phone, &uri).await.map(show),
     }
 }
 
 /// An app's icon, which is kept on this computer: there are hundreds, and they hardly ever change. One that's here is shown at once.
-/// `small`: it's Bluetooth, so they come one at a time, with room for everything else in between.
-async fn icon(app: &AppHandle, phone: &str, uri: &str, small: bool) -> Option<Picture> {
+/// `only_kept`: it's Bluetooth, which has better things to do.
+async fn icon(app: &AppHandle, phone: &str, uri: &str, only_kept: bool) -> Option<Picture> {
     let started = app.state::<Started>();
     let Running { desk, cache, .. } = running(&started).ok()?;
     let has = || cache.picture(phone, uri);
     let shown = |kept: KeptPicture| Picture { kind: kept.kind, bytes: Arc::new(kept.bytes) };
-    let good = |kept: &KeptPicture| small || !kept.small;
-    if let Some(kept) = has().filter(good) {
+    if only_kept {
+        return has().map(shown);
+    }
+    // LeafDesk used to fetch small ones over Bluetooth.
+    if let Some(kept) = has().filter(|kept| !kept.small) {
         return Some(shown(kept));
     }
-    let _turn = if small { Some(ICONS.lock().await) } else { None };
-    // Another window may have asked for the same one.
-    if let Some(kept) = has().filter(good) {
-        return Some(shown(kept));
-    }
-    let mut question = json!({ "what": "image", "uri": uri });
-    if small {
-        question["size"] = SMALL_ICON.into();
-    }
-    let Some(picture) = given(desk.ask(phone, question).await.ok()) else { return has().map(shown) };
+    let Some(picture) = given(desk.ask(phone, json!({ "what": "image", "uri": uri })).await.ok()) else { return has().map(shown) };
     // Unpaired a moment ago: nothing of it may be left behind.
     if desk.phones().iter().any(|p| p.id == phone) {
-        let _ = cache.put_picture(phone, uri, &KeptPicture { kind: picture.kind.clone(), small, bytes: picture.bytes.to_vec() });
+        let _ = cache.put_picture(phone, uri, &KeptPicture { kind: picture.kind.clone(), small: false, bytes: picture.bytes.to_vec() });
     }
     Some(picture)
+}
+
+/// The same, in whichever way suits the connection.
+pub async fn app_icon(app: &AppHandle, phone: &str, uri: &str) -> Option<Picture> {
+    let slow = is_slow(&running(&app.state::<Started>()).ok()?.desk, phone);
+    icon(app, phone, uri, slow).await
 }
 
 fn given(said: Option<Value>) -> Option<Picture> {
@@ -117,6 +138,17 @@ pub async fn phone_picture(app: &AppHandle, phone: &str, uri: &str) -> Option<Pi
     let web = app.state::<Web>();
     if let Some(kept) = web.kept(&name) {
         return Some(kept);
+    }
+    let desk = running(&app.state::<Started>()).ok()?.desk.clone();
+    if is_slow(&desk, phone) {
+        let name = format!("{name} small");
+        let _turn = SLOWLY.lock().await;
+        if let Some(kept) = web.kept(&name) {
+            return Some(kept);
+        }
+        let picture = slowly(&desk, phone, uri).await?;
+        web.keep(&name, picture.clone());
+        return Some(picture);
     }
     let picture = given(ask(app, phone, json!({ "what": "image", "uri": uri })).await)?;
     web.keep(&name, picture.clone());

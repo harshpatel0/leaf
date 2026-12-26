@@ -8,6 +8,7 @@ import { usePrefs } from '../../link/prefs';
 
 import { AppsPanel } from './AppsPanel';
 import { IconChoice } from './IconChoice';
+import { keepIcons } from './icons';
 import { PhonePage } from './PhonePage';
 import { forget, refresh, useApps } from './store';
 
@@ -16,6 +17,7 @@ export const apps: WindowFeature = {
   name: 'apps',
   start: () => {
     if (!leads) return;
+    keepIcons();
     const { appsIcon, appsTaskbar } = usePrefs.getState();
     if (!appsIcon) void host.call('show_apps_icon', { on: false }).catch(() => {});
     if (host.windows && appsTaskbar) void host.call('show_apps_taskbar', { on: true }).catch(() => {});

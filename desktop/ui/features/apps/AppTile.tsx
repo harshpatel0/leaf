@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
@@ -6,12 +6,11 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import type { DeskApp } from '@/desk/format';
 
 import { fast, useLink } from '../../link/link';
-import { fetching } from '../../link/fetching';
 import { iconAt } from '../../link/pictures';
 import { mouse, pressed, type Mouse } from '../../parts/mouse';
 import { useInset } from '../../parts/Plate';
 
-/** Its icon, or its first letter until that's here: over Bluetooth, they come one at a time, unless this computer has them already. */
+/** Its icon, or its first letter when that isn't here: over Bluetooth, only those this computer has already are shown. */
 export function AppIcon({ app, size }: { app: DeskApp; size: number }) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -21,10 +20,6 @@ export function AppIcon({ app, size }: { app: DeskApp; size: number }) {
   const uri = iconAt(app.icon);
   const [ended, setEnded] = useState<{ uri: string; shown: boolean }>();
   const over = ended?.uri === uri;
-  useEffect(() => {
-    if (!uri || over) return;
-    return fetching('Fetching more icons…');
-  }, [uri, over]);
   const end = (shown: boolean) => () => uri && setEnded({ uri, shown });
   return (
     <View style={{ width: size, height: size }}>

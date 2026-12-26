@@ -31,7 +31,22 @@ interface DeskWire {
 
   /** Ends once what was sent has gone out. */
   fun hangUp()
+
+  /** Slow: it asks for the next message (`DeskCallers.next`) once it has room, so what matters most can go first. */
+  val asks: Boolean get() = false
+
+  /** There's something to ask for. */
+  fun wake() = Unit
+
+  /** From the next frame on, its pieces are numbered. */
+  fun number() = Unit
+
+  /** The computer lacks these pieces: for each gap the first, and how many. */
+  fun again(gaps: List<Pair<Int, Int>>) = Unit
 }
+
+/** More than this waiting for one computer, in characters, and it isn't keeping up. */
+private const val MOST_WAITING = 4 * 1024 * 1024
 
 /**
  * Everyone who's calling, however they got through. One that can't prove it's a paired computer is hung up on without a
@@ -61,6 +76,11 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
     /** Once proved. */
     @Volatile
     var computer: ByteArray? = null
+
+    /** Messages a slow wire hasn't asked for yet. They're only sealed as they leave, as that's the order they have to arrive in. */
+    val soon = ArrayDeque<String>()
+    val later = ArrayDeque<String>()
+    var waiting = 0
   }
 
   private val callers = ConcurrentHashMap<DeskWire, Caller>()
@@ -96,7 +116,11 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
         null -> {}
         is DeskHeard.Piece -> owner.piece(computer, heard.transfer, heard.bytes)
         is DeskHeard.Message ->
-          if (heard.json.optString("t") == "ping") sendTo(wire, caller, """{"t":"pong"}""") else owner.heard(computer, heard.json)
+          when (heard.json.optString("t")) {
+            "ping" -> sendTo(wire, caller, """{"t":"pong"}""", true)
+            "again" -> wire.again(gapsOf(heard.json))
+            else -> owner.heard(computer, heard.json)
+          }
       }
     } catch (_: IOException) {
       end(wire)
@@ -120,7 +144,10 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
       sendTo(wire, caller, """{"t":"paired"}""")
     } else {
       if (!owner.knows(computer)) throw IOException("not paired")
-      wire.send(caller.channel.writeHandshake(ByteArray(0)))
+      // Asked for by a computer that can, over Bluetooth only.
+      val numbered = wire.asks && isNumbered(said)
+      wire.send(caller.channel.writeHandshake(if (numbered) """{"numbered":true}""".toByteArray() else ByteArray(0)))
+      if (numbered) wire.number()
     }
     // Back before the old connection was seen to be gone, or moving to a better way. Which is best is the computer's to say: it's the one
     // that calls, and it only does for a better way than it has.
@@ -130,9 +157,39 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
     owner.connected(computer, wire.way)
   }
 
-  /** One at a time for each caller: frames must leave in the order they were sealed. */
-  private fun sendTo(wire: DeskWire, caller: Caller, json: String) = synchronized(caller) {
-    for (frame in caller.channel.seal(json)) wire.send(frame)
+  private fun gapsOf(asked: JSONObject): List<Pair<Int, Int>> {
+    val gaps = asked.optJSONArray("gaps") ?: return emptyList()
+    return (0 until gaps.length()).mapNotNull { gaps.optJSONArray(it) }.map { it.optInt(0) to it.optInt(1) }
+  }
+
+  private fun isNumbered(said: ByteArray): Boolean = try {
+    said.isNotEmpty() && JSONObject(String(said, Charsets.UTF_8)).optBoolean("numbered")
+  } catch (_: JSONException) {
+    false
+  }
+
+  /** One at a time for each caller: frames must leave in the order they were sealed. `soon`: ahead of what's still waiting. */
+  private fun sendTo(wire: DeskWire, caller: Caller, json: String, soon: Boolean = false) {
+    synchronized(caller) {
+      if (!wire.asks) {
+        for (frame in caller.channel.seal(json)) wire.send(frame)
+        return
+      }
+      if (caller.waiting + json.length > MOST_WAITING) throw IOException("not keeping up")
+      caller.waiting += json.length
+      (if (soon) caller.soon else caller.later).addLast(json)
+    }
+    wire.wake()
+  }
+
+  /** The frames of the next message for a wire that asks. Null when there's none. */
+  fun next(wire: DeskWire): List<ByteArray>? {
+    val caller = callers[wire] ?: return null
+    return synchronized(caller) {
+      val json = caller.soon.removeFirstOrNull() ?: caller.later.removeFirstOrNull() ?: return null
+      caller.waiting -= json.length
+      caller.channel.seal(json)
+    }
   }
 
   private fun end(wire: DeskWire) {
@@ -159,8 +216,8 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
 
   fun isOn(computer: ByteArray, way: DeskWay): Boolean = find(computer)?.key?.way == way
 
-  /** False when it isn't connected. */
-  fun send(computer: ByteArray, json: String): Boolean = with(computer) { wire, caller -> sendTo(wire, caller, json) }
+  /** False when it isn't connected. `soon`: small, and about the connection itself, so it goes ahead of what's waiting. */
+  fun send(computer: ByteArray, json: String, soon: Boolean = false): Boolean = with(computer) { wire, caller -> sendTo(wire, caller, json, soon) }
 
   /** Part of a file. False when it isn't connected. */
   fun sendPiece(computer: ByteArray, transfer: Int, bytes: ByteArray, length: Int): Boolean = with(computer) { wire, caller ->

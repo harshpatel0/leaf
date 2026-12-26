@@ -409,7 +409,7 @@ class DeskModule : Module() {
       }
       sayNearby(computer)
       sayDirect(computer)
-      if (way == DeskWay.BLUETOOTH) direct.again { callers.send(computer, it.toString()) }
+      if (way == DeskWay.BLUETOOTH) direct.again { callers.send(computer, it.toString(), soon = true) }
       sayWhere(computer)
       tell()
       later(::lookForWifi)
@@ -436,7 +436,7 @@ class DeskModule : Module() {
       }
       if (message.optString("t") == "direct") {
         if (!message.optBoolean("on")) return direct.close()
-        return direct.open(message.optString("name"), message.optString("password")) { callers.send(computer, it.toString()) }
+        return direct.open(message.optString("name"), message.optString("password")) { callers.send(computer, it.toString(), soon = true) }
       }
       if (message.optString("t") == "wifi") return later {
         when {
@@ -487,15 +487,15 @@ class DeskModule : Module() {
     val said = JSONObject().put("t", "nearby").put("on", vault.nearby)
     // Left out when there's none.
     said.putOpt("problem", if (nearbyMade.isInitialized()) nearby.problem else null)
-    callers.send(computer, said.toString())
+    callers.send(computer, said.toString(), soon = true)
   }
 
   /** So a computer only offers it with phones that can. */
-  private fun sayDirect(computer: ByteArray) = callers.send(computer, """{"t":"direct","can":${direct.able && vault.direct}}""")
+  private fun sayDirect(computer: ByteArray) = callers.send(computer, """{"t":"direct","can":${direct.able && vault.direct}}""", soon = true)
 
   /** Tells a computer on Bluetooth where the WiFi's way in is, to move over to. */
   private fun sayWhere(computer: ByteArray) {
     val here = address ?: return
-    if (!callers.isFast(computer)) callers.send(computer, JSONObject().put("t", "wifi").put("address", here).toString())
+    if (!callers.isFast(computer)) callers.send(computer, JSONObject().put("t", "wifi").put("address", here).toString(), soon = true)
   }
 }

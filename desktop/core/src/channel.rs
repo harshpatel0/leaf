@@ -1,12 +1,12 @@
-use std::{io, net::{Ipv4Addr, SocketAddr}, time::Duration};
+use std::{io, net::{Ipv4Addr, SocketAddr}, time::{Duration, Instant}};
 
 use futures_util::{SinkExt, StreamExt};
-use serde_json::Value;
+use serde_json::{json, Value};
 use snow::{Builder, HandshakeState, TransportState};
 use tokio::{net::{TcpSocket, TcpStream}, time::timeout};
 use tokio_tungstenite::{client_async_with_config, tungstenite::{protocol::WebSocketConfig, Message}, WebSocketStream};
 
-use crate::stream::{Cable, Pieces};
+use crate::stream::{Cable, Next, Odd, Pieces};
 
 const NOISE: &str = "Noise_IK_25519_ChaChaPoly_SHA256";
 /// Noise's own limit on one message, and what fits in it: 16 bytes of proof, and one of ours saying whether more follows.
@@ -102,11 +102,11 @@ impl Wire {
     }
 
     /// Safe to stop waiting for at any point.
-    async fn next(&mut self) -> io::Result<Vec<u8>> {
+    async fn next(&mut self) -> io::Result<Next> {
         match self {
-            Self::Socket(socket, _) => next_binary(socket).await,
+            Self::Socket(socket, _) => next_binary(socket).await.map(Next::Frame),
             Self::Pieces(pieces) => pieces.next().await,
-            Self::Cable(cable) => cable.next().await,
+            Self::Cable(cable) => cable.next().await.map(Next::Frame),
         }
     }
 }
@@ -151,6 +151,8 @@ pub(crate) fn new_keypair() -> io::Result<snow::Keypair> {
 pub enum Heard {
     Message(Value),
     Piece(u32, Vec<u8>),
+    /// Over Bluetooth, these pieces of frames got lost, and the phone has to be asked for them.
+    Missing(Vec<(u16, u16)>),
 }
 
 /// A proved, encrypted conversation with one phone.
@@ -159,6 +161,8 @@ pub struct Channel {
     noise: TransportState,
     /// Pieces of a message still arriving. Kept here so that giving up a wait half-way loses nothing.
     arriving: Vec<u8>,
+    /// When a frame last came. A long message is many, and the phone is there all the while.
+    heard: Instant,
 }
 
 impl Channel {
@@ -166,8 +170,15 @@ impl Channel {
     pub async fn session(mut wire: Wire, key: &[u8], phone: &[u8]) -> io::Result<Self> {
         timeout(HANDSHAKE, async {
             let mut noise = builder(Mode::Session, key).and_then(|b| b.remote_public_key(phone)).and_then(|b| b.build_initiator()).map_err(bad)?;
-            say(&mut wire, &mut noise, b"").await?;
-            hear(&mut wire, &mut noise).await?;
+            // A Leaf that can't doesn't read this, and says nothing back.
+            let asks = if matches!(wire, Wire::Pieces(_)) { serde_json::to_vec(&json!({ "numbered": true }))? } else { Vec::new() };
+            say(&mut wire, &mut noise, &asks).await?;
+            let said = hear(&mut wire, &mut noise).await?;
+            if let Wire::Pieces(pieces) = &mut wire {
+                if serde_json::from_slice::<Value>(&said).is_ok_and(|said| said["numbered"] == true) {
+                    pieces.number();
+                }
+            }
             Self::ready(wire, noise)
         })
         .await?
@@ -199,11 +210,19 @@ impl Channel {
     }
 
     fn ready(wire: Wire, noise: HandshakeState) -> io::Result<Self> {
-        Ok(Self { wire, noise: noise.into_transport_mode().map_err(bad)?, arriving: Vec::new() })
+        Ok(Self { wire, noise: noise.into_transport_mode().map_err(bad)?, arriving: Vec::new(), heard: Instant::now() })
     }
 
     pub fn way(&self) -> Way {
         self.wire.way()
+    }
+
+    pub fn quiet_for(&self) -> Duration {
+        self.heard.elapsed()
+    }
+
+    pub(crate) fn odd(&self) -> Odd {
+        if let Wire::Pieces(pieces) = &self.wire { pieces.odd() } else { Odd::default() }
     }
 
     pub async fn send(&mut self, message: &Value) -> io::Result<()> {
@@ -237,7 +256,11 @@ impl Channel {
     /// The next message or part of a file. Safe to stop waiting for at any point.
     pub async fn receive(&mut self) -> io::Result<Heard> {
         loop {
-            let sealed = self.wire.next().await?;
+            let sealed = match self.wire.next().await? {
+                Next::Frame(sealed) => sealed,
+                Next::Missing(gaps) => return Ok(Heard::Missing(gaps)),
+            };
+            self.heard = Instant::now();
             let mut plain = vec![0; sealed.len()];
             // A frame changed, dropped, repeated or out of order fails here, and ends the connection.
             let length = self.noise.read_message(&sealed, &mut plain).map_err(bad)?;
@@ -251,7 +274,8 @@ impl Channel {
             }
             self.arriving.extend_from_slice(piece);
             if *more == LAST {
-                return Ok(Heard::Message(serde_json::from_slice(&std::mem::take(&mut self.arriving))?));
+                // One that can't be read is no reason to hang up: it came whole, and from the phone.
+                return Ok(Heard::Message(serde_json::from_slice(&std::mem::take(&mut self.arriving)).unwrap_or_default()));
             }
         }
     }
@@ -273,7 +297,7 @@ async fn say(wire: &mut Wire, noise: &mut HandshakeState, payload: &[u8]) -> io:
 }
 
 async fn hear(wire: &mut Wire, noise: &mut HandshakeState) -> io::Result<Vec<u8>> {
-    let message = wire.next().await?;
+    let Next::Frame(message) = wire.next().await? else { return Err(bad("a piece never came")) };
     let mut payload = vec![0; message.len()];
     let length = noise.read_message(&message, &mut payload).map_err(bad)?;
     payload.truncate(length);

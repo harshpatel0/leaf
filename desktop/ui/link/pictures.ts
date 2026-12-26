@@ -10,8 +10,8 @@ export function pictureAt(uri: string | undefined): string | undefined {
   return phone ? host.address('phone', { phone, uri }) : undefined;
 }
 
-/** The same for an app's icon, which stays on this computer once it has been here. */
+/** The same for an app's icon, which stays on this computer once it has been here. Over Bluetooth it's only ever that one, or none. */
 export function iconAt(uri: string | undefined): string | undefined {
   const { phone } = useLink.getState();
-  return uri?.startsWith('file:') && phone ? host.address('phone', { phone, uri, icon: fast() ? 'full' : 'small' }) : pictureAt(uri);
+  return uri?.startsWith('file:') && phone ? host.address('phone', { phone, uri, icon: fast() ? 'full' : 'kept' }) : pictureAt(uri);
 }

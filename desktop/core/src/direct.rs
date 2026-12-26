@@ -20,11 +20,12 @@ use tokio::{
 use crate::{
     channel::{Channel, Mode, Way, Wire},
     desk::{is_at_home, known, lock, talk, DeskEvent, Shared},
+    diary::Diary,
     phones::Phone,
 };
 
 /// For the phone to find the network, join it and say where it is there. It gives up a little sooner itself.
-const JOIN: Duration = Duration::from_secs(45);
+const JOIN: Duration = Duration::from_secs(60);
 /// For Leaf to answer there after that.
 const REACH: Duration = Duration::from_secs(15);
 /// For Bluetooth to be back before it closes.
@@ -144,10 +145,14 @@ impl Direct {
     }
 
     /// `{"t":"direct", …}` from a phone.
-    pub fn heard(&self, phone: &str, said: &Value) {
+    pub fn heard(&self, phone: &str, said: &Value, diary: &Diary) {
         if let Some(can) = said["can"].as_bool() {
             let mut able = lock(&self.able);
             if can { able.insert(phone.into()) } else { able.remove(phone) };
+        }
+        // How it's getting on, or more about why not: small numbers and a word of Leaf's own.
+        if let Some(step) = said["step"].as_str().filter(|step| step.len() < 40 && step.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ')) {
+            diary.note(format!("Direct: the phone says: {step}"));
         }
         let answer = if let Some(address) = said["address"].as_str() {
             address.parse().ok().filter(is_at_home).ok_or_else(|| "Your phone’s answer made no sense".into())
@@ -291,7 +296,7 @@ async fn open(shared: &Arc<Shared>, phone: &str, answers: &mut mpsc::UnboundedRe
             return Err("Your phone is on a better connection now".into());
         }
         while let Ok(answer) = answers.try_recv() {
-            shared.diary.note(format!("Direct: the phone says {}", if answer.is_ok() { "it has joined" } else { "it couldn’t" }));
+            shared.diary.note(format!("Direct: {}", answer.as_ref().map_or_else(|why| format!("the phone couldn’t, {why}"), |_| "the phone has joined".into())));
             told = Some(answer?);
             until = Instant::now() + REACH;
         }
@@ -387,22 +392,22 @@ mod tests {
         let (answers, mut answered) = mpsc::unbounded_channel();
         lock(&direct.open).insert("a".into(), Open { wish: watch::channel(Wish::Open).0, answers, name: "DIRECT-ab-LeafDesk".into(), on: false });
         for (address, good) in [("192.168.137.20:40123", true), ("169.254.3.4:40123", true), ("8.8.8.8:80", false), ("nowhere", false)] {
-            direct.heard("a", &json!({ "t": "direct", "address": address }));
+            direct.heard("a", &json!({ "t": "direct", "address": address }), &Diary::default());
             assert_eq!(answered.try_recv().unwrap().is_ok(), good, "{address}");
         }
         // Late, about one before this.
-        direct.heard("a", &json!({ "t": "direct", "why": "reach", "name": "DIRECT-cd-LeafDesk" }));
+        direct.heard("a", &json!({ "t": "direct", "why": "reach", "name": "DIRECT-cd-LeafDesk" }), &Diary::default());
         assert!(answered.try_recv().is_err());
-        direct.heard("a", &json!({ "t": "direct", "why": "reach", "name": "DIRECT-ab-LeafDesk" }));
+        direct.heard("a", &json!({ "t": "direct", "why": "reach", "name": "DIRECT-ab-LeafDesk" }), &Diary::default());
         assert!(answered.try_recv().unwrap().is_err());
     }
 
     #[test]
     fn remembers_who_can() {
         let direct = Direct::new(Arc::new(NoRadio("Not here")));
-        direct.heard("a", &json!({ "t": "direct", "can": true }));
+        direct.heard("a", &json!({ "t": "direct", "can": true }), &Diary::default());
         assert!(direct.is_able("a") && !direct.is_able("b"));
-        direct.heard("a", &json!({ "t": "direct", "can": false }));
+        direct.heard("a", &json!({ "t": "direct", "can": false }), &Diary::default());
         assert!(!direct.is_able("a"));
     }
 

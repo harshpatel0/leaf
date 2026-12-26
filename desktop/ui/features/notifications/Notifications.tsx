@@ -8,7 +8,8 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import { useNoMessages } from '@/hooks/useNoMessages';
 import { oneOfEach } from '@/utils/oneOfEach';
 
-import { pictureAt } from '../../link/pictures';
+import { fast, useLink } from '../../link/link';
+import { iconAt, pictureAt } from '../../link/pictures';
 import { Button } from '../../parts/Button';
 import { Field } from '../../parts/Field';
 import { IconButton } from '../../parts/IconButton';
@@ -114,21 +115,23 @@ function Face({ notification: { app, title, messages, icon, picture } }: { notif
   const fonts = useFontFamily();
   const inset = useInset();
   const [missing, setMissing] = useState<string[]>([]);
-  const has = (uri?: string) => (uri && !missing.includes(uri) ? pictureAt(uri) : undefined);
-  const lost = (uri?: string) => () => setMissing((all) => (uri ? [...all, uri] : all));
-  const face = has(picture);
-  const mark = has(icon);
-  if (!face && !messages && mark) return <Image source={{ uri: mark }} onError={lost(icon)} style={styles.face} resizeMode="contain" accessible={false} />;
+  // An address that failed may have been for what this computer keeps, and isn't the one once there's something faster.
+  useLink(fast);
+  const has = (uri?: string) => (uri && !missing.includes(uri) ? uri : undefined);
+  const lost = (uri: string) => () => setMissing((all) => [...all, uri]);
+  const face = has(pictureAt(picture));
+  const mark = has(iconAt(icon));
+  if (!face && !messages && mark) return <Image source={{ uri: mark }} onError={lost(mark)} style={styles.face} resizeMode="contain" accessible={false} />;
   return (
     <View style={styles.face}>
       {face ? (
-        <Image source={{ uri: face }} onError={lost(picture)} style={[styles.face, messages ? styles.round : styles.square]} resizeMode="cover" accessible={false} />
+        <Image source={{ uri: face }} onError={lost(face)} style={[styles.face, messages ? styles.round : styles.square]} resizeMode="cover" accessible={false} />
       ) : (
         <View style={[styles.face, styles.round, styles.letter, { backgroundColor: inset }]}>
           <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: colors.text }}>{[...(title || app)][0]?.toUpperCase()}</Text>
         </View>
       )}
-      {mark ? <Image source={{ uri: mark }} onError={lost(icon)} style={styles.badge} resizeMode="contain" accessible={false} /> : null}
+      {mark ? <Image source={{ uri: mark }} onError={lost(mark)} style={styles.badge} resizeMode="contain" accessible={false} /> : null}
     </View>
   );
 }

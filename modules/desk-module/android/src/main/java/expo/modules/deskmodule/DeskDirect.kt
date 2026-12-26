@@ -22,7 +22,11 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
 /** To find the computer's network, join it and be given an address. LeafDesk waits a little longer (direct.rs). */
-private const val JOIN_MS = 38_000L
+private const val JOIN_MS = 52_000L
+
+/** For one try at joining, and between two. */
+private const val TURN_MS = 15_000L
+private const val REST_MS = 1500L
 
 /** With nobody calling for this long, it closes: LeafDesk may have been shut, or carried off. */
 private const val ALONE_S = 30L
@@ -164,28 +168,37 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       return "busy"
     }
     val config = WifiP2pConfig.Builder().setNetworkName(name).setPassphrase(password).build()
-    val asked = CompletableFuture<Int?>()
-    manager.connect(line, config, object : WifiP2pManager.ActionListener {
-      override fun onSuccess() {
-        asked.complete(null)
-      }
-
-      override fun onFailure(reason: Int) {
-        asked.complete(reason)
-      }
-    })
-    when (asked.get(10, TimeUnit.SECONDS)) {
-      null -> {}
-      WifiP2pManager.BUSY -> return "busy"
-      WifiP2pManager.P2P_UNSUPPORTED -> return "unable"
-      else -> return "failed"
-    }
+    // Android looks for the network a few times, and says nothing when it gives up. It may also not be ready yet.
+    var why = "reach"
     var here: Inet4Address? = null
+    var turn = 0
     while (here == null) {
       if (mine != attempt) return "failed"
-      if (System.nanoTime() > until) return "reach"
-      Thread.sleep(LOOK_MS)
-      here = groupOf(manager, line)?.takeIf { it.networkName == name }?.`interface`?.let(::addressOn)
+      if (System.nanoTime() > until) return why
+      turn++
+      val refused = ask(manager, line, config)
+      say(answer().put("step", if (refused == null) "joining try $turn" else "Android refused try $turn code $refused"))
+      if (refused == WifiP2pManager.P2P_UNSUPPORTED) return "unable"
+      if (refused != null) {
+        why = if (refused == WifiP2pManager.BUSY) "busy" else "failed"
+        Thread.sleep(REST_MS)
+        continue
+      }
+      why = "reach"
+      val enough = System.nanoTime() + TURN_MS * 1_000_000
+      var joined = false
+      // Once it's in, all that's left is an address, so it isn't started over.
+      while (here == null && mine == attempt && System.nanoTime() < (if (joined) until else minOf(enough, until))) {
+        Thread.sleep(LOOK_MS)
+        val group = groupOf(manager, line)?.takeIf { it.networkName == name } ?: continue
+        if (!joined) say(answer().put("step", "in and waiting for an address"))
+        joined = true
+        here = group.`interface`?.let(::addressOn)
+      }
+      if (here == null && !joined) {
+        manager.cancelConnect(line, null)
+        Thread.sleep(REST_MS)
+      }
     }
 
     // Any will do if that one's taken.
@@ -197,6 +210,21 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     watch(mine)
     sayDebugging(mine, here, say)
     return null
+  }
+
+  /** Null when Android is on it, or its reason why not. */
+  private fun ask(manager: WifiP2pManager, line: WifiP2pManager.Channel, config: WifiP2pConfig): Int? {
+    val asked = CompletableFuture<Int?>()
+    manager.connect(line, config, object : WifiP2pManager.ActionListener {
+      override fun onSuccess() {
+        asked.complete(null)
+      }
+
+      override fun onFailure(reason: Int) {
+        asked.complete(reason)
+      }
+    })
+    return asked.get(10, TimeUnit.SECONDS)
   }
 
   /** Gives where it listens, or 0. */
