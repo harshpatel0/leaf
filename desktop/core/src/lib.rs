@@ -19,7 +19,7 @@ pub use desk::{Desk, DeskEvent, Pairing, PhoneState};
 pub use direct::{DirectState, Hosted, NoRadio, Radio};
 pub use nearby::{NearbyNow, NearbyState};
 pub use phones::{id_of, Identity, Phone};
-pub use transfers::{Transfer, TransferState};
+pub use transfers::{Transfer, TransferState, Went};
 
 /// This computer's own WiFi.
 pub fn radio() -> std::sync::Arc<dyn Radio> {

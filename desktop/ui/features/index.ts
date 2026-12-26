@@ -25,3 +25,6 @@ export const FEATURES: WindowFeature[] = [shown, look, status, pins, glance, cli
 
 /** Those in the window that comes up from the tray, which shows their panels in this order. */
 export const IN_TRAY: WindowFeature[] = [shown, look, status, direct, packedPins, ready, glance, clipboard, notifications, serviceKeys, phoneCalls, cards, guard];
+
+/** Those in the window with only your phone's apps. */
+export const IN_APPS: WindowFeature[] = [shown, look, direct, apps, screen, guard];

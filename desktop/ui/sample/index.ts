@@ -307,7 +307,8 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     direct.look();
   },
   direct_unable: () => direct.unable,
-  share_copies: ({ on }) => void (done.sharing = on),
+  share_copies: ({ phone }) => void (done.sharing = phone !== null),
+  paste_picture: () => new Promise((resolve) => setTimeout(resolve, 900)),
   copy: ({ text }) => void (done.clipboard = text),
   ask_server: async ({ url, body }) => {
     const answer = await straight(url, body);
@@ -371,6 +372,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   hide_tray: () => void done.windows.push('tray away'),
   open_main: () => void done.windows.push('main'),
   quit: () => void done.windows.push('quit'),
+  show_apps_icon: ({ on }) => void done.windows.push(`apps icon ${on ? 'on' : 'off'}`),
 };
 
 const SCREEN: ScreenPhone = { serial: 'SERIAL1', hardware: 'SERIAL1', name: PHONE.name, wireless: true, state: 'ready' };
@@ -494,8 +496,8 @@ export const sampleHost: Host = {
     return `data:image/jpeg;base64,${(name && realPhotos[name]) || picture('p2', 300)}`;
   },
   frame: { minimise: () => {}, maximise: () => {}, close: () => {} },
-  // `?screen` or `?tray` in the address: the other windows.
-  window: (['screen', 'tray'] as const).find((name) => globalThis.location?.search.includes(name)) ?? 'main',
+  // `?screen`, `?tray` or `?apps` in the address: the other windows.
+  window: (['screen', 'tray', 'apps'] as const).find((name) => globalThis.location?.search.includes(name)) ?? 'main',
   windows: true,
   watchScreen: async (piece, end, desktop) => {
     Object.assign(globalThis, { samplePhone });

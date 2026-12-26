@@ -1,5 +1,5 @@
-//! LeafDesk's icon in the tray, and the small window a click on it brings up: At a Glance, notifications and cards (ui/tray/). It goes
-//! as soon as you're elsewhere.
+//! LeafDesk's icons in the tray, and the small window a click on each brings up: At a Glance, notifications and cards for its own
+//! (ui/tray/), and the phone's apps for the other (ui/mini/). It goes as soon as you're elsewhere.
 
 use std::{
     sync::{
@@ -11,6 +11,7 @@ use std::{
 
 use tauri::{
     menu::{Menu, MenuItem},
+    image::Image,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::Color,
     AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
@@ -18,9 +19,41 @@ use tauri::{
 
 use crate::{running::shown, window};
 
-pub const WINDOW: &str = "tray";
-const WIDTH: f64 = 380.0;
-const HEIGHT: f64 = 780.0;
+/// A small window with an icon of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Popup {
+    Glance,
+    Apps,
+}
+
+/// Their windows' names, which their icons have too.
+pub const WINDOWS: [&str; 2] = [Popup::Glance.name(), Popup::Apps.name()];
+
+impl Popup {
+    const ALL: [Popup; 2] = [Popup::Glance, Popup::Apps];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Popup::Glance => "tray",
+            Popup::Apps => "apps",
+        }
+    }
+
+    const fn title(self) -> &'static str {
+        match self {
+            Popup::Glance => "LeafDesk",
+            Popup::Apps => "Phone apps",
+        }
+    }
+
+    const fn size(self) -> (f64, f64) {
+        match self {
+            Popup::Glance => (380.0, 780.0),
+            Popup::Apps => (456.0, 660.0),
+        }
+    }
+}
+
 /// Between it and the edges of the screen.
 const GAP: f64 = 12.0;
 /// Pressing the icon takes you out of the window, which hides it before the click is heard. This soon after, that's what happened.
@@ -28,8 +61,9 @@ const JUST_NOW: Duration = Duration::from_millis(300);
 
 #[derive(Default)]
 pub struct Tray {
-    inner: Mutex<Inner>,
-    /// Something of the system's is in front that belongs to it, such as Windows Hello.
+    glance: Mutex<Inner>,
+    apps: Mutex<Inner>,
+    /// Something of the system's is in front that belongs to one of them, such as Windows Hello.
     held: AtomicUsize,
 }
 
@@ -43,8 +77,12 @@ struct Inner {
 }
 
 impl Tray {
-    fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    fn lock(&self, popup: Popup) -> MutexGuard<'_, Inner> {
+        let inner = match popup {
+            Popup::Glance => &self.glance,
+            Popup::Apps => &self.apps,
+        };
+        inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -65,78 +103,91 @@ impl Area {
 
 pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Tray::default());
-    let glance = MenuItem::with_id(app, "glance", "Cards and notifications", true, None::<&str>)?;
-    let open = MenuItem::with_id(app, "open", "Open LeafDesk", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let mut icon = TrayIconBuilder::new()
-        .tooltip("LeafDesk")
-        .menu(&Menu::with_items(app, &[&glance, &open, &quit])?)
+    let item = |id: &str, words: &str| MenuItem::with_id(app, id, words, true, None::<&str>);
+    let (glance, apps) = (item("glance", "Cards and notifications")?, item("apps", "Phone apps")?);
+    let (open, quit) = (item("open", "Open LeafDesk")?, item("quit", "Quit")?);
+    add(app, Popup::Glance, app.default_window_icon().cloned(), &Menu::with_items(app, &[&glance, &apps, &open, &quit])?)?;
+    // Without this one there's still the menu.
+    let dots = Image::from_bytes(include_bytes!("../icons/apps.png")).ok();
+    if let Err(why) = Menu::with_items(app, &[&apps, &open]).and_then(|menu| add(app, Popup::Apps, dots, &menu)) {
+        eprintln!("the apps' icon: {why}");
+    }
+    // Hears the menus of both.
+    app.on_menu_event(|app, event| match event.id().as_ref() {
+        "glance" => show(app, Popup::Glance),
+        "apps" => show(app, Popup::Apps),
+        "open" => window::open(app),
+        "quit" => app.exit(0),
+        _ => {}
+    });
+    Ok(())
+}
+
+fn add(app: &AppHandle, popup: Popup, picture: Option<Image<'_>>, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
+    let mut icon = TrayIconBuilder::with_id(popup.name())
+        .tooltip(popup.title())
+        .menu(menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "glance" => show(app),
-            "open" => window::open(app),
-            "quit" => app.exit(0),
-            _ => {}
-        })
-        .on_tray_icon_event(|icon, event| {
+        .on_tray_icon_event(move |icon, event| {
             if let TrayIconEvent::Click { rect, button: MouseButton::Left, button_state, .. } = event {
                 let (at, size) = (rect.position.to_physical::<f64>(1.0), rect.size.to_physical::<f64>(1.0));
-                pressed(icon.app_handle(), button_state, Area { x: at.x, y: at.y, width: size.width, height: size.height });
+                pressed(icon.app_handle(), popup, button_state, Area { x: at.x, y: at.y, width: size.width, height: size.height });
             }
         });
-    if let Some(picture) = app.default_window_icon() {
-        icon = icon.icon(picture.clone());
+    if let Some(picture) = picture {
+        icon = icon.icon(picture);
     }
     icon.build(app)?;
     Ok(())
 }
 
-fn is_open(app: &AppHandle) -> bool {
-    app.get_webview_window(WINDOW).is_some_and(|window| window.is_visible().unwrap_or(false))
+fn is_open(app: &AppHandle, popup: Popup) -> bool {
+    app.get_webview_window(popup.name()).is_some_and(|window| window.is_visible().unwrap_or(false))
 }
 
-fn pressed(app: &AppHandle, state: MouseButtonState, icon: Area) {
+fn pressed(app: &AppHandle, popup: Popup, state: MouseButtonState, icon: Area) {
     let tray = app.state::<Tray>();
     match state {
         MouseButtonState::Down => {
-            let open = is_open(app);
-            let mut inner = tray.lock();
+            let open = is_open(app, popup);
+            let mut inner = tray.lock(popup);
             inner.closing = open || inner.hidden.is_some_and(|at| at.elapsed() < JUST_NOW);
         }
         MouseButtonState::Up => {
             let closing = {
-                let mut inner = tray.lock();
+                let mut inner = tray.lock(popup);
                 inner.icon = Some(icon);
                 inner.closing
             };
-            if closing { hide(app) } else { show(app) }
+            if closing { hide(app, popup) } else { show(app, popup) }
         }
     }
 }
 
 /// Made the first time it's wanted, and kept: another web page takes a moment to start, and memory.
-fn show(app: &AppHandle) {
+fn show(app: &AppHandle, popup: Popup) {
     let app = app.clone();
     // Not here: on Windows, a window made while an event is being handled never shows.
     tauri::async_runtime::spawn(async move {
-        let window = match app.get_webview_window(WINDOW) {
+        let window = match app.get_webview_window(popup.name()) {
             Some(window) => window,
-            None => match make(&app) {
+            None => match make(&app, popup) {
                 Ok(window) => window,
-                Err(why) => return eprintln!("the tray's window: {why}"),
+                Err(why) => return eprintln!("the {} window: {why}", popup.name()),
             },
         };
-        let _ = place(&app, &window);
+        let _ = place(&app, popup, &window);
         let _ = window.show();
         let _ = window.set_focus();
-        shown(&app, WINDOW, true);
+        shown(&app, popup.name(), true);
     });
 }
 
-fn make(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::default())
-        .title("LeafDesk")
-        .inner_size(WIDTH, HEIGHT)
+fn make(app: &AppHandle, popup: Popup) -> tauri::Result<WebviewWindow> {
+    let (width, height) = popup.size();
+    let window = WebviewWindowBuilder::new(app, popup.name(), WebviewUrl::default())
+        .title(popup.title())
+        .inner_size(width, height)
         // Windows paints the frame around a window with a shadow white, unless it's one you can resize. It's put back each time it opens.
         .resizable(cfg!(windows))
         .min_inner_size(300.0, 300.0)
@@ -149,30 +200,38 @@ fn make(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .build()?;
     let app = app.clone();
     window.on_window_event(move |event| match event {
-        WindowEvent::Focused(false) if app.state::<Tray>().held.load(Ordering::SeqCst) == 0 => hide(&app),
+        WindowEvent::Focused(false) if app.state::<Tray>().held.load(Ordering::SeqCst) == 0 => hide(&app, popup),
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            hide(&app);
+            hide(&app, popup);
         }
         _ => {}
     });
     Ok(window)
 }
 
-pub fn hide(app: &AppHandle) {
-    if !is_open(app) {
+/// Whichever is open.
+pub fn hide_all(app: &AppHandle) {
+    Popup::ALL.into_iter().for_each(|popup| hide(app, popup));
+}
+
+fn hide(app: &AppHandle, popup: Popup) {
+    if !is_open(app, popup) {
         return;
     }
-    if let Some(window) = app.get_webview_window(WINDOW) {
+    if let Some(window) = app.get_webview_window(popup.name()) {
         let _ = window.hide();
     }
-    app.state::<Tray>().lock().hidden = Some(Instant::now());
-    shown(app, WINDOW, false);
+    app.state::<Tray>().lock(popup).hidden = Some(Instant::now());
+    shown(app, popup.name(), false);
     window::left(app);
 }
 
-fn place(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
-    let icon = app.state::<Tray>().lock().icon;
+fn place(app: &AppHandle, popup: Popup, window: &WebviewWindow) -> tauri::Result<()> {
+    let tray = app.state::<Tray>();
+    // Opened from the other icon's menu: by that one, then.
+    let known = tray.lock(popup).icon;
+    let icon = known.or_else(|| Popup::ALL.into_iter().find_map(|other| tray.lock(other).icon));
     let on: Option<Monitor> = match icon.map(|icon| icon.centre()) {
         Some((x, y)) => app.monitor_from_point(x, y)?,
         None => None,
@@ -180,24 +239,24 @@ fn place(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
     let Some(monitor) = on.map_or_else(|| app.primary_monitor(), |monitor| Ok(Some(monitor)))? else { return Ok(()) };
     let (area, scale) = (monitor.work_area(), monitor.scale_factor());
     let room = Area { x: area.position.x.into(), y: area.position.y.into(), width: area.size.width.into(), height: area.size.height.into() };
-    let to = beside(icon, room, scale);
+    let to = beside(icon, room, popup.size(), scale);
     // Where first: moving to another screen can change its size.
     window.set_position(PhysicalPosition::new(to.x.round() as i32, to.y.round() as i32))?;
     window.set_size(PhysicalSize::new(to.width.round() as u32, to.height.round() as u32))
 }
 
 /// By the icon, inside what the taskbar leaves of the screen. Without an icon, in the top right corner, where Linux has them.
-fn beside(icon: Option<Area>, room: Area, scale: f64) -> Area {
+fn beside(icon: Option<Area>, room: Area, size: (f64, f64), scale: f64) -> Area {
     let gap = GAP * scale;
-    let width = (WIDTH * scale).min(room.width - 2.0 * gap);
-    let height = (HEIGHT * scale).min(room.height - 2.0 * gap);
+    let width = (size.0 * scale).min(room.width - 2.0 * gap);
+    let height = (size.1 * scale).min(room.height - 2.0 * gap);
     let (left, top) = (room.x + gap, room.y + gap);
     let (right, bottom) = (room.x + room.width - gap - width, room.y + room.height - gap - height);
     let Some((x, y)) = icon.map(|icon| icon.centre()) else { return Area { x: right, y: top, width, height } };
     Area { x: (x - width / 2.0).max(left).min(right), y: if y > room.centre().1 { bottom } else { top }, width, height }
 }
 
-/// While this is kept, the tray's window stays though you're elsewhere.
+/// While this is kept, the tray's windows stay though you're elsewhere.
 pub struct Held(AppHandle);
 
 pub fn hold(app: &AppHandle) -> Held {
@@ -208,8 +267,8 @@ pub fn hold(app: &AppHandle) -> Held {
 impl Drop for Held {
     fn drop(&mut self) {
         // Back to it, or it wouldn't notice when you leave.
-        if is_open(&self.0) {
-            if let Some(window) = self.0.get_webview_window(WINDOW) {
+        if let Some(popup) = Popup::ALL.into_iter().find(|popup| is_open(&self.0, *popup)) {
+            if let Some(window) = self.0.get_webview_window(popup.name()) {
                 let _ = window.set_focus();
             }
         }
@@ -219,7 +278,13 @@ impl Drop for Held {
 
 #[tauri::command]
 pub fn hide_tray(app: AppHandle) {
-    hide(&app);
+    hide_all(&app);
+}
+
+/// Whether the phone's apps have an icon of their own.
+#[tauri::command]
+pub fn show_apps_icon(app: AppHandle, on: bool) -> Result<(), String> {
+    app.tray_by_id(Popup::Apps.name()).map_or(Ok(()), |icon| icon.set_visible(on)).map_err(|e| e.to_string())
 }
 
 /// Asked as a window starts, since it wasn't listening yet when it was shown or hidden.
@@ -243,6 +308,7 @@ pub fn quit(app: AppHandle) {
 mod tests {
     use super::*;
 
+    const SIZE: (f64, f64) = Popup::Glance.size();
     const ROOM: Area = Area { x: 0.0, y: 0.0, width: 1920.0, height: 1032.0 };
     const fn icon(x: f64, y: f64) -> Option<Area> {
         Some(Area { x, y, width: 24.0, height: 24.0 })
@@ -251,15 +317,15 @@ mod tests {
     #[test]
     fn above_a_taskbar_and_below_a_menu_bar() {
         // At the far right, it stays on the screen.
-        assert_eq!(beside(icon(1880.0, 1044.0), ROOM, 1.0), Area { x: 1528.0, y: 240.0, width: 380.0, height: 780.0 });
-        assert_eq!(beside(icon(988.0, 0.0), Area { y: 25.0, ..ROOM }, 1.0), Area { x: 810.0, y: 37.0, width: 380.0, height: 780.0 });
-        assert_eq!(beside(None, ROOM, 1.0), Area { x: 1528.0, y: 12.0, width: 380.0, height: 780.0 });
+        assert_eq!(beside(icon(1880.0, 1044.0), ROOM, SIZE, 1.0), Area { x: 1528.0, y: 240.0, width: 380.0, height: 780.0 });
+        assert_eq!(beside(icon(988.0, 0.0), Area { y: 25.0, ..ROOM }, SIZE, 1.0), Area { x: 810.0, y: 37.0, width: 380.0, height: 780.0 });
+        assert_eq!(beside(None, ROOM, SIZE, 1.0), Area { x: 1528.0, y: 12.0, width: 380.0, height: 780.0 });
     }
 
     #[test]
     fn fits_a_small_screen_and_one_to_the_left() {
         let room = Area { x: -1366.0, y: 0.0, width: 1366.0, height: 728.0 };
-        let is = beside(icon(-60.0, 740.0), room, 1.25);
+        let is = beside(icon(-60.0, 740.0), room, SIZE, 1.25);
         assert_eq!((is.width, is.height, is.y), (475.0, 698.0, 15.0));
         assert_eq!(is.x + is.width, -15.0);
     }

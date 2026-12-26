@@ -5,7 +5,7 @@ import type { DeskApp } from '@/desk/format';
 import { isShut, unlock, useGuard } from '../../link/guard';
 import type { WindowFeature } from '../../link/feature';
 import { helps, needFast } from '../../link/direct';
-import { host, type ScreenPhone } from '../../link/host';
+import { host, leads, type ScreenPhone } from '../../link/host';
 import { tell, useLink } from '../../link/link';
 import { usePrefs } from '../../link/prefs';
 import { lookNow } from '../look';
@@ -64,7 +64,12 @@ export async function show(chosen: ScreenPhone): Promise<void> {
   // With only one app here, the phone is still yours to use.
   const { size, rate } = QUALITY[screen.quality];
   const target = { phone, hardware: chosen.hardware, name: chosen.name, desktop: kind !== 'screen', app: app?.app ?? null, alone, size, rate, sound: screen.sound, dark: screen.dark && !alone, look: lookNow() };
-  await host.call('open_screen', { target }).catch((e: unknown) => tell(String(e)));
+  try {
+    await host.call('open_screen', { target });
+    if (host.window === 'apps') void host.call('hide_tray');
+  } catch (e) {
+    tell(String(e));
+  }
 }
 
 /** The phone says where its debugging answers a moment after WiFi Direct opens, if it's on. */
@@ -79,6 +84,15 @@ async function lookFor(within: number): Promise<ScreenPhone | null> {
   }
 }
 
+/** Setting it up takes more room and time than the window with only the apps has: LeafDesk itself does that, then opens what you pressed. */
+const toMain = new BroadcastChannel('leafdesk.open');
+if (leads) toMain.onmessage = ({ data }: MessageEvent<{ kind: Kind; app: Opening | null }>) => void openScreen(data.kind, data.app);
+
+async function handOver(kind: Kind, app: Opening | null) {
+  await host.call('open_main');
+  toMain.postMessage({ kind, app });
+}
+
 /** Opens the phone's screen, a desktop of its own with an app in it if one's given, or an app in a window to itself, or what's needed to set that up. */
 export async function openScreen(kind: Kind, app: Opening | null = null): Promise<void> {
   if (useFinding.getState().busy) return;
@@ -89,6 +103,7 @@ export async function openScreen(kind: Kind, app: Opening | null = null): Promis
   try {
     const found = sure(await look()) ?? (helps() && (await needFast()) ? await lookFor(DEBUGGING_MS) : null);
     if (found) await show(found);
+    else if (host.window === 'apps') await handOver(kind, app);
     // Setting it up is about the whole screen.
     else if (!isShut('screen') || (await unlock('screen'))) useFinding.setState({ open: true });
   } catch (e) {

@@ -76,10 +76,10 @@ export interface DeskMessage {
   json: string;
 }
 
-/** Something a computer did with photos or files. The same again soon after isn't said. */
+/** Something a computer did with photos or files, or a `picture` it put on the clipboard. The same again soon after isn't said. */
 export interface DeskDoing {
   computer: string;
-  what: 'photos' | 'files' | 'play' | 'folder' | 'rename' | 'move' | 'copy' | 'delete' | 'deletePhotos' | 'album';
+  what: 'photos' | 'files' | 'play' | 'folder' | 'rename' | 'move' | 'copy' | 'delete' | 'deletePhotos' | 'album' | 'picture';
   /** How many files, where that means something. */
   count: number;
 }

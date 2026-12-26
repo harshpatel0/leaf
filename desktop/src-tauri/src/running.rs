@@ -54,8 +54,8 @@ pub fn running<'a>(started: &'a State<Started>) -> Result<&'a Running, String> {
 
 /// Tells LeafDesk's windows something (`HostEvent` in ui/link/host.ts). Not the one with the phone's screen in it, which has its own way.
 pub fn say(app: &AppHandle, event: impl Serialize + Clone) {
-    for name in [window::WINDOW, tray::WINDOW] {
-        let _ = app.emit_to(name, "desk", event.clone());
+    for name in [window::WINDOW].iter().chain(&tray::WINDOWS) {
+        let _ = app.emit_to(*name, "desk", event.clone());
     }
 }
 

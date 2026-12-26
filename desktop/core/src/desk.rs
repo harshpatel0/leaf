@@ -19,7 +19,7 @@ use crate::{
     direct::{self, Direct, DirectState, Radio},
     nearby::{self, Nearby, NearbyNow},
     phones::{id_of, Identity, Phone, Phones},
-    transfers::{Out, Transfer, Transfers},
+    transfers::{Out, Transfer, Transfers, Went},
     PROTOCOL_VERSION,
 };
 
@@ -330,6 +330,12 @@ impl Desk {
     pub fn send_file(&self, phone: &str, path: PathBuf, to: Option<String>) -> bool {
         let line = lock(&self.shared.links).get(phone).map(|link| link.send.downgrade());
         line.map(|line| self.shared.transfers.send(phone, line, path, to)).is_some()
+    }
+
+    /// Puts a picture on a phone's clipboard. Gives its number (for `stop_file`) and how it goes; none when that phone isn't connected.
+    pub fn send_picture(&self, phone: &str, png: Arc<Vec<u8>>) -> Option<(u32, Went)> {
+        let line = lock(&self.shared.links).get(phone).map(|link| link.send.downgrade());
+        line.map(|line| self.shared.transfers.picture(phone, line, png))
     }
 
     pub fn stop_file(&self, id: u32) {

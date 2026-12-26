@@ -1,7 +1,7 @@
 import { host, type ScreenAt, type ScreenInput } from '../link/host';
 
 /** Android's numbers for keys (KeyEvent). */
-export const KEYS = { home: 3, louder: 24, quieter: 25, power: 26, recents: 187 } as const;
+export const KEYS = { home: 3, louder: 24, quieter: 25, power: 26, recents: 187, paste: 279 } as const;
 
 const SPECIAL: Record<string, number> = {
   ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Tab: 61, Enter: 66, Backspace: 67, PageUp: 92, PageDown: 93, Delete: 112, Home: 122, End: 123,
@@ -157,8 +157,8 @@ export function followMouse(canvas: HTMLCanvasElement, size: () => Size | null):
 
 const MAC = /Mac/.test(navigator.userAgent);
 
-/** Typing goes to the phone, unless it's for something of this window's own. */
-export function followKeys(): () => void {
+/** Typing goes to the phone, unless it's for something of this window's own. `say`: something to tell you, or nothing any more. */
+export function followKeys(say: (words: string | null) => void): () => void {
   const mine = ({ target }: { target: EventTarget | null }) => document.querySelector('[data-asks]') !== null || (target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(target.tagName));
   /** How to let go of each key that's held on the phone, by where it is on the keyboard. What it was sent as can't be worked out again as it comes up: Ctrl may have come up first. */
   const held = new Map<string, () => void>();
@@ -205,11 +205,34 @@ export function followKeys(): () => void {
       send(/^[ -~]$/.test(event.key) ? { do: 'text', text: event.key } : { do: 'paste', text: event.key });
     }
   };
+  let pasting = false;
+  /** It has to be on the phone before the app there can be told to paste it. */
+  const pastePicture = async () => {
+    if (pasting) return;
+    pasting = true;
+    // Only if it takes long enough to wonder.
+    const slow = setTimeout(() => say('Sending that picture to your phone…'), 500);
+    try {
+      await host.call('paste_picture');
+      press(KEYS.paste);
+      say(null);
+    } catch (e) {
+      say(`${String(e)}.`);
+    } finally {
+      clearTimeout(slow);
+      pasting = false;
+    }
+  };
   const paste = (event: ClipboardEvent) => {
     const text = event.clipboardData?.getData('text/plain');
-    if (mine(event) || !text) return;
-    event.preventDefault();
-    send({ do: 'paste', text });
+    if (mine(event)) return;
+    if (text) {
+      event.preventDefault();
+      send({ do: 'paste', text });
+    } else if ([...(event.clipboardData?.items ?? [])].some(({ type }) => type.startsWith('image/'))) {
+      event.preventDefault();
+      void pastePicture();
+    }
   };
   /** A button you've clicked would take the next space or Enter you type as another click: Maximise would keep going back and forth. */
   const free = () => {

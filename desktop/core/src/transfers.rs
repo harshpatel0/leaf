@@ -12,8 +12,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::{
     fs::{self, File},
-    io::{AsyncReadExt, AsyncWriteExt},
-    sync::{mpsc, Semaphore},
+    io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
+    sync::{mpsc, watch, Semaphore},
     time::timeout,
 };
 
@@ -25,6 +25,8 @@ const UNSEEN: u64 = 2 * 1024 * 1024;
 const SAY_EVERY: u64 = 256 * 1024;
 /// With no word from the phone for this long, a transfer is given up.
 const PATIENCE: Duration = Duration::from_secs(60);
+/// For the phone to say it'll have a picture. A Leaf from before them never answers.
+const PICTURE_PATIENCE: Duration = Duration::from_secs(10);
 /// How often the window hears how far along one is.
 const TELL_EVERY: Duration = Duration::from_millis(200);
 /// The phone takes up to 8. The rest wait here.
@@ -80,7 +82,12 @@ enum Step {
 enum Work {
     Get { what: Value, folder: PathBuf },
     Send { path: PathBuf, to: Option<String> },
+    /// For the phone's clipboard.
+    Picture { png: Arc<Vec<u8>> },
 }
+
+/// How a picture went, once that's known.
+pub type Went = watch::Receiver<Option<Result<(), String>>>;
 
 enum End {
     Failed(String),
@@ -122,6 +129,8 @@ struct Job {
     steps: mpsc::UnboundedReceiver<Step>,
     line: Line,
     told: Instant,
+    /// Nobody watches it go: it isn't a file.
+    quiet: bool,
 }
 
 impl Transfers {
@@ -148,12 +157,24 @@ impl Transfers {
         self.start(phone, line, name, Work::Send { path, to });
     }
 
+    /// Puts a picture on the phone's clipboard. It isn't one of the files on their way, so only who asked hears how it goes. Gives
+    /// its number too, to stop it with.
+    pub fn picture(&self, phone: &str, line: Line, png: Arc<Vec<u8>>) -> (u32, Went) {
+        let (tell, went) = watch::channel(None);
+        let id = self.begin(phone, line, String::new(), Work::Picture { png }, Some(tell));
+        (id, went)
+    }
+
     fn start(&self, phone: &str, line: Line, name: String, work: Work) -> u32 {
+        self.begin(phone, line, name, work, None)
+    }
+
+    fn begin(&self, phone: &str, line: Line, name: String, work: Work, only: Option<watch::Sender<Option<Result<(), String>>>>) -> u32 {
         let id = self.0.next.fetch_add(1, Ordering::Relaxed);
         let (steps, received) = mpsc::unbounded_channel();
         lock(&self.0.active).insert(id, Active { phone: phone.into(), steps });
-        let about = Transfer { id, phone: phone.into(), name, size: 0, bytes: 0, to_phone: matches!(work, Work::Send { .. }), state: TransferState::Waiting, message: None };
-        let mut job = Job { all: self.clone(), about, steps: received, line, told: Instant::now() };
+        let about = Transfer { id, phone: phone.into(), name, size: 0, bytes: 0, to_phone: !matches!(work, Work::Get { .. }), state: TransferState::Waiting, message: None };
+        let mut job = Job { all: self.clone(), about, steps: received, line, told: Instant::now(), quiet: only.is_some() };
         job.tell();
         self.0.runtime.spawn(async move {
             let ended = job.run(work).await;
@@ -164,6 +185,10 @@ impl Transfers {
                 Err(End::Stopped) => (TransferState::Stopped, None),
             };
             job.tell();
+            if let Some(only) = only {
+                let why = job.about.message.take().unwrap_or_else(|| "That was stopped".into());
+                only.send_replace(Some(if job.about.state == TransferState::Done { Ok(()) } else { Err(why) }));
+            }
         });
         id
     }
@@ -222,15 +247,20 @@ impl Transfers {
 impl Job {
     async fn run(&mut self, work: Work) -> Result<(), End> {
         let all = self.all.clone();
+        // A picture doesn't wait for big files: you're about to paste it.
         let _slot = loop {
+            if self.quiet {
+                break None;
+            }
             tokio::select! {
-                Ok(slot) = all.0.slots.acquire() => break slot,
+                Ok(slot) = all.0.slots.acquire() => break Some(slot),
                 step = self.steps.recv() => ended(step)?,
             }
         };
         let done = match &work {
             Work::Get { what, folder } => self.download(what, folder).await,
             Work::Send { path, to } => self.upload(path, to.as_deref()).await,
+            Work::Picture { png } => self.deliver(json!({ "t": "picture" }), png.as_slice(), png.len() as u64).await,
         };
         if done.is_err() {
             // It may be the one that said so. Then it takes no notice.
@@ -241,6 +271,9 @@ impl Job {
 
     fn tell(&mut self) {
         self.told = Instant::now();
+        if self.quiet {
+            return;
+        }
         (self.all.0.tell)(self.about.clone());
     }
 
@@ -323,15 +356,26 @@ impl Job {
         if !about.is_file() {
             return Err(End::Failed("Only files can be sent, not folders".into()));
         }
-        let mut file = File::open(path).await?;
-        let size = about.len();
-        self.about.size = size;
-        let mut put = json!({ "t": "put", "name": self.about.name, "size": size });
+        let file = File::open(path).await?;
+        let mut put = json!({ "t": "put", "name": self.about.name });
         if let Some(to) = to {
             put["folder"] = to.into();
         }
+        self.deliver(put, file, about.len()).await
+    }
+
+    /// `put`: what the phone is told is coming, without its size.
+    async fn deliver(&mut self, mut put: Value, mut file: impl AsyncRead + Unpin, size: u64) -> Result<(), End> {
+        self.about.size = size;
+        put["size"] = size.into();
         self.say(put)?;
-        let Step::Go = self.next().await? else { return Err(muddled()) };
+        let go = if self.quiet {
+            let old = End::Failed("Your phone didn’t answer. It may need a newer Leaf to take pictures".into());
+            timeout(PICTURE_PATIENCE, self.next()).await.map_err(|_| old)??
+        } else {
+            self.next().await?
+        };
+        let Step::Go = go else { return Err(muddled()) };
         self.about.state = TransferState::Moving;
         self.tell();
 
@@ -452,7 +496,42 @@ fn tidy(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::tidy;
+    use super::*;
+
+    #[tokio::test]
+    async fn a_picture_goes_without_a_word() {
+        let transfers = Transfers::new(|_| panic!("it isn't a file"));
+        let (line, mut phone) = mpsc::unbounded_channel();
+        let png = Arc::new(vec![7; FILE_PIECE + 5]);
+        let (id, mut went) = transfers.picture("phone", line.downgrade(), png);
+        let Some(Out::Message(put)) = phone.recv().await else { panic!("nothing was said") };
+        assert_eq!(put, json!({ "t": "picture", "id": id, "size": FILE_PIECE + 5 }));
+        assert!(transfers.heard("phone", &json!({ "t": "go", "id": id })));
+        let mut bytes = 0;
+        loop {
+            match phone.recv().await {
+                Some(Out::Piece(_, piece)) => bytes += piece.len(),
+                Some(Out::Message(said)) => break assert_eq!(said["t"], "done"),
+                None => panic!("it ended"),
+            }
+        }
+        assert_eq!(bytes, FILE_PIECE + 5);
+        assert!(went.borrow().is_none());
+        transfers.heard("phone", &json!({ "t": "saved", "id": id }));
+        went.changed().await.unwrap();
+        assert_eq!(*went.borrow(), Some(Ok(())));
+    }
+
+    #[tokio::test]
+    async fn a_picture_says_why_not() {
+        let transfers = Transfers::new(|_| {});
+        let (line, mut phone) = mpsc::unbounded_channel();
+        let (id, mut went) = transfers.picture("phone", line.downgrade(), Arc::new(vec![1]));
+        phone.recv().await;
+        transfers.heard("phone", &json!({ "t": "stop", "id": id, "message": "Not allowed" }));
+        went.changed().await.unwrap();
+        assert_eq!(*went.borrow(), Some(Err("Not allowed".into())));
+    }
 
     #[test]
     fn names_are_made_safe() {

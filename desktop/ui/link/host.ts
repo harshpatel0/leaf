@@ -238,10 +238,12 @@ export interface Commands {
   close_direct: (args: { phone: string }) => void;
   /** Why this computer can't do it. Null: it can. */
   direct_unable: () => string | null;
-  /** Whether to say what's copied here, as `copied` events. */
-  share_copies: (args: { on: boolean }) => void;
+  /** The phone that gets what's copied here: text as `copied` events, for the window to send, and pictures by themselves. Null: none. */
+  share_copies: (args: { phone: string | null }) => void;
   /** Puts text on this computer's clipboard. */
   copy: (args: { text: string }) => void;
+  /** Puts the picture on this computer's clipboard on the phone's, and comes back once it's there. */
+  paste_picture: () => void;
   /**
    * Asks a card's own server something (POST), or for a picture (GET, without a `body`; it comes in base64). At most `most` bytes, never
    * a redirect. Fails with why when the server couldn't be reached at all.
@@ -297,10 +299,12 @@ export interface Commands {
   forget_pin: () => void;
   /** Whether this window can be seen. After that, `shown` events say. */
   is_shown: () => boolean;
-  /** These are for the tray's window: puts it away, opens the other, or ends LeafDesk altogether. */
+  /** These are for the tray's windows: puts them away, opens the other, or ends LeafDesk altogether. */
   hide_tray: () => void;
   open_main: () => void;
   quit: () => void;
+  /** Whether the phone's apps have an icon of their own there. */
+  show_apps_icon: (args: { on: boolean }) => void;
 }
 
 /** What the Rust side says by itself. A feature adds its own here. */
@@ -327,8 +331,8 @@ export interface Host {
   address<K extends keyof Addresses>(kind: K, what: Addresses[K]): string;
   /** The window's own buttons. Null where the system draws them. */
   frame: { minimise: () => void; maximise: () => void; close: () => void } | null;
-  /** Which this is: LeafDesk itself, the phone's screen, or what comes up from the tray. */
-  window: 'main' | 'screen' | 'tray';
+  /** Which this is: LeafDesk itself, the phone's screen, or what comes up from either icon in the tray. */
+  window: 'main' | 'screen' | 'tray' | 'apps';
   /** Windows, where there's Windows Hello. */
   windows: boolean;
   /** Shows the phone's screen: each piece as it comes (ui/screen/pieces.ts), and in the end why it stopped. `desktop`: how big to make it, if it's one. */
@@ -341,7 +345,7 @@ export interface Host {
 /** A few at a time come as something a text is made of, not as bytes. */
 const bytesOf = (piece: ArrayBuffer | number[]): ArrayBuffer => (Array.isArray(piece) ? new Uint8Array(piece).buffer : piece);
 
-const nameOf = (label: string): Host['window'] => (label === 'tray' ? label : label === 'screen' || label.startsWith('app-') ? 'screen' : 'main');
+const nameOf = (label: string): Host['window'] => (label === 'tray' || label === 'apps' ? label : label === 'screen' || label.startsWith('app-') ? 'screen' : 'main');
 
 const mac = navigator.userAgent.includes('Mac OS');
 

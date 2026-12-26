@@ -188,7 +188,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
   const on = how.is === 'on';
   useEffect(() => {
     if (!on || !canvas.current) return;
-    const stops = [(desktop ? followPointer : followMouse)(canvas.current, () => size.current), followKeys()];
+    const stops = [(desktop ? followPointer : followMouse)(canvas.current, () => size.current), followKeys(setSaid)];
     return () => stops.forEach((stop) => stop());
   }, [on, desktop]);
 

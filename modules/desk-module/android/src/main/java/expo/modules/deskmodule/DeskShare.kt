@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit
 private const val PHOTOS = "photos"
 private const val FILES = "files"
 private const val ORGANISE = "organise"
+private const val CLIPBOARD = "clipboard"
 
 /** Of a video at a time. LeafDesk asks for no more (scheme.rs). */
 private const val PART = 1024 * 1024
@@ -145,6 +146,8 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
 
   private fun typeOf(name: String): String? = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
 
+  private val copies = DeskCopies(context)
+
   private val store = object : DeskStore {
     override fun open(asked: JSONObject): DeskStore.Source =
       if (asked.has("photo")) {
@@ -156,6 +159,11 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
       }
 
     override fun create(asked: JSONObject): DeskStore.Sink {
+      if (asked.optString("t") == "picture") {
+        hurry()
+        if (CLIPBOARD !in may()) throw DeskRefusal(NOT_ALLOWED)
+        return copies.create(asked) { doing("picture", 1) }
+      }
       allow(FILES)
       return folder.create(asked.optString("folder", DeskFolder.DOWNLOADS), asked.optString("name"), asked.optLong("size"))
     }
@@ -170,7 +178,7 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
   /** `small`: names and dates and so on, which Bluetooth is up to. */
   private fun allow(permission: String, small: Boolean = false) {
     if (!small) hurry()
-    if (permission !in may()) throw DeskRefusal("This computer isn’t allowed to do that. You can change it in Leaf’s settings, under LeafDesk")
+    if (permission !in may()) throw DeskRefusal(NOT_ALLOWED)
     if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
       throw DeskRefusal("Leaf can’t see your files yet. Allow it on your phone, in Leaf’s settings under LeafDesk")
     }
@@ -228,6 +236,7 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
   }
 
   companion object {
+    private const val NOT_ALLOWED = "This computer isn’t allowed to do that. You can change it in Leaf’s settings, under LeafDesk"
     val PERMISSIONS = listOf(PHOTOS, FILES)
   }
 }

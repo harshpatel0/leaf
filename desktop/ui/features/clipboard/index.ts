@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 import type { WindowFeature } from '../../link/feature';
 import { host, leads } from '../../link/host';
-import { may, send } from '../../link/link';
+import { may, send, useLink } from '../../link/link';
 import { share } from '../../link/shared';
 
 import { FromPhone } from './FromPhone';
@@ -29,11 +29,11 @@ export const forget = () => useCopied.setState({ last: null });
 const sharing: Partial<WindowFeature> = {
   allowed: (permissions) => {
     const on = permissions.includes('clipboard');
-    void host.call('share_copies', { on });
+    void host.call('share_copies', { phone: on ? useLink.getState().phone : null });
     if (!on) forget();
   },
   gone: () => {
-    void host.call('share_copies', { on: false });
+    void host.call('share_copies', { phone: null });
     forget();
   },
   hear: { clip: ({ text }) => void take(text) },
@@ -44,7 +44,7 @@ const sharing: Partial<WindowFeature> = {
   },
 };
 
-/** Text copied on either side. Both the phone and the Rust side leave out what's marked as secret. */
+/** Text copied on either side, and pictures copied here (Rust sends those itself). Both the phone and the Rust side leave out what's marked as secret. */
 export const clipboard: WindowFeature = {
   name: 'clipboard',
   home: { place: 'left', permission: 'clipboard', Panel: FromPhone },

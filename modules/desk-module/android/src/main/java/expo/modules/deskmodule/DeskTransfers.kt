@@ -93,7 +93,8 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine, pr
     }
   }
 
-  private class Arriving(val sink: DeskStore.Sink, val name: String, val size: Long) {
+  /** `quiet`: for the clipboard, so not one of the files on their way. */
+  private class Arriving(val sink: DeskStore.Sink, val name: String, val size: Long, val quiet: Boolean) {
     var written = 0L
     var said = 0L
     val pace = Pace()
@@ -108,7 +109,8 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine, pr
     val id = message.optInt("id", -1)
     when (message.optString("t")) {
       "get" -> give(id, message)
-      "put" -> take(id, message)
+      // A picture for the clipboard comes as a file does. `store` tells them apart.
+      "put", "picture" -> take(id, message)
       "got" -> synchronized(this) { leaving[id] }?.seen(message.optLong("bytes"))
       "done" -> finish(id)
       "stop" -> forget(id)
@@ -173,7 +175,7 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine, pr
     val why = synchronized(this) {
       if (!isFree(id) || size < 0) return@synchronized BUSY
       try {
-        arriving[id] = Arriving(store.create(asked), asked.optString("name"), size)
+        arriving[id] = Arriving(store.create(asked), asked.optString("name"), size, asked.optString("t") == "picture")
         null
       } catch (e: DeskRefusal) {
         e.message
@@ -189,7 +191,9 @@ class DeskTransfers(private val store: DeskStore, private val line: DeskLine, pr
     line.say(JSONObject().put("t", "go").put("id", id))
   }
 
-  private fun tell(id: Int, file: Arriving, state: String) = moves.moving(id, file.name, false, file.written, file.size, state)
+  private fun tell(id: Int, file: Arriving, state: String) {
+    if (!file.quiet) moves.moving(id, file.name, false, file.written, file.size, state)
+  }
 
   /** The next piece of a file from the computer. One nobody is waiting for was on its way when the file was stopped. */
   fun piece(id: Int, bytes: ByteArray) {

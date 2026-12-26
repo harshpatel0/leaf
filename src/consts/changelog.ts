@@ -42,6 +42,8 @@ export const CHANGELOG: Release[] = [
       { kind: 'improved', text: 'LeafDesk: Bluetooth has its own switch in LeafDesk settings, which says how it’s going and what’s in the way.' },
       { kind: 'new', text: 'LeafDesk: open an app in a window of its own. It changes its layout as you resize the window, and your phone’s own screen stays on.' },
       { kind: 'new', text: 'LeafDesk: ask for Windows Hello each time you open a phone app in its own window. Nothing of it is shown until then. It’s off until you turn it on in LeafDesk settings.' },
+      { kind: 'new', text: 'LeafDesk: your phone’s apps have an icon of their own by the clock. It opens a small Leaf with your pinned apps, drawers and a search, and each app you pick opens in its own window. You can switch it off in LeafDesk’s settings.' },
+      { kind: 'new', text: 'LeafDesk: copy a picture or take a screenshot on your computer and it’s on your phone’s clipboard too, if you share it. Ctrl+V pastes it into apps you have open from your phone, where the app takes pictures. It needs WiFi or a cable.' },
       { kind: 'fixed', text: 'LeafDesk: typing in an app no longer resizes its window after you’ve maximised it, shortcuts don’t get stuck, and ones with the Windows key stay on your computer.' },
       { kind: 'new', text: 'LeafDesk: delete photos, and find the ones you have more than once.' },
       { kind: 'new', text: 'LeafDesk: press something in At a Glance to open it right there. A screenshot you’ve just taken is offered for copying, which you can switch off in Settings → LeafDesk.' },

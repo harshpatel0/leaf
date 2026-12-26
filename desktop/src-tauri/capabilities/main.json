@@ -6,7 +6,8 @@
     "main",
     "screen",
     "app-*",
-    "tray"
+    "tray",
+    "apps"
   ],
   "permissions": [
     "core:event:allow-listen",

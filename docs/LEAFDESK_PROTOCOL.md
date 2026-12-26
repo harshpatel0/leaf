@@ -37,7 +37,9 @@ A window feature can also have a place on the first page (`home`: top, left, mid
 
 ### The windows
 
-Every window opens the same page, and `host.window` says which it is: LeafDesk itself (`main`), the phone's screen (`screen`), or what a click on the tray icon brings up (`tray`, `src-tauri/src/tray.rs` and `ui/tray/`). That last one has At a Glance, copied text, notifications and cards, from the same features (`IN_TRAY` in `ui/features/index.ts`). It opens by the icon and goes when you click elsewhere or press Esc. Linux doesn't say when the icon is clicked, so there it's in the icon's menu.
+Every window opens the same page, and `host.window` says which it is: LeafDesk itself (`main`), the phone's screen (`screen`), or what a click on an icon in the tray brings up (`src-tauri/src/tray.rs` and `ui/tray/`): `tray` for LeafDesk's own icon, and `apps` for the phone's apps. `tray` has At a Glance, copied text, notifications and cards, from the same features (`IN_TRAY` in `ui/features/index.ts`). It opens by the icon and goes when you click elsewhere or press Esc. Linux doesn't say when the icon is clicked, so there it's in the icon's menu.
+
+**`apps`** is a small Leaf (`AppsApp.tsx`): pinned tiles, drawers, all apps and a search, from the same `Tiles`. An app always opens in a window of its own from there, and then it goes. When the phone's screen hasn't been set up yet, LeafDesk itself opens to do that and carries on with the app (`handOver`). Its icon can be switched off in LeafDesk's settings.
 
 - Each has its own copy of everything in memory. The main and tray windows both hear all the phone says, so a change in one reaches the other by way of the phone. `share` (`ui/link/shared.ts`) is for the little that doesn't.
 - **What must happen once is up to the main one** (`leads`): keeping things for next time, showing notifications, and the clipboard. It's always there, even when it can't be seen.
@@ -191,6 +193,7 @@ From the computer:
 - `act`: something done on a card that isn't a change to its data.
 - `answer`: dismiss a notification, reply to it, or press one of its buttons.
 - `clip`: text copied on the computer.
+- `picture`: a picture copied on the computer, for the phone's clipboard (see Files).
 - `screen`: the phone's screen (`view` is `phone`), a desktop on it (`desktop`) or an app in a window of its own (`app`) is open there now, or neither (null). Only so Leaf can show it: that connection isn't Leaf's.
 
 ### On the phone's At a Glance
@@ -232,6 +235,7 @@ Moving a file is between the Rust core and the phone's native code. It never pas
 - Names from the other side are cleaned first. On the phone, a path that leads out of its shared storage is refused, links included.
 - The window can't name a file on the computer. You choose them in the system's own dialog or drop them on the window, and what comes from the phone goes to `Downloads/LeafDesk`. What you chose to copy goes to `Copied` in there and onto the clipboard, and is never deleted, as a video editor goes on using a file from where it was. LeafDesk's own settings (`link/prefs.ts`) say which of the two is the usual one.
 - **A note exported from LeafDesk** is saved on the computer, wherever you choose. The PDF is the page the phone would print (`noteHtml.ts`, with the same fonts in it), printed by the Edge, Chrome or other Chromium browser that's there (`printing.rs`), as Android prints with Chromium too. Without one it says so, and Markdown still works.
+- **A picture copied on the computer**, such as a screenshot, goes to the phone's clipboard as soon as it's copied, with the `clipboard` permission. `copies.rs` makes a PNG of it and sends `picture` with its `size`; from `go` on it's like any other file, but nothing shows it as one. It needs more than Bluetooth, and doesn't open WiFi Direct by itself. A Leaf from before this doesn't know `picture` and says nothing, so it's given up after 10 seconds. On the phone the last few are in Leaf's cache, and only the app you paste into can read one (`DeskCopies.kt`). Ctrl+V in a window of the phone's sends it again and waits for `saved`, then presses paste there (`paste_picture`), since something else may have been copied since. Whether an app takes pictures is up to the app.
 - `modules/desk-module`: `DeskTransfers.kt` moves files, `DeskFolder.kt` and `DeskPhotos.kt` are where they come from, and `DeskShare.kt` joins those up and checks permissions. On the computer it's `core/src/transfers.rs`.
 
 ### Changing files
@@ -276,7 +280,7 @@ Every paired computer sees cards and phone status. The rest is switched on for e
 | --- | --- | --- |
 | `edit` | Changing, adding, moving and archiving cards, and doing things on them. A tap on a remote or app card too, and what Leaf Assistant offers to do | On |
 | `notifications` | Seeing, dismissing and replying to notifications | Off |
-| `clipboard` | Sharing copied text, both ways | Off |
+| `clipboard` | Sharing copied text both ways, and pictures copied on the computer | Off |
 | `keys` | Having your keys for services, for cards that need one | Off |
 | `photos` | Seeing and copying photos and videos | Off |
 | `files` | Looking through files, copying them and adding more. Not changing or deleting | Off |
@@ -292,7 +296,7 @@ Rules:
 - While disconnected, LeafDesk only accepts ticking tasks, and sends those when the phone is back. They are lost if LeafDesk is closed first.
 - Folding a card on the computer stays on the computer.
 - Android only lets Leaf see what's copied while Leaf is in front, so that's when copies on the phone are sent. Copies on the computer go straight away.
-- Copies marked as secret (by a password manager, say) aren't sent, from either side. Neither is anything over 100,000 characters.
+- Copies marked as secret (by a password manager, say) aren't sent, from either side. Neither is text over 100,000 characters, or a picture over 25 MB as a PNG.
 - Notifications, photos and lists of files are kept in memory only, and dropped when the connection ends.
 - LeafDesk only asks the internet for what cards show. It has no servers of its own.
 - Links open in the computer's browser. The window asks Rust to do it, and only web pages can be opened.
@@ -308,7 +312,7 @@ This hasn't had an independent security review.
 
 ## Locks
 
-What you choose in LeafDesk's settings needs Windows Hello: opening LeafDesk, photos, files, the phone's screen, and apps in windows of their own. `locks.rs` holds them and refuses what's locked, so nothing locked is even asked of the phone; the window only shows it. With LeafDesk itself locked, its keys aren't read and nothing connects until you've unlocked it. Photos and files lock after 10 minutes without use, everything once neither LeafDesk nor its tray window can be seen. Changing a lock asks Windows Hello too. **Apps in their own windows** (`Area::Apps`) are asked about one window at a time, each time one is opened: until then Rust doesn't start the picture (`check` in `features/screen.rs`), and closing LeafDesk closes them. `hello.rs` is the only part that's about Windows: another system's way goes there. It keeps out people at the computer, not programs that run as you.
+What you choose in LeafDesk's settings needs Windows Hello: opening LeafDesk, photos, files, the phone's screen, and apps in windows of their own. `locks.rs` holds them and refuses what's locked, so nothing locked is even asked of the phone; the window only shows it. With LeafDesk itself locked, its keys aren't read and nothing connects until you've unlocked it. Photos and files lock after 10 minutes without use, everything once neither LeafDesk nor its tray window can be seen. Changing a lock asks Windows Hello too. **Apps in their own windows** (`Area::Apps`) are asked about one window at a time, each time one is opened: until then Rust doesn't start the picture (`check` in `features/screen.rs`). Those that are open stay when LeafDesk's own windows close. `hello.rs` is the only part that's about Windows: another system's way goes there. It keeps out people at the computer, not programs that run as you.
 
 ## Working on it
 

@@ -24,7 +24,7 @@ import android.view.ViewTreeObserver
 import java.lang.ref.WeakReference
 
 /** Our own copies are marked with this, so what came from a computer isn't sent back to it. */
-private const val FROM_DESK = "LeafDesk"
+internal const val FROM_DESK = "LeafDesk"
 
 /** ClipDescription.EXTRA_IS_SENSITIVE, which only newer Androids name. */
 private const val SENSITIVE = "android.content.extra.IS_SENSITIVE"

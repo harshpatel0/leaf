@@ -406,7 +406,7 @@ const fileWords = ({ may }: DeskComputer) => (may.includes('files') ? (may.inclu
 const PERMISSIONS: { id: DeskPermission; Icon: LucideIcon; label: string; description: string; demo?: DeskClip }[] = [
   { id: 'edit', Icon: Pencil, label: 'Change cards', description: 'Edit notes, tick tasks, start timers', demo: 'deskCards' },
   { id: 'notifications', Icon: BellRing, label: 'Notifications', description: 'See, dismiss and reply to them', demo: 'deskMessages' },
-  { id: 'clipboard', Icon: Clipboard, label: 'Share clipboard', description: 'What you copy goes both ways. From your phone, only while you’re in Leaf' },
+  { id: 'clipboard', Icon: Clipboard, label: 'Share clipboard', description: 'Text you copy goes both ways, and pictures from your computer. From your phone, only while you’re in Leaf' },
   { id: 'keys', Icon: KeyRound, label: 'Keys for services', description: 'Popcorn, Traffic and others use your keys from Connections. They’re kept in the computer’s own password store' },
   { id: 'photos', Icon: ImageIcon, label: 'Photos', description: 'See and copy them. Your phone asks you each time, unless you always allow it', demo: 'deskPhotos' },
   { id: 'files', Icon: Folder, label: 'Files', description: 'Look through them, copy them and add more. Your phone asks for this too', demo: 'deskFiles' },

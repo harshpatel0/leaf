@@ -13,4 +13,15 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
+    <application>
+        <!-- Pictures copied on a paired computer, for the app you paste them into. Nothing else can be read this way. -->
+        <provider
+            android:name=".DeskCopiesProvider"
+            android:authorities="${applicationId}.leafdesk.copied"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/leafdesk_copied" />
+        </provider>
+    </application>
 </manifest>

@@ -75,6 +75,7 @@ const DOING: Record<DeskDoing['what'], (count: number) => string> = {
   copy: (count) => `Copied ${files(count)}`,
   delete: (count) => `Deleted ${files(count)}`,
   deletePhotos: (count) => (count === 1 ? 'Deleted a photo' : `Deleted ${count} photos`),
+  picture: () => 'Copied a picture, ready to paste',
   album: (count) => (count === 1 ? 'Added a photo to an album' : `Added ${count} photos to an album`),
 };
 

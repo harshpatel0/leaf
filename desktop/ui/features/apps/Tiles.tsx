@@ -17,7 +17,7 @@ import { elementOf, mouse, pressed, useKeys, type Mouse } from '../../parts/mous
 import { Title } from '../../parts/Words';
 
 import { AppIcon, Tile } from './AppTile';
-import { openApp } from './store';
+import { onlyApps, openApp } from './store';
 
 /** A folder or a drawer. */
 export interface Group {
@@ -34,8 +34,12 @@ function appMenu(event: Mouse, app: DeskApp) {
       ? []
       : [
           { label: 'Open in its own window', Icon: PictureInPicture2, onPress: () => openApp(app, 'window') },
-          { label: 'Open in phone view', Icon: MonitorSmartphone, onPress: () => openApp(app, 'screen') },
-          { label: 'Open in desktop view', Icon: AppWindow, onPress: () => openApp(app, 'desktop') },
+          ...(onlyApps
+            ? []
+            : [
+                { label: 'Open in phone view', Icon: MonitorSmartphone, onPress: () => openApp(app, 'screen') },
+                { label: 'Open in desktop view', Icon: AppWindow, onPress: () => openApp(app, 'desktop') },
+              ]),
         ]),
     ...(may('edit') ? [{ label: 'Open on the phone itself', Icon: Smartphone, onPress: () => openApp(app, 'phone') }] : []),
   ]);

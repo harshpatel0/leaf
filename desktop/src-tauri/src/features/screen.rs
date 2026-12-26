@@ -544,15 +544,15 @@ pub async fn forget_pin(window: WebviewWindow, screens: State<'_, Screens>) -> R
     tauri::async_runtime::spawn_blocking(move || pins::forget(&hardware)).await.map_err(|e| e.to_string())?
 }
 
-/// After everything's been locked: a screen that's locked too doesn't stay open.
+/// After everything's been locked: a screen that's locked too doesn't stay open. Apps in windows of their own do: it was you who opened
+/// each, often from the tray, whose window goes as soon as the app's is there.
 pub fn shut(app: &AppHandle) {
     let locks = app.state::<Locks>();
-    let all = locks.is_shut(Area::Screen) || locks.is_shut(Area::App);
-    let apps = all || locks.is_on(Area::Apps);
-    for (name, window) in app.webview_windows() {
-        if (all && name == WINDOW) || (apps && name.starts_with(APPS)) {
-            let _ = window.destroy();
-        }
+    if !locks.is_shut(Area::Screen) && !locks.is_shut(Area::App) {
+        return;
+    }
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.destroy();
     }
 }
 
