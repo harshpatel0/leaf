@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use base64::{prelude::BASE64_STANDARD, Engine};
+use leafdesk_core::KeptPicture;
 use serde_json::{json, Value};
 use tauri::{
     http::{header, Request, Response, StatusCode},
@@ -13,13 +14,17 @@ use tauri::{
 use crate::{
     features::web::{Picture, Web},
     locks::{Area, Locks},
-    running::{running, Started},
+    running::{running, Running, Started},
     service_keys::ServiceKeys,
 };
 
 pub const NAME: &str = "leaf";
 /// Of a video at a time. The phone gives no more than this either (DeskShare.kt).
 const PART: u64 = 1024 * 1024;
+/// Enough for a tile on a sharp screen.
+const SMALL_ICON: u32 = 96;
+/// Held by the one that's coming over Bluetooth.
+static ICONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 type Reply = Response<Vec<u8>>;
 
@@ -67,19 +72,53 @@ async fn ask(app: &AppHandle, phone: &str, question: Value) -> Option<Value> {
 /// A picture Leaf made on the phone, such as an app's icon or a song's cover. The phone decides which it gives.
 async fn from_phone(app: &AppHandle, request: &Request<Vec<u8>>) -> Option<Reply> {
     let (phone, uri) = (asked(request, "phone")?, asked(request, "uri")?);
-    phone_picture(app, &phone, &uri, &asked(request, "v").unwrap_or_default()).await.map(show)
+    match asked(request, "icon").as_deref() {
+        Some(size) => icon(app, &phone, &uri, size == "small").await.map(show),
+        None => phone_picture(app, &phone, &uri).await.map(show),
+    }
 }
 
-/// `version`: another one has the picture asked for again.
-pub async fn phone_picture(app: &AppHandle, phone: &str, uri: &str, version: &str) -> Option<Picture> {
-    let name = format!("{phone} {uri} {version}");
+/// An app's icon, which is kept on this computer: there are hundreds, and they hardly ever change. One that's here is shown at once.
+/// `small`: it's Bluetooth, so they come one at a time, with room for everything else in between.
+async fn icon(app: &AppHandle, phone: &str, uri: &str, small: bool) -> Option<Picture> {
+    let started = app.state::<Started>();
+    let Running { desk, cache, .. } = running(&started).ok()?;
+    let has = || cache.picture(phone, uri);
+    let shown = |kept: KeptPicture| Picture { kind: kept.kind, bytes: Arc::new(kept.bytes) };
+    let good = |kept: &KeptPicture| small || !kept.small;
+    if let Some(kept) = has().filter(good) {
+        return Some(shown(kept));
+    }
+    let _turn = if small { Some(ICONS.lock().await) } else { None };
+    // Another window may have asked for the same one.
+    if let Some(kept) = has().filter(good) {
+        return Some(shown(kept));
+    }
+    let mut question = json!({ "what": "image", "uri": uri });
+    if small {
+        question["size"] = SMALL_ICON.into();
+    }
+    let Some(picture) = given(desk.ask(phone, question).await.ok()) else { return has().map(shown) };
+    // Unpaired a moment ago: nothing of it may be left behind.
+    if desk.phones().iter().any(|p| p.id == phone) {
+        let _ = cache.put_picture(phone, uri, &KeptPicture { kind: picture.kind.clone(), small, bytes: picture.bytes.to_vec() });
+    }
+    Some(picture)
+}
+
+fn given(said: Option<Value>) -> Option<Picture> {
+    let said = said?;
+    let kind = said["type"].as_str().filter(|kind| kind.starts_with("image/"))?.to_string();
+    Some(Picture { kind, bytes: Arc::new(BASE64_STANDARD.decode(said["data"].as_str()?).ok()?) })
+}
+
+pub async fn phone_picture(app: &AppHandle, phone: &str, uri: &str) -> Option<Picture> {
+    let name = format!("{phone} {uri}");
     let web = app.state::<Web>();
     if let Some(kept) = web.kept(&name) {
         return Some(kept);
     }
-    let given = ask(app, phone, json!({ "what": "image", "uri": uri })).await?;
-    let kind = given["type"].as_str().filter(|kind| kind.starts_with("image/"))?.to_string();
-    let picture = Picture { kind, bytes: Arc::new(BASE64_STANDARD.decode(given["data"].as_str()?).ok()?) };
+    let picture = given(ask(app, phone, json!({ "what": "image", "uri": uri })).await)?;
     web.keep(&name, picture.clone());
     Some(picture)
 }

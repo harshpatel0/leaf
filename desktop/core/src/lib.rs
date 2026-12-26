@@ -14,7 +14,7 @@ mod phones;
 mod stream;
 mod transfers;
 
-pub use cache::Cache;
+pub use cache::{Cache, KeptPicture};
 pub use channel::{Channel, Heard, Mode, Way, Wire};
 pub use desk::{Desk, DeskEvent, Pairing, PhoneState};
 pub use direct::{DirectState, Hosted, NoRadio, Radio};

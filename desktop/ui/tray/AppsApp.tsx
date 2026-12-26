@@ -10,6 +10,7 @@ import { IN_APPS } from '../features';
 import { useFinding } from '../features/screen';
 import { useShown } from '../features/shown';
 import { Button } from '../parts/Button';
+import { Fetching } from '../parts/Fetching';
 import { Field } from '../parts/Field';
 import { Panel } from '../parts/Panel';
 import { Plate } from '../parts/Plate';
@@ -75,6 +76,7 @@ function Drawer({ has }: { has: DeskApps }) {
       </ScrollView>
       {/* At the bottom, as on the phone. */}
       <View style={styles.bottom}>
+        <Fetching />
         {busy && app ? <Faint centre>{`Opening ${app.name}…`}</Faint> : null}
         <Plate style={styles.search}>
           <Field ref={field} value={search} onChange={setSearch} onEnter={() => found[0] && openApp(found[0])} placeholder="Search your apps" label="Search your apps" />

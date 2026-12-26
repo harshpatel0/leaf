@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import type { DeskFile } from '@/desk/format';
 
+import { fetching } from '../../link/fetching';
 import { ask, may } from '../../link/link';
 import { forgetStills } from '../../link/stills';
 import { kindOf } from '../../parts/kinds';
@@ -51,8 +52,13 @@ export const useRecentFiles = create<{ list: Placed[] }>()(() => ({ list: [] }))
 
 let latest = 0;
 
+/** Folders as they last were, to show while the phone is asked again. */
+const seen = new Map<string, Pick<Shown, 'items' | 'more'>>();
+const MOST_SEEN = 100;
+
 export function forget() {
   latest++;
+  seen.clear();
   forgetStills();
   useFiles.setState(NOTHING);
   useRecentFiles.setState({ list: [] });
@@ -66,17 +72,24 @@ const inFolder = async (path: string) => {
 
 async function load(path: string): Promise<void> {
   const now = ++latest;
+  const done = fetching(useFiles.getState().items ? 'Checking this folder for changes…' : 'Fetching this folder…');
   try {
     const found = await inFolder(path);
-    if (now === latest) useFiles.setState({ ...found, problem: null });
+    if (now !== latest) return;
+    seen.delete(path);
+    seen.set(path, found);
+    if (seen.size > MOST_SEEN) seen.delete(seen.keys().next().value!);
+    useFiles.setState({ ...found, problem: null });
   } catch (e) {
     if (now === latest) useFiles.setState({ items: null, problem: (e as Error).message });
+  } finally {
+    done();
   }
 }
 
 export function openFolder(path: string): void {
   const { path: from, back, items } = useFiles.getState();
-  useFiles.setState({ ...EMPTY, path, ...(path !== from && { back: [...back, from], forward: [] }), ...(path === from && { items }) });
+  useFiles.setState({ ...EMPTY, ...seen.get(path), path, ...(path !== from && { back: [...back, from], forward: [] }), ...(path === from && { items }) });
   void load(path);
 }
 
@@ -84,7 +97,7 @@ export function goBack(): void {
   const { path, back, forward } = useFiles.getState();
   const to = back.at(-1);
   if (to === undefined) return;
-  useFiles.setState({ ...EMPTY, path: to, back: back.slice(0, -1), forward: [path, ...forward] });
+  useFiles.setState({ ...EMPTY, ...seen.get(to), path: to, back: back.slice(0, -1), forward: [path, ...forward] });
   void load(to);
 }
 
@@ -92,7 +105,7 @@ export function goForward(): void {
   const { path, back, forward } = useFiles.getState();
   const [to, ...rest] = forward;
   if (to === undefined) return;
-  useFiles.setState({ ...EMPTY, path: to, back: [...back, path], forward: rest });
+  useFiles.setState({ ...EMPTY, ...seen.get(to), path: to, back: [...back, path], forward: rest });
   void load(to);
 }
 

@@ -4,11 +4,18 @@ import { create } from 'zustand';
 import type { DeskApp, DeskApps } from '@/desk/format';
 
 import { host } from '../../link/host';
-import { ask, connected, tell } from '../../link/link';
+import { fetching } from '../../link/fetching';
+import { ask, connected, keepSoon, tell } from '../../link/link';
 import { usePrefs } from '../../link/prefs';
+import { share } from '../../link/shared';
 import { openScreen } from '../screen';
 
+/** The apps as the phone last said, which are kept for while it's away and until it says again. */
 export const useApps = create<{ has: DeskApps | null; problem: string | null }>()(() => ({ has: null, problem: null }));
+
+// Any of LeafDesk's windows may have asked. The main one does the keeping.
+share('apps', useApps);
+useApps.subscribe((now, before) => now.has !== before.has && now.has && keepSoon());
 
 export const forget = (): void => useApps.setState({ has: null, problem: null });
 
@@ -33,11 +40,16 @@ export function find(apps: DeskApp[], search: string): { wanted: string; found: 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function refresh(): Promise<void> {
+  if (!connected()) return;
+  const done = useApps.getState().has ? fetching('Checking for changes to your apps…') : fetching('Fetching your apps…');
   try {
     const has = await ask('apps', {});
-    if (connected()) useApps.setState({ has, problem: null });
+    if (!connected()) return;
+    useApps.setState({ has, problem: null });
   } catch (e) {
     if (connected()) useApps.setState({ problem: why(e) });
+  } finally {
+    done();
   }
 }
 

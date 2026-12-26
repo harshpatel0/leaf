@@ -364,7 +364,7 @@ pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: Sta
     });
     // The app's own, for the taskbar.
     if let Some((phone, icon)) = icon {
-        if let Some(picture) = phone_picture(&app, &phone, &icon, "").await {
+        if let Some(picture) = phone_picture(&app, &phone, &icon).await {
             if let Ok(picture) = tauri::image::Image::from_bytes(&picture.bytes) {
                 let _ = window.set_icon(picture);
             }

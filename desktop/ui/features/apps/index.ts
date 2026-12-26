@@ -1,5 +1,7 @@
 import { Smartphone } from 'lucide-react-native';
 
+import type { DeskApps } from '@/desk/format';
+
 import type { WindowFeature } from '../../link/feature';
 import { host, leads } from '../../link/host';
 import { usePrefs } from '../../link/prefs';
@@ -16,7 +18,11 @@ export const apps: WindowFeature = {
     if (leads && !usePrefs.getState().appsIcon) void host.call('show_apps_icon', { on: false }).catch(() => {});
   },
   hear: { changed: ({ what }) => what.includes('apps') && useApps.getState().has && void refresh() },
-  gone: forget,
+  clear: forget,
+  keep: () => useApps.getState().has,
+  restore: (kept) => {
+    if (kept && typeof kept === 'object' && 'apps' in kept) useApps.setState({ has: kept as DeskApps });
+  },
   home: { place: 'left', roomy: true, Panel: AppsPanel },
   page: { label: 'Phone', Icon: Smartphone, Page: PhonePage },
   Settings: IconChoice,

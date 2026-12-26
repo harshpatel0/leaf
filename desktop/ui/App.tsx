@@ -22,6 +22,7 @@ import { Asking } from './parts/Asking';
 import { AskName } from './parts/AskName';
 import { loadFont } from './parts/fonts';
 import { MenuHost } from './parts/Menu';
+import { Fetching } from './parts/Fetching';
 import { Moving } from './parts/Moving';
 import { PickTime } from './parts/PickTime';
 import { Settings } from './Settings';
@@ -91,19 +92,23 @@ function Notice() {
     const gone = setTimeout(() => useLink.setState({ notice: null }), 6000);
     return () => clearTimeout(gone);
   }, [notice]);
-  if (!notice) return null;
   return (
-    <Moving way="rise" style={styles.noticeAt}>
-      <Surface material="sheet" radius={22} style={styles.notice}>
-        <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { fontFamily: fonts.medium, color: colors.text }]}>{notice}</Text>
-      </Surface>
-    </Moving>
+    <View style={styles.noticeAt}>
+      {notice ? (
+        <Moving way="rise">
+          <Surface material="sheet" radius={22} style={styles.notice}>
+            <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { fontFamily: fonts.medium, color: colors.text }]}>{notice}</Text>
+          </Surface>
+        </Moving>
+      ) : null}
+      <Fetching />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
-  noticeAt: { position: 'absolute', bottom: 24, alignSelf: 'center', maxWidth: 480, pointerEvents: 'none' },
+  noticeAt: { position: 'absolute', bottom: 24, alignSelf: 'center', alignItems: 'center', gap: 8, maxWidth: 480, pointerEvents: 'none' },
   notice: { paddingHorizontal: 20, paddingVertical: 14 },
   noticeText: { fontSize: 14, lineHeight: 20 },
 });

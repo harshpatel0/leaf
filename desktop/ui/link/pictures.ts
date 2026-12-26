@@ -1,5 +1,5 @@
 import { host } from './host';
-import { useLink } from './link';
+import { fast, useLink } from './link';
 
 /** Where the window can show a picture from that Leaf's code would load by itself. */
 export function pictureAt(uri: string | undefined): string | undefined {
@@ -8,4 +8,10 @@ export function pictureAt(uri: string | undefined): string | undefined {
   if (!uri.startsWith('file:')) return uri;
   const { phone } = useLink.getState();
   return phone ? host.address('phone', { phone, uri }) : undefined;
+}
+
+/** The same for an app's icon, which stays on this computer once it has been here. */
+export function iconAt(uri: string | undefined): string | undefined {
+  const { phone } = useLink.getState();
+  return uri?.startsWith('file:') && phone ? host.address('phone', { phone, uri, icon: fast() ? 'full' : 'small' }) : pictureAt(uri);
 }

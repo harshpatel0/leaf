@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
@@ -6,22 +6,34 @@ import { useFontFamily } from '@/hooks/useFontFamily';
 import type { DeskApp } from '@/desk/format';
 
 import { fast, useLink } from '../../link/link';
-import { pictureAt } from '../../link/pictures';
+import { fetching } from '../../link/fetching';
+import { iconAt } from '../../link/pictures';
 import { mouse, pressed, type Mouse } from '../../parts/mouse';
 import { useInset } from '../../parts/Plate';
 
-/** Its icon, or its first letter: over Bluetooth, hundreds of pictures would hold up everything else. */
+/** Its icon, or its first letter until that's here: over Bluetooth, they come one at a time, unless this computer has them already. */
 export function AppIcon({ app, size }: { app: DeskApp; size: number }) {
   const colors = useColors();
   const fonts = useFontFamily();
   const inset = useInset();
-  const quick = useLink(fast);
-  const [missing, setMissing] = useState<string>();
-  const uri = quick && app.icon !== missing ? pictureAt(app.icon) : undefined;
-  if (uri) return <Image source={{ uri }} onError={() => setMissing(app.icon)} style={{ width: size, height: size }} resizeMode="contain" />;
+  // Its address is another once the connection's a fast one.
+  useLink(fast);
+  const uri = iconAt(app.icon);
+  const [ended, setEnded] = useState<{ uri: string; shown: boolean }>();
+  const over = ended?.uri === uri;
+  useEffect(() => {
+    if (!uri || over) return;
+    return fetching('Fetching more icons…');
+  }, [uri, over]);
+  const end = (shown: boolean) => () => uri && setEnded({ uri, shown });
   return (
-    <View style={[styles.letter, { width: size, height: size, borderRadius: size / 2, backgroundColor: inset }]}>
-      <Text style={{ fontFamily: fonts.bold, fontSize: size * 0.42, color: colors.text }}>{[...app.name][0]?.toUpperCase()}</Text>
+    <View style={{ width: size, height: size }}>
+      {over && ended?.shown ? null : (
+        <View style={[StyleSheet.absoluteFill, styles.letter, { borderRadius: size / 2, backgroundColor: inset }]}>
+          <Text style={{ fontFamily: fonts.bold, fontSize: size * 0.42, color: colors.text }}>{[...app.name][0]?.toUpperCase()}</Text>
+        </View>
+      )}
+      {uri && !(over && !ended?.shown) ? <Image source={{ uri }} onLoad={end(true)} onError={end(false)} style={{ width: size, height: size }} resizeMode="contain" /> : null}
     </View>
   );
 }

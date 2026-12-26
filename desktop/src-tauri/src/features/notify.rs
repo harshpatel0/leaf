@@ -84,7 +84,7 @@ fn answered(app: &AppHandle, phone: &str, key: &str, what: Heard) {
 }
 
 async fn picture(app: &AppHandle, phone: &str, uri: &str) -> Option<PathBuf> {
-    let found = tokio::time::timeout(PICTURE_WAIT, scheme::phone_picture(app, phone, uri, "")).await.ok()??;
+    let found = tokio::time::timeout(PICTURE_WAIT, scheme::phone_picture(app, phone, uri)).await.ok()??;
     let kind = match found.kind.as_str() {
         "image/png" => "png",
         "image/jpeg" => "jpg",

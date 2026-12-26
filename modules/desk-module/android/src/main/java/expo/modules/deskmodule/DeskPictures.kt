@@ -17,6 +17,8 @@ private const val LONGEST_SIDE = 1920
 /** For a computer that asks for a larger one, to fill its screen. As it is up to this size, too. */
 private const val LARGEST_SIDE = 4096
 private const val LARGE = 8 * 1024 * 1024L
+/** Asked for no larger than this, it's an icon for a computer on Bluetooth, where every byte counts. */
+private const val ICON_SIDE = 256
 private const val GONE = "That picture is no longer on your phone"
 
 /**
@@ -36,11 +38,13 @@ class DeskPictures(context: Context) {
     val type = about.outMimeType ?: throw DeskRefusal(GONE)
     val longest = if (size > 0) size.coerceIn(64, LARGEST_SIDE) else LONGEST_SIDE
     val side = max(about.outWidth, about.outHeight)
+    if (size in 1..ICON_SIDE && side > longest) return smaller(file, side, longest, true)
     if (file.length() <= SMALL || (longest > LONGEST_SIDE && side <= longest && file.length() <= LARGE)) return JSONObject().put("type", type).put("data", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
-    return smaller(file, side, longest)
+    return smaller(file, side, longest, false)
   }
 
-  private fun smaller(file: File, side: Int, longest: Int): JSONObject {
+  @Suppress("DEPRECATION")
+  private fun smaller(file: File, side: Int, longest: Int, icon: Boolean): JSONObject {
     // Read at a half, a quarter…, then to size: a wallpaper can be larger than there's memory for.
     var step = 1
     while (side / (step * 2) >= longest) step *= 2
@@ -48,10 +52,14 @@ class DeskPictures(context: Context) {
     val scale = longest.toFloat() / max(read.width, read.height)
     val fit = if (scale < 1) Bitmap.createScaledBitmap(read, max(1, (read.width * scale).toInt()), max(1, (read.height * scale).toInt()), true) else read
     return try {
-      val clear = fit.hasAlpha()
+      val (format, type) = when {
+        icon -> Bitmap.CompressFormat.WEBP to "image/webp"
+        fit.hasAlpha() -> Bitmap.CompressFormat.PNG to "image/png"
+        else -> Bitmap.CompressFormat.JPEG to "image/jpeg"
+      }
       val out = ByteArrayOutputStream()
-      fit.compress(if (clear) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 85, out)
-      JSONObject().put("type", if (clear) "image/png" else "image/jpeg").put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
+      fit.compress(format, 85, out)
+      JSONObject().put("type", type).put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
     } finally {
       if (fit !== read) fit.recycle()
       read.recycle()

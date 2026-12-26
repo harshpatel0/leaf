@@ -3,6 +3,7 @@ import { useUiStore } from '@/data/uiStore';
 import type { DeskLook } from '@/desk/format';
 
 import type { WindowFeature } from '../link/feature';
+import { fetching } from '../link/fetching';
 import { leads } from '../link/host';
 import { ask, keepSoon } from '../link/link';
 
@@ -28,7 +29,8 @@ function wear(next: Worn) {
 const longest = () => (leads ? Math.min(3840, Math.max(1920, Math.round(2 * Math.max(window.screen.width, window.screen.height) * window.devicePixelRatio))) : 1920);
 
 async function fetchPicture(of: string) {
-  const { type, data } = await ask('image', { uri: of, size: longest() });
+  const done = fetching('Fetching your wallpaper…');
+  const { type, data } = await ask('image', { uri: of, size: longest() }).finally(done);
   if (worn?.look.wallpaper !== of) return;
   wear({ look: worn.look, picture: { of, uri: `data:${type};base64,${data}` } });
   keepSoon();
