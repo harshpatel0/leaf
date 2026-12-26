@@ -19,6 +19,7 @@ use tokio::{sync::watch, task::JoinHandle};
 
 use super::direct::Direct;
 use crate::{
+    hello,
     locks::{Area, Locks},
     pins,
     running::{running, Started},
@@ -83,6 +84,8 @@ pub struct About {
     remembered: bool,
     /// Why its PIN can't be. None: it can.
     unable: Option<&'static str>,
+    /// It's waiting for Windows Hello, and nothing has been asked of the phone yet.
+    locked: bool,
 }
 
 struct Live {
@@ -164,6 +167,8 @@ impl Drop for Live {
 struct Inner {
     target: Target,
     live: Option<Live>,
+    /// Windows Hello has said it's you, for this window.
+    passed: bool,
 }
 
 /// By the window's name.
@@ -199,10 +204,48 @@ pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Whether a window still needs Windows Hello before anything's shown in it. An app's own window, when those are locked, asks each time one opens.
+fn waits(is_app: bool, apps_locked: bool, passed: bool) -> bool {
+    is_app && apps_locked && !passed
+}
+
+/// Before a window does anything with the phone. When apps have a lock of their own, that's the one that counts for theirs: you aren't asked twice.
+fn check(screens: &Screens, locks: &Locks, window: &WebviewWindow) -> Result<(), String> {
+    let (is_app, passed) = {
+        let open = lock(&screens.open);
+        let inner = open.get(window.label()).ok_or("No phone was chosen")?;
+        (inner.target.alone.is_some(), inner.passed)
+    };
+    let apps_locked = locks.is_on(Area::Apps);
+    if waits(is_app, apps_locked, passed) {
+        return Err("That’s locked. Unlock it with Windows Hello first".into());
+    }
+    if is_app && apps_locked { Ok(()) } else { locks.check(Area::Screen) }
+}
+
+/// Asks Windows Hello, for the app in this window. False: you said no.
+#[tauri::command]
+pub async fn unlock_app(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
+    let ask = move || {
+        let screens = app.state::<Screens>();
+        let name = target(&screens, &window)?.alone.map(|alone| alone.name).ok_or("There’s no app in this window")?;
+        let said = hello::is_you(&window, &format!("Open {name}"))?;
+        let mut open = lock(&screens.open);
+        let Some(inner) = open.get_mut(window.label()) else { return Ok(false) };
+        // None: it was busy asking about something else, which says nothing about this.
+        inner.passed |= said == Some(true);
+        Ok(inner.passed)
+    };
+    tauri::async_runtime::spawn_blocking(ask).await.map_err(|e| e.to_string())?
+}
+
 /// Phones whose screen can be had, or soon.
 #[tauri::command]
 pub async fn screen_phones(screens: State<'_, Screens>, locks: State<'_, Locks>, started: State<'_, Started>) -> Result<Vec<Found>, String> {
-    locks.check(Area::Screen)?;
+    // Which phones there are is needed before an app's window can ask.
+    if !locks.is_on(Area::Apps) {
+        locks.check(Area::Screen)?;
+    }
     // adb finds phones on the same WiFi itself, but not over WiFi Direct.
     let places = running(&started).map(|running| running.desk.direct_debugging()).unwrap_or_default();
     for place in places {
@@ -252,7 +295,10 @@ fn window_for(open: &Open, target: &Target) -> Option<String> {
 /// Not a plain command: on Windows, a window made in one of those never shows.
 #[tauri::command]
 pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: State<'_, Locks>, target: Target) -> Result<(), String> {
-    locks.check(Area::Screen)?;
+    // An app's window opens locked, when apps have a lock of their own.
+    if target.alone.is_none() || !locks.is_on(Area::Apps) {
+        locks.check(Area::Screen)?;
+    }
     let packages = [target.app.as_deref(), target.alone.as_ref().map(|alone| alone.package.as_str())];
     if packages.into_iter().flatten().any(|name| !is_package(name)) {
         return Err("That app can’t be opened from here".into());
@@ -293,7 +339,7 @@ pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: Sta
         None => (420.0, 860.0),
     };
     let icon = target.alone.as_ref().and_then(|alone| alone.icon.clone()).map(|icon| (target.phone.clone(), icon));
-    lock(&screens.open).insert(label.clone(), Inner { target, live: None });
+    lock(&screens.open).insert(label.clone(), Inner { target, live: None, passed: false });
     let window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::default()).title(title).inner_size(width, height).min_inner_size(340.0, 340.0);
     // Several in the very same place would hide each other.
     let window = if label.starts_with(APPS) { window } else { window.center() };
@@ -343,19 +389,21 @@ fn target(screens: &Screens, window: &WebviewWindow) -> Result<Target, String> {
 }
 
 #[tauri::command]
-pub async fn screen_about(window: WebviewWindow, screens: State<'_, Screens>) -> Result<About, String> {
+pub async fn screen_about(window: WebviewWindow, screens: State<'_, Screens>, locks: State<'_, Locks>) -> Result<About, String> {
+    let passed = lock(&screens.open).get(window.label()).is_some_and(|inner| inner.passed);
     let Target { name, desktop, look, sound, dark, hardware, alone, .. } = target(&screens, &window)?;
     let (name, app) = alone.map_or((name, None), |alone| (alone.name, Some(alone.package)));
+    let locked = waits(app.is_some(), locks.is_on(Area::Apps), passed);
     // The keychain can take its time.
     let remembered = tauri::async_runtime::spawn_blocking(move || pins::get(&hardware).is_some()).await.unwrap_or(false);
-    Ok(About { name, desktop, app, look, sound, dark, remembered, unable: pins::unable() })
+    Ok(About { name, desktop, app, look, sound, dark, remembered, unable: pins::unable(), locked })
 }
 
 /// Shows it: each piece of the picture and the sound goes to `to` as it comes, and in the end why it stopped. `desktop`: how big
 /// that is, if it's one, which only the window knows.
 #[tauri::command]
 pub async fn start_screen(app: AppHandle, window: WebviewWindow, screens: State<'_, Screens>, locks: State<'_, Locks>, to: Channel<InvokeResponseBody>, desktop: Option<Desktop>) -> Result<(), String> {
-    locks.check(Area::Screen)?;
+    check(&screens, &locks, &window)?;
     let Target { phone, hardware, size, rate, sound, dark, name, desktop: wanted, alone, .. } = target(&screens, &window)?;
     let label = window.label();
     let desktop = desktop.filter(|_| wanted).map(|desktop| Desktop { bare: alone.is_some(), ..desktop });
@@ -459,7 +507,7 @@ pub async fn screen_locked(window: WebviewWindow, screens: State<'_, Screens>) -
 /// Without a PIN, the one that's remembered is used, if there is one. `check`: locks the phone first, to see whether the PIN is right.
 #[tauri::command]
 pub async fn unlock_screen(window: WebviewWindow, screens: State<'_, Screens>, locks: State<'_, Locks>, pin: Option<String>, remember: bool, check: Option<bool>) -> Result<Unlocked, String> {
-    locks.check(Area::Screen)?;
+    self::check(&screens, &locks, &window)?;
     let _one = screens.unlocking.try_lock().map_err(|_| "Still unlocking")?;
     let (serial, control) = live(&screens, &window)?;
     let Target { hardware, phone, desktop, .. } = target(&screens, &window)?;
@@ -499,11 +547,11 @@ pub async fn forget_pin(window: WebviewWindow, screens: State<'_, Screens>) -> R
 /// After everything's been locked: a screen that's locked too doesn't stay open.
 pub fn shut(app: &AppHandle) {
     let locks = app.state::<Locks>();
-    if locks.is_shut(Area::Screen) || locks.is_shut(Area::App) {
-        for (name, window) in app.webview_windows() {
-            if name == WINDOW || name.starts_with(APPS) {
-                let _ = window.destroy();
-            }
+    let all = locks.is_shut(Area::Screen) || locks.is_shut(Area::App);
+    let apps = all || locks.is_on(Area::Apps);
+    for (name, window) in app.webview_windows() {
+        if (all && name == WINDOW) || (apps && name.starts_with(APPS)) {
+            let _ = window.destroy();
         }
     }
 }
@@ -518,7 +566,15 @@ pub fn stop(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::is_package;
+    use super::{is_package, waits};
+
+    #[test]
+    fn only_apps_wait_and_only_until_it_is_you() {
+        assert!(waits(true, true, false));
+        assert!(!waits(true, true, true));
+        assert!(!waits(true, false, false));
+        assert!(!waits(false, true, false));
+    }
 
     #[test]
     fn only_packages_are_opened() {

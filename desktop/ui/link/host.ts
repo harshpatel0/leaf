@@ -46,7 +46,7 @@ export interface Transfer {
 }
 
 /** What can be locked with Windows Hello (`Area` in src-tauri/src/locks.rs). */
-export type Area = 'app' | 'photos' | 'files' | 'screen';
+export type Area = 'app' | 'photos' | 'files' | 'screen' | 'apps';
 
 export interface Locks {
   on: Area[];
@@ -108,6 +108,8 @@ export interface ScreenAbout {
   remembered: boolean;
   /** Why its PIN can't be. Null: it can. */
   unable: string | null;
+  /** It's an app that's waiting for Windows Hello. */
+  locked: boolean;
 }
 
 /** `Desktop` in mirror/src/screen.rs: how big, in its own pixels, and how many of those are an inch to Android. */
@@ -278,6 +280,8 @@ export interface Commands {
   screen_pair: (args: { code: string; address?: string }) => void;
   open_screen: (args: { target: ScreenTarget }) => void;
   /** These are for the window with the screen in it, along with `watchScreen`. */
+  /** Asks Windows Hello, for the app in this window. False: you said no. */
+  unlock_app: () => boolean;
   screen_about: () => ScreenAbout;
   screen_input: (args: { inputs: ScreenInput[] }) => void;
   /** Opens an app on the desktop, by its name. */

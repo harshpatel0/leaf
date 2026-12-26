@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 import type { DeskApp } from '@/desk/format';
 
-import { isShut, unlock } from '../../link/guard';
+import { isShut, unlock, useGuard } from '../../link/guard';
 import type { WindowFeature } from '../../link/feature';
 import { helps, needFast } from '../../link/direct';
 import { host, type ScreenPhone } from '../../link/host';
@@ -82,12 +82,15 @@ async function lookFor(within: number): Promise<ScreenPhone | null> {
 /** Opens the phone's screen, a desktop of its own with an app in it if one's given, or an app in a window to itself, or what's needed to set that up. */
 export async function openScreen(kind: Kind, app: Opening | null = null): Promise<void> {
   if (useFinding.getState().busy) return;
-  if (isShut('screen') && !(await unlock('screen'))) return;
+  // An app's own window asks by itself, when those have a lock of their own.
+  const asksItself = kind === 'window' && useGuard.getState().locks.on.includes('apps');
+  if (!asksItself && isShut('screen') && !(await unlock('screen'))) return;
   useFinding.setState({ busy: true, kind, app });
   try {
     const found = sure(await look()) ?? (helps() && (await needFast()) ? await lookFor(DEBUGGING_MS) : null);
     if (found) await show(found);
-    else useFinding.setState({ open: true });
+    // Setting it up is about the whole screen.
+    else if (!isShut('screen') || (await unlock('screen'))) useFinding.setState({ open: true });
   } catch (e) {
     tell(String(e));
   }

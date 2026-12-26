@@ -86,6 +86,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             screen::screen_scanned,
             screen::screen_pair,
             screen::open_screen,
+            screen::unlock_app,
             screen::screen_about,
             screen::start_screen,
             screen::screen_input,

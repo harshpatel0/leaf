@@ -266,7 +266,7 @@ This has nothing to do with the connection above. It goes through Android's own 
 - A PIN is remembered only if you ask, and only once it has worked. It's in the system's keychain and never in the plain file (`pins.rs`), can't be read back by a window, and goes when it's wrong, when you forget it, when the phone is unpaired or when you stop using the keychain.
 - To try it without a phone: `cargo run -p leafdesk-mirror --example pretend 15037`, then LeafDesk with `ANDROID_ADB_SERVER_PORT=15037`.
 
-**Unlocking.** The window asks for the PIN by itself when it opens on a locked phone (`screen_locked`), and has a button for it after that. The PIN is typed as keys on the phone's own screen. A desktop's keys don't go there, so for a desktop the phone's own screen is opened too, only while it's typed. A wrong PIN is counted and never retried by itself, and a remembered one that's wrong is forgotten. Changing the remembered one (`check`) locks the phone first and tries the new one, so only one that works replaces the old; the PIN on the phone itself is never changed.
+**Unlocking.** The phone and desktop views ask for the PIN by themselves when they open on a locked phone (`screen_locked`), and have a button for it after that. An app in its own window works while the phone is locked, so there it's only the button. The PIN is typed as keys on the phone's own screen. A desktop's keys don't go there, so for a desktop the phone's own screen is opened too, only while it's typed. A wrong PIN is counted and never retried by itself, and a remembered one that's wrong is forgotten. Changing the remembered one (`check`) locks the phone first and tries the new one, so only one that works replaces the old; the PIN on the phone itself is never changed.
 
 ## Permissions
 
@@ -308,7 +308,7 @@ This hasn't had an independent security review.
 
 ## Locks
 
-What you choose in LeafDesk's settings needs Windows Hello: opening LeafDesk, photos, files. `locks.rs` holds them and refuses what's locked, so nothing locked is even asked of the phone; the window only shows it. With LeafDesk itself locked, its keys aren't read and nothing connects until you've unlocked it. Photos and files lock after 10 minutes without use, everything once neither LeafDesk nor its tray window can be seen. Changing a lock asks Windows Hello too. `hello.rs` is the only part that's about Windows: another system's way goes there. It keeps out people at the computer, not programs that run as you.
+What you choose in LeafDesk's settings needs Windows Hello: opening LeafDesk, photos, files, the phone's screen, and apps in windows of their own. `locks.rs` holds them and refuses what's locked, so nothing locked is even asked of the phone; the window only shows it. With LeafDesk itself locked, its keys aren't read and nothing connects until you've unlocked it. Photos and files lock after 10 minutes without use, everything once neither LeafDesk nor its tray window can be seen. Changing a lock asks Windows Hello too. **Apps in their own windows** (`Area::Apps`) are asked about one window at a time, each time one is opened: until then Rust doesn't start the picture (`check` in `features/screen.rs`), and closing LeafDesk closes them. `hello.rs` is the only part that's about Windows: another system's way goes there. It keeps out people at the computer, not programs that run as you.
 
 ## Working on it
 

@@ -348,7 +348,8 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   open_screen: ({ target }) => void screen.opened.push(target),
   screen_has_app: () => !screen.away,
   screen_app_again: () => void (screen.away = false),
-  screen_about: () => ({ name: globalThis.location.search.includes('alone') ? 'Spotify' : SCREEN.name, desktop: /desktop|alone/.test(globalThis.location.search), app: globalThis.location.search.includes('alone') ? 'com.spotify.music' : null, look: LOOK, sound: false, dark: false, remembered: screen.remembered, unable: guard.unprotected ? 'LeafDesk’s keys are in a plain file here, so it won’t remember your PIN' : null }),
+  unlock_app: () => screen.hello,
+  screen_about: () => ({ locked: globalThis.location.search.includes('hello'), name: globalThis.location.search.includes('alone') ? 'Spotify' : SCREEN.name, desktop: /desktop|alone/.test(globalThis.location.search), app: globalThis.location.search.includes('alone') ? 'com.spotify.music' : null, look: LOOK, sound: false, dark: false, remembered: screen.remembered, unable: guard.unprotected ? 'LeafDesk’s keys are in a plain file here, so it won’t remember your PIN' : null }),
   screen_input: ({ inputs }) => void screen.inputs.push(...inputs),
   screen_app: ({ name }) => {
     if (name !== 'Clock') throw `Your phone has no app called “${name}”`;
@@ -374,7 +375,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
 
 const SCREEN: ScreenPhone = { serial: 'SERIAL1', hardware: 'SERIAL1', name: PHONE.name, wireless: true, state: 'ready' };
 /** Its screen, as adb would have it. */
-const screen = { away: false, phones: [] as ScreenPhone[], scanned: (_: boolean) => {}, opened: [] as ScreenTarget[], inputs: [] as ScreenInput[], remembered: false, locked: globalThis.location?.search.includes('locked') ?? false, piece: (_: ArrayBuffer) => {}, end: (_: string) => {} };
+const screen = { away: false, phones: [] as ScreenPhone[], scanned: (_: boolean) => {}, opened: [] as ScreenTarget[], inputs: [] as ScreenInput[], remembered: false, hello: false, locked: globalThis.location?.search.includes('locked') ?? false, piece: (_: ArrayBuffer) => {}, end: (_: string) => {} };
 
 /** WiFi Direct, as the Rust side would open and close it, only quicker. */
 const direct = {

@@ -70,11 +70,63 @@ export function ScreenApp() {
     <GestureHandlerRootView style={styles.fill}>
       <PlainContext.Provider value>
         <View style={[styles.fill, { backgroundColor: colors.backgroundSolid }]}>
-          {about ? <Phone about={about} onAbout={setAbout} /> : null}
+          {about?.locked ? <Shut name={about.name} onOpen={() => setAbout({ ...about, locked: false })} /> : null}
+          {about && !about.locked ? <Phone about={about} onAbout={setAbout} /> : null}
           <PortalHost />
         </View>
       </PlainContext.Provider>
     </GestureHandlerRootView>
+  );
+}
+
+/** Along the top, as these windows draw their own frame. */
+function Bar({ name }: { name: string }) {
+  return (
+    <View {...drag} style={[styles.top, !host.frame && styles.mac]}>
+      <View style={styles.name}>
+        <TitleText strong>{name}</TitleText>
+      </View>
+      {host.frame ? (
+        <>
+          <IconButton bare size={16} Icon={Minus} label="Minimise" onPress={host.frame.minimise} />
+          <IconButton bare size={13} Icon={Square} label="Maximise" onPress={host.frame.maximise} />
+          <IconButton bare size={16} Icon={X} label="Close" onPress={host.frame.close} />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/** Until Windows Hello says it's you. Nothing is asked of the phone before then, so there's nothing to see behind it. */
+function Shut({ name, onOpen }: { name: string; onOpen: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [why, setWhy] = useState<string | null>(null);
+  const ask = async () => {
+    setAsking(true);
+    setWhy(null);
+    const yes = await host.call('unlock_app').catch((e: unknown) => {
+      setWhy(`${String(e)}.`);
+      return false;
+    });
+    setAsking(false);
+    if (yes) onOpen();
+  };
+  // By itself, once: you've just opened it.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    void ask();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <>
+      <Bar name={name} />
+      <View style={styles.shut}>
+        <Faint centre>{why ?? `${name} is locked with Windows Hello.`}</Faint>
+        <Button main label={asking ? 'Waiting for Windows Hello…' : 'Unlock'} onPress={() => void (asking || ask())} />
+      </View>
+    </>
   );
 }
 
@@ -140,17 +192,17 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
     return () => stops.forEach((stop) => stop());
   }, [on, desktop]);
 
-  const away = useAway(about.app, on && seen && !locked);
+  const away = useAway(about.app, on && seen && (alone || !locked));
   useRemembered(about.app);
 
   // A desktop follows the window, and the window follows a phone's own screen.
   useFilling(space, began, on && desktop);
   useEffect(() => {
-    // Android keeps a desktop back while the phone's locked.
-    if (!desktop || !on || seen || locked) return;
+    // Android keeps a desktop back while the phone's locked, but not an app by itself, on phones we know of.
+    if (!desktop || !on || seen || (locked && !alone)) return;
     const waited = setTimeout(() => setEmpty(true), EMPTY);
     return () => clearTimeout(waited);
-  }, [desktop, on, seen, locked]);
+  }, [desktop, on, seen, locked, alone]);
 
   // The window follows the picture's shape, as big as you've made it.
   useEffect(() => {
@@ -178,7 +230,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
       const is = await host.call('screen_locked').catch(() => false);
       if (!here) return;
       setLocked(is);
-      if (is && first && !remembered) setAsking({ wrong: 0 });
+      if (is && first && !remembered && !alone) setAsking({ wrong: 0 });
     };
     // It's only just been woken.
     const soon = setTimeout(() => void check(true), 800);
@@ -243,18 +295,7 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
   return (
     <>
       {full ? null : (
-        <View {...drag} style={[styles.top, !host.frame && styles.mac]}>
-          <View style={styles.name}>
-            <TitleText strong>{desktop && !alone ? `${about.name}: desktop` : about.name}</TitleText>
-          </View>
-          {host.frame ? (
-            <>
-              <IconButton bare size={16} Icon={Minus} label="Minimise" onPress={host.frame.minimise} />
-              <IconButton bare size={13} Icon={Square} label="Maximise" onPress={host.frame.maximise} />
-              <IconButton bare size={16} Icon={X} label="Close" onPress={host.frame.close} />
-            </>
-          ) : null}
-        </View>
+        <Bar name={desktop && !alone ? `${about.name}: desktop` : about.name} />
       )}
       <View ref={space as unknown as RefObject<View>} style={styles.screen}>
         {createElement('canvas', { ref: canvas, 'aria-label': `${about.name}’s screen`, style: { ...(desktop ? { width: '100%', height: '100%', objectFit: 'contain' } : { maxWidth: '100%', maxHeight: '100%' }), touchAction: 'none', visibility: on ? 'visible' : 'hidden', borderRadius: full || desktop ? 0 : 14 } })}
@@ -285,12 +326,6 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
           <View style={styles.over}>
             <Faint centre>Your phone hasn’t shown a desktop. Not every phone has one of its own, but you can still open an app here.</Faint>
             <OpenApp />
-          </View>
-        ) : null}
-        {on && locked && !asking ? (
-          <View style={[styles.said, styles.locked, { backgroundColor: colors.backgroundSolid }]}>
-            <TitleText strong>Your phone is locked</TitleText>
-            <Button main label={unlocking ? 'Unlocking…' : 'Unlock'} onPress={() => void unlock()} />
           </View>
         ) : null}
         {said ? <View style={[styles.said, { backgroundColor: colors.backgroundSolid }]}><TitleText strong>{said}</TitleText></View> : null}
@@ -427,7 +462,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
   over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28 },
   said: { position: 'absolute', bottom: 14, maxWidth: '90%', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10 },
-  locked: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingLeft: 20 },
+  shut: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28 },
   bottom: { height: BOTTOM, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   gap: { flex: 1 },
 });

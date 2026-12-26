@@ -11,6 +11,7 @@ const AREAS: { area: Area; label: string; about: string }[] = [
   { area: 'photos', label: 'Photos', about: 'Your phone’s photos, videos and albums. They’re among its files too, so lock those as well' },
   { area: 'files', label: 'Files', about: 'Looking through your phone’s files, and getting them' },
   { area: 'screen', label: 'Your phone’s screen', about: 'Seeing and using it from here, and unlocking it. If it’s open, it closes with LeafDesk’s window' },
+  { area: 'apps', label: 'Apps in their own window', about: 'Asked each time you open one, and nothing of it is shown until then. They can be used from here even while your phone is locked' },
 ];
 
 /** In LeafDesk's settings: what needs Windows Hello. */

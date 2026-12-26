@@ -24,6 +24,8 @@ pub enum Area {
     Photos,
     Files,
     Screen,
+    /// The phone's apps in windows of their own. Each window asks for itself (features/screen.rs), so this one is only ever on or off.
+    Apps,
 }
 
 impl Area {
@@ -34,6 +36,7 @@ impl Area {
             Area::Photos => "See your phone’s photos",
             Area::Files => "See your phone’s files",
             Area::Screen => "Use your phone’s screen",
+            Area::Apps => "Open your phone’s apps",
         }
     }
 
@@ -117,6 +120,10 @@ impl Locks {
 
     pub fn shut_all(&self) {
         self.lock().open.clear();
+    }
+
+    pub fn is_on(&self, area: Area) -> bool {
+        self.lock().on.contains(&area)
     }
 
     pub fn is_shut(&self, area: Area) -> bool {
