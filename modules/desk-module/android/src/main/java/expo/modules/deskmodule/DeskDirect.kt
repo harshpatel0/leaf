@@ -8,6 +8,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.net.wifi.p2p.WifiP2pConfig
+import android.net.wifi.p2p.WifiP2pDeviceList
 import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
@@ -27,6 +28,10 @@ private const val JOIN_MS = 52_000L
 /** For one try at joining, and between two. */
 private const val TURN_MS = 15_000L
 private const val REST_MS = 1500L
+private const val AROUND_MS = 5000L
+
+/** In MHz, 2.4 and 5 GHz. */
+private val CHANNELS = 2412..5885
 
 /** With nobody calling for this long, it closes: LeafDesk may have been shut, or carried off. */
 private const val ALONE_S = 30L
@@ -83,8 +88,8 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     else -> "wifi"
   }
 
-  /** `say` goes to the computer that asked, whichever way it's connected by then. */
-  fun open(name: String, password: String, tell: (JSONObject) -> Unit) {
+  /** `frequency` is the channel it's probably on, or 0. `say` goes to the computer that asked, whichever way it's connected by then. */
+  fun open(name: String, password: String, frequency: Int, tell: (JSONObject) -> Unit) {
     val mine = ++attempt
     // Its name goes with every answer, so a late one isn't taken for another's.
     val say = { answer: JSONObject ->
@@ -103,7 +108,7 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       if (mine != attempt) return@run
       become("opening")
       val failed = try {
-        join(mine, name, password, say)
+        join(mine, name, password, frequency, say)
       } catch (_: Exception) {
         "failed"
       }
@@ -150,7 +155,7 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   }
 
   /** Null when it's on, or why it isn't. */
-  private fun join(mine: Int, name: String, password: String, say: (JSONObject) -> Unit): String? {
+  private fun join(mine: Int, name: String, password: String, frequency: Int, say: (JSONObject) -> Unit): String? {
     if (Build.VERSION.SDK_INT < 29) return "unable"
     val manager = manager ?: return "unable"
     val until = System.nanoTime() + JOIN_MS * 1_000_000
@@ -167,7 +172,13 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       line.close()
       return "busy"
     }
-    val config = WifiP2pConfig.Builder().setNetworkName(name).setPassphrase(password).build()
+    val anywhere = WifiP2pConfig.Builder().setNetworkName(name).setPassphrase(password).build()
+    // Told where to look, Android goes there first. Otherwise it can run out of time before it has been through every channel.
+    val there = if (frequency !in CHANNELS) null else try {
+      WifiP2pConfig.Builder().setNetworkName(name).setPassphrase(password).setGroupOperatingFrequency(frequency).build()
+    } catch (_: IllegalArgumentException) {
+      null
+    }
     // Android looks for the network a few times, and says nothing when it gives up. It may also not be ready yet.
     var why = "reach"
     var here: Inet4Address? = null
@@ -176,8 +187,10 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       if (mine != attempt) return "failed"
       if (System.nanoTime() > until) return why
       turn++
-      val refused = ask(manager, line, config)
-      say(answer().put("step", if (refused == null) "joining try $turn" else "Android refused try $turn code $refused"))
+      // Every other time, as the computer could be wrong about it.
+      val aimed = there != null && turn % 2 == 1
+      val refused = ask(manager, line, if (aimed) there!! else anywhere)
+      say(answer().put("step", if (refused == null) "joining try $turn${if (aimed) " at $frequency" else ""}" else "Android refused try $turn code $refused"))
       if (refused == WifiP2pManager.P2P_UNSUPPORTED) return "unable"
       if (refused != null) {
         why = if (refused == WifiP2pManager.BUSY) "busy" else "failed"
@@ -187,9 +200,13 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       why = "reach"
       val enough = System.nanoTime() + TURN_MS * 1_000_000
       var joined = false
+      var last: String? = null
       // Once it's in, all that's left is an address, so it isn't started over.
       while (here == null && mine == attempt && System.nanoTime() < (if (joined) until else minOf(enough, until))) {
         Thread.sleep(LOOK_MS)
+        val now = quietly { progress(manager, line) }
+        if (now != last && now != null) say(answer().put("step", "Android says $now"))
+        last = now
         val group = groupOf(manager, line)?.takeIf { it.networkName == name } ?: continue
         if (!joined) say(answer().put("step", "in and waiting for an address"))
         joined = true
@@ -198,6 +215,8 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       if (here == null && !joined) {
         manager.cancelConnect(line, null)
         Thread.sleep(REST_MS)
+        // Once, for the diary: whether it can't be found, or won't have the phone.
+        if (turn == 1 && mine == attempt) quietly { around(manager, line) }?.let { say(answer().put("step", it)) }
       }
     }
 
@@ -210,6 +229,43 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     watch(mine)
     sayDebugging(mine, here, say)
     return null
+  }
+
+  /** For what's only said for the diary: joining goes on without it. */
+  private fun quietly(look: () -> String?): String? = try {
+    look()
+  } catch (_: Exception) {
+    null
+  }
+
+  /** How far Android has got, in its own word. */
+  private fun progress(manager: WifiP2pManager, line: WifiP2pManager.Channel): String? {
+    if (Build.VERSION.SDK_INT < 29) return null
+    val found = CompletableFuture<String?>()
+    @Suppress("DEPRECATION") // Nothing newer says this about WiFi Direct.
+    manager.requestNetworkInfo(line) { found.complete(it.detailedState?.name?.lowercase()?.replace('_', ' ')) }
+    return found.get(5, TimeUnit.SECONDS)
+  }
+
+  /** What has WiFi Direct nearby, counted, never named. Finding it also tells Android where it is, for the next try. */
+  private fun around(manager: WifiP2pManager, line: WifiP2pManager.Channel): String {
+    val asked = CompletableFuture<Int?>()
+    manager.discoverPeers(line, object : WifiP2pManager.ActionListener {
+      override fun onSuccess() {
+        asked.complete(null)
+      }
+
+      override fun onFailure(reason: Int) {
+        asked.complete(reason)
+      }
+    })
+    asked.get(10, TimeUnit.SECONDS)?.let { return "looking around refused code $it" }
+    Thread.sleep(AROUND_MS)
+    val found = CompletableFuture<WifiP2pDeviceList?>()
+    manager.requestPeers(line) { found.complete(it) }
+    val all = found.get(5, TimeUnit.SECONDS)?.deviceList.orEmpty()
+    manager.stopPeerDiscovery(line, null)
+    return "sees ${all.size} nearby and ${all.count { it.isGroupOwner }} hosting"
   }
 
   /** Null when Android is on it, or its reason why not. */

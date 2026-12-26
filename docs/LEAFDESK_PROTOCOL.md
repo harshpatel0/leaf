@@ -143,7 +143,7 @@ Helps Bluetooth out with what's too much for it, when there's no WiFi between yo
 - **The computer makes the network and the phone joins it.** That way nothing has to be confirmed on either. It's a group of its own on Windows' WiFi Direct adapter (`host.rs`), so the computer keeps its own WiFi, and so does the phone. Its name (`DIRECT-xx-LeafDesk`) and password are random and new each time.
 - **Bluetooth arranges it** (`direct.rs`, `DeskDirect.kt`), through the encrypted connection that's already there:
   1. The phone says `{"t":"direct","can":true}` as it connects, if it has WiFi Direct and you haven't switched it off.
-  2. The computer sends `{"t":"direct","on":true,"name":…,"password":…}`, and stops looking for phones over Bluetooth for up to 15 seconds, as the two share an antenna.
+  2. The computer sends `{"t":"direct","on":true,"name":…,"password":…,"frequency":…}`, and stops looking for phones over Bluetooth for up to 15 seconds, as the two share an antenna. `frequency` is a guess in MHz, from the channel the computer's own WiFi is on, or null; the phone looks there first on every other try.
   3. The phone joins, listens on its address there alone, and answers `{"t":"direct","name":…,"address":…}`. Or `why` it didn't: `wifi` (it's off), `permission`, `off`, `busy`, `unable`, `reach` or `failed`.
      It tries for 52 seconds, a few times over, as Android gives up on a network without a word. Meanwhile `step` says how that's going, for the connection log only.
   4. The computer connects there from its own address on that network. It's a `/session`, with the same handshake.

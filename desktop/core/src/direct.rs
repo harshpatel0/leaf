@@ -42,13 +42,30 @@ pub trait Radio: Send + Sync {
     /// Why it can't, in words for a person.
     fn unable(&self) -> Option<String>;
     /// Makes one. It closes when what this gives is dropped. Fails with words for a person.
-    fn host(&self, name: &str, password: &str) -> io::Result<Box<dyn Hosted>>;
+    /// `note` is for the diary, so no names or passwords.
+    fn host(&self, name: &str, password: &str, note: Note) -> io::Result<Box<dyn Hosted>>;
 }
 
+pub type Note = Arc<dyn Fn(String) + Send + Sync>;
+
 pub trait Hosted: Send + Sync {
+    /// The channel it's probably on, in MHz. Android looks there first, and otherwise may give up before it has been through them all.
+    fn frequency(&self) -> Option<u32> {
+        None
+    }
     /// Where whoever has joined is, if that can be told.
     fn joined(&self) -> Vec<IpAddr> {
         Vec::new()
+    }
+}
+
+/// In MHz, of a 2.4 or 5 GHz channel. The 6 GHz ones have the same numbers, and there it's only a wrong guess, which costs the phone a try.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn frequency_of(channel: u32) -> Option<u32> {
+    match channel {
+        1..=13 => Some(2407 + 5 * channel),
+        36..=177 => Some(5000 + 5 * channel),
+        _ => None,
     }
 }
 
@@ -59,7 +76,7 @@ impl Radio for NoRadio {
     fn unable(&self) -> Option<String> {
         Some(self.0.into())
     }
-    fn host(&self, _: &str, _: &str) -> io::Result<Box<dyn Hosted>> {
+    fn host(&self, _: &str, _: &str, _: Note) -> io::Result<Box<dyn Hosted>> {
         Err(io::Error::other(self.0))
     }
 }
@@ -279,12 +296,14 @@ async fn open(shared: &Arc<Shared>, phone: &str, answers: &mut mpsc::UnboundedRe
     // New each time, and only ever sent to the phone, encrypted.
     let (name, password) = (format!("DIRECT-{}-LeafDesk", letters(2)?), letters(24)?);
     let (radio, its_name, its_password) = (shared.direct.radio.clone(), name.clone(), password.clone());
-    let hosted = tokio::task::spawn_blocking(move || radio.host(&its_name, &its_password)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    let diary = shared.diary.clone();
+    let note: Note = Arc::new(move |what| diary.note(format!("Direct: {what}")));
+    let hosted = tokio::task::spawn_blocking(move || radio.host(&its_name, &its_password, note)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
     shared.diary.note("Direct: this computer’s network is up");
     if let Some(open) = lock(&shared.direct.open).get_mut(phone) {
         open.name.clone_from(&name);
     }
-    if !say(shared, phone, json!({ "t": "direct", "on": true, "name": name, "password": password })) {
+    if !say(shared, phone, json!({ "t": "direct", "on": true, "name": name, "password": password, "frequency": hosted.frequency() })) {
         return Err("Your phone isn’t connected".into());
     }
     // What the phone says, and what this computer can see for itself.
@@ -385,6 +404,11 @@ mod tests {
         assert_ne!(made, letters(24).unwrap());
     }
 
+    #[test]
+    fn knows_where_channels_are() {
+        assert_eq!([1, 6, 36, 100, 165, 0, 14, 233].map(frequency_of), [Some(2412), Some(2437), Some(5180), Some(5500), Some(5825), None, None, None]);
+    }
+
     /// A phone has no business sending this computer anywhere but to itself.
     #[test]
     fn only_goes_to_an_address_nearby() {
@@ -433,7 +457,7 @@ mod tests {
         fn unable(&self) -> Option<String> {
             None
         }
-        fn host(&self, name: &str, password: &str) -> io::Result<Box<dyn Hosted>> {
+        fn host(&self, name: &str, password: &str, _: Note) -> io::Result<Box<dyn Hosted>> {
             assert!(name.starts_with("DIRECT-") && name.len() <= 32 && password.len() == 24);
             self.0.fetch_add(1, Ordering::SeqCst);
             Ok(Box::new(Net(self.0.clone(), self.1.clone())))
