@@ -58,7 +58,7 @@ export function App() {
 /** What there is to do now. */
 function useStep(): { id: string; body: React.ReactNode } {
   const { doing, phones, chosen } = useInstaller();
-  if (doing.now === 'installing') return { id: 'installing', body: <Installing name={doing.phone.name} part={doing.part} /> };
+  if (doing.now === 'installing') return { id: 'installing', body: <Installing name={doing.phone.name} progress={doing.progress} /> };
   if (doing.now === 'done') return { id: 'done', body: <Done phone={doing.phone} /> };
   if (doing.now === 'failed') return { id: 'failed', body: <Failed why={doing.why} phone={doing.phone} /> };
   const phone = phones.find((p) => p.hardware === chosen) ?? (phones.length === 1 ? phones[0] : undefined);

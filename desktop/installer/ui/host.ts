@@ -11,27 +11,34 @@ export interface Phone extends ScreenPhone {
   leaf: { version: string } | null;
 }
 
+/** How far along an install is. It's downloaded, then copied to the phone. */
+export interface Progress {
+  copying: boolean;
+  /** Out of 1. */
+  part: number;
+}
+
 /** What the Rust side does (src-tauri/src/main.rs). */
 export interface Host {
-  /** The Leaf that comes with this. */
-  bundled(): Promise<{ version: string }>;
+  /** The newest Leaf there is, from its releases on GitHub. `size` is in bytes. */
+  newest(): Promise<{ version: string; size: number }>;
   phones(): Promise<Phone[]>;
   code(): Promise<string>;
   scanned(): Promise<boolean>;
   pair(code: string, address?: string): Promise<void>;
-  /** `sent`: how much of it is on the phone, out of 1. */
-  install(serial: string, sent: (part: number) => void): Promise<void>;
+  /** Gets the newest Leaf, unless it's here already, and puts it on the phone. */
+  install(serial: string, progress: (now: Progress) => void): Promise<void>;
   /** Opens Leaf on the phone. */
   open(serial: string): Promise<void>;
 }
 
 const tauriHost: Host = {
-  bundled: () => invoke('bundled'),
+  newest: () => invoke('newest'),
   phones: () => invoke('phones'),
   code: () => invoke('code'),
   scanned: () => invoke('scanned'),
   pair: (code, address) => invoke('pair', { code, address }),
-  install: (serial, sent) => invoke('install', { serial, sent: new Channel<number>(sent) }),
+  install: (serial, progress) => invoke('install', { serial, progress: new Channel<Progress>(progress) }),
   open: (serial) => invoke('open', { serial }),
 };
 

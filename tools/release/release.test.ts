@@ -1,13 +1,13 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { REPO } from '../../src/consts/links';
 import { isNewer, readRelease } from '../../src/updates/release';
 
-import { ABOUT_LEAF, checkTag, FILES, isSigned, manifests, notes, updaterKey, versions } from './release';
+import { ABOUT_LEAF, checkTag, FILES, isSigned, manifests, notes, ROOT, updaterKey, versions } from './release';
 
 const { versionCode } = require('../../plugins/withVersionCode');
 
@@ -32,7 +32,7 @@ function signer() {
 const folders: string[] = [];
 afterAll(() => folders.forEach((folder) => rmSync(folder, { recursive: true })));
 
-const SIGNED = [FILES.deskWindows, FILES.deskAppImage, FILES.deskDeb];
+const SIGNED = [FILES.leaf, FILES.deskWindows, FILES.deskAppImage, FILES.deskDeb, FILES.deskRpm];
 
 /** The files of a finished release. */
 function finished(key: ReturnType<typeof signer>) {
@@ -71,6 +71,19 @@ describe('versions', () => {
   });
 });
 
+describe('the Linux packages’ key', () => {
+  test('is the one LeafDesk looks for', () => {
+    const armoured = readFileSync(join(ROOT, 'site/leaf-packages.asc'), 'utf8');
+    expect(armoured).not.toContain('PRIVATE');
+    const bytes = Buffer.from(armoured.split('\n\n')[1].split('\n=')[0], 'base64');
+    // Its first part is the key, as 0x99, two bytes of length, and then what the fingerprint is made from.
+    expect(bytes[0]).toBe(0x99);
+    const fingerprint = createHash('sha1').update(bytes.subarray(0, 3 + bytes.readUInt16BE(1))).digest('hex');
+    const looksFor = /PACKAGES_KEY: &str = "([0-9a-f]{8})"/.exec(readFileSync(join(ROOT, 'desktop/src-tauri/src/features/updates.rs'), 'utf8'))?.[1];
+    expect(fingerprint).toEndWith(looksFor!);
+  });
+});
+
 describe('leaf.json', () => {
   const good = { version: '2.0.1', minAndroid: 24, size: 90_000_000, url: `${REPO}/releases/download/v2.0.1/Leaf.apk` };
 
@@ -106,11 +119,12 @@ describe('a finished release', () => {
     expect(readRelease(made['leaf.json'])).toEqual({ version: '2.0.1', minAndroid: 24, size: `this is ${FILES.leaf}`.length, url: `${REPO}/releases/download/v2.0.1/Leaf.apk` });
     const { version, platforms } = made['leafdesk.json'];
     expect(version).toBe('0.3.1');
-    expect(Object.keys(platforms).sort()).toEqual(['linux-x86_64-appimage', 'linux-x86_64-deb', 'windows-x86_64-nsis']);
+    expect(Object.keys(platforms).sort()).toEqual(['linux-x86_64-appimage', 'linux-x86_64-deb', 'linux-x86_64-rpm', 'windows-x86_64-nsis']);
     // Each kind gets its own.
     expect(platforms['windows-x86_64-nsis'].url).toEndWith('.exe');
     expect(platforms['linux-x86_64-appimage'].url).toEndWith('.AppImage');
     expect(platforms['linux-x86_64-deb'].url).toEndWith('.deb');
+    expect(platforms['linux-x86_64-rpm'].url).toEndWith('.rpm');
     for (const { url, signature } of Object.values(platforms)) {
       expect(url).toStartWith(`${REPO}/releases/download/v2.0.1/LeafDesk-`);
       expect(signature).not.toBe('');

@@ -1,19 +1,21 @@
 import { create } from 'zustand';
 
-import { host, type Phone } from './host';
+import { host, type Phone, type Progress } from './host';
 
 const OFTEN = 1500;
+const ASK_AGAIN = 10_000;
 
 type Doing =
   | { now: 'looking' }
-  /** `part`: how much of it is on the phone, out of 1. */
-  | { now: 'installing'; phone: Phone; part: number }
+  | { now: 'installing'; phone: Phone; progress: Progress }
   | { now: 'done'; phone: Phone }
   | { now: 'failed'; phone: Phone; why: string };
 
 interface Installer {
-  /** The version of the Leaf that comes with this. */
-  version: string | null;
+  /** The newest Leaf. Null: not known yet. */
+  newest: { version: string; size: number } | null;
+  /** Why it isn't. */
+  offline: string | null;
   phones: Phone[];
   /** Why phones can't be looked for. */
   trouble: string | null;
@@ -22,7 +24,7 @@ interface Installer {
   doing: Doing;
 }
 
-export const useInstaller = create<Installer>(() => ({ version: null, phones: [], trouble: null, chosen: null, doing: { now: 'looking' } }));
+export const useInstaller = create<Installer>(() => ({ newest: null, offline: null, phones: [], trouble: null, chosen: null, doing: { now: 'looking' } }));
 const { setState: set, getState: get } = useInstaller;
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -31,16 +33,23 @@ const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function watch(): () => void {
   let next: ReturnType<typeof setTimeout>;
   let here = true;
+  let asking: ReturnType<typeof setTimeout>;
+  // Until it's known: the internet may come back.
+  const ask = async () => {
+    await host.newest().then((newest) => set({ newest, offline: null }), (e: unknown) => set({ offline: words(e) }));
+    if (here && !get().newest) asking = setTimeout(() => void ask(), ASK_AGAIN);
+  };
   const look = async () => {
     // The phone has enough to do.
     if (get().doing.now === 'looking') await host.phones().then((phones) => set({ phones, trouble: null }), (e: unknown) => set({ phones: [], trouble: words(e) }));
     if (here) next = setTimeout(() => void look(), OFTEN);
   };
-  void host.bundled().then(({ version }) => set({ version }));
+  void ask();
   void look();
   return () => {
     here = false;
     clearTimeout(next);
+    clearTimeout(asking);
   };
 }
 
@@ -48,10 +57,10 @@ export const choose = (hardware: string | null) => set({ chosen: hardware });
 
 export async function install(phone: Phone): Promise<void> {
   if (get().doing.now === 'installing') return;
-  set({ doing: { now: 'installing', phone, part: 0 } });
+  set({ doing: { now: 'installing', phone, progress: { copying: false, part: 0 } } });
   try {
-    await host.install(phone.serial, (part) => {
-      if (get().doing.now === 'installing') set({ doing: { now: 'installing', phone, part } });
+    await host.install(phone.serial, (progress) => {
+      if (get().doing.now === 'installing') set({ doing: { now: 'installing', phone, progress } });
     });
     set({ doing: { now: 'done', phone } });
   } catch (e) {

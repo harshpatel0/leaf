@@ -9,7 +9,7 @@ import { Link } from '../../ui/parts/Link';
 import { useInset } from '../../ui/parts/Plate';
 import { Body, Faint, Problem, Title } from '../../ui/parts/Words';
 
-import { host, type Phone } from './host';
+import { host, type Phone, type Progress } from './host';
 import { again, choose, install, newer, useInstaller } from './store';
 
 const BY: LetInBy = { code: host.code, scanned: host.scanned, pair: host.pair };
@@ -86,10 +86,14 @@ export function Which({ phones }: { phones: Phone[] }) {
 }
 
 export function Ready({ phone }: { phone: Phone }) {
-  const version = useInstaller((state) => state.version);
+  const newest = useInstaller((state) => state.newest);
+  const offline = useInstaller((state) => state.offline);
   const several = useInstaller((state) => state.phones.length > 1);
   const [problem, setProblem] = useState<string | null>(null);
-  if (!version) return null;
+  if (!newest) {
+    return <View style={styles.steps}><Words title={phone.name}>{offline ? <Problem>{offline}</Problem> : <Body>Looking for the newest Leaf.</Body>}</Words></View>;
+  }
+  const { version, size } = newest;
   const has = phone.leaf?.version;
   const go = () => void install(phone);
   const open = () => void host.open(phone.serial).then(() => setProblem(null), (e: unknown) => setProblem(String(e)));
@@ -98,10 +102,11 @@ export function Ready({ phone }: { phone: Phone }) {
     <View style={styles.steps}>
       <Words title={phone.name}>
         {there ? (
-          <Body>{has === version ? `Leaf ${has} is already on it.` : `It has Leaf ${has}, which is newer than the ${version} here.`}</Body>
+          <Body>{has === version ? `Leaf ${has} is already on it.` : `It has Leaf ${has}, which is newer than ${version}, the newest one out.`}</Body>
         ) : (
           <Body>{has ? `It has Leaf ${has}. This updates it to ${version} and keeps your cards and settings.` : `Ready for Leaf ${version}.`}</Body>
         )}
+        {there ? null : <Faint>{`It downloads from Leaf’s page on GitHub first. That’s ${Math.round(size / 1e6)} MB.`}</Faint>}
       </Words>
       {problem ? <Problem>{problem}</Problem> : null}
       <View style={styles.row}>
@@ -113,12 +118,12 @@ export function Ready({ phone }: { phone: Phone }) {
   );
 }
 
-export function Installing({ name, part }: { name: string; part: number }) {
+export function Installing({ name, progress: { copying, part } }: { name: string; progress: Progress }) {
   const colors = useColors();
-  const sent = part >= 1;
+  const sent = copying && part >= 1;
   return (
     <View style={styles.steps}>
-      <Title>{sent ? 'Nearly there' : `Copying Leaf to ${name}`}</Title>
+      <Title>{sent ? 'Nearly there' : copying ? `Copying Leaf to ${name}` : 'Downloading Leaf'}</Title>
       <View style={[styles.track, { backgroundColor: colors.borderStrong }]} accessibilityRole="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}>
         <View style={[styles.done, { width: `${part * 100}%`, backgroundColor: colors.accent }]} />
       </View>

@@ -119,9 +119,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - { name: Windows, os: windows-2025, desk: nsis, installer: nsis }
+          - { name: Windows, os: windows-2025, desk: nsis }
           # The oldest Ubuntu there is: what's built on it runs on that and anything newer.
-          - { name: Linux, os: ubuntu-22.04, desk: 'appimage,deb', installer: appimage }
+          - { name: Linux, os: ubuntu-22.04, desk: 'appimage,deb,rpm' }
     defaults:
       run:
         shell: bash
@@ -131,7 +131,7 @@ jobs:
           persist-credentials: false
       - name: What Tauri needs on Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf file xdg-utils libfuse2
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf file xdg-utils libfuse2 rpm createrepo-c apt-utils dpkg-dev
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -140,15 +140,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 17
       - run: bun install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: leaf
-          path: leaf-apk
       - name: LeafDesk, for a rehearsal
         if: env.REAL != 'true'
         working-directory: desktop
@@ -159,16 +151,21 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.LEAFDESK_UPDATER_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+          TAURI_SIGNING_RPM_KEY: ${{ secrets.LEAF_PACKAGES_KEY }}
         run: |
           [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::LEAFDESK_UPDATER_KEY isn't in the release environment"; exit 1; }
+          [ -n "$TAURI_SIGNING_RPM_KEY" ] || { echo "::error::LEAF_PACKAGES_KEY isn't in the release environment"; exit 1; }
           bunx tauri build --bundles ${{ matrix.desk }} --config src-tauri/tauri.release.conf.json
-      - name: Leaf Installer
+      - name: Leaf Installer, for a rehearsal
+        if: env.REAL != 'true'
+        working-directory: desktop/installer
+        run: bunx tauri build --bundles ${{ matrix.desk }}
+      - name: Leaf Installer, signed
+        if: env.REAL == 'true'
         working-directory: desktop/installer
         env:
-          LEAF_APK_FOR_TESTS: ${{ github.event_name != 'push' && '1' || '' }}
-        run: |
-          export LEAF_APK="$GITHUB_WORKSPACE/leaf-apk/Leaf.apk"
-          bunx tauri build --bundles ${{ matrix.installer }}
+          TAURI_SIGNING_RPM_KEY: ${{ secrets.LEAF_PACKAGES_KEY }}
+        run: bunx tauri build --bundles ${{ matrix.desk }}
       - name: Give them their names
         run: |
           mkdir out
@@ -181,9 +178,33 @@ jobs:
           else
             take appimage 'LeafDesk_*.AppImage' LeafDesk-Linux.AppImage
             take deb 'LeafDesk_*.deb' LeafDesk-Linux.deb
+            take rpm 'LeafDesk-*.rpm' LeafDesk-Linux.rpm
             take appimage 'Leaf Installer_*.AppImage' Leaf-Installer-Linux.AppImage
+            take deb 'Leaf Installer_*.deb' Leaf-Installer-Linux.deb
+            take rpm 'Leaf Installer-*.rpm' Leaf-Installer-Linux.rpm
           fi
           ls -la "$GITHUB_WORKSPACE/out"
+      - name: The apt and dnf repos
+        if: env.REAL == 'true' && runner.os == 'Linux'
+        env:
+          LEAF_PACKAGES_KEY: ${{ secrets.LEAF_PACKAGES_KEY }}
+        run: |
+          tools/release/repos.sh out repos
+          tar -cf out/Linux-Repos.tar -C repos apt rpm
+      # Leaf Installer checks it. Android only checks updates, not the first Leaf on a phone.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.REAL == 'true' && runner.os == 'Linux'
+        with:
+          name: leaf
+          path: leaf-apk
+      - name: Sign Leaf for Leaf Installer
+        if: env.REAL == 'true' && runner.os == 'Linux'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.LEAFDESK_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          (cd desktop && bunx tauri signer sign "$GITHUB_WORKSPACE/leaf-apk/Leaf.apk" > /dev/null)
+          mv leaf-apk/Leaf.apk.sig out/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ matrix.name }}

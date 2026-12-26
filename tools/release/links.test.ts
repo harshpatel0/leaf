@@ -3,7 +3,7 @@ import { Glob } from 'bun';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { REPO, SITE } from '../../src/consts/links';
+import { NEWEST_LEAF, REPO, SITE } from '../../src/consts/links';
 
 import { FILES, ROOT } from './release';
 
@@ -15,6 +15,12 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 test('LeafDesk looks for updates where they’re put', () => {
   expect(JSON.parse(read('desktop/src-tauri/tauri.conf.json')).plugins.updater.endpoints).toEqual([`${REPO}/releases/latest/download/leafdesk.json`]);
   expect(SITE).toBe(`https://${owner}.github.io/${name}`);
+});
+
+test('Leaf Installer looks for Leaf there too', () => {
+  const rust = read('desktop/installer/src-tauri/src/leaf.rs');
+  expect(rust).toContain(`NEWEST: &str = "${NEWEST_LEAF}"`);
+  expect(rust).toContain(`FROM: &str = "${REPO}/releases/download/"`);
 });
 
 test('downloads anywhere in the repo have a name that a release has', () => {

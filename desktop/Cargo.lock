@@ -2659,7 +2659,10 @@ dependencies = [
 name = "leaf-installer"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "leafdesk-mirror",
+ "minisign-verify",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",

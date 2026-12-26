@@ -35,6 +35,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Harsh Patel",
+    "homepage": "https://harshpatel0.github.io/leaf",
+    "license": "GPL-3.0-only",
+    "category": "Utility",
+    "shortDescription": "Leaf on your computer: your phone’s cards, notifications, photos, files and apps",
     "resources": {
       "tools/": "tools/",
       "icons/launcher.ico": "launcher.ico"

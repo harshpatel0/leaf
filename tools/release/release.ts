@@ -16,8 +16,13 @@ export const FILES = {
   deskWindows: 'LeafDesk-Windows.exe',
   deskAppImage: 'LeafDesk-Linux.AppImage',
   deskDeb: 'LeafDesk-Linux.deb',
+  deskRpm: 'LeafDesk-Linux.rpm',
   installerWindows: 'Leaf-Installer-Windows.exe',
-  installerLinux: 'Leaf-Installer-Linux.AppImage',
+  installerAppImage: 'Leaf-Installer-Linux.AppImage',
+  installerDeb: 'Leaf-Installer-Linux.deb',
+  installerRpm: 'Leaf-Installer-Linux.rpm',
+  /** The apt and dnf repos (repos.sh), which the website unpacks. */
+  repos: 'Linux-Repos.tar',
   licences: 'LICENCES.txt',
 } as const;
 
@@ -25,7 +30,7 @@ export const FILES = {
  * What Tauri's updater calls each LeafDesk: the system, the processor and the kind of package. Every one is given its own kind, so nothing
  * is listed without it (`linux-x86_64`), which would be offered to any other kind.
  */
-const UPDATES = { 'windows-x86_64-nsis': FILES.deskWindows, 'linux-x86_64-appimage': FILES.deskAppImage, 'linux-x86_64-deb': FILES.deskDeb };
+const UPDATES = { 'windows-x86_64-nsis': FILES.deskWindows, 'linux-x86_64-appimage': FILES.deskAppImage, 'linux-x86_64-deb': FILES.deskDeb, 'linux-x86_64-rpm': FILES.deskRpm };
 
 export interface Versions {
   leaf: string;
@@ -82,9 +87,10 @@ export function notes(release: Release, deskRelease: Release, { leaf, desk }: Ve
 
 | | |
 |---|---|
-| **Leaf**, for Android | \`${FILES.leaf}\`, or \`${FILES.installerWindows}\` and \`${FILES.installerLinux}\` to install it from a computer |
+| **Leaf**, for Android | \`${FILES.leaf}\` |
 | **LeafDesk**, for Windows | \`${FILES.deskWindows}\` |
-| **LeafDesk**, for Linux | \`${FILES.deskAppImage}\`, or \`${FILES.deskDeb}\` for Debian and Ubuntu |
+| **LeafDesk**, for Linux | \`${FILES.deskDeb}\` for Debian and Ubuntu, \`${FILES.deskRpm}\` for Fedora, or \`${FILES.deskAppImage}\` |
+| **Leaf Installer**, to put Leaf on a phone from a computer | \`${FILES.installerWindows}\`, or the same three for Linux |
 
 ## Leaf ${leaf}
 
@@ -123,25 +129,24 @@ export const updaterKey = (): string => JSON.parse(read('desktop/src-tauri/tauri
 /** What the build noted about the APK, beside it. */
 export const ABOUT_LEAF = 'Leaf.apk.json';
 
-/** What Leaf reads (src/updates/release.ts), and what LeafDesk's updater does. Throws when anything's missing or signed with another key. */
+/** What Leaf (src/updates/release.ts) and Leaf Installer (leaf.rs) read, and what LeafDesk's updater does. Throws when anything's missing or signed with another key. */
 export function manifests(folder: string, tag: string, { leaf, desk }: Versions, pubkey = updaterKey(), now = new Date()) {
   const at = (name: string) => join(folder, name);
   const url = (name: string) => `${REPO}/releases/download/${tag}/${name}`;
   for (const name of Object.values(FILES)) if (!existsSync(at(name))) throw new Error(`${name} is missing`);
 
-  const platforms = Object.fromEntries(
-    Object.entries(UPDATES).map(([platform, name]) => {
-      const sig = `${at(name)}.sig`;
-      if (!existsSync(sig)) throw new Error(`${name} has no signature`);
-      const signature = readFileSync(sig, 'utf8').trim();
-      if (!isSigned(readFileSync(at(name)), signature, pubkey)) throw new Error(`${name} isn't signed with the key in tauri.conf.json, so no LeafDesk would take it`);
-      return [platform, { url: url(name), signature }];
-    }),
-  );
+  const signature = (name: string) => {
+    const sig = `${at(name)}.sig`;
+    if (!existsSync(sig)) throw new Error(`${name} has no signature`);
+    const said = readFileSync(sig, 'utf8').trim();
+    if (!isSigned(readFileSync(at(name)), said, pubkey)) throw new Error(`${name} isn't signed with the key in tauri.conf.json, so it would be turned down`);
+    return said;
+  };
+  const platforms = Object.fromEntries(Object.entries(UPDATES).map(([platform, name]) => [platform, { url: url(name), signature: signature(name) }]));
   const { minAndroid } = JSON.parse(readFileSync(at(ABOUT_LEAF), 'utf8'));
   if (!Number.isInteger(minAndroid)) throw new Error(`${ABOUT_LEAF} doesn't say which Android it needs`);
   return {
-    'leaf.json': { version: leaf, minAndroid, size: statSync(at(FILES.leaf)).size, url: url(FILES.leaf) },
+    'leaf.json': { version: leaf, minAndroid, size: statSync(at(FILES.leaf)).size, url: url(FILES.leaf), signature: signature(FILES.leaf) },
     'leafdesk.json': { version: desk, pub_date: now.toISOString(), platforms },
   };
 }

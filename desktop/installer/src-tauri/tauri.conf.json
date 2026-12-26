@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:8081",
-    "beforeDevCommand": "bun run get-adb && bun run get-leaf && bun run ui",
-    "beforeBuildCommand": "bun run get-adb && bun run get-leaf && bun run build:ui"
+    "beforeDevCommand": "bun run get-adb && bun run ui",
+    "beforeBuildCommand": "bun run get-adb && bun run build:ui"
   },
   "app": {
     "windows": [
@@ -33,11 +33,14 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Harsh Patel",
+    "homepage": "https://harshpatel0.github.io/leaf",
+    "license": "GPL-3.0-only",
+    "category": "Utility",
+    "shortDescription": "Puts Leaf on an Android phone, by cable or WiFi",
     "resources": {
       "../../src-tauri/tools/[aA]db*": "tools/",
-      "../../src-tauri/tools/NOTICE.txt": "tools/NOTICE.txt",
-      "leaf/leaf.apk": "leaf/leaf.apk",
-      "leaf/leaf.json": "leaf/leaf.json"
+      "../../src-tauri/tools/NOTICE.txt": "tools/NOTICE.txt"
     },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }

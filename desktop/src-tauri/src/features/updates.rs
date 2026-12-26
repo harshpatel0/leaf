@@ -8,13 +8,15 @@ use std::{
 
 use serde::Serialize;
 use serde_json::json;
-use tauri::{AppHandle, Manager, State};
+use tauri::{utils::config::BundleType, AppHandle, Manager, State};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 use super::screen;
 use crate::running::say;
 
 const WAIT: Duration = Duration::from_secs(20);
+/// The end of the fingerprint of site/leaf-packages.asc, which tools/release/release.test.ts checks.
+const PACKAGES_KEY: &str = "a1fb2c24";
 
 /// The one that was found last.
 #[derive(Default)]
@@ -30,6 +32,16 @@ pub struct NewVersion {
 
 pub fn set_up(app: &AppHandle) {
     app.manage(Found::default());
+}
+
+/// Whether a newer package would go in. Fedora's rpm turns down one signed with a key it hasn't been given, which it has when Leaf's repo
+/// was added, but not when LeafDesk was only downloaded.
+async fn takes_ours() -> bool {
+    if tauri::utils::platform::bundle_type() != Some(BundleType::Rpm) {
+        return true;
+    }
+    let keys = tauri::async_runtime::spawn_blocking(|| std::process::Command::new("rpm").args(["-q", "gpg-pubkey"]).output()).await;
+    matches!(keys, Ok(Ok(said)) if String::from_utf8_lossy(&said.stdout).contains(PACKAGES_KEY))
 }
 
 /// None: this is the newest.
@@ -55,6 +67,7 @@ pub async fn look_for_update(app: AppHandle, found: State<'_, Found>) -> Result<
     let checked = updater.check().await;
     let newest = newest.lock().unwrap_or_else(PoisonError::into_inner).take();
     let (update, new) = match (checked, newest) {
+        (Ok(Some(update)), _) if !takes_ours().await => (None, Some(NewVersion { version: update.version, able: false })),
         (Ok(update), _) => {
             let new = update.as_ref().map(|update| NewVersion { version: update.version.clone(), able: true });
             (update, new)

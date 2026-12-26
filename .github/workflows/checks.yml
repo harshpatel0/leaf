@@ -76,12 +76,12 @@ jobs:
           node-version: 22
       - name: Stand-ins for what a real build puts there
         run: |
-          mkdir -p dist installer/dist installer/src-tauri/leaf
-          touch dist/index.html installer/dist/index.html installer/src-tauri/leaf/leaf.{apk,json}
+          mkdir -p dist installer/dist
+          touch dist/index.html installer/dist/index.html
           node tools/get-adb.mjs
       - run: cargo test --locked
       - run: cargo test --locked -p leafdesk
-      - run: cargo check --locked -p leaf-installer
+      - run: cargo test --locked -p leaf-installer
 
   # Slow, so only when something that's in the APK but not in the JavaScript has changed.
   changed:
