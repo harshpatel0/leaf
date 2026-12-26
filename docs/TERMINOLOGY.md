@@ -68,6 +68,19 @@ One name per thing, in UI copy, code comments, commits and chat. Agreed 2026-11-
 | **Leaf Assistant** | The ask-anything sheet. Rules plus a classifier, never generative |
 | **Setup** | First-run onboarding (`/onboarding`); the **Tour** is the feature overview (`/tour`) |
 
+## On a computer
+
+| Term | What it is | Code |
+|---|---|---|
+| **LeafDesk** | Leaf on a computer. One word, both capitals | `desktop/` |
+| **Leaf Installer** | The app that puts Leaf on a phone, and nothing else | `desktop/installer/` |
+| **Home** | LeafDesk's first page. Only there: on the phone it's Tiles | `Home` in `Main.tsx` |
+| **Tray window** | What LeafDesk's icon by the clock opens | `TrayApp` |
+| **Android app launcher** | The small Leaf with only your apps, from its own icon in the tray or taskbar | `AppsApp` |
+| **Phone view** | The phone's own screen in a window | `ScreenApp` |
+| **Desktop view** | A second screen on the phone that only the computer shows | `ScreenApp` |
+| **WiFi Direct** | The connection that helps Bluetooth out. Written like that, and "WiFi" without a dash | `direct.rs` |
+
 ## Decisions
 
 - "Conversations" is gone, and there is no separate "At a Glance screen": the card and the pulled-down list are both just At a Glance.

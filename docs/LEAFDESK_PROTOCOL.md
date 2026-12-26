@@ -279,7 +279,7 @@ Ctrl+K (or ⌘K), or the sparkle in the title bar. The question goes to the phon
 
 This has nothing to do with the connection above. It goes through Android's own debugging (adb), over WiFi or a cable, which you switch on and allow on the phone. Leaf's only part is opening those settings when LeafDesk asks (the question `setting`), while Leaf is in front.
 
-- `desktop/mirror` is a crate of its own. It talks to adb's server on this computer by adb's protocol, and to scrcpy's server on the phone. If no adb is running, it starts the one that comes with LeafDesk and stops it again when LeafDesk quits; one that was there already is shared and left alone. adb keeps its key where it always does (`~/.android`), so other adb programs run by you can reach the phone too.
+- `desktop/mirror` is a crate of its own, which [Leaf Installer](LEAF_INSTALLER.md) uses too. It talks to adb's server on this computer by adb's protocol, and to scrcpy's server on the phone. If no adb is running, it starts the one that comes with LeafDesk and stops it again when LeafDesk quits; one that was there already is shared and left alone. adb keeps its key where it always does (`~/.android`), so other adb programs run by you can reach the phone too.
 - `desktop/tools/get-adb.mjs` gets adb and scrcpy's server from scrcpy's release, for the system that's being built for, and only takes them if their SHA-256 is right. How scrcpy's server is spoken to changes from version to version: the version there and in `mirror/src/screen.rs` go together. `src-tauri/tools/NOTICE.txt` has the licence, and goes in the app.
 - The window is `desktop/ui/screen`, opened by `src-tauri/src/features/screen.rs`. Every window opens the same page, and `host.window` says which it is. The picture is H.264, played by the web view's own WebCodecs. Windows' has that; on Linux it takes GStreamer's.
 - **Desktop view** is the same window with scrcpy's `new_display`: another screen on the phone, that only the computer sees. What's on it is up to the phone. Samsung's shows DeX (reported for One UI 8), Android 17 is asked for its own desktop (`vd_desktop_mode`), and some phones show nothing until an app is opened on it, which the window says after a while (`ui/screen/OpenApp.tsx`; scrcpy finds the app by name and only answers in its log, which `Control::open_app` reads). It's as big as the window and follows it (`ui/screen/desktop.ts`), the mouse is a mouse there rather than a finger, and the phone is kept awake. It's a separate screen that Android never locks, so there's no Unlock, Power or Turn it. `Area::Screen` guards both.
@@ -343,4 +343,4 @@ bun run app            # the real app
 cargo run -p leafdesk-core --example desk -- <folder> [address:port]   # no window: a pairing link and raw messages
 ```
 
-Leaf's `bun run typecheck` doesn't cover `desktop/`.
+Leaf's `bun run typecheck` doesn't cover `desktop/`. Testing on homeserver is in [WORKING_ON_LEAF.md](WORKING_ON_LEAF.md).
