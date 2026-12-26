@@ -13,6 +13,8 @@ Leaf's code is under [version 3 of the GPL](LICENSE). These parts of the repo ar
 
 App names and logos belong to their owners.
 
-LeafDesk and Leaf Installer download adb and scrcpy's server as they're built. Their licence is in [NOTICE.txt](desktop/src-tauri/tools/NOTICE.txt), which goes in the installers. Everything else comes from npm, Maven and crates.io under its own licence.
+LeafDesk and Leaf Installer download adb and scrcpy's server as they're built. Their licence is in [NOTICE.txt](desktop/src-tauri/tools/NOTICE.txt), which goes in the installers. Everything else comes from npm, Maven and crates.io under its own licence. Each release has a `LICENCES.txt` with those from npm and crates.io.
+
+The website uses the recordings above and the Jost font, which is under the Open Font License and goes there with it.
 
 What Leaf credits in the app, services included, is in `src/consts/credits.ts`.

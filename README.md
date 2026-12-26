@@ -12,6 +12,12 @@ A calm home screen for Android, with your apps, cards and messages in one place.
 
 The phone, messages and photos in these pictures are made up.
 
+## Getting it
+
+**[Download Leaf and LeafDesk](https://harshpatel0.github.io/leaf/download/).** Both tell you when there's a newer version, and can install it. What changed is in [the releases](https://github.com/harshpatel0/leaf/releases).
+
+[What Leaf keeps, and what it asks for](docs/PRIVACY.md).
+
 ## What's here
 
 | | |
@@ -57,7 +63,7 @@ bun run build:app    # an installer
 
 ## Finding your way around
 
-[docs/README.md](docs/README.md) lists the docs, and `CLAUDE.md` describes how the code is laid out. Leaf was written with a lot of help from Claude, and that file is for it, but it's useful to people too. [CONTRIBUTING.md](CONTRIBUTING.md) is for making changes.
+[docs/README.md](docs/README.md) lists the docs, and `CLAUDE.md` describes how the code is laid out. Leaf was written with a lot of help from Claude, and that file is for it, but it's useful to people too. [CONTRIBUTING.md](CONTRIBUTING.md) is for making changes, and [RELEASING.md](docs/RELEASING.md) for putting them out.
 
 ## Licence
 

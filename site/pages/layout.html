@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>{{title}}</title>
+<meta name="description" content="{{about}}">
+<meta name="robots" content="{{robots}}">
+<meta name="theme-color" content="#0A0A0A">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{about}}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{address}}">
+<meta property="og:image" content="{{site}}/media/desk.jpg">
+<link rel="canonical" href="{{address}}">
+<link rel="icon" href="{{base}}icon.png">
+<link rel="preload" href="{{base}}fonts/jost-400.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="{{base}}style.css">
+<script src="{{base}}site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to the page</a>
+<header>
+  <a class="home" href="{{base}}"><img src="{{base}}icon.png" alt="" width="36" height="36">Leaf</a>
+  <nav>
+    <a href="{{base}}download/">Download</a>
+    <a href="{{repo}}">Source</a>
+  </nav>
+</header>
+<div id="content">
+{{body}}
+</div>
+<footer>
+  <p>Made in Perth by Harsh Patel. The code is under the <a href="{{repo}}/blob/master/LICENSE">MIT licence</a>.</p>
+  <nav>
+    <a href="{{base}}privacy/">Privacy</a>
+    <a href="{{repo}}/releases">What’s new</a>
+    <a href="{{repo}}/blob/master/docs/MAKING_CARDS.md">Make a card</a>
+    <a href="{{repo}}/issues">Report a problem</a>
+    <a href="{{repo}}/blob/master/THIRD_PARTY.md">Credits</a>
+  </nav>
+</footer>
+</body>
+</html>
