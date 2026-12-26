@@ -227,7 +227,7 @@ export function lookupFor(type: WidgetType, question: string): Lookup | Needs | 
         return {
           name: `the drive to ${destination}`,
           run: async () => {
-            // Curtin means its Bentley campus unless another is named; of several places by one name, the closest is meant.
+            // Around Perth, Curtin means its Bentley campus unless another is named; of several places by one name, the closest is meant.
             const spot = await destinationSpot(destination, serviceKey('google-maps'), `assistant-${Date.now()}`);
             if (!spot) return null;
             return run(spot, null);

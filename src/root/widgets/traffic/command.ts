@@ -50,7 +50,7 @@ function shared(): { here?: TrafficData['here'] } {
   return { here: trafficCards().map((c) => (c.data as TrafficData).here).find(Boolean) };
 }
 
-/** A place by name: Curtin means its Bentley campus, and of several by one name (every McDonald's) the closest to you. */
+/** A place by name: around Perth, Curtin means its Bentley campus, and of several by one name (every McDonald's) the closest to you. */
 async function lookUp(text: string) {
   return destinationSpot(text, serviceKey('google-maps'), Math.random().toString(36).slice(2), shared().here?.at ?? null);
 }

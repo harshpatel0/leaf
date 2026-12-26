@@ -42,12 +42,12 @@ async function hereNow(): Promise<LatLon | null> {
 }
 
 /**
- * Where "traffic to <name>" goes - for the assistant and Root's command line alike: Curtin's Bentley campus, else the closest of the
+ * Where "traffic to <name>" goes - for the assistant and Root's command line alike: around Perth, Curtin's Bentley campus, else the closest of the
  * places by that name. `near` is where to measure from (a position the caller already has); without one, where you are now if known.
  */
 export async function destinationSpot(name: string, googleKey: string | null, session: string, near?: LatLon | null): Promise<Spot | null> {
-  const curtin = curtinBentley(name);
-  if (curtin) return curtin;
   const from = near ?? (await hereNow());
+  const curtin = curtinBentley(name, from);
+  if (curtin) return curtin;
   return closestMatch(await suggestPlaces(searchTermFor(name), from, googleKey, session), from, googleKey, session);
 }
