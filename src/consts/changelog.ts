@@ -52,7 +52,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'TransTrack card: your journeys are along the top, so you can tap to another one.' },
       { kind: 'fixed', text: 'Screen time and app limits only count what’s on your phone’s own screen while it’s unlocked. Apps left open in a LeafDesk window no longer add hours.' },
       { kind: 'improved', text: 'LeafDesk: your apps and their icons stay on your computer, encrypted, so they’re there at once over Bluetooth.' },
-      { kind: 'fixed', text: 'LeafDesk: Bluetooth stays connected when some of what’s sent goes missing, and WiFi Direct tries more than once to connect, starting where your computer is most likely to be.' },
+      { kind: 'fixed', text: 'LeafDesk: Bluetooth stays connected when some of what’s sent goes missing, and WiFi Direct finds your computer and connects in a new way, with both staying on their own WiFi.' },
       { kind: 'fixed', text: 'LeafDesk: a screenshot you take on your phone is offered straight away, every time.' },
       { kind: 'new', text: 'Leaf Installer: a small app for your computer that puts Leaf on a phone, by cable or WiFi.' },
       { kind: 'new', text: 'LeafDesk: delete photos, and find the ones you have more than once.' },

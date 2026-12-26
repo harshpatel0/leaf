@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- To use the WiFi itself, even when it has no internet and the phone prefers mobile data. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- To join a network a paired computer makes for this phone (WiFi Direct). Leaf never works out where you are from it. -->
+    <!-- To find a paired computer and connect to it over WiFi Direct. Leaf never works out where you are from it. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />

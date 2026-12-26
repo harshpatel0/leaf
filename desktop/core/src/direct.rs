@@ -1,4 +1,4 @@
-//! WiFi Direct: a network this computer makes for a phone alone, beside its own WiFi, for photos, files and the phone's screen while
+//! WiFi Direct: a link between this computer and a phone alone, beside the WiFi either is on, for photos, files and the phone's screen while
 //! there's no WiFi between them. It's hard on the phone's battery, so it's only there while something needs it: the window says when
 //! (ui/link/direct.ts). Bluetooth arranges it, and takes over again before it closes. The other half is DeskDirect.kt in modules/desk-module.
 
@@ -24,8 +24,8 @@ use crate::{
     phones::Phone,
 };
 
-/// For the phone to find the network, join it and say where it is there. It gives up a little sooner itself.
-const JOIN: Duration = Duration::from_secs(60);
+/// For the phone to find this computer, connect and say where it is. It gives up a little sooner itself.
+const JOIN: Duration = Duration::from_secs(160);
 /// For Leaf to answer there after that.
 const REACH: Duration = Duration::from_secs(15);
 /// For Bluetooth to be back before it closes.
@@ -41,32 +41,32 @@ const ALONE: Duration = Duration::from_secs(15);
 pub trait Radio: Send + Sync {
     /// Why it can't, in words for a person.
     fn unable(&self) -> Option<String>;
-    /// Makes one. It closes when what this gives is dropped. Fails with words for a person.
-    /// `note` is for the diary, so no names or passwords.
-    fn host(&self, name: &str, password: &str, note: Note) -> io::Result<Box<dyn Hosted>>;
+    /// Lets this computer be found, and the phone in. It closes when what this gives is dropped. Fails with words for a person.
+    /// `note` is for the diary, so no names.
+    fn host(&self, note: Note) -> io::Result<Arc<dyn Hosted>>;
 }
 
 pub type Note = Arc<dyn Fn(String) + Send + Sync>;
 
 pub trait Hosted: Send + Sync {
-    /// The channel it's probably on, in MHz. Android looks there first, and otherwise may give up before it has been through them all.
-    fn frequency(&self) -> Option<u32> {
-        None
-    }
+    /// What this computer goes by on WiFi Direct, for the phone to know it by.
+    fn called(&self) -> String;
+    /// What the phone goes by there, so nobody else is let in.
+    fn expect(&self, _guest: &str) {}
+    /// Tries it the other way round: with a network that's there already, or one that's made when the phone asks. Some WiFi cards can only
+    /// be found one way, and which can't be told beforehand. May block.
+    fn other_way(&self) {}
     /// Where whoever has joined is, if that can be told.
     fn joined(&self) -> Vec<IpAddr> {
         Vec::new()
     }
 }
 
-/// In MHz, of a 2.4 or 5 GHz channel. The 6 GHz ones have the same numbers, and there it's only a wrong guess, which costs the phone a try.
+/// Whether two names on WiFi Direct are the same device's: either end may cut one short, or change its case. An empty one could be anyone's.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn frequency_of(channel: u32) -> Option<u32> {
-    match channel {
-        1..=13 => Some(2407 + 5 * channel),
-        36..=177 => Some(5000 + 5 * channel),
-        _ => None,
-    }
+pub(crate) fn is_same_name(one: &str, other: &str) -> bool {
+    let (one, other) = (one.trim().to_lowercase(), other.trim().to_lowercase());
+    one.starts_with(&other) || other.starts_with(&one)
 }
 
 /// Where LeafDesk can't do it.
@@ -76,7 +76,7 @@ impl Radio for NoRadio {
     fn unable(&self) -> Option<String> {
         Some(self.0.into())
     }
-    fn host(&self, _: &str, _: &str, _: Note) -> io::Result<Box<dyn Hosted>> {
+    fn host(&self, _: Note) -> io::Result<Arc<dyn Hosted>> {
         Err(io::Error::other(self.0))
     }
 }
@@ -97,14 +97,24 @@ enum Wish {
     Close,
 }
 
-/// Where the phone is on it, or why it isn't.
-type Answer = Result<SocketAddr, String>;
+/// From the phone, while it opens.
+#[derive(Debug, PartialEq)]
+enum Answer {
+    /// Where it is on the link.
+    At(SocketAddr),
+    /// Why it isn't on it.
+    Not(String),
+    /// What it goes by.
+    Called(String),
+    /// It couldn't find this computer, or get through to it.
+    OtherWay,
+}
 
 struct Open {
     wish: watch::Sender<Wish>,
     answers: mpsc::UnboundedSender<Answer>,
-    /// The network's, so an answer about an earlier one isn't taken for this one's. Empty until it has been made.
-    name: String,
+    /// The phone says it with every answer, so one about an earlier try isn't taken for this one's.
+    turn: String,
     /// The phone has got through on it.
     on: bool,
 }
@@ -172,13 +182,17 @@ impl Direct {
             diary.note(format!("Direct: the phone says: {step}"));
         }
         let answer = if let Some(address) = said["address"].as_str() {
-            address.parse().ok().filter(is_at_home).ok_or_else(|| "Your phone’s answer made no sense".into())
+            address.parse().ok().filter(is_at_home).map_or_else(|| Answer::Not("Your phone’s answer made no sense".into()), Answer::At)
         } else if let Some(why) = said["why"].as_str() {
-            Err(in_words(why))
+            Answer::Not(in_words(why))
+        } else if let Some(name) = said["called"].as_str() {
+            Answer::Called(name.into())
+        } else if said["other"] == true {
+            Answer::OtherWay
         } else {
             return;
         };
-        if let Some(open) = lock(&self.open).get(phone).filter(|open| said["name"].as_str().is_none_or(|name| name == open.name)) {
+        if let Some(open) = lock(&self.open).get(phone).filter(|open| said["turn"].as_str().is_none_or(|turn| turn == open.turn)) {
             let _ = open.answers.send(answer);
         }
     }
@@ -198,7 +212,8 @@ fn in_words(why: &str) -> String {
         "permission" => "Leaf needs your OK first. Open Leaf’s settings on your phone, then LeafDesk, and allow WiFi Direct",
         "off" => "WiFi Direct is switched off on your phone, in Leaf’s settings under LeafDesk",
         "busy" => "Your phone is using WiFi Direct for something else. Try again in a moment",
-        "reach" => "Your phone couldn’t join this computer over WiFi Direct. Bring them closer together and try again",
+        "find" => "Your phone couldn’t find this computer over WiFi Direct. Bring them closer together and try again",
+        "reach" => "Your phone found this computer, but couldn’t connect over WiFi Direct. Try again",
         "unable" => "Your phone can’t do WiFi Direct",
         _ => "Your phone couldn’t start WiFi Direct",
     }
@@ -228,13 +243,14 @@ pub(crate) fn set(shared: &Arc<Shared>, phone: &str, on: bool) {
     }
     let (wish, wished) = watch::channel(Wish::Open);
     let (answers, answered) = mpsc::unbounded_channel();
-    all.insert(phone.into(), Open { wish, answers, name: String::new(), on: false });
+    let turn = letters(6).unwrap_or_default();
+    all.insert(phone.into(), Open { wish, answers, turn: turn.clone(), on: false });
     drop(all);
     let (shared, phone) = (shared.clone(), phone.to_string());
     tokio::spawn(async move {
         shared.diary.note("Direct: opening");
         tell(&shared, &phone, DirectState::Opening, None);
-        let why = run(&shared, &phone, wished, answered).await.err();
+        let why = run(&shared, &phone, &turn, wished, answered).await.err();
         lock(&shared.direct.adb).remove(&phone);
         lock(&shared.direct.open).remove(&phone);
         shared.diary.note(format!("Direct: off{}", why.as_ref().map(|why| format!(", {why}")).unwrap_or_default()));
@@ -244,9 +260,9 @@ pub(crate) fn set(shared: &Arc<Shared>, phone: &str, on: bool) {
 }
 
 /// From asking for it until it has closed.
-async fn run(shared: &Arc<Shared>, phone: &str, mut wish: watch::Receiver<Wish>, mut answers: mpsc::UnboundedReceiver<Answer>) -> Result<(), String> {
+async fn run(shared: &Arc<Shared>, phone: &str, turn: &str, mut wish: watch::Receiver<Wish>, mut answers: mpsc::UnboundedReceiver<Answer>) -> Result<(), String> {
     let opened = tokio::select! {
-        opened = open(shared, phone, &mut answers) => opened,
+        opened = open(shared, phone, turn, &mut answers) => opened,
         // You changed your mind.
         _ = wish.wait_for(|wish| *wish == Wish::Close) => {
             say(shared, phone, json!({ "t": "direct", "on": false }));
@@ -291,19 +307,13 @@ async fn run(shared: &Arc<Shared>, phone: &str, mut wish: watch::Receiver<Wish>,
     Ok(())
 }
 
-async fn open(shared: &Arc<Shared>, phone: &str, answers: &mut mpsc::UnboundedReceiver<Answer>) -> Result<Box<dyn Hosted>, String> {
+async fn open(shared: &Arc<Shared>, phone: &str, turn: &str, answers: &mut mpsc::UnboundedReceiver<Answer>) -> Result<Arc<dyn Hosted>, String> {
     let paired = known(shared, phone).map_err(|_| "That phone isn’t paired")?;
-    // New each time, and only ever sent to the phone, encrypted.
-    let (name, password) = (format!("DIRECT-{}-LeafDesk", letters(2)?), letters(24)?);
-    let (radio, its_name, its_password) = (shared.direct.radio.clone(), name.clone(), password.clone());
+    let radio = shared.direct.radio.clone();
     let diary = shared.diary.clone();
     let note: Note = Arc::new(move |what| diary.note(format!("Direct: {what}")));
-    let hosted = tokio::task::spawn_blocking(move || radio.host(&its_name, &its_password, note)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
-    shared.diary.note("Direct: this computer’s network is up");
-    if let Some(open) = lock(&shared.direct.open).get_mut(phone) {
-        open.name.clone_from(&name);
-    }
-    if !say(shared, phone, json!({ "t": "direct", "on": true, "name": name, "password": password, "frequency": hosted.frequency() })) {
+    let hosted = tokio::task::spawn_blocking(move || radio.host(note)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    if !say(shared, phone, json!({ "t": "direct", "on": true, "turn": turn, "computer": hosted.called() })) {
         return Err("Your phone isn’t connected".into());
     }
     // What the phone says, and what this computer can see for itself.
@@ -315,9 +325,23 @@ async fn open(shared: &Arc<Shared>, phone: &str, answers: &mut mpsc::UnboundedRe
             return Err("Your phone is on a better connection now".into());
         }
         while let Ok(answer) = answers.try_recv() {
-            shared.diary.note(format!("Direct: {}", answer.as_ref().map_or_else(|why| format!("the phone couldn’t, {why}"), |_| "the phone has joined".into())));
-            told = Some(answer?);
-            until = Instant::now() + REACH;
+            match answer {
+                Answer::At(address) => {
+                    shared.diary.note("Direct: the phone has joined");
+                    told = Some(address);
+                    until = Instant::now() + REACH;
+                }
+                Answer::Not(why) => {
+                    shared.diary.note(format!("Direct: the phone couldn’t, {why}"));
+                    return Err(why);
+                }
+                Answer::Called(name) => hosted.expect(&name),
+                Answer::OtherWay => {
+                    shared.diary.note("Direct: trying it the other way round");
+                    let hosted = hosted.clone();
+                    let _ = tokio::task::spawn_blocking(move || hosted.other_way()).await;
+                }
+            }
         }
         for ip in hosted.joined() {
             let place = SocketAddr::new(ip, PORT);
@@ -405,8 +429,9 @@ mod tests {
     }
 
     #[test]
-    fn knows_where_channels_are() {
-        assert_eq!([1, 6, 36, 100, 165, 0, 14, 233].map(frequency_of), [Some(2412), Some(2437), Some(5180), Some(5500), Some(5825), None, None, None]);
+    fn knows_a_name_cut_short() {
+        assert!(is_same_name("Galaxy S21 FE", "galaxy s21") && is_same_name("LAPTOP", "Laptop-of-mine") && is_same_name("", "Anyone"));
+        assert!(!is_same_name("Galaxy S21 FE", "Living room TV"));
     }
 
     /// A phone has no business sending this computer anywhere but to itself.
@@ -414,16 +439,18 @@ mod tests {
     fn only_goes_to_an_address_nearby() {
         let direct = Direct::new(Arc::new(NoRadio("Not here")));
         let (answers, mut answered) = mpsc::unbounded_channel();
-        lock(&direct.open).insert("a".into(), Open { wish: watch::channel(Wish::Open).0, answers, name: "DIRECT-ab-LeafDesk".into(), on: false });
+        lock(&direct.open).insert("a".into(), Open { wish: watch::channel(Wish::Open).0, answers, turn: "ab".into(), on: false });
         for (address, good) in [("192.168.137.20:40123", true), ("169.254.3.4:40123", true), ("8.8.8.8:80", false), ("nowhere", false)] {
             direct.heard("a", &json!({ "t": "direct", "address": address }), &Diary::default());
-            assert_eq!(answered.try_recv().unwrap().is_ok(), good, "{address}");
+            assert_eq!(matches!(answered.try_recv().unwrap(), Answer::At(_)), good, "{address}");
         }
         // Late, about one before this.
-        direct.heard("a", &json!({ "t": "direct", "why": "reach", "name": "DIRECT-cd-LeafDesk" }), &Diary::default());
+        direct.heard("a", &json!({ "t": "direct", "why": "reach", "turn": "cd" }), &Diary::default());
         assert!(answered.try_recv().is_err());
-        direct.heard("a", &json!({ "t": "direct", "why": "reach", "name": "DIRECT-ab-LeafDesk" }), &Diary::default());
-        assert!(answered.try_recv().unwrap().is_err());
+        direct.heard("a", &json!({ "t": "direct", "why": "reach", "turn": "ab" }), &Diary::default());
+        assert!(matches!(answered.try_recv().unwrap(), Answer::Not(_)));
+        direct.heard("a", &json!({ "t": "direct", "called": "Phone", "turn": "ab" }), &Diary::default());
+        assert_eq!(answered.try_recv().unwrap(), Answer::Called("Phone".into()));
     }
 
     #[test]
@@ -439,11 +466,19 @@ mod tests {
 
     use crate::{channel::{new_keypair, Heard}, desk::Desk, phones::{id_of, Identity}, stream::Pieces};
 
+    static OTHER: AtomicU32 = AtomicU32::new(0);
+
     /// Counts the networks that are open.
     #[derive(Default)]
     struct Pretend(Arc<AtomicU32>, Vec<IpAddr>);
     struct Net(Arc<AtomicU32>, Vec<IpAddr>);
     impl Hosted for Net {
+        fn called(&self) -> String {
+            "PC".into()
+        }
+        fn other_way(&self) {
+            OTHER.fetch_add(1, Ordering::SeqCst);
+        }
         fn joined(&self) -> Vec<IpAddr> {
             self.1.clone()
         }
@@ -457,10 +492,9 @@ mod tests {
         fn unable(&self) -> Option<String> {
             None
         }
-        fn host(&self, name: &str, password: &str, _: Note) -> io::Result<Box<dyn Hosted>> {
-            assert!(name.starts_with("DIRECT-") && name.len() <= 32 && password.len() == 24);
+        fn host(&self, _: Note) -> io::Result<Arc<dyn Hosted>> {
             self.0.fetch_add(1, Ordering::SeqCst);
-            Ok(Box::new(Net(self.0.clone(), self.1.clone())))
+            Ok(Arc::new(Net(self.0.clone(), self.1.clone())))
         }
     }
 
@@ -529,7 +563,13 @@ mod tests {
 
         desk.use_direct(&phone.id, true);
         until(&mut events, DirectState::Opening).await;
-        told(&mut bluetooth, true).await;
+        let asked = told(&mut bluetooth, true).await;
+        assert!(asked["computer"] == "PC" && asked["turn"].as_str().unwrap().len() == 6);
+        // It didn't find this computer, the first time.
+        bluetooth.send(&json!({ "t": "direct", "turn": asked["turn"], "other": true })).await.unwrap();
+        while OTHER.load(Ordering::SeqCst) == 0 {
+            sleep(Duration::from_millis(10)).await;
+        }
         let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         bluetooth.send(&json!({ "t": "direct", "address": server.local_addr().unwrap().to_string() })).await.unwrap();
         let socket = tokio_tungstenite::accept_async(server.accept().await.unwrap().0).await.unwrap();

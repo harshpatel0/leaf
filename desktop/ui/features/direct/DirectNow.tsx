@@ -16,7 +16,7 @@ import { Body, Faint } from '../../parts/Words';
 const SAID_MS = 3500;
 
 const WORDS: Record<Exclude<DirectState, 'off'>, { title: string; about: string }> = {
-  opening: { title: 'Opening WiFi Direct…', about: 'Your phone is joining this computer. It can take a few seconds' },
+  opening: { title: 'Opening WiFi Direct…', about: 'Your phone is looking for this computer. It can take up to a minute' },
   on: { title: 'WiFi Direct is on', about: 'It closes by itself when you’re done' },
   closing: { title: 'Closing WiFi Direct…', about: 'To save your phone’s battery. Bluetooth takes over' },
 };

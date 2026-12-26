@@ -58,7 +58,7 @@ export function useNeed(what: string, on: boolean): void {
 }
 
 /** It takes the phone a while to find this computer. The Rust side gives up before this. */
-const WITHIN = 100_000;
+const WITHIN = 200_000;
 
 /** Waits for a connection that's up to files, opening WiFi Direct if that's what it takes. False: there's none to be had, and you've been told. */
 export async function needFast(): Promise<boolean> {

@@ -1,33 +1,44 @@
-//! Making a WiFi Direct network for a phone, on Windows. It's on the WiFi card's second line, the one wireless displays use, so this
-//! computer stays on its own WiFi. The phone is given the name and password over Bluetooth, so neither end has to ask you.
+//! WiFi Direct on Windows. The phone looks for this computer and asks to connect, and this lets it in without asking you. It's on the
+//! WiFi card's second line, the one wireless displays use, so this computer stays on its own WiFi.
 //!
-//! As in Microsoft's own sample for a desktop program (WiFiDirectLegacyAP in Windows-classic-samples).
+//! Until 27 December 2026 Windows made a network with a password instead, as for devices without WiFi Direct (`LegacySettings`). A Galaxy
+//! S21 FE never got onto it: Android only joins what says it's WiFi Direct. This way is the usual one, and much of what's known here
+//! about how Windows goes about it comes from WinDrop (github.com/Skyblock127/WinDrop), which does the same.
 
 use std::{
     io,
     net::IpAddr,
-    sync::{mpsc, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
     thread,
     time::Duration,
 };
 
 use windows::{
-    core::{HSTRING, Ref},
+    core::Ref,
     Devices::Bluetooth::{BluetoothLEDevice, GenericAttributeProfile::GattSession},
+    Devices::Enumeration::{
+        DeviceInformation, DeviceInformationCustomPairing, DevicePairingKinds, DevicePairingProtectionLevel, DevicePairingRequestedEventArgs, DevicePairingResultStatus as Paired,
+    },
     Devices::WiFiDirect::{
-        WiFiDirectAdvertisementListenStateDiscoverability as Discoverability, WiFiDirectAdvertisementPublisher, WiFiDirectAdvertisementPublisherStatus as Status, WiFiDirectAdvertisementPublisherStatusChangedEventArgs, WiFiDirectConnectionListener,
-        WiFiDirectConnectionRequestedEventArgs, WiFiDirectConnectionStatus as Connection, WiFiDirectDevice, WiFiDirectError,
+        WiFiDirectAdvertisementListenStateDiscoverability as Discoverability, WiFiDirectAdvertisementPublisher, WiFiDirectAdvertisementPublisherStatus as Status,
+        WiFiDirectAdvertisementPublisherStatusChangedEventArgs, WiFiDirectConfigurationMethod as Method, WiFiDirectConnectionListener, WiFiDirectConnectionParameters,
+        WiFiDirectConnectionRequest, WiFiDirectConnectionRequestedEventArgs, WiFiDirectDevice, WiFiDirectError,
     },
     Foundation::TypedEventHandler,
     Win32::{
         Foundation::HANDLE,
-        NetworkManagement::WiFi::{wlan_interface_state_connected, wlan_intf_opcode_channel_number, WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WlanQueryInterface, WLAN_INTERFACE_INFO},
+        NetworkManagement::WiFi::{
+            wlan_interface_state_connected, wlan_intf_opcode_channel_number, WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WlanQueryInterface, WLAN_INTERFACE_INFO,
+        },
     },
 };
 
 use crate::{
     desk::lock,
-    direct::{frequency_of, Hosted, Note, Radio},
+    direct::{is_same_name, Hosted, Note, Radio},
 };
 
 const START: Duration = Duration::from_secs(15);
@@ -49,7 +60,7 @@ fn has_wifi() -> bool {
     }
 }
 
-/// The channel this computer's own WiFi is on, if it's on any. A card nearly always puts its second line on the same one.
+/// The channel this computer's own WiFi is on, if it's on any, for the diary. A card nearly always puts its second line on the same one.
 /// (Asking about the network itself would make Windows ask you about your location.)
 fn own_channel() -> Option<u32> {
     let (mut version, mut handle, mut list) = (0, HANDLE::default(), std::ptr::null_mut());
@@ -83,8 +94,8 @@ impl Radio for Windows {
         (!has_wifi()).then(|| "This computer has no WiFi of its own".into())
     }
 
-    fn host(&self, name: &str, password: &str, note: Note) -> io::Result<Box<dyn Hosted>> {
-        Ok(Box::new(On::start(name, password, note)?))
+    fn host(&self, note: Note) -> io::Result<Arc<dyn Hosted>> {
+        Ok(Arc::new(On::start(note)?))
     }
 }
 
@@ -109,82 +120,134 @@ pub(crate) fn keep_link(address: u64) -> Option<Box<dyn Send + Sync>> {
 }
 
 struct On {
-    publisher: WiFiDirectAdvertisementPublisher,
-    /// Kept so that it goes on hearing.
-    listener: WiFiDirectConnectionListener,
-    /// Windows hangs up on a phone after a couple of minutes unless its object is held on to.
-    phones: Arc<Mutex<Vec<WiFiDirectDevice>>>,
-    frequency: Option<u32>,
+    group: Arc<Group>,
+    advert: Mutex<Option<Advert>>,
 }
 
+/// What this computer has on the air, and what hears a phone answer it.
+struct Advert {
+    publisher: WiFiDirectAdvertisementPublisher,
+    /// Kept so that it goes on hearing.
+    _listener: WiFiDirectConnectionListener,
+}
+
+impl Drop for Advert {
+    fn drop(&mut self) {
+        let _ = self.publisher.Stop();
+    }
+}
+
+struct Group {
+    /// Its link lasts for as long as this is held on to.
+    phone: Mutex<Option<WiFiDirectDevice>>,
+    /// The phone's name on WiFi Direct, once it has said.
+    guest: Mutex<Option<String>>,
+    /// Someone's being let in.
+    busy: AtomicBool,
+    closed: AtomicBool,
+    owner: AtomicBool,
+    note: Note,
+}
+
+/// Which way round a phone got in last, so that's tried first. See `Hosted::other_way`.
+static OWNER_WORKED: AtomicBool = AtomicBool::new(false);
+
 impl Hosted for On {
-    fn frequency(&self) -> Option<u32> {
-        self.frequency
+    fn called(&self) -> String {
+        std::env::var("COMPUTERNAME").unwrap_or_default()
+    }
+
+    fn expect(&self, guest: &str) {
+        *lock(&self.group.guest) = Some(guest.into());
+    }
+
+    fn other_way(&self) {
+        if self.group.busy.load(Ordering::SeqCst) || lock(&self.group.phone).is_some() {
+            return;
+        }
+        let mut advert = lock(&self.advert);
+        *advert = None;
+        // Started again at once, Windows sometimes ends the new one.
+        thread::sleep(Duration::from_millis(400));
+        let owner = !self.group.owner.load(Ordering::SeqCst);
+        match Advert::start(&self.group, owner) {
+            Ok(started) => *advert = Some(started),
+            Err(_) => *advert = Advert::start(&self.group, !owner).ok(),
+        }
     }
 
     fn joined(&self) -> Vec<IpAddr> {
         let places = |phone: &WiFiDirectDevice| -> windows::core::Result<Vec<IpAddr>> {
             Ok(phone.GetConnectionEndpointPairs()?.into_iter().filter_map(|pair| pair.RemoteHostName().ok()?.ToString().ok()?.to_string().parse().ok()).collect())
         };
-        lock(&self.phones).iter().filter_map(|phone| places(phone).ok()).flatten().filter(IpAddr::is_ipv4).collect()
+        lock(&self.group.phone).iter().filter_map(|phone| places(phone).ok()).flatten().filter(IpAddr::is_ipv4).collect()
     }
 }
 
 impl On {
-    fn start(name: &str, password: &str, note: Note) -> io::Result<Self> {
+    fn start(note: Note) -> io::Result<Self> {
+        note(own_channel().map_or_else(|| "this computer’s own WiFi isn’t on a network".into(), |channel| format!("this computer’s own WiFi is on channel {channel}")));
+        let group = Arc::new(Group { phone: Mutex::default(), guest: Mutex::default(), busy: AtomicBool::new(false), closed: AtomicBool::new(false), owner: AtomicBool::new(false), note });
+        let advert = Advert::start(&group, OWNER_WORKED.load(Ordering::SeqCst))?;
+        Ok(Self { group, advert: Mutex::new(Some(advert)) })
+    }
+}
+
+impl Drop for On {
+    fn drop(&mut self) {
+        self.group.closed.store(true, Ordering::SeqCst);
+        if let Some(phone) = lock(&self.group.phone).take() {
+            let _ = phone.Close();
+        }
+    }
+}
+
+impl Advert {
+    fn start(group: &Arc<Group>, owner: bool) -> io::Result<Self> {
         let publisher = WiFiDirectAdvertisementPublisher::new()?;
         let advert = publisher.Advertisement()?;
-        advert.SetIsAutonomousGroupOwnerEnabled(true)?;
-        // Android passes over a network that doesn't say it's WiFi Direct, even when it has the right name.
-        advert.SetListenStateDiscoverability(Discoverability::Normal)?;
-        let settings = advert.LegacySettings()?;
-        settings.SetIsEnabled(true)?;
-        settings.SetSsid(&HSTRING::from(name))?;
-        settings.Passphrase()?.SetPassword(&HSTRING::from(password))?;
+        advert.SetIsAutonomousGroupOwnerEnabled(owner)?;
+        advert.SetListenStateDiscoverability(Discoverability::Intensive)?;
 
-        let phones = Arc::<Mutex<Vec<WiFiDirectDevice>>>::default();
         let listener = WiFiDirectConnectionListener::new()?;
-        let (kept, noting) = (phones.clone(), note.clone());
+        let its = group.clone();
         listener.ConnectionRequested(&TypedEventHandler::new(move |_, args: Ref<WiFiDirectConnectionRequestedEventArgs>| {
-            noting("Windows says something wants to join".into());
             let request = args.ok()?.GetConnectionRequest()?;
-            let id = request.DeviceInformation()?.Id()?;
-            let (kept, noting) = (kept.clone(), noting.clone());
+            let group = its.clone();
             // Waiting here would keep Windows from getting on with it.
             thread::spawn(move || {
-                // Only whoever has the password gets this far, and then has to prove it's the phone.
-                match WiFiDirectDevice::FromIdAsync(&id).and_then(|coming| coming.join()) {
-                    Ok(phone) => {
-                        noting(format!("Windows let it in, {}", if phone.ConnectionStatus().is_ok_and(|s| s == Connection::Connected) { "connected" } else { "not connected" }));
-                        lock(&kept).push(phone);
-                    }
-                    // The code alone: Windows' words may have a name in them.
-                    Err(e) => noting(format!("Windows didn’t let it in, {:#010x}", e.code().0)),
+                if group.busy.swap(true, Ordering::SeqCst) {
+                    let _ = request.Close();
+                    return;
                 }
-                drop(request);
+                if let Err(why) = group.let_in(&request) {
+                    (group.note)(why);
+                    // Unanswered, Windows would keep the phone's next tries waiting too.
+                    let _ = request.Close();
+                }
+                group.busy.store(false, Ordering::SeqCst);
             });
             Ok(())
         }))?;
 
         let (say, said) = mpsc::channel();
-        let noting = note.clone();
+        let note = group.note.clone();
         publisher.StatusChanged(&TypedEventHandler::new(move |_, args: Ref<WiFiDirectAdvertisementPublisherStatusChangedEventArgs>| {
             let args = args.ok()?;
             let (status, error) = (args.Status()?, args.Error()?);
-            noting(format!("Windows says its network is {}, code {}", in_a_word(status), error.0));
+            note(format!("Windows has {} looking for the phone, code {}", in_a_word(status), error.0));
             let _ = say.send((status, error));
             Ok(())
         }))?;
         // From here on it's put away however this ends.
-        let mut on = Self { publisher, listener, phones, frequency: None };
-        on.publisher.Start()?;
+        let started = Self { publisher, _listener: listener };
+        started.publisher.Start()?;
         loop {
             match said.recv_timeout(START) {
                 Ok((Status::Started, _)) => {
-                    let channel = own_channel();
-                    on.frequency = channel.and_then(frequency_of);
-                    note(channel.map_or_else(|| "this computer’s own WiFi isn’t on a network".into(), |channel| format!("this computer’s own WiFi is on channel {channel}")));
-                    return Ok(on);
+                    group.owner.store(owner, Ordering::SeqCst);
+                    (group.note)(if owner { "this computer can be found, with a network of its own".into() } else { "this computer can be found".into() });
+                    return Ok(started);
                 }
                 Ok((Status::Aborted | Status::Stopped, why)) => return Err(io::Error::other(in_words(why))),
                 Ok(_) => {}
@@ -194,13 +257,118 @@ impl On {
     }
 }
 
+/// Waits for Windows to finish something, and calls it off after that long: some of these are known to never end.
+macro_rules! within {
+    ($seconds:expr, $asked:expr) => {{
+        let asked = $asked.map_err(code)?;
+        let (say, said) = mpsc::channel();
+        let waiting = asked.clone();
+        thread::spawn(move || {
+            let _ = say.send(waiting.join());
+        });
+        match said.recv_timeout(Duration::from_secs($seconds)) {
+            Ok(done) => done.map_err(code),
+            Err(_) => {
+                let _ = asked.Cancel();
+                Err("no answer in time".to_string())
+            }
+        }
+    }};
+}
+
+/// The code alone: Windows' words may have a name in them.
+fn code(e: windows::core::Error) -> String {
+    format!("code {:#010x}", e.code().0)
+}
+
+impl Group {
+    /// Lets the phone in, with no question from Windows. That gives it nothing but a link: it has to prove which phone it is before
+    /// LeafDesk says a word to it, and the link closes with the rest if it can't. Fails with words for the diary.
+    fn let_in(&self, request: &WiFiDirectConnectionRequest) -> Result<(), String> {
+        let info = request.DeviceInformation().map_err(code)?;
+        let name = info.Name().map_err(code)?.to_string();
+        (self.note)("something asks to connect".into());
+        if self.closed.load(Ordering::SeqCst) || lock(&self.phone).is_some() {
+            return Err("turned away, as nobody else is expected".into());
+        }
+        if lock(&self.guest).as_ref().is_some_and(|guest| !is_same_name(guest, &name)) {
+            return Err("turned away, as it goes by another name than the phone does".into());
+        }
+
+        let wanted = WiFiDirectConnectionParameters::new().map_err(code)?;
+        // This computer runs the network, on the channel its own WiFi is on.
+        wanted.SetGroupOwnerIntent(15).map_err(code)?;
+        wanted.PreferenceOrderedConfigurationMethods().and_then(|all| all.Append(Method::PushButton)).map_err(code)?;
+
+        let owner = self.owner.load(Ordering::SeqCst);
+        let pairing = info.Pairing().map_err(code)?;
+        if !pairing.IsPaired().map_err(code)? {
+            let custom = pairing.Custom().map_err(code)?;
+            let token = custom.PairingRequested(&TypedEventHandler::new(|_, args: Ref<DevicePairingRequestedEventArgs>| args.ok()?.Accept())).map_err(code)?;
+            let ended = self.pair(&custom, &wanted);
+            let _ = custom.RemovePairingRequested(token);
+            match ended {
+                Ok(Paired::Paired | Paired::AlreadyPaired) => (self.note)("Windows paired with it".into()),
+                // Back on a network it has been on, a phone skips this step, and is on it all the same.
+                Ok(other) if owner => (self.note)(format!("Windows didn’t pair with it, code {}, going on", other.0)),
+                Ok(other) => {
+                    forget(&info);
+                    return Err(format!("Windows didn’t pair with it, code {}", other.0));
+                }
+                Err(why) => {
+                    forget(&info);
+                    return Err(format!("Windows didn’t pair with it, {why}"));
+                }
+            }
+        }
+        let phone = self.open(&info, &wanted).map_err(|why| {
+            // What Windows remembers of it may be out of date.
+            forget(&info);
+            format!("Windows didn’t connect, {why}")
+        })?;
+        (self.note)("Windows has connected to it".into());
+        OWNER_WORKED.store(owner, Ordering::SeqCst);
+        *lock(&self.phone) = Some(phone);
+        // It closed in the meantime.
+        if self.closed.load(Ordering::SeqCst) {
+            if let Some(phone) = lock(&self.phone).take() {
+                let _ = phone.Close();
+            }
+        }
+        Ok(())
+    }
+
+    fn pair(&self, custom: &DeviceInformationCustomPairing, wanted: &WiFiDirectConnectionParameters) -> Result<Paired, String> {
+        within!(25, custom.PairWithProtectionLevelAndSettingsAsync(DevicePairingKinds::ConfirmOnly, DevicePairingProtectionLevel::Default, wanted))?.Status().map_err(code)
+    }
+
+    fn open(&self, info: &DeviceInformation, wanted: &WiFiDirectConnectionParameters) -> Result<WiFiDirectDevice, String> {
+        let id = info.Id().map_err(code)?;
+        within!(20, WiFiDirectDevice::FromIdAsync2(&id, wanted))
+    }
+}
+
+/// Has Windows forget a pairing that didn't work out, which would be in the way of the next.
+fn forget(info: &DeviceInformation) {
+    let gone = || -> Result<(), String> {
+        let id = info.Id().map_err(code)?;
+        let now = within!(5, DeviceInformation::CreateFromIdAsync(&id))?;
+        let pairing = now.Pairing().map_err(code)?;
+        if pairing.IsPaired().map_err(code)? {
+            within!(5, pairing.UnpairAsync())?;
+        }
+        Ok(())
+    };
+    // There may be nothing to forget.
+    let _ = gone();
+}
+
 fn in_a_word(status: Status) -> &'static str {
     match status {
-        Status::Created => "made",
         Status::Started => "started",
         Status::Stopped => "stopped",
-        Status::Aborted => "aborted",
-        _ => "in some other state",
+        Status::Aborted => "given up on",
+        _ => "got ready for",
     }
 }
 
@@ -209,15 +377,5 @@ fn in_words(why: WiFiDirectError) -> &'static str {
         WiFiDirectError::RadioNotAvailable => "Turn on WiFi on this computer. It doesn’t have to join a network",
         WiFiDirectError::ResourceInUse => "This computer’s WiFi is busy. If its mobile hotspot is on, turn that off",
         _ => "This computer couldn’t start WiFi Direct",
-    }
-}
-
-impl Drop for On {
-    fn drop(&mut self) {
-        for phone in lock(&self.phones).drain(..) {
-            let _ = phone.Close();
-        }
-        let _ = self.publisher.Stop();
-        let _ = &self.listener;
     }
 }

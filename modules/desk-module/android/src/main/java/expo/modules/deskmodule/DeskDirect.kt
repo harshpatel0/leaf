@@ -7,12 +7,14 @@ import android.content.pm.PackageManager
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
+import android.net.wifi.WpsInfo
 import android.net.wifi.p2p.WifiP2pConfig
-import android.net.wifi.p2p.WifiP2pDeviceList
+import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Looper
+import android.os.Parcel
 import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.InetSocketAddress
@@ -22,16 +24,22 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
-/** To find the computer's network, join it and be given an address. LeafDesk waits a little longer (direct.rs). */
-private const val JOIN_MS = 52_000L
+/** No try begins later than this. The last may take a minute more, which LeafDesk waits for (direct.rs). */
+private const val JOIN_MS = 90_000L
 
-/** For one try at joining, and between two. */
-private const val TURN_MS = 15_000L
-private const val REST_MS = 1500L
-private const val AROUND_MS = 5000L
+/** For one try at finding it, the rounds that's made of, connecting, and an address after that. */
+private const val FIND_MS = 18_000L
+private const val ROUND_MS = 6000L
+private const val CONNECT_MS = 25_000L
+private const val ADDRESS_MS = 20_000L
 
-/** In MHz, 2.4 and 5 GHz. */
-private val CHANNELS = 2412..5885
+/** Between tries, while the computer changes how it can be found. */
+private const val REST_MS = 2000L
+
+/** Android's numbers for a network it remembers and one it doesn't, and one of ours to find them by. */
+private const val REMEMBERED = -2
+private const val FORGOTTEN = -1
+private const val MARK = 13
 
 /** With nobody calling for this long, it closes: LeafDesk may have been shut, or carried off. */
 private const val ALONE_S = 30L
@@ -42,12 +50,10 @@ private const val PORT = 47126
 
 /** An answer that may not have arrived is given again when the computer's back within this. */
 private const val AGAIN_S = 60L
-private val NAME = Regex("DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9-]{0,23}")
-private val PASSWORD = Regex("[A-Za-z0-9]{8,63}")
 
 /**
- * The way in over WiFi Direct: a network a paired computer makes for this phone alone, told of over Bluetooth. The phone keeps its own
- * WiFi and mobile data. It uses a fair bit of battery, so it's only open while the computer needs it, and it closes by itself after.
+ * The way in over WiFi Direct: a link between a paired computer and this phone alone, arranged over Bluetooth. The phone finds the computer
+ * by its name and asks to connect, and the computer lets it in by itself (host.rs). The phone keeps its own WiFi and mobile data. It uses a fair bit of battery, so it's only open while the computer needs it, and it closes by itself after.
  * It never turns WiFi on.
  */
 @SuppressLint("MissingPermission") // `problem` is asked before anything here is used.
@@ -71,7 +77,7 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   @Volatile
   private var attempt = 0
 
-  /** Joining a network by its name and password came with Android 10. */
+  /** What this asks Android about connections came with Android 10. */
   val able: Boolean = Build.VERSION.SDK_INT >= 29 && manager != null && context.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)
 
   /** What's in the way that you can do something about. Before Android 13, WiFi Direct goes by the permission for location. */
@@ -88,27 +94,28 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     else -> "wifi"
   }
 
-  /** `frequency` is the channel it's probably on, or 0. `say` goes to the computer that asked, whichever way it's connected by then. */
-  fun open(name: String, password: String, frequency: Int, tell: (JSONObject) -> Unit) {
+  /** `turn` is the computer's own word for this try. `computer` is what it goes by on WiFi Direct. `say` goes to it, whichever way it's connected by then. */
+  fun open(turn: String, computer: String, tell: (JSONObject) -> Unit) {
     val mine = ++attempt
-    // Its name goes with every answer, so a late one isn't taken for another's.
+    // It goes with every answer, so a late one isn't taken for another's.
     val say = { answer: JSONObject ->
-      answer.put("name", name)
+      answer.put("turn", turn)
       synchronized(said) {
-        said[answer.optString("t")] = answer
+        // How it's going isn't worth saying again, only what came of it.
+        if (answer.has("address") || answer.has("why")) said[answer.optString("t")] = answer
         saidAt = System.nanoTime()
       }
       tell(answer)
     }
     run {
       synchronized(said) { said.clear() }
-      val why = problem() ?: if (NAME.matches(name) && PASSWORD.matches(password)) null else "failed"
+      val why = problem() ?: if (computer.isBlank()) "failed" else null
       if (why != null) return@run say(answer().put("why", why))
       shut()
       if (mine != attempt) return@run
       become("opening")
       val failed = try {
-        join(mine, name, password, frequency, say)
+        join(mine, computer, say)
       } catch (_: Exception) {
         "failed"
       }
@@ -155,68 +162,49 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   }
 
   /** Null when it's on, or why it isn't. */
-  private fun join(mine: Int, name: String, password: String, frequency: Int, say: (JSONObject) -> Unit): String? {
+  private fun join(mine: Int, computer: String, say: (JSONObject) -> Unit): String? {
     if (Build.VERSION.SDK_INT < 29) return "unable"
     val manager = manager ?: return "unable"
     val until = System.nanoTime() + JOIN_MS * 1_000_000
     val line = manager.initialize(context.applicationContext, Looper.getMainLooper(), null) ?: return "failed"
     channel = line
-    // Left behind by a Leaf that was stopped.
-    if (groupOf(manager, line)?.networkName?.endsWith("-LeafDesk") == true) {
+    groupOf(manager, line)?.let { before ->
+      // Another app's, such as one that's sending files: it isn't ours to end.
+      if (!isSameName(before.owner?.deviceName, computer)) {
+        channel = null
+        line.close()
+        return "busy"
+      }
+      // Left behind by a Leaf that was stopped.
       manager.removeGroup(line, null)
       Thread.sleep(LOOK_MS * 2)
     }
-    // Another app's, such as one that's sending files: it isn't ours to end.
-    if (groupOf(manager, line) != null) {
-      channel = null
-      line.close()
-      return "busy"
-    }
-    val anywhere = WifiP2pConfig.Builder().setNetworkName(name).setPassphrase(password).build()
-    // Told where to look, Android goes there first. Otherwise it can run out of time before it has been through every channel.
-    val there = if (frequency !in CHANNELS) null else try {
-      WifiP2pConfig.Builder().setNetworkName(name).setPassphrase(password).setGroupOperatingFrequency(frequency).build()
-    } catch (_: IllegalArgumentException) {
-      null
-    }
-    // Android looks for the network a few times, and says nothing when it gives up. It may also not be ready yet.
-    var why = "reach"
+
+    val step = { text: String -> say(answer().put("step", text)) }
+    var found = false
     var here: Inet4Address? = null
     var turn = 0
     while (here == null) {
       if (mine != attempt) return "failed"
-      if (System.nanoTime() > until) return why
+      if (System.nanoTime() > until) return if (found) "reach" else "find"
       turn++
-      // Every other time, as the computer could be wrong about it.
-      val aimed = there != null && turn % 2 == 1
-      val refused = ask(manager, line, if (aimed) there!! else anywhere)
-      say(answer().put("step", if (refused == null) "joining try $turn${if (aimed) " at $frequency" else ""}" else "Android refused try $turn code $refused"))
-      if (refused == WifiP2pManager.P2P_UNSUPPORTED) return "unable"
-      if (refused != null) {
-        why = if (refused == WifiP2pManager.BUSY) "busy" else "failed"
-        Thread.sleep(REST_MS)
-        continue
+      step("looking for the computer try $turn")
+      val there = look(mine, manager, line, computer, step)
+      if (there != null) {
+        found = true
+        // So the computer lets nobody else in. Android only knows once it has begun looking.
+        quietly { ownName(manager, line) }?.let { say(answer().put("called", it)) }
+        step("found it and asking to connect")
+        val refused = ask { manager.connect(line, asking(there.deviceAddress), it) }
+        if (refused != null) step("Android refused to connect code $refused")
+        else here = connect(mine, manager, line, step)
+        if (here == null) ask { manager.cancelConnect(line, it) }
       }
-      why = "reach"
-      val enough = System.nanoTime() + TURN_MS * 1_000_000
-      var joined = false
-      var last: String? = null
-      // Once it's in, all that's left is an address, so it isn't started over.
-      while (here == null && mine == attempt && System.nanoTime() < (if (joined) until else minOf(enough, until))) {
-        Thread.sleep(LOOK_MS)
-        val now = quietly { progress(manager, line) }
-        if (now != last && now != null) say(answer().put("step", "Android says $now"))
-        last = now
-        val group = groupOf(manager, line)?.takeIf { it.networkName == name } ?: continue
-        if (!joined) say(answer().put("step", "in and waiting for an address"))
-        joined = true
-        here = group.`interface`?.let(::addressOn)
-      }
-      if (here == null && !joined) {
-        manager.cancelConnect(line, null)
+      if (there == null && blind) return "busy"
+      if (here == null && mine == attempt) {
+        // Some computers can only be found one way round, or connected to.
+        say(answer().put("other", true))
         Thread.sleep(REST_MS)
-        // Once, for the diary: whether it can't be found, or won't have the phone.
-        if (turn == 1 && mine == attempt) quietly { around(manager, line) }?.let { say(answer().put("step", it)) }
       }
     }
 
@@ -231,47 +219,130 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     return null
   }
 
-  /** For what's only said for the diary: joining goes on without it. */
-  private fun quietly(look: () -> String?): String? = try {
+  /** Android wouldn't look at all, last time. */
+  private var blind = false
+
+  /** The computer, once it's found nearby, or null when it isn't within the time for that. */
+  private fun look(mine: Int, manager: WifiP2pManager, line: WifiP2pManager.Channel, computer: String, step: (String) -> Unit): WifiP2pDevice? {
+    val until = System.nanoTime() + FIND_MS * 1_000_000
+    var seen = 0
+    var round = 0
+    var looked = false
+    var last: Int? = null
+    while (mine == attempt && System.nanoTime() < until) {
+      // Where devices wait to be found, which is quicker, then everywhere, where one with a network of its own may be.
+      val quick = round++ % 2 == 0 && Build.VERSION.SDK_INT >= 34 && quietly { manager.isChannelConstrainedDiscoverySupported } == true
+      val refused = ask { if (quick && Build.VERSION.SDK_INT >= 34) manager.discoverPeersOnSocialChannels(line, it) else manager.discoverPeers(line, it) }
+      if (refused != null) {
+        if (refused != last) step("Android refused to look code $refused")
+        last = refused
+        // Something of before may be in the way.
+        ask { manager.cancelConnect(line, it) }
+        Thread.sleep(REST_MS)
+        continue
+      }
+      looked = true
+      // Android's own search goes quiet after a while, more so with the screen off, so it's started afresh.
+      val enough = System.nanoTime() + ROUND_MS * 1_000_000
+      while (mine == attempt && System.nanoTime() < enough) {
+        Thread.sleep(LOOK_MS)
+        val all = peersOf(manager, line)
+        seen = maxOf(seen, all.size)
+        all.firstOrNull { isSameName(it.deviceName, computer) }?.let { return it }
+      }
+      ask { manager.stopPeerDiscovery(line, it) }
+    }
+    if (looked) step("$seen nearby but not the computer")
+    blind = !looked
+    return null
+  }
+
+  /** This phone's address, once it's connected, or null when that didn't come of it. */
+  private fun connect(mine: Int, manager: WifiP2pManager, line: WifiP2pManager.Channel, step: (String) -> Unit): Inet4Address? {
+    var until = System.nanoTime() + CONNECT_MS * 1_000_000
+    var joined = false
+    while (mine == attempt && System.nanoTime() < until) {
+      Thread.sleep(LOOK_MS)
+      val group = groupOf(manager, line) ?: if (joined) return null.also { step("the connection went") } else continue
+      if (group.isGroupOwner) {
+        // The computer can't work that way.
+        step("the wrong way round")
+        ask { manager.removeGroup(line, it) }
+        return null
+      }
+      if (!joined) {
+        step("connected and waiting for an address")
+        joined = true
+        until = System.nanoTime() + ADDRESS_MS * 1_000_000
+      }
+      group.`interface`?.let(::addressOn)?.let { return it }
+    }
+    if (mine != attempt) return null
+    step(if (joined) "no address came" else "no answer from the computer")
+    if (joined) ask { manager.removeGroup(line, it) }
+    return null
+  }
+
+  /**
+   * To connect with nothing to confirm, on a network the computer runs, that's forgotten after. A remembered one Android would try to
+   * reopen by inviting the computer to it, which Windows always declines. Android has no way to ask for one that isn't, short of knowing the
+   * network's name, so it's written into what the request is sent as: the number of the remembered network comes right after the wish to
+   * run it. WinDrop found this out.
+   */
+  private fun asking(address: String): WifiP2pConfig {
+    val plain = WifiP2pConfig().apply {
+      deviceAddress = address
+      wps.setup = WpsInfo.PBC
+      groupOwnerIntent = MARK
+    }
+    val parcel = Parcel.obtain()
+    try {
+      plain.writeToParcel(parcel, 0)
+      for (at in 0..parcel.dataSize() - 8 step 4) {
+        parcel.setDataPosition(at)
+        if (parcel.readInt() != MARK || parcel.readInt() != REMEMBERED) continue
+        parcel.setDataPosition(at)
+        parcel.writeInt(0)
+        parcel.writeInt(FORGOTTEN)
+        parcel.setDataPosition(0)
+        return WifiP2pConfig.CREATOR.createFromParcel(parcel)
+      }
+    } catch (_: RuntimeException) {
+      // Another version of Android, then: it may still work the plain way.
+    } finally {
+      parcel.recycle()
+    }
+    return plain.apply { groupOwnerIntent = 0 }
+  }
+
+  /** Either end may cut a name short, or change its case. */
+  private fun isSameName(one: String?, other: String) =
+    !one.isNullOrBlank() && other.isNotBlank() && (one.startsWith(other, ignoreCase = true) || other.startsWith(one, ignoreCase = true))
+
+  private fun ownName(manager: WifiP2pManager, line: WifiP2pManager.Channel): String? {
+    if (Build.VERSION.SDK_INT < 29) return null
+    val found = CompletableFuture<String?>()
+    manager.requestDeviceInfo(line) { found.complete(it?.deviceName) }
+    return found.get(5, TimeUnit.SECONDS)?.ifBlank { null }
+  }
+
+  private fun peersOf(manager: WifiP2pManager, line: WifiP2pManager.Channel): Collection<WifiP2pDevice> {
+    val found = CompletableFuture<Collection<WifiP2pDevice>>()
+    manager.requestPeers(line) { found.complete(it?.deviceList.orEmpty()) }
+    return found.get(5, TimeUnit.SECONDS)
+  }
+
+  /** For what can be done without. */
+  private fun <T> quietly(look: () -> T?): T? = try {
     look()
   } catch (_: Exception) {
     null
   }
 
-  /** How far Android has got, in its own word. */
-  private fun progress(manager: WifiP2pManager, line: WifiP2pManager.Channel): String? {
-    if (Build.VERSION.SDK_INT < 29) return null
-    val found = CompletableFuture<String?>()
-    @Suppress("DEPRECATION") // Nothing newer says this about WiFi Direct.
-    manager.requestNetworkInfo(line) { found.complete(it.detailedState?.name?.lowercase()?.replace('_', ' ')) }
-    return found.get(5, TimeUnit.SECONDS)
-  }
-
-  /** What has WiFi Direct nearby, counted, never named. Finding it also tells Android where it is, for the next try. */
-  private fun around(manager: WifiP2pManager, line: WifiP2pManager.Channel): String {
-    val asked = CompletableFuture<Int?>()
-    manager.discoverPeers(line, object : WifiP2pManager.ActionListener {
-      override fun onSuccess() {
-        asked.complete(null)
-      }
-
-      override fun onFailure(reason: Int) {
-        asked.complete(reason)
-      }
-    })
-    asked.get(10, TimeUnit.SECONDS)?.let { return "looking around refused code $it" }
-    Thread.sleep(AROUND_MS)
-    val found = CompletableFuture<WifiP2pDeviceList?>()
-    manager.requestPeers(line) { found.complete(it) }
-    val all = found.get(5, TimeUnit.SECONDS)?.deviceList.orEmpty()
-    manager.stopPeerDiscovery(line, null)
-    return "sees ${all.size} nearby and ${all.count { it.isGroupOwner }} hosting"
-  }
-
   /** Null when Android is on it, or its reason why not. */
-  private fun ask(manager: WifiP2pManager, line: WifiP2pManager.Channel, config: WifiP2pConfig): Int? {
+  private fun ask(what: (WifiP2pManager.ActionListener) -> Unit): Int? {
     val asked = CompletableFuture<Int?>()
-    manager.connect(line, config, object : WifiP2pManager.ActionListener {
+    what(object : WifiP2pManager.ActionListener {
       override fun onSuccess() {
         asked.complete(null)
       }
