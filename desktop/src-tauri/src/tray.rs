@@ -1,9 +1,10 @@
 //! LeafDesk's icons in the tray, and the small window a click on each brings up: At a Glance, notifications and cards for its own
-//! (ui/tray/), and the phone's apps for the other (ui/mini/). It goes as soon as you're elsewhere.
+//! (ui/tray/), and the phone's apps for the other. It goes as soon as you're elsewhere. On Windows, the apps can have a button in the
+//! taskbar too (taskbar.rs).
 
 use std::{
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Mutex, MutexGuard,
     },
     time::{Duration, Instant},
@@ -42,7 +43,7 @@ impl Popup {
     const fn title(self) -> &'static str {
         match self {
             Popup::Glance => "LeafDesk",
-            Popup::Apps => "Phone apps",
+            Popup::Apps => "Android app launcher",
         }
     }
 
@@ -65,6 +66,8 @@ pub struct Tray {
     apps: Mutex<Inner>,
     /// Something of the system's is in front that belongs to one of them, such as Windows Hello.
     held: AtomicUsize,
+    /// The apps have a button in the taskbar.
+    taskbar: AtomicBool,
 }
 
 #[derive(Default)]
@@ -72,6 +75,8 @@ struct Inner {
     /// Where the icon was when it was last clicked. Linux doesn't say.
     icon: Option<Area>,
     hidden: Option<Instant>,
+    /// Whether it's up, as far as we know. If it is and this isn't, Windows brought it up, from the taskbar.
+    up: bool,
     /// It was open as the icon was pressed, so the click closes it.
     closing: bool,
 }
@@ -99,12 +104,16 @@ impl Area {
     fn centre(&self) -> (f64, f64) {
         (self.x + self.width / 2.0, self.y + self.height / 2.0)
     }
+
+    fn holds(&self, x: f64, y: f64) -> bool {
+        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
+    }
 }
 
 pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Tray::default());
     let item = |id: &str, words: &str| MenuItem::with_id(app, id, words, true, None::<&str>);
-    let (glance, apps) = (item("glance", "Cards and notifications")?, item("apps", "Phone apps")?);
+    let (glance, apps) = (item("glance", "Cards and notifications")?, item("apps", Popup::Apps.title())?);
     let (open, quit) = (item("open", "Open LeafDesk")?, item("quit", "Quit")?);
     add(app, Popup::Glance, app.default_window_icon().cloned(), &Menu::with_items(app, &[&glance, &apps, &open, &quit])?)?;
     // Without this one there's still the menu.
@@ -142,7 +151,16 @@ fn add(app: &AppHandle, popup: Popup, picture: Option<Image<'_>>, menu: &Menu<ta
 }
 
 fn is_open(app: &AppHandle, popup: Popup) -> bool {
-    app.get_webview_window(popup.name()).is_some_and(|window| window.is_visible().unwrap_or(false))
+    app.get_webview_window(popup.name()).is_some_and(|window| can_be_seen(&window))
+}
+
+/// With a button in the taskbar, it's minimised and not hidden.
+fn can_be_seen(window: &WebviewWindow) -> bool {
+    window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
+}
+
+pub fn any_open(app: &AppHandle) -> bool {
+    Popup::ALL.into_iter().any(|popup| is_open(app, popup))
 }
 
 fn pressed(app: &AppHandle, popup: Popup, state: MouseButtonState, icon: Area) {
@@ -176,11 +194,47 @@ fn show(app: &AppHandle, popup: Popup) {
                 Err(why) => return eprintln!("the {} window: {why}", popup.name()),
             },
         };
+        // First, or it would seem to be Windows that did it.
+        app.state::<Tray>().lock(popup).up = true;
+        let _ = window.unminimize();
         let _ = place(&app, popup, &window);
         let _ = window.show();
         let _ = window.set_focus();
         shown(&app, popup.name(), true);
     });
+}
+
+/// From the taskbar, when their button there is pinned.
+pub fn show_apps(app: &AppHandle) {
+    app.state::<Tray>().lock(Popup::Apps).icon = by_taskbar(app);
+    show(app, Popup::Apps);
+}
+
+/// Where in the taskbar you pressed. Without a mouse, the middle of it.
+fn by_taskbar(app: &AppHandle) -> Option<Area> {
+    let at = |x: f64, y: f64| Area { x, y, width: 0.0, height: 0.0 };
+    if let Ok(mouse) = app.cursor_position() {
+        if let Ok(Some(monitor)) = app.monitor_from_point(mouse.x, mouse.y) {
+            if !room(&monitor).holds(mouse.x, mouse.y) {
+                return Some(at(mouse.x, mouse.y));
+            }
+        }
+    }
+    let monitor = app.primary_monitor().ok()??;
+    let (place, size) = (monitor.position(), monitor.size());
+    Some(at(f64::from(place.x) + f64::from(size.width) / 2.0, f64::from(place.y) + f64::from(size.height) - 1.0))
+}
+
+/// Windows brought it up by itself: its button in the taskbar was pressed.
+fn brought_up(app: &AppHandle, popup: Popup) {
+    let Some(window) = app.get_webview_window(popup.name()) else { return };
+    let tray = app.state::<Tray>();
+    if !tray.taskbar.load(Ordering::SeqCst) || tray.lock(popup).up || !can_be_seen(&window) {
+        return;
+    }
+    // It was up until you pressed, so that was to put it away.
+    let was_up = tray.lock(popup).hidden.is_some_and(|at| at.elapsed() < JUST_NOW);
+    if was_up { put_away(app, &window) } else { show_apps(app) }
 }
 
 fn make(app: &AppHandle, popup: Popup) -> tauri::Result<WebviewWindow> {
@@ -194,10 +248,17 @@ fn make(app: &AppHandle, popup: Popup) -> tauri::Result<WebviewWindow> {
         .decorations(false)
         .shadow(true)
         .always_on_top(true)
-        .skip_taskbar(true)
+        .skip_taskbar(popup != Popup::Apps || !app.state::<Tray>().taskbar.load(Ordering::SeqCst))
         .visible(false)
         .background_color(Color(10, 10, 10, 255))
         .build()?;
+    #[cfg(windows)]
+    if popup == Popup::Apps {
+        crate::taskbar::name(&window, popup.title());
+        if let Ok(picture) = Image::from_bytes(include_bytes!("../icons/launcher.png")) {
+            let _ = window.set_icon(picture);
+        }
+    }
     let app = app.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::Focused(false) if app.state::<Tray>().held.load(Ordering::SeqCst) == 0 => hide(&app, popup),
@@ -205,6 +266,8 @@ fn make(app: &AppHandle, popup: Popup) -> tauri::Result<WebviewWindow> {
             api.prevent_close();
             hide(&app, popup);
         }
+        // Either can be the first to say so.
+        WindowEvent::Focused(true) | WindowEvent::Resized(_) if popup == Popup::Apps => brought_up(&app, popup),
         _ => {}
     });
     Ok(window)
@@ -220,11 +283,30 @@ fn hide(app: &AppHandle, popup: Popup) {
         return;
     }
     if let Some(window) = app.get_webview_window(popup.name()) {
-        let _ = window.hide();
+        {
+            let tray = app.state::<Tray>();
+            let mut inner = tray.lock(popup);
+            inner.up = false;
+            inner.hidden = Some(Instant::now());
+        }
+        if popup == Popup::Apps { put_away(app, &window) } else { let _ = window.hide(); }
     }
-    app.state::<Tray>().lock(popup).hidden = Some(Instant::now());
     shown(app, popup.name(), false);
     window::left(app);
+}
+
+/// The apps' window: hidden, or kept in the taskbar.
+fn put_away(app: &AppHandle, window: &WebviewWindow) {
+    #[cfg(windows)]
+    if app.state::<Tray>().taskbar.load(Ordering::SeqCst) {
+        return crate::taskbar::minimise(window);
+    }
+    let _ = (app, window.hide());
+}
+
+fn room(monitor: &Monitor) -> Area {
+    let area = monitor.work_area();
+    Area { x: area.position.x.into(), y: area.position.y.into(), width: area.size.width.into(), height: area.size.height.into() }
 }
 
 fn place(app: &AppHandle, popup: Popup, window: &WebviewWindow) -> tauri::Result<()> {
@@ -237,9 +319,7 @@ fn place(app: &AppHandle, popup: Popup, window: &WebviewWindow) -> tauri::Result
         None => None,
     };
     let Some(monitor) = on.map_or_else(|| app.primary_monitor(), |monitor| Ok(Some(monitor)))? else { return Ok(()) };
-    let (area, scale) = (monitor.work_area(), monitor.scale_factor());
-    let room = Area { x: area.position.x.into(), y: area.position.y.into(), width: area.size.width.into(), height: area.size.height.into() };
-    let to = beside(icon, room, popup.size(), scale);
+    let to = beside(icon, room(&monitor), popup.size(), monitor.scale_factor());
     // Where first: moving to another screen can change its size.
     window.set_position(PhysicalPosition::new(to.x.round() as i32, to.y.round() as i32))?;
     window.set_size(PhysicalSize::new(to.width.round() as u32, to.height.round() as u32))
@@ -287,10 +367,32 @@ pub fn show_apps_icon(app: AppHandle, on: bool) -> Result<(), String> {
     app.tray_by_id(Popup::Apps.name()).map_or(Ok(()), |icon| icon.set_visible(on)).map_err(|e| e.to_string())
 }
 
+/// Whether they have a button in the taskbar, which only Windows does: elsewhere it would go with LeafDesk's own. Async, as a window made
+/// in a command that isn't never shows.
+#[tauri::command]
+pub async fn show_apps_taskbar(app: AppHandle, on: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        app.state::<Tray>().taskbar.store(on, Ordering::SeqCst);
+        let window = match app.get_webview_window(Popup::Apps.name()) {
+            Some(window) => window,
+            None if !on => return Ok(()),
+            None => make(&app, Popup::Apps).map_err(|e| e.to_string())?,
+        };
+        window.set_skip_taskbar(!on).map_err(|e| e.to_string())?;
+        if can_be_seen(&window) {
+            return Ok(());
+        }
+        if on { crate::taskbar::minimise(&window) } else { crate::taskbar::hide(&window) }
+    }
+    let _ = (app, on);
+    Ok(())
+}
+
 /// Asked as a window starts, since it wasn't listening yet when it was shown or hidden.
 #[tauri::command]
 pub fn is_shown(window: WebviewWindow) -> bool {
-    window.is_visible().unwrap_or(true)
+    window.is_visible().unwrap_or(true) && (!WINDOWS.contains(&window.label()) || can_be_seen(&window))
 }
 
 /// From the tray's window to the other.

@@ -392,6 +392,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   hide_tray: () => void done.windows.push('tray away'),
   open_main: () => void done.windows.push('main'),
   quit: () => void done.windows.push('quit'),
+  show_apps_taskbar: ({ on }) => void done.windows.push(`apps in the taskbar ${on ? 'on' : 'off'}`),
   show_apps_icon: ({ on }) => void done.windows.push(`apps icon ${on ? 'on' : 'off'}`),
 };
 

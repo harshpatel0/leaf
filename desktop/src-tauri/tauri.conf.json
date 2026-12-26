@@ -19,6 +19,7 @@
         "minWidth": 480,
         "minHeight": 480,
         "center": true,
+        "visible": false,
         "decorations": false,
         "shadow": true,
         "backgroundColor": "#0A0A0A"
@@ -35,7 +36,8 @@
     "active": true,
     "targets": "all",
     "resources": {
-      "tools/": "tools/"
+      "tools/": "tools/",
+      "icons/launcher.ico": "launcher.ico"
     },
     "icon": [
       "icons/32x32.png",

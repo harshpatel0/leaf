@@ -44,6 +44,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'LeafDesk: open an app in a window of its own. It changes its layout as you resize the window, and your phone’s own screen stays on.' },
       { kind: 'new', text: 'LeafDesk: ask for Windows Hello each time you open a phone app in its own window. Nothing of it is shown until then. It’s off until you turn it on in LeafDesk settings.' },
       { kind: 'new', text: 'LeafDesk: your phone’s apps have an icon of their own by the clock. It opens a small Leaf with your pinned apps, drawers and a search, and each app you pick opens in its own window. You can switch it off in LeafDesk’s settings.' },
+      { kind: 'new', text: 'LeafDesk: on Windows, your phone’s apps have a button in the taskbar too. Pin it, and it opens them even when LeafDesk isn’t running.' },
       { kind: 'new', text: 'LeafDesk: copy a picture or take a screenshot on your computer and it’s on your phone’s clipboard too, if you share it. Ctrl+V pastes it into apps you have open from your phone, where the app takes pictures. It needs WiFi or a cable.' },
       { kind: 'fixed', text: 'LeafDesk: typing in an app no longer resizes its window after you’ve maximised it, shortcuts don’t get stuck, and ones with the Windows key stay on your computer.' },
       { kind: 'new', text: 'LeafDesk: right-click a notification to open it on your phone, or open its app in a window of its own, on your phone’s screen or on your Android Desktop.' },

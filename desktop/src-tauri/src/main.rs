@@ -13,6 +13,8 @@ mod running;
 mod scheme;
 mod secrets;
 mod service_keys;
+#[cfg(windows)]
+mod taskbar;
 mod tray;
 mod window;
 
@@ -20,10 +22,13 @@ use std::error::Error;
 
 use features::{cable, copies, direct, files, guard, media, nearby, notes, notify, phones, screen, servers, web};
 
+/// Opens the phone's apps and not LeafDesk itself: what their button in the taskbar runs, once it's pinned.
+pub const APPS: &str = "--apps";
+
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
         // Two at once would fight over the phone.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| window::open(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| if args.iter().any(|arg| arg == APPS) { tray::show_apps(app) } else { window::open(app) }))
         .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol(scheme::NAME, |context, request, responder| {
             let app = context.app_handle().clone();
@@ -41,6 +46,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             cable::set_up(app.handle());
             direct::set_up(app.handle());
             media::set_up(app.handle());
+            // Not visible until now (tauri.conf.json), as it may not be wanted.
+            if std::env::args().any(|arg| arg == APPS) { tray::show_apps(app.handle()) } else { window::open(app.handle()) }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -103,6 +110,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             screen::forget_pin,
             tray::hide_tray,
             tray::show_apps_icon,
+            tray::show_apps_taskbar,
             tray::is_shown,
             tray::open_main,
             tray::quit,

@@ -312,6 +312,7 @@ export interface Commands {
   quit: () => void;
   /** Whether the phone's apps have an icon of their own there. */
   show_apps_icon: (args: { on: boolean }) => void;
+  show_apps_taskbar: (args: { on: boolean }) => void;
 }
 
 /** What the Rust side says by itself. A feature adds its own here. */

@@ -21,6 +21,8 @@ export interface Prefs {
   opensIn: 'window' | 'screen' | 'desktop';
   /** The phone's apps have an icon of their own in the tray. */
   appsIcon: boolean;
+  /** And a button in the taskbar, on Windows. */
+  appsTaskbar: boolean;
   /** How big each app's own window was last, by its package. */
   appSizes: Record<string, { width: number; height: number }>;
   /** How wide a full screen card is. Null: as wide as a phone. */
@@ -36,7 +38,7 @@ export interface Prefs {
   };
 }
 
-export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: true, nearby: true, direct: true, directAlways: false, media: true, cardOrder: 'lastFirst', opensIn: 'window', appsIcon: true, appSizes: {}, paneWidth: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), {
+export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: true, nearby: true, direct: true, directAlways: false, media: true, cardOrder: 'lastFirst', opensIn: 'window', appsIcon: true, appsTaskbar: true, appSizes: {}, paneWidth: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), {
   name: 'leafdesk',
   // It used to be off until you asked for it, which was kept whether you'd chosen that or not.
   version: 2,

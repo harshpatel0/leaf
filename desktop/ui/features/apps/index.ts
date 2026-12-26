@@ -15,7 +15,10 @@ import { forget, refresh, useApps } from './store';
 export const apps: WindowFeature = {
   name: 'apps',
   start: () => {
-    if (leads && !usePrefs.getState().appsIcon) void host.call('show_apps_icon', { on: false }).catch(() => {});
+    if (!leads) return;
+    const { appsIcon, appsTaskbar } = usePrefs.getState();
+    if (!appsIcon) void host.call('show_apps_icon', { on: false }).catch(() => {});
+    if (host.windows && appsTaskbar) void host.call('show_apps_taskbar', { on: true }).catch(() => {});
   },
   hear: { changed: ({ what }) => what.includes('apps') && useApps.getState().has && void refresh() },
   clear: forget,

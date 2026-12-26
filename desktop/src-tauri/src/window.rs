@@ -35,8 +35,7 @@ pub fn set_up(app: &AppHandle) {
 
 /// A window was closed. Once none of them can be seen, what you've locked is shut again.
 pub fn left(app: &AppHandle) {
-    let open = [WINDOW].iter().chain(&tray::WINDOWS).any(|name| app.get_webview_window(name).is_some_and(|window| window.is_visible().unwrap_or(false)));
-    if open {
+    if tray::any_open(app) || app.get_webview_window(WINDOW).is_some_and(|window| window.is_visible().unwrap_or(false)) {
         return;
     }
     app.state::<Locks>().shut_all();

@@ -5,10 +5,19 @@ import { usePrefs } from '../../link/prefs';
 
 /** In LeafDesk's settings. */
 export function IconChoice() {
-  const on = usePrefs(({ appsIcon }) => appsIcon);
-  const set = (next: boolean) => {
-    usePrefs.setState({ appsIcon: next });
-    void host.call('show_apps_icon', { on: next });
+  const { appsIcon, appsTaskbar } = usePrefs();
+  const setIcon = (on: boolean) => {
+    usePrefs.setState({ appsIcon: on });
+    void host.call('show_apps_icon', { on });
   };
-  return <Row variant="toggle" label="Phone apps by the clock" description="An icon of its own next to LeafDesk’s. Press it to pick an app from your phone, and it opens in its own window" value={on} onValueChange={set} />;
+  const setTaskbar = (on: boolean) => {
+    usePrefs.setState({ appsTaskbar: on });
+    void host.call('show_apps_taskbar', { on });
+  };
+  return (
+    <>
+      <Row variant="toggle" label="Show Android app launcher in the system tray" description="Opens your phone’s apps from an icon by the clock" value={appsIcon} onValueChange={setIcon} />
+      {host.windows ? <Row variant="toggle" label="Show Android app launcher in the taskbar" description="Right-click it there to pin it, so it stays when LeafDesk is closed" value={appsTaskbar} onValueChange={setTaskbar} /> : null}
+    </>
+  );
 }
