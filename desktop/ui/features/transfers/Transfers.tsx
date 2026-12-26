@@ -11,6 +11,7 @@ import { sizeText } from '../../parts/size';
 import { Body, Faint, Title } from '../../parts/Words';
 
 import { clearFinished, isGoing, useTransfers } from '.';
+import { useOnClipboard } from './take';
 
 /** Shown one by one. The rest are only counted. */
 const FEW = 4;
@@ -37,14 +38,14 @@ export function Transfers() {
   );
 }
 
-function describe({ state, toPhone, bytes, size, message }: Transfer): string {
+function describe({ state, toPhone, bytes, size, message }: Transfer, onClipboard: boolean): string {
   switch (state) {
     case 'waiting':
       return 'Waiting';
     case 'moving':
       return `${toPhone ? 'To your phone' : 'To this computer'}, ${sizeText(bytes)} of ${sizeText(size)}`;
     case 'done':
-      return `${toPhone ? 'On your phone' : 'On this computer'}, ${sizeText(size)}`;
+      return onClipboard ? 'Saved to your clipboard' : toPhone ? `On your phone, ${sizeText(size)}` : sizeText(size);
     default:
       return `${message ?? 'That didn’t work'}.`;
   }
@@ -53,11 +54,12 @@ function describe({ state, toPhone, bytes, size, message }: Transfer): string {
 function Item({ transfer: t }: { transfer: Transfer }) {
   const colors = useColors();
   const inset = useInset();
+  const onClipboard = useOnClipboard(({ ids }) => ids.includes(t.id));
   return (
     <View style={styles.row}>
       <View style={styles.fill}>
         <Body>{t.name || 'A file from your phone'}</Body>
-        <Faint>{describe(t)}</Faint>
+        <Faint>{describe(t, onClipboard)}</Faint>
         {t.state === 'moving' ? (
           <View style={[styles.track, { backgroundColor: inset }]}>
             <View {...grows} style={[styles.bar, { backgroundColor: colors.accent, width: `${t.size > 0 ? (t.bytes / t.size) * 100 : 100}%` }]} />
@@ -65,7 +67,7 @@ function Item({ transfer: t }: { transfer: Transfer }) {
         ) : null}
       </View>
       {isGoing(t) ? <Button label="Stop" onPress={() => void host.call('stop_file', { id: t.id })} /> : null}
-      {t.state === 'done' && !t.toPhone ? <Button label="Show" onPress={() => void host.call('show_file', { id: t.id })} /> : null}
+      {t.state === 'done' && !t.toPhone && !onClipboard ? <Button label="Open folder" onPress={() => void host.call('show_file', { id: t.id })} /> : null}
     </View>
   );
 }

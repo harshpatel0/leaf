@@ -1,4 +1,5 @@
 import { Copy, Download, type LucideIcon } from 'lucide-react-native';
+import { create } from 'zustand';
 
 import type { DeskFileRef } from '@/desk/format';
 
@@ -40,6 +41,9 @@ export async function bringHere(files: DeskFileRef[]): Promise<number[]> {
 /** Only the last thing you copied counts. */
 let copies = 0;
 
+/** The numbers of the files LeafDesk last put on the clipboard. */
+export const useOnClipboard = create<{ ids: number[] }>()(() => ({ ids: [] }));
+
 /** Brings files here from the phone. `way`: as you've chosen in LeafDesk's settings, unless it's said. */
 export async function take(files: DeskFileRef[], way: Way = usePrefs.getState().taking): Promise<void> {
   const { phone } = useLink.getState();
@@ -51,6 +55,7 @@ export async function take(files: DeskFileRef[], way: Way = usePrefs.getState().
     const ids = await bringHere(files);
     if (mine !== copies || ids.length === 0) return;
     await host.call('copy_files', { ids });
+    useOnClipboard.setState({ ids });
     tell(ids.length === 1 ? 'Copied. Paste it where you like.' : `Copied ${ids.length} files. Paste them where you like.`);
   } catch (e) {
     problem(e);
