@@ -19,6 +19,8 @@ const STAND_INS = {
   '@/ui/toast': 'toast.ts',
   '@/external/carry': 'carry.ts',
   '@/external/pictureFile': 'pictureFile.ts',
+  // What `Switch` from react-native becomes.
+  'react-native-web/dist/exports/Switch': 'Switch.tsx',
   'expo-image': 'image.tsx',
   'expo-calendar': 'calendar.ts',
   'expo-location': 'location.ts',
