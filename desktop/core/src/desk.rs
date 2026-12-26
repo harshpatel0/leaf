@@ -21,7 +21,7 @@ use crate::{
     direct::{self, Direct, DirectState, Radio},
     nearby::{self, Nearby, NearbyNow},
     phones::{id_of, Identity, Phone, Phones},
-    transfers::{Out, Transfer, Transfers, Went},
+    transfers::{Out, Transfer, TransferState, Transfers, Went},
     PROTOCOL_VERSION,
 };
 
@@ -168,7 +168,14 @@ impl Desk {
     pub fn start(identity: Identity, folder: &Path, name: String, radio: Arc<dyn Radio>) -> io::Result<(Self, mpsc::UnboundedReceiver<DeskEvent>)> {
         let (events, received) = mpsc::unbounded_channel();
         let tell = events.clone();
+        let diary = Diary::default();
+        let notes = diary.clone();
         let transfers = Transfers::new(move |file| {
+            // Small ones are over before they get up to speed.
+            if let (TransferState::Done, Some(took), true) = (file.state, file.took, file.size >= 1_000_000) {
+                let (size, took) = (file.size as f64 / 1e6, took.as_secs_f64().max(0.001));
+                notes.note(format!("Files: one {}, {size:.1} MB in {took:.1} s, {:.1} MB/s", if file.to_phone { "went to the phone" } else { "came" }, size / took));
+            }
             let _ = tell.send(DeskEvent::File { file });
         });
         let shared = Arc::new(Shared {
@@ -186,7 +193,7 @@ impl Desk {
             look: Notify::new(),
             nearby: Nearby::default(),
             direct: Direct::new(radio),
-            diary: Diary::default(),
+            diary,
             events,
         });
         tokio::spawn(browse(shared.clone()));
@@ -518,6 +525,8 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
 
     let silence = if way.is_fast() { SILENCE } else { SLOW_SILENCE };
     let mut ping = tokio::time::interval(PING_EVERY);
+    // How long the phone takes to answer a ping: the quickest, all of them together, and how many.
+    let (mut pinged, mut quickest, mut waited, mut pongs) = (Instant::now(), Duration::MAX, Duration::ZERO, 0u32);
     let why = loop {
         tokio::select! {
             message = outgoing.recv() => match message {
@@ -529,6 +538,7 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                 if channel.quiet_for() > silence {
                     break "the phone went quiet";
                 }
+                pinged = Instant::now();
                 if !matches!(timeout(silence, channel.send(&json!({ "t": "ping" }))).await, Ok(Ok(()))) { break "a ping didn’t go out" }
             }
             message = channel.receive() => {
@@ -560,7 +570,10 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                     continue;
                 }
                 match message["t"].as_str() {
-                    Some("pong") => {}
+                    Some("pong") => {
+                        let took = pinged.elapsed();
+                        (quickest, waited, pongs) = (quickest.min(took), waited + took, pongs + 1);
+                    }
                     None => shared.diary.note(format!("{way:?}: a message couldn’t be read")),
                     // It's still listened for: this may have changed by the time that matters.
                     Some("nearby") => shared.nearby.heard(&phone.id, &message),
@@ -594,6 +607,9 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
         }
     };
     shared.diary.note(format!("{way:?}: ended after {} s, {why}", began.elapsed().as_secs()));
+    if pongs > 0 {
+        shared.diary.note(format!("{way:?}: the phone answered in {} ms at best, {} ms on average", quickest.as_millis(), (waited / pongs).as_millis()));
+    }
     let odd = channel.odd();
     if odd != Odd::default() {
         shared.diary.note(format!("{way:?}: of its pieces, {} came early, {} came twice and {} had to be asked for", odd.early, odd.twice, odd.asked));

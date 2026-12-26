@@ -7,7 +7,7 @@
 
 use std::{
     io,
-    net::IpAddr,
+    net::{IpAddr, Ipv4Addr},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc, Mutex,
@@ -30,9 +30,11 @@ use windows::{
     Foundation::TypedEventHandler,
     Win32::{
         Foundation::HANDLE,
+        NetworkManagement::IpHelper::{GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH},
         NetworkManagement::WiFi::{
             wlan_interface_state_connected, wlan_intf_opcode_channel_number, WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WlanQueryInterface, WLAN_INTERFACE_INFO,
         },
+        Networking::WinSock::{AF_INET, SOCKADDR_IN},
     },
 };
 
@@ -87,6 +89,40 @@ fn own_channel() -> Option<u32> {
         WlanCloseHandle(handle, None);
         found
     }
+}
+
+/// The speeds Windows gives for the connection that has this address of ours, out and in, in megabits a second.
+fn speed_at(ours: Ipv4Addr) -> Option<(u64, u64)> {
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    // Eight at a time, as what's in it has to be lined up that way.
+    let mut size = 32 * 1024u32;
+    for _ in 0..3 {
+        let mut room = vec![0u64; size.div_ceil(8) as usize];
+        let first = room.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+        match unsafe { GetAdaptersAddresses(u32::from(AF_INET.0), flags, None, Some(first), &mut size) } {
+            0 => {}
+            // It needs more room, and has said how much.
+            111 => continue,
+            _ => return None,
+        }
+        let mut next = first.cast_const();
+        // Everything it points to is in `room`.
+        while let Some(card) = unsafe { next.as_ref() } {
+            let mut address = card.FirstUnicastAddress.cast_const();
+            while let Some(one) = unsafe { address.as_ref() } {
+                let place = one.Address.lpSockaddr.cast_const().cast::<SOCKADDR_IN>();
+                if let Some(place) = unsafe { place.as_ref() }.filter(|place| place.sin_family == AF_INET) {
+                    if Ipv4Addr::from(u32::from_be(unsafe { place.sin_addr.S_un.S_addr })) == ours {
+                        return Some((card.TransmitLinkSpeed / 1_000_000, card.ReceiveLinkSpeed / 1_000_000));
+                    }
+                }
+                address = one.Next.cast_const();
+            }
+            next = card.Next.cast_const();
+        }
+        return None;
+    }
+    None
 }
 
 impl Radio for Windows {
@@ -174,6 +210,11 @@ impl Hosted for On {
             Ok(started) => *advert = Some(started),
             Err(_) => *advert = Advert::start(&self.group, !owner).ok(),
         }
+    }
+
+    fn speed(&self) -> Option<(u64, u64)> {
+        let ours = lock(&self.group.phone).as_ref()?.GetConnectionEndpointPairs().ok()?.into_iter().find_map(|pair| pair.LocalHostName().ok()?.ToString().ok()?.to_string().parse().ok())?;
+        speed_at(ours)
     }
 
     fn joined(&self) -> Vec<IpAddr> {

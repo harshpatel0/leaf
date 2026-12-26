@@ -272,6 +272,8 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       }
       if (!joined) {
         step("connected and waiting for an address")
+        // Which bands both are on says a lot about how fast it'll be. A phone on two channels has to share its time between them.
+        step("on ${group.frequency} MHz and its WiFi ${quietly(::ownFrequency) ?: "is on none"}")
         joined = true
         until = System.nanoTime() + ADDRESS_MS * 1_000_000
       }
@@ -318,6 +320,13 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   /** Either end may cut a name short, or change its case. */
   private fun isSameName(one: String?, other: String) =
     !one.isNullOrBlank() && other.isNotBlank() && (one.startsWith(other, ignoreCase = true) || other.startsWith(one, ignoreCase = true))
+
+  /** What the phone's own WiFi is on, or null when it isn't on any. */
+  private fun ownFrequency(): String? {
+    @Suppress("DEPRECATION") // What came after has to be waited for, and says the same.
+    val own = (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).connectionInfo?.frequency ?: return null
+    return if (own > 0) "on $own" else null
+  }
 
   private fun ownName(manager: WifiP2pManager, line: WifiP2pManager.Channel): String? {
     if (Build.VERSION.SDK_INT < 29) return null

@@ -27,7 +27,7 @@ zeroize = "1.9.2"
 
 # Making a network for a phone, and keeping Bluetooth connected (src/host.rs).
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", features = ["Devices_Bluetooth", "Devices_Bluetooth_GenericAttributeProfile", "Devices_Enumeration", "Devices_WiFiDirect", "Foundation", "Foundation_Collections", "Networking", "Networking_Sockets", "Security_Credentials", "Win32_Foundation", "Win32_NetworkManagement_WiFi"] }
+windows = { version = "0.62.2", features = ["Devices_Bluetooth", "Devices_Bluetooth_GenericAttributeProfile", "Devices_Enumeration", "Devices_WiFiDirect", "Foundation", "Foundation_Collections", "Networking", "Networking_Sockets", "Security_Credentials", "Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_WiFi", "Win32_Networking_WinSock"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
