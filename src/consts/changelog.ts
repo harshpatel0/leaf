@@ -42,6 +42,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'improved', text: 'Converter: many more currencies to choose from, with the popular ones first.' },
       { kind: 'fixed', text: 'Leaf Assistant: a question asked while you’re offline answers itself once you’re back online, or tap Try again.' },
       { kind: 'fixed', text: 'Leaf Assistant tells you about a movie or show when you look one up, and says so when something didn’t work.' },
+      { kind: 'improved', text: 'LeafDesk: drag the side of a full screen card to make it wider.' },
       { kind: 'fixed', text: 'LeafDesk: photos you open are sharp, and it says while the full picture is still loading.' },
       { kind: 'fixed', text: 'LeafDesk: Ctrl+A in Leaf Assistant selects your question, not the whole window.' },
       { kind: 'fixed', text: 'LeafDesk: Windows Hello asks once, not twice.' },

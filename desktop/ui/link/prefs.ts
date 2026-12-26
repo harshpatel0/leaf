@@ -11,6 +11,8 @@ export interface Prefs {
   cardOrder: 'lastFirst' | 'firstFirst';
   /** Where pressing an app opens it. */
   opensIn: 'screen' | 'desktop';
+  /** How wide a full screen card is. Null: as wide as a phone. */
+  paneWidth: number | null;
   /** The tour has been seen, or skipped. */
   toured: boolean;
   screen: {
@@ -22,7 +24,7 @@ export interface Prefs {
   };
 }
 
-export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: false, cardOrder: 'lastFirst', opensIn: 'screen', toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), { name: 'leafdesk' }));
+export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: false, cardOrder: 'lastFirst', opensIn: 'screen', paneWidth: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), { name: 'leafdesk' }));
 
 // Chosen in another of LeafDesk's windows.
 window.addEventListener('storage', ({ key }) => key === usePrefs.persist.getOptions().name && void usePrefs.persist.rehydrate());
