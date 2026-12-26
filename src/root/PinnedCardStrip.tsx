@@ -35,13 +35,19 @@ export function PinnedRootCard({ cardId }: PinnedCardRendererProps) {
   // A switched-off card draws nothing and asks nothing (it isn't pinned while off; this is the safety net).
   if (card?.deactivated) return null;
   // A pinned Media widget is the same rich line the Live strip uses for music.
-  if (card?.type === 'media' && media) return <PinnedMediaStrip session={media} />;
+  if (card?.type === 'media' && media) return <PinnedMediaStrip session={media} onCard={() => showCard(card.id)} />;
   // Widgets with their own pinned look (live timer / stopwatch, Android widgets).
   const Pinned = card ? WIDGETS[card.type].Pinned : undefined;
   if (card && Pinned) {
     return <Pinned card={card} update={(patch) => useRootStore.getState().updateCardData(card.id, patch)} />;
   }
   return <PinnedGenericCard cardId={cardId} />;
+}
+
+function showCard(id: string) {
+  touchCard(id);
+  useRootStore.getState().setFocusCard(id);
+  useUiStore.getState().setCurrentPage(PageId.Root);
 }
 
 function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
@@ -57,11 +63,7 @@ function PinnedGenericCard({ cardId }: PinnedCardRendererProps) {
   return (
     <Surface material="card" radius={slim ? 14 : 18} style={[styles.surface, slim && styles.surfaceSlim]}>
     <Pressable
-      onPress={() => {
-        touchCard(card.id);
-        useRootStore.getState().setFocusCard(card.id);
-        useUiStore.getState().setCurrentPage(PageId.Root);
-      }}
+      onPress={() => showCard(card.id)}
       onLongPress={() => {
         haptics.grow();
         usePinnedStore.getState().unpinTarget({ kind: 'card', cardId: card.id });
@@ -121,7 +123,7 @@ function PinnedLiveStrip() {
   );
 }
 
-function PinnedMediaStrip({ session }: { session: NativeMediaSession }) {
+function PinnedMediaStrip({ session, onCard }: { session: NativeMediaSession; onCard: () => void }) {
   const colors = useColors();
   const position = usePlaybackPosition(session);
   const playing = session.state === 'playing' || session.state === 'buffering';
@@ -130,7 +132,8 @@ function PinnedMediaStrip({ session }: { session: NativeMediaSession }) {
       app={session.appLabel}
       info={mediaLine(session.title, session.artist)}
       fraction={session.durationMs ? position / session.durationMs : null}
-      onPress={() => void mediaCommand(session.key, 'open')}
+      // An app on a computer can't be opened from here.
+      onPress={session.computer ? onCard : () => void mediaCommand(session.key, 'open')}
       trailing={
         <Pressable
           hitSlop={10}

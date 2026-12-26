@@ -80,6 +80,10 @@ export interface NativeMediaSession {
   canSeek: boolean;
   /** Buttons the app put on its media session itself (Shuffle, Repeat, Like...): the id to press, and the app's name for it. */
   customActions: { action: string; name: string }[];
+  /** It's on a computer with LeafDesk. Never from the module itself. */
+  computer?: boolean;
+  /** Which device it's on, by name. Not there: this phone. */
+  device?: string;
 }
 
 export type MediaCommand = 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'seek' | 'open';

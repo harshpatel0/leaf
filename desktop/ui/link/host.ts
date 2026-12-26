@@ -3,7 +3,7 @@ import { LogicalSize } from '@tauri-apps/api/dpi';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
-import type { DeskFileRef, DeskLook, FromDesk, ToDesk } from '@/desk/format';
+import type { DeskFileRef, DeskLook, DeskPlayer, FromDesk, ToDesk } from '@/desk/format';
 
 import { sampleHost } from '../sample';
 
@@ -176,7 +176,8 @@ export interface WebAnswer {
 /** Pictures and videos at addresses of LeafDesk's own (src-tauri/src/scheme.rs): one on the internet, one of Leaf's on the phone, or part of a video on it. */
 export interface Addresses {
   web: { url: string };
-  phone: { phone: string; uri: string };
+  /** `icon`: it's an app's, to be kept on this computer. `small`: as it's Bluetooth. */
+  phone: { phone: string; uri: string; icon?: 'small' | 'full' };
   video: { phone: string } & DeskFileRef;
 }
 
@@ -240,6 +241,10 @@ export interface Commands {
   close_direct: (args: { phone: string }) => void;
   /** Why this computer can't do it. Null: it can. */
   direct_unable: () => string | null;
+  /** Whether to say what's playing on this computer, as `media` events. Asked again, it says all of it again. */
+  watch_media: (args: { on: boolean }) => void;
+  /** One of a player's buttons. `to`: where to, in milliseconds, for `seek`. */
+  media_do: (args: { key: string; command: string; to: number | null }) => void;
   /** The phone that gets what's copied here: text as `copied` events, for the window to send, and pictures by themselves. Null: none. */
   share_copies: (args: { phone: string | null }) => void;
   /** Puts text on this computer's clipboard. */
@@ -317,6 +322,8 @@ export type HostEvent =
   | { event: 'direct'; phone: string; state: DirectState; why: string | null }
   | { event: 'message'; phone: string; message: ToDesk }
   | { event: 'copied'; text: string }
+  /** Everything playing or paused on this computer. `art` is a `data:` address. */
+  | { event: 'media'; players: DeskPlayer[] }
   | { event: 'locks'; locks: Locks }
   | { event: 'file'; file: Transfer }
   /** A notification of the phone's was clicked or answered, where this computer shows its own. `write`: you want to type a reply here. */

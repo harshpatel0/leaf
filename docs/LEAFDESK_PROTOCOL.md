@@ -199,6 +199,17 @@ From the computer:
 - `picture`: a picture copied on the computer, for the phone's clipboard (see Files).
 - `screen`: the phone's screen (`view` is `phone`), a desktop on it (`desktop`) or an app in a window of its own (`app`) is open there now, or neither (null). Only so Leaf can show it: that connection isn't Leaf's.
 
+### What's playing
+
+The Media card has what's playing on both, on both. The phone's comes the way any card's data does (`media.sessions` in `calls.ts`). The computer's is read by `desktop/media`: from Windows' own media controls, or MPRIS on Linux, and nothing on macOS, where there's no way to ask. It only looks while a phone is connected and **Share what's playing here** is on.
+
+- The computer sends `{"t":"media","players":[…]}`, all of them, when anything changes other than by playing on: `positionMs` is as it was sent, and the phone counts from there.
+- A cover comes once, after that, as `{"t":"cover","id":…,"data":"data:image/jpeg;base64,…"}`: 300 pixels at most, and not over Bluetooth, which would be busy with it for seconds.
+- The phone sends `{"t":"player","key":…,"do":"toggle"}` for a button (`play`, `pause`, `toggle`, `next`, `previous`, or `seek` with `to`).
+- Neither passes on what came from the other, and LeafDesk leaves itself out, as it plays the phone's videos.
+
+`liveStore.ts` puts them together (`mergeMedia`): what's playing first, and the phone's own before a computer's. Your pick (`chosen`) stays until it's gone, or until it isn't playing and something else starts. It's which player the card is for, not where the sound comes out.
+
 ### On the phone's At a Glance
 
 Leaf shows what LeafDesk is up to (`src/glance/desk.ts`, a source you can switch off): who's connected, files on their way, text copied on the computer (for ten minutes, and hidden if it looks like a password), and the last thing each computer did, for a minute. A feature says what a computer did with `deskDid` in `src/desk/activity.ts`; what's done with photos and files comes from the native side as `onDoing` and `onMoving`. None of it's saved, and none of it goes to a computer.
@@ -207,7 +218,7 @@ Leaf shows what LeafDesk is up to (`src/glance/desk.ts`, a source you can switch
 
 LeafDesk asks for it (`glance`) once a minute, and when something changes, but only while a window that shows it can be seen. The phone puts it together then, from the same sources as on Tiles and with what you've switched off left out (`src/desk/features/readGlance.ts`). It asks nothing of the internet for this. Messages, missed calls, parcels and other apps aren't in it, since LeafDesk has those as notifications. Codes, live notifications and what's playing need the `notifications` permission. Dismissing one, which needs `edit`, takes it off the phone's too. With nothing in it, it isn't shown.
 
-Pressing one opens it out there: its card, the live notification or the picture. **A screenshot** you've just taken is offered for copying, with the `photos` permission and unless you've switched that off on Leaf's LeafDesk screen.
+Pressing one opens it out there: its card, the live notification or the picture. **A screenshot** you've just taken is offered for copying, with the `photos` permission and unless you've switched that off on Leaf's LeafDesk screen. The phone watches its photos for one (`DeskScreenshots.kt`) and says `changed` with `screenshots`, so LeafDesk asks again at once.
 
 ### Dragging photos and files
 
@@ -219,7 +230,7 @@ Pressing one opens it out there: its card, the live notification or the picture.
 
 ### Apps
 
-`apps` gives your apps with their names and icons, your pinned tiles and folders, and the drawers on Tiles, for any paired computer. Apps you've hidden aren't in the list, but what Tiles shows is: shortcuts, and hidden apps you've pinned or put in a pinned folder, come apart from it as `tucked`. A shortcut only opens on the phone. Folders open the way you've chosen in Leaf (`folderOpen`, with the look): filling the pinned area, as bubbles or inline. Drawers do the same (`Shelf` in `ui/features/apps/Tiles.tsx`). LeafDesk asks when it shows them and when the phone says `apps` changed, and keeps none of it. Icons are asked for with `image`, though not over Bluetooth, where there'd be too many. An app opens on the phone's screen or the desktop view, by scrcpy, or on the phone itself with `openApp`, which needs `edit` and is the only way for a web app. The Phone page (`ui/features/apps/PhonePage.tsx`) has all of them, with your pinned tiles and drawers to narrow them down, and a button each for the phone and desktop views. The first page has the pinned ones, except in a narrow window.
+`apps` gives your apps with their names and icons, your pinned tiles and folders, and the drawers on Tiles, for any paired computer. Apps you've hidden aren't in the list, but what Tiles shows is: shortcuts, and hidden apps you've pinned or put in a pinned folder, come apart from it as `tucked`. A shortcut only opens on the phone. Folders open the way you've chosen in Leaf (`folderOpen`, with the look): filling the pinned area, as bubbles or inline. Drawers do the same (`Shelf` in `ui/features/apps/Tiles.tsx`). LeafDesk asks when it shows them and when the phone says `apps` changed, and keeps the last answer with the cards, to show first the next time. Icons are asked for with `image` and kept encrypted beside that (`Cache::put_picture`), by their address, which is another when the icon changes. Over Bluetooth they're asked for one at a time at 96 pixels (`icon` in `scheme.rs`), and again in full once there's something faster. While any of this is on its way over Bluetooth, a toast says so (`ui/link/fetching.ts`). An app opens on the phone's screen or the desktop view, by scrcpy, or on the phone itself with `openApp`, which needs `edit` and is the only way for a web app. The Phone page (`ui/features/apps/PhonePage.tsx`) has all of them, with your pinned tiles and drawers to narrow them down, and a button each for the phone and desktop views. The first page has the pinned ones, except in a narrow window.
 
 ## Files
 

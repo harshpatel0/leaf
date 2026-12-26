@@ -10,7 +10,7 @@ export default present({
   hasNotificationAccess: () => call('notifications.access'),
   openNotification: (key: string) => call('notifications.open', key),
   invokeNotificationAction: (key: string, index: number) => call('media.press', key, index),
-  getMediaSessions: async () => (await call<NativeMediaSession[]>('media.sessions')).map((s) => ({ ...s, capturedAt: Date.now() - s.capturedAt })),
+  getMediaSessions: async () => (await call<NativeMediaSession[]>('media.sessions')).map((s) => ({ ...s, capturedAt: Date.now() - s.capturedAt, device: 'Your phone' })),
   getMediaNotifications: () => call('media.notes'),
   mediaCustomAction: (session: string, action: string) => call('media.custom', session, action),
   mediaCommand: (session: string, command: string, argument: number | null) => call('media.command', session, command, argument),

@@ -7,6 +7,7 @@ import type { Relayed } from '@/external/ask';
 import type { CardContext } from '@/external/format';
 import type { CardServer } from '@/external/store';
 import type { DeskPermission, DeskPhoneStatus } from '@/native/desk';
+import type { MediaCommand } from '@/native/notifications';
 
 export type { DeskPermission, DeskPhoneStatus };
 
@@ -102,6 +103,26 @@ export interface DeskGlance {
   photo?: string;
   /** The card on Root it's about. */
   card: string | null;
+}
+
+/** Something playing on the computer, or paused there. */
+export interface DeskPlayer {
+  key: string;
+  /** The app's name. */
+  app: string;
+  title: string;
+  artist: string | null;
+  album: string | null;
+  state: 'playing' | 'paused' | 'buffering';
+  /** As the message was sent. */
+  positionMs: number;
+  durationMs: number | null;
+  speed: number;
+  canPrevious: boolean;
+  canNext: boolean;
+  canSeek: boolean;
+  /** Its cover, which comes in a `cover` message of its own. */
+  art: string | null;
 }
 
 export interface DeskPhoto {
@@ -260,6 +281,8 @@ export type ToDesk =
   | { t: 'keys'; keys: Partial<Record<ServiceId, string>> }
   /** Something a card may have asked for with `call` is different now. */
   | { t: 'changed'; what: DeskChange[] }
+  /** A button of one of the computer's players was pressed. `to`: where to, in milliseconds, for `seek`. Not from an older Leaf. */
+  | { t: 'player'; key: string; do: Exclude<MediaCommand, 'open'>; to?: number }
   /** Something to tell the person at the computer. */
   | { t: 'notice'; message: string }
   /** `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. `off`: types you've switched off. `pins` isn't from an older Leaf. */
@@ -297,8 +320,8 @@ export interface DeskAct {
   value?: unknown;
 }
 
-/** Where cards' calls get their news from. */
-export type DeskChange = 'notifications' | 'media' | 'transtrack' | 'apps';
+/** Where cards' calls get their news from. `screenshots`: there's a new one, for At a Glance. Not from an older Leaf. */
+export type DeskChange = 'notifications' | 'media' | 'transtrack' | 'apps' | 'screenshots';
 
 /** The cards pinned to Tiles, in order. `onlyThere`: you've chosen to leave them out of Root. */
 export interface DeskPins {
@@ -331,7 +354,13 @@ export type DeskAnswer = { t: 'answer'; key: string } & ({ do: 'dismiss' } | { d
  */
 export type DeskAsk = { [Q in keyof DeskQuestions]: { t: 'ask'; id: string; what: Q } & DeskQuestions[Q]['with'] }[keyof DeskQuestions];
 
-export type FromDesk = DeskAsk | DeskEdit | DeskArrange | DeskAct | DeskAnswer | { t: 'clip'; text: string } | { t: 'refresh' } | { t: 'wifi' } | DeskScreen;
+export type FromDesk = DeskAsk | DeskEdit | DeskArrange | DeskAct | DeskAnswer | DeskPlaying | { t: 'clip'; text: string } | { t: 'refresh' } | { t: 'wifi' } | DeskScreen;
+
+/**
+ * What's playing on the computer: all of it, whenever any of it changes other than by playing on. A cover follows once, as a small JPEG in
+ * a `data:` address, and not over Bluetooth. Not from an older LeafDesk.
+ */
+export type DeskPlaying = { t: 'media'; players: DeskPlayer[] } | { t: 'cover'; id: string; data: string };
 
 /** It has the phone's screen open, or a desktop on it. Null: not any more. From src-tauri/src/features/screen.rs, and not from an older LeafDesk. */
 export interface DeskScreen {

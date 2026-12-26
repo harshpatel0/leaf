@@ -1,4 +1,4 @@
-import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, DeskPins, type DeskPhoneStatus, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
+import { sameData, type DeskApps, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, DeskPins, type DeskPhoneStatus, type DeskPlayer, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
 import type { Commands, DirectState, Guard, Host, HostEvent, NearbyNow, Phone, Popped, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
 
@@ -28,7 +28,7 @@ let heard: (event: HostEvent) => void = () => {};
 const nearby = { on: true, now: { state: 'idle', why: null } as NearbyNow, there: null as Phone['nearby'] };
 
 /** What each side was asked to do, for checking. */
-const done = { copied: [] as string[], saved: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], unshown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], removed: [] as string[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
+const done = { media: [] as FromDesk[], copied: [] as string[], saved: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], unshown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], removed: [] as string[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
@@ -166,13 +166,21 @@ function move(file: Pick<Transfer, 'name' | 'size' | 'toPhone'>) {
 
 const SAID: DeskReply = { say: '', lines: [], source: null, card: null, cardLabel: null, go: false, offers: [], also: [] };
 
+/** Playing on this computer. */
+let PLAYERS: DeskPlayer[] = [
+  { key: 'chrome#0', app: 'Google Chrome', title: 'Building a cabin in the Tasmanian bush', artist: 'Slow Hands', album: null, state: 'playing', positionMs: 412_000, durationMs: 1_460_000, speed: 1, canPrevious: false, canNext: true, canSeek: true, art: null },
+  { key: 'vlc#0', app: 'VLC media player', title: 'Holiday 2025', artist: null, album: null, state: 'paused', positionMs: 5000, durationMs: 90_000, speed: 1, canPrevious: true, canNext: true, canSeek: true, art: null },
+];
+
 /** What the phone's own modules say. */
 const CALLS: Record<string, unknown> = {
   'apps.list': [],
   'usage.access': true,
   'usage.minutes': {},
   'notifications.access': true,
-  'media.sessions': [],
+  'media.sessions': [
+    { key: 'com.spotify.music:1', packageName: 'com.spotify.music', appLabel: 'Spotify', title: 'Tidal River', artist: 'The Paper Kites', album: 'On the Corner', artUri: null, durationMs: 214_000, positionMs: 61_000, capturedAt: 0, speed: 1, state: 'playing', canPrevious: true, canNext: true, canSeek: true, customActions: [] },
+  ],
   'media.notes': [],
   'calendar.permission': { granted: true },
   'calendar.list': [],
@@ -188,6 +196,8 @@ const nameOf = (what: DeskFileRef) => ('photo' in what ? (PHOTOS.find((p) => p.i
 /** How the phone answers each kind of message. */
 const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) => unknown } = {
   refresh: sayAll,
+  media: (said) => done.media.push(said),
+  cover: (said) => done.media.push(said),
   ask: async (asked) => {
     if (!filesAllowed && ['photos', 'albums', 'recent', 'picture', 'folder'].includes(asked.what)) {
       return say({ t: 'reply', id: asked.id, ok: false, message: 'Allow this on your phone. It’s in Leaf’s settings, under LeafDesk' });
@@ -282,7 +292,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     heard({ event: 'paired', phone: PHONE.id, name: PHONE.name });
   },
   send: ({ message }) => {
-    if (connected) setTimeout(() => (answers[message.t] as (said: FromDesk) => void)(message), 50);
+    if (connected) setTimeout(() => (answers[message.t] as (said: FromDesk) => void)(message), fast ? 50 : 900);
     return connected;
   },
   unpair: () => {
@@ -308,6 +318,15 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     direct.look();
   },
   direct_unable: () => direct.unable,
+  watch_media: ({ on }) => void (on && heard({ event: 'media', players: PLAYERS })),
+  media_do: ({ key, command, to }) => {
+    PLAYERS = PLAYERS.map((player) => {
+      if (player.key !== key) return player;
+      const state = command === 'pause' || (command === 'toggle' && player.state === 'playing') ? 'paused' : command === 'seek' ? player.state : 'playing';
+      return { ...player, state, positionMs: to ?? player.positionMs };
+    });
+    heard({ event: 'media', players: PLAYERS });
+  },
   share_copies: ({ phone }) => void (done.sharing = phone !== null),
   paste_picture: () => new Promise((resolve) => setTimeout(resolve, 900)),
   copy: ({ text }) => void (done.clipboard = text),
@@ -351,7 +370,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   screen_has_app: () => !screen.away,
   screen_app_again: () => void (screen.away = false),
   unlock_app: () => screen.hello,
-  screen_about: () => ({ locked: globalThis.location.search.includes('hello'), name: globalThis.location.search.includes('alone') ? 'Spotify' : SCREEN.name, desktop: /desktop|alone/.test(globalThis.location.search), app: globalThis.location.search.includes('alone') ? 'com.spotify.music' : null, look: LOOK, sound: false, dark: false, remembered: screen.remembered, unable: guard.unprotected ? 'LeafDesk’s keys are in a plain file here, so it won’t remember your PIN' : null }),
+  screen_about: () => ({ locked: globalThis.location.search.includes('hello'), name: globalThis.location.search.includes('alone') ? new URLSearchParams(globalThis.location.search).get('alone') || 'Spotify' : SCREEN.name, desktop: /desktop|alone/.test(globalThis.location.search), app: globalThis.location.search.includes('alone') ? 'com.spotify.music' : null, look: LOOK, sound: false, dark: false, remembered: screen.remembered, unable: guard.unprotected ? 'LeafDesk’s keys are in a plain file here, so it won’t remember your PIN' : null }),
   screen_input: ({ inputs }) => void screen.inputs.push(...inputs),
   screen_app: ({ name }) => {
     if (name !== 'Clock') throw `Your phone has no app called “${name}”`;
@@ -432,12 +451,13 @@ const samplePhone = {
     void sayAll();
   },
   /** Tidies the phone up for a picture of LeafDesk: only these cards, in this order. Real photos are `samplePhotos` (data.ts). */
-  pose: (as: { name: string; cards: DeskCard[]; pinned: string[]; glance: typeof GLANCE; notifications: DeskNotification[]; }) => {
+  pose: (as: { name: string; cards: DeskCard[]; pinned: string[]; glance: typeof GLANCE; notifications: DeskNotification[]; apps?: Partial<DeskApps> }) => {
     PHONE.name = as.name;
     cards.clear();
     for (const card of as.cards) cards.set(card.id, card);
     order = as.cards.map((card) => card.id);
     pins = { cards: as.pinned, onlyThere: false };
+    Object.assign(APPS, as.apps);
     glance = as.glance;
     notifications = as.notifications;
     look = { ...look, wallpaper: 'file:///posed.jpg' };

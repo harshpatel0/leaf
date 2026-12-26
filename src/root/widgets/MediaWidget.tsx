@@ -3,7 +3,8 @@ import { X } from 'lucide-react-native';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useCurrentMedia, useLiveStore } from '@/data/liveStore';
+import { currentMedia, useCurrentMedia, useLiveStore } from '@/data/liveStore';
+import { computerApp } from '@/desk/players';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -77,7 +78,7 @@ function MediaSettings({ card, update }: WidgetSettingsProps) {
   const data = dataOf(card);
   const apps = data.autoLyricsApps ?? [];
   const installed = useInstalledAppsStore((state) => state.apps);
-  const nameOf = (pkg: string) => installed.find((app) => app.packageName === pkg)?.label ?? pkg;
+  const nameOf = (pkg: string) => computerApp(pkg) ?? installed.find((app) => app.packageName === pkg)?.label ?? pkg;
   return (
     <>
         <SettingRow label="Cover as background">
@@ -128,7 +129,8 @@ export const mediaWidget: WidgetDefinition = {
   Backdrop: MediaBackdrop,
   Settings: MediaSettings,
   summary: () => {
-    const session = useLiveStore.getState().media.find((s) => s.state !== 'stopped' && s.state !== 'none');
+    const { media, chosen } = useLiveStore.getState();
+    const session = currentMedia(media, chosen);
     return session ? mediaLine(session.title, session.artist) : 'Nothing playing';
   },
 };

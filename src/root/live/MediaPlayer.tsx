@@ -7,7 +7,6 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 
 import { usePagerGesture } from '@/context/PagerGestureContext';
 import { PageId } from '@/consts/pages';
-import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { useUiStore } from '@/data/uiStore';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -15,6 +14,7 @@ import { useNowSeconds } from '@/hooks/useNow';
 import { invokeNotificationAction, mediaCommand, mediaCustomAction, type NativeMediaSession } from '@/native/notifications';
 import { refreshMediaSoon, useMediaExtras, type MediaAction } from '@/data/liveStore';
 import { useCardGesture } from '@/root/CardGestureContext';
+import { MediaSources, SourceIcon } from '@/root/live/MediaSources';
 import { OneLyric, SongExtras } from '@/root/live/SongExtras';
 import { Marquee } from '@/ui/Marquee';
 import { cleanArtist } from '@/utils/mediaArtist';
@@ -90,8 +90,6 @@ export function MediaPlayer({
     void mediaCommand(session.key, command);
   };
   const Arrow = expanded ? ArrowDown : ArrowRight;
-  // The app playing it (At a Glance shows its icon: tap to go to the app).
-  const appIcon = useInstalledAppsStore((state) => state.apps.find((app) => app.packageName === session.packageName)?.iconUri ?? null);
   const { artist, recommended } = cleanArtist(session.artist);
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   // The app's own Like button and where it's playing, borrowed from its notification.
@@ -136,11 +134,10 @@ export function MediaPlayer({
             ) : (
               <View style={styles.artistText} />
             )}
-            {appIcon ? (
-              <Pressable onPress={() => send('open')} hitSlop={10} accessibilityLabel={`Open ${session.appLabel}`}>
-                <Image source={{ uri: appIcon }} style={styles.appIcon} contentFit="cover" transition={0} />
-              </Pressable>
-            ) : null}
+            {/* The app playing it: tap to go to it, unless it's on a computer. */}
+            <Pressable onPress={() => send('open')} disabled={session.computer} hitSlop={10} style={styles.appIcon} accessibilityLabel={session.computer ? `${session.appLabel} on ${session.device}` : `Open ${session.appLabel}`}>
+              <SourceIcon session={session} size={22} />
+            </Pressable>
           </View>
         </View>
         <OneLyric session={session} auto={autoLyrics} />
@@ -164,6 +161,7 @@ export function MediaPlayer({
             })}
           </View>
         ) : null}
+        <MediaSources current={session} />
       </View>
     );
   }
@@ -223,6 +221,7 @@ export function MediaPlayer({
             })}
           </View>
         ) : null}
+        {expanded ? <MediaSources current={session} narrow /> : null}
       </View>
     );
   }
@@ -268,7 +267,7 @@ export function MediaPlayer({
       </View>
 
       {expanded ? (
-        <Pressable onPress={() => send('open')} style={styles.meta}>
+        <Pressable onPress={() => send('open')} disabled={session.computer} style={styles.meta}>
           {session.artUri ? (
             <Image source={{ uri: session.artUri }} style={styles.art} contentFit="cover" transition={150} />
           ) : null}
@@ -279,9 +278,15 @@ export function MediaPlayer({
               </Text>
             ) : null}
             <Text style={[styles.onApp, { color: colors.text, fontFamily: fonts.semibold }]}>On {session.appLabel}</Text>
+            {session.device ? (
+              <Text style={[styles.album, { color: colors.textFaint, fontFamily: fonts.medium }]} numberOfLines={1}>
+                {session.device}
+              </Text>
+            ) : null}
           </View>
         </Pressable>
       ) : null}
+      {expanded ? <MediaSources current={session} /> : null}
       {expanded ? <SongExtras session={session} fullscreen={fullscreen} auto={autoLyrics} onAllowApp={onAllowApp} /> : null}
       {session.durationMs ? <SeekBar session={session} /> : null}
       {/* Playing on another device (Spotify Connect, a cast): said under the seek bar. */}
@@ -492,9 +497,6 @@ const styles = StyleSheet.create({
     maxWidth: 140,
   },
   appIcon: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
     marginTop: 4,
     marginLeft: 'auto',
   },

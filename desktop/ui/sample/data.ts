@@ -20,6 +20,7 @@ export const CARDS: DeskCard[] = [
       daily: { time: days.map((d) => seconds(midnight + d * day)), max: [34, 36, 33, 29, 28, 30, 32], min: [19, 21, 20, 17, 16, 17, 18], code: [1, 0, 2, 61, 3, 1, 0], sunrise: days.map((d) => seconds(midnight + d * day + 18_600_000)), sunset: days.map((d) => seconds(midnight + d * day + 69_600_000)), uvMax: days.map(() => 11), rainMax: [5, 0, 10, 70, 30, 5, 0] },
     },
   }),
+  card('media', {}),
   card('notes', { pages: [{ id: 'p1', text: '# Boxing Day\n- Prawns\n- **Ice**\n- [ ] Charge the speaker' }, { id: 'p2', text: 'Gate code is on the fridge' }], page: 0 }, { collapsed: true }),
   card('todo', { lists: [{ id: 'l1', name: '', items: [{ id: 'a', text: 'Book the ferry', done: false, at: now + 7_200_000, alarmId: 'x' }, { id: 'b', text: 'Water the plants', done: false }, { id: 'c', text: 'Wrap presents', done: true }] }], list: 0 }),
   card('timer', { durationMs: 600_000, endsAt: now + 372_000 }),

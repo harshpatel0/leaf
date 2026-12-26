@@ -8,7 +8,7 @@ import { cardSearchQuery, searchCards } from '@/assistant/search';
 import { cardKindNamed } from '@/assistant/topics';
 import { useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { serviceKey } from '@/data/connectionsStore';
-import { useLiveStore } from '@/data/liveStore';
+import { currentMedia, useLiveStore } from '@/data/liveStore';
 import { useRootStore, type RootCard, type WidgetType } from '@/data/rootStore';
 import { mediaCommand } from '@/native/notifications';
 import { cardName, cardTitle, isWidgetEnabled, WIDGET_ORDER, WIDGETS } from '@/root/registry';
@@ -601,11 +601,6 @@ const web: Parser = (input) => {
   };
 };
 
-/** What's playing (or paused) that the Media card would show. */
-function currentMedia() {
-  return useLiveStore.getState().media.find((m) => m.state !== 'stopped' && m.state !== 'none') ?? null;
-}
-
 const MEDIA_WORDS: Record<string, 'play' | 'pause' | 'next' | 'previous' | 'show'> = {
   play: 'play', resume: 'play', unpause: 'play', pause: 'pause', stop: 'pause',
   next: 'next', skip: 'next', 'next song': 'next', 'next track': 'next', 'skip song': 'next',
@@ -616,7 +611,8 @@ const MEDIA_WORDS: Record<string, 'play' | 'pause' | 'next' | 'previous' | 'show
 const media: Parser = (input) => {
   const action = MEDIA_WORDS[input.toLowerCase().replace(/’/g, "'").replace(/[?.!]+$/, '')];
   if (!action) return null;
-  const session = currentMedia();
+  const { media: sessions, chosen } = useLiveStore.getState();
+  const session = currentMedia(sessions, chosen);
   if (!session) {
     if (action !== 'show') return null;
     return { key: 'media:none', type: 'media', title: 'Nothing playing', sub: 'Opens the Media card', run: () => void openCard('media', {}) };

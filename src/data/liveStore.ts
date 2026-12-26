@@ -10,6 +10,8 @@ import {
   hasNotificationAccess,
   onMediaChanged,
   onNotificationsChanged,
+  sendElsewhere,
+  type MediaCommand,
   type NativeLiveNotification,
   type NativeMediaNotification,
   type NativeMediaSession,
@@ -20,13 +22,53 @@ interface LiveState {
   hasAccess: boolean;
   /** Ongoing notifications with a live signal, newest first. */
   live: NativeLiveNotification[];
-  /** Media sessions, playing first. */
+  /** Media sessions, here and on your computers: playing first. */
   media: NativeMediaSession[];
+  /** Those on this phone. */
+  own: NativeMediaSession[];
+  /** Those on computers, by which. They don't need notification access. */
+  elsewhere: Record<string, NativeMediaSession[]>;
+  /** The one you picked, by its key. */
+  chosen: string | null;
   /** Media apps' own notifications: their buttons, and whether the playback is on another device. */
   mediaNotes: NativeMediaNotification[];
 }
 
-export const useLiveStore = create<LiveState>()(() => ({ hasAccess: false, live: [], media: [], mediaNotes: [] }));
+export const useLiveStore = create<LiveState>()(() => ({ hasAccess: false, live: [], media: [], own: [], elsewhere: {}, chosen: null, mediaNotes: [] }));
+
+const isPlaying = (session: NativeMediaSession) => session.state === 'playing' || session.state === 'buffering';
+const isThere = (session: NativeMediaSession) => session.state !== 'stopped' && session.state !== 'none';
+
+/** What's playing first, and the phone's own before a computer's. */
+export function mergeMedia(own: NativeMediaSession[], elsewhere: Record<string, NativeMediaSession[]>): NativeMediaSession[] {
+  const all = [...own, ...Object.values(elsewhere).flat()];
+  return [...all.filter(isPlaying), ...all.filter((session) => !isPlaying(session))];
+}
+
+/** Your pick, for as long as it's there. Once it isn't playing, something else that starts takes over again. */
+export function keepChosen(chosen: string | null, before: NativeMediaSession[], now: NativeMediaSession[]): string | null {
+  const picked = now.find((session) => session.key === chosen);
+  if (!picked || !isThere(picked)) return null;
+  const wasPlaying = new Set(before.filter(isPlaying).map((session) => session.key));
+  return !isPlaying(picked) && now.some((session) => isPlaying(session) && !wasPlaying.has(session.key)) ? null : chosen;
+}
+
+function publish(change: Partial<Pick<LiveState, 'own' | 'elsewhere'>>) {
+  useLiveStore.setState((state) => {
+    const media = mergeMedia(change.own ?? state.own, change.elsewhere ?? state.elsewhere);
+    return { ...change, media, chosen: keepChosen(state.chosen, state.media, media) };
+  });
+}
+
+/** Everything playing on a computer, in place of what it had before, and how to press its buttons. */
+export function setElsewhere(from: string, sessions: NativeMediaSession[], press?: (key: string, command: Exclude<MediaCommand, 'open'>, to: number | null) => boolean): void {
+  sendElsewhere(from, press ?? null);
+  const { [from]: _, ...others } = useLiveStore.getState().elsewhere;
+  publish({ elsewhere: sessions.length > 0 ? { ...others, [from]: sessions } : others });
+}
+
+/** Has the Media card, and everything else that shows what's playing, show this one. */
+export const chooseMedia = (key: string): void => useLiveStore.setState({ chosen: key });
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -41,9 +83,9 @@ async function refreshMedia() {
   const strip = (sessions: NativeMediaSession[]) => sessions.map(({ capturedAt, positionMs, ...rest }) => rest);
   const mediaNotes = await getMediaNotifications().catch(() => []);
   // Read after the waits: another refresh may have published meanwhile.
-  const current = useLiveStore.getState().media;
+  const current = useLiveStore.getState().own;
   if (!sameJson(mediaNotes, useLiveStore.getState().mediaNotes)) useLiveStore.setState({ mediaNotes });
-  if (!sameJson(strip(media), strip(current))) useLiveStore.setState({ media });
+  if (!sameJson(strip(media), strip(current))) publish({ own: media });
   else if (media.length > 0 && Math.abs((media[0]?.positionMs ?? 0) - (current[0]?.positionMs ?? 0)) > 3000) {
     // A seek (position jumped) - publish so the progress bar follows.
     useLiveStore.setState({ media });
@@ -54,7 +96,10 @@ async function refreshAll() {
   const hasAccess = await hasNotificationAccess().catch(() => false);
   if (hasAccess !== useLiveStore.getState().hasAccess) useLiveStore.setState({ hasAccess });
   if (!hasAccess) {
-    if (useLiveStore.getState().live.length || useLiveStore.getState().media.length) useLiveStore.setState({ live: [], media: [], mediaNotes: [] });
+    if (useLiveStore.getState().live.length || useLiveStore.getState().own.length) {
+      useLiveStore.setState({ live: [], mediaNotes: [] });
+      publish({ own: [] });
+    }
     return;
   }
   await Promise.all([refreshLive(), refreshMedia()]);
@@ -137,7 +182,9 @@ const isMediaNotification = (item: NativeLiveNotification, media: NativeMediaSes
 export const visibleLive = (live: NativeLiveNotification[], media: NativeMediaSession[], hidden: string[]): NativeLiveNotification[] =>
   live.filter((item) => !hidden.includes(item.packageName) && !isMediaNotification(item, media));
 
-export const currentMedia = (media: NativeMediaSession[]): NativeMediaSession | null => media.find((session) => session.state !== 'stopped' && session.state !== 'none') ?? null;
+/** The one to show: your pick, else the first. */
+export const currentMedia = (media: NativeMediaSession[], chosen: string | null = null): NativeMediaSession | null =>
+  media.find((session) => session.key === chosen && isThere(session)) ?? media.find(isThere) ?? null;
 
 /**
  * Live notifications, minus apps hidden from the Live card - and minus a media app's own notification (Spotify
@@ -151,11 +198,17 @@ export function useVisibleLive(): NativeLiveNotification[] {
 }
 
 /**
- * The session to show: playing first, else the most recent paused one. "Hidden from Live" is the Live card's list and
+ * The session to show: the one you picked, else what's playing, else the most recent paused one. "Hidden from Live" is the Live card's list and
  * has nothing to do with this: hiding an app there never takes it off the Media card.
  */
 export function useCurrentMedia(): NativeMediaSession | null {
-  return useLiveStore((state) => currentMedia(state.media));
+  return useLiveStore((state) => currentMedia(state.media, state.chosen));
+}
+
+/** Every session there is to pick from. */
+export function useMediaSources(): NativeMediaSession[] {
+  const media = useLiveStore((state) => state.media);
+  return useMemo(() => media.filter(isThere), [media]);
 }
 
 export type MediaActionKind = 'like' | 'shuffle' | 'repeat' | 'other';

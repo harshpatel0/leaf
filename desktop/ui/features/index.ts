@@ -10,6 +10,7 @@ import { files } from './files';
 import { glance } from './glance';
 import { guard } from './guard';
 import { look } from './look';
+import { media } from './media';
 import { nearby } from './nearby';
 import { notifications } from './notifications';
 import { phoneCalls } from './phoneCalls';
@@ -21,10 +22,10 @@ import { shown } from './shown';
 import { status } from './status';
 import { transfers } from './transfers';
 
-export const FEATURES: WindowFeature[] = [shown, look, status, pins, glance, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, apps, photos, files, screen, cable, nearby, direct, assistant, transfers, guard];
+export const FEATURES: WindowFeature[] = [shown, look, status, pins, glance, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, apps, photos, files, screen, cable, nearby, direct, media, assistant, transfers, guard];
 
 /** Those in the window that comes up from the tray, which shows their panels in this order. */
-export const IN_TRAY: WindowFeature[] = [shown, look, status, direct, packedPins, ready, glance, clipboard, notifications, serviceKeys, phoneCalls, cards, guard];
+export const IN_TRAY: WindowFeature[] = [shown, look, status, direct, packedPins, ready, glance, clipboard, notifications, serviceKeys, phoneCalls, media, cards, guard];
 
 /** Those in the window with only your phone's apps. */
 export const IN_APPS: WindowFeature[] = [shown, look, direct, apps, screen, guard];

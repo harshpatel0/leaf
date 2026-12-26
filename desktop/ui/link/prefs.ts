@@ -13,6 +13,8 @@ export interface Prefs {
   direct: boolean;
   /** It's used in place of Bluetooth all the time, not just for those. */
   directAlways: boolean;
+  /** What's playing here is in the Media card, here and on your phone. */
+  media: boolean;
   /** Which of Root's cards is at the top: the last, which the phone shows first, or the first. */
   cardOrder: 'lastFirst' | 'firstFirst';
   /** Where pressing an app opens it. */
@@ -34,7 +36,7 @@ export interface Prefs {
   };
 }
 
-export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: true, nearby: true, direct: true, directAlways: false, cardOrder: 'lastFirst', opensIn: 'window', appsIcon: true, appSizes: {}, paneWidth: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), {
+export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: true, nearby: true, direct: true, directAlways: false, media: true, cardOrder: 'lastFirst', opensIn: 'window', appsIcon: true, appSizes: {}, paneWidth: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), {
   name: 'leafdesk',
   // It used to be off until you asked for it, which was kept whether you'd chosen that or not.
   version: 2,

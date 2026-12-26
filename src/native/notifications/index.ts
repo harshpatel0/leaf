@@ -131,7 +131,20 @@ export function getMediaNotifications(): Promise<NativeMediaNotification[]> {
   return NotificationsModule.getMediaNotifications();
 }
 
+type Press = (key: string, command: Exclude<MediaCommand, 'open'>, to: number | null) => boolean;
+const elsewhere = new Map<string, Press>();
+
+/** How to press the buttons of players that aren't on this phone, whose keys are `from/key`. Null: there are none any more. */
+export function sendElsewhere(from: string, press: Press | null): void {
+  if (press) elsewhere.set(from, press);
+  else elsewhere.delete(from);
+}
+
 export function mediaCommand(sessionKey: string, command: MediaCommand, argument: number | null = null): Promise<boolean> {
+  const slash = sessionKey.indexOf('/');
+  const press = elsewhere.get(sessionKey.slice(0, slash));
+  // An app on a computer can't be brought up from here.
+  if (press) return Promise.resolve(command !== 'open' && press(sessionKey.slice(slash + 1), command, argument));
   return NotificationsModule.mediaCommand(sessionKey, command, argument);
 }
 
