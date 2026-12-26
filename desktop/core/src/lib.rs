@@ -5,6 +5,7 @@ mod asks;
 mod cache;
 mod channel;
 mod desk;
+mod diary;
 mod direct;
 #[cfg(windows)]
 mod host;
@@ -20,6 +21,17 @@ pub use direct::{DirectState, Hosted, NoRadio, Radio};
 pub use nearby::{NearbyNow, NearbyState};
 pub use phones::{id_of, Identity, Phone};
 pub use transfers::{Transfer, TransferState, Went};
+
+/// Asks the system to keep a Bluetooth connection up until what this gives is dropped, where it has to be asked.
+pub(crate) fn keep_link(address: u64) -> Option<Box<dyn Send + Sync>> {
+    #[cfg(windows)]
+    return host::keep_link(address);
+    #[cfg(not(windows))]
+    {
+        let _ = address;
+        None
+    }
+}
 
 /// This computer's own WiFi.
 pub fn radio() -> std::sync::Arc<dyn Radio> {

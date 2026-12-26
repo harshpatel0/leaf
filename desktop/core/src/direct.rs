@@ -30,6 +30,11 @@ const REACH: Duration = Duration::from_secs(15);
 /// For Bluetooth to be back before it closes.
 const BACK: Duration = Duration::from_secs(25);
 const LOOK: Duration = Duration::from_millis(300);
+/// Where Leaf listens on such a network, if it can (DeskDirect.kt). So it can be called without hearing from it: joining can cost the
+/// Bluetooth connection it would have said so over.
+const PORT: u16 = 47126;
+/// Joining goes better without this computer looking for the phone over Bluetooth. After this long, that may be the only way left.
+const ALONE: Duration = Duration::from_secs(15);
 
 /// This computer's WiFi, as far as making a network for a phone goes. Everything here may block.
 pub trait Radio: Send + Sync {
@@ -39,7 +44,12 @@ pub trait Radio: Send + Sync {
     fn host(&self, name: &str, password: &str) -> io::Result<Box<dyn Hosted>>;
 }
 
-pub trait Hosted: Send + Sync {}
+pub trait Hosted: Send + Sync {
+    /// Where whoever has joined is, if that can be told.
+    fn joined(&self) -> Vec<IpAddr> {
+        Vec::new()
+    }
+}
 
 /// Where LeafDesk can't do it.
 pub struct NoRadio(pub &'static str);
@@ -75,6 +85,10 @@ type Answer = Result<SocketAddr, String>;
 struct Open {
     wish: watch::Sender<Wish>,
     answers: mpsc::UnboundedSender<Answer>,
+    /// The network's, so an answer about an earlier one isn't taken for this one's. Empty until it has been made.
+    name: String,
+    /// The phone has got through on it.
+    on: bool,
 }
 
 pub(crate) struct Direct {
@@ -85,11 +99,13 @@ pub(crate) struct Direct {
     able: Mutex<HashSet<String>>,
     /// Where each phone's debugging answers on its network, for its screen.
     adb: Mutex<HashMap<String, SocketAddr>>,
+    /// Phones that Bluetooth has lost while this opens, and since when.
+    between: Mutex<HashMap<String, Instant>>,
 }
 
 impl Direct {
     pub fn new(radio: Arc<dyn Radio>) -> Self {
-        Self { radio, open: Mutex::default(), able: Mutex::default(), adb: Mutex::default() }
+        Self { radio, open: Mutex::default(), able: Mutex::default(), adb: Mutex::default(), between: Mutex::default() }
     }
 
     /// Both ends can, and may.
@@ -104,6 +120,23 @@ impl Direct {
     /// It's about to close, so Bluetooth may take over from it.
     pub fn is_leaving(&self, phone: &str) -> bool {
         lock(&self.open).get(phone).is_some_and(|open| *open.wish.borrow() == Wish::Close)
+    }
+
+    pub fn is_opening(&self, phone: &str) -> bool {
+        lock(&self.open).get(phone).is_some_and(|open| !open.on && *open.wish.borrow() == Wish::Open)
+    }
+
+    pub fn is_between(&self, phone: &str) -> bool {
+        lock(&self.between).contains_key(phone)
+    }
+
+    pub fn begin_between(&self, phone: &str) {
+        lock(&self.between).insert(phone.into(), Instant::now());
+    }
+
+    /// Bluetooth should keep out of the way for now.
+    pub fn wants_quiet(&self, phone: &str) -> bool {
+        self.is_opening(phone) && lock(&self.between).get(phone).is_some_and(|since| since.elapsed() < ALONE)
     }
 
     pub fn places(&self) -> Vec<SocketAddr> {
@@ -123,7 +156,7 @@ impl Direct {
         } else {
             return;
         };
-        if let Some(open) = lock(&self.open).get(phone) {
+        if let Some(open) = lock(&self.open).get(phone).filter(|open| said["name"].as_str().is_none_or(|name| name == open.name)) {
             let _ = open.answers.send(answer);
         }
     }
@@ -173,14 +206,16 @@ pub(crate) fn set(shared: &Arc<Shared>, phone: &str, on: bool) {
     }
     let (wish, wished) = watch::channel(Wish::Open);
     let (answers, answered) = mpsc::unbounded_channel();
-    all.insert(phone.into(), Open { wish, answers });
+    all.insert(phone.into(), Open { wish, answers, name: String::new(), on: false });
     drop(all);
     let (shared, phone) = (shared.clone(), phone.to_string());
     tokio::spawn(async move {
+        shared.diary.note("Direct: opening");
         tell(&shared, &phone, DirectState::Opening, None);
         let why = run(&shared, &phone, wished, answered).await.err();
         lock(&shared.direct.adb).remove(&phone);
         lock(&shared.direct.open).remove(&phone);
+        shared.diary.note(format!("Direct: off{}", why.as_ref().map(|why| format!(", {why}")).unwrap_or_default()));
         tell(&shared, &phone, DirectState::Off, why);
         shared.nearby.look.notify_one();
     });
@@ -199,6 +234,10 @@ async fn run(shared: &Arc<Shared>, phone: &str, mut wish: watch::Receiver<Wish>,
     let hosted = opened.inspect_err(|_| {
         say(shared, phone, json!({ "t": "direct", "on": false }));
     })?;
+    if let Some(open) = lock(&shared.direct.open).get_mut(phone) {
+        open.on = true;
+    }
+    shared.diary.note("Direct: on");
     tell(shared, phone, DirectState::On, None);
 
     // Until it isn't needed, has gone, or a better way has taken over.
@@ -208,6 +247,7 @@ async fn run(shared: &Arc<Shared>, phone: &str, mut wish: watch::Receiver<Wish>,
             _ = sleep(LOOK) => if way(shared, phone) != Some(Way::Direct) { break },
         }
     }
+    shared.diary.note("Direct: closing");
     tell(shared, phone, DirectState::Closing, None);
     if let Some(open) = lock(&shared.direct.open).get(phone) {
         open.wish.send_replace(Wish::Close);
@@ -235,32 +275,65 @@ async fn open(shared: &Arc<Shared>, phone: &str, answers: &mut mpsc::UnboundedRe
     let (name, password) = (format!("DIRECT-{}-LeafDesk", letters(2)?), letters(24)?);
     let (radio, its_name, its_password) = (shared.direct.radio.clone(), name.clone(), password.clone());
     let hosted = tokio::task::spawn_blocking(move || radio.host(&its_name, &its_password)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    shared.diary.note("Direct: this computer’s network is up");
+    if let Some(open) = lock(&shared.direct.open).get_mut(phone) {
+        open.name.clone_from(&name);
+    }
     if !say(shared, phone, json!({ "t": "direct", "on": true, "name": name, "password": password })) {
         return Err("Your phone isn’t connected".into());
     }
-    let address = match timeout(JOIN, answers.recv()).await {
-        Ok(Some(answer)) => answer?,
-        _ => return Err("Your phone didn’t answer".into()),
-    };
-    let until = Instant::now() + REACH;
+    // What the phone says, and what this computer can see for itself.
+    let (mut told, mut seen) = (None, Vec::new());
+    let mut until = Instant::now() + JOIN;
     while Instant::now() < until {
         // What's better may have got there first.
         if way(shared, phone).is_some_and(|now| now > Way::Direct) {
             return Err("Your phone is on a better connection now".into());
         }
-        if let Ok(Ok(channel)) = timeout(Duration::from_secs(8), reach(shared, &paired, address)).await {
-            let (all, paired) = (shared.clone(), paired.clone());
-            tokio::spawn(async move { talk(channel, paired, &all).await });
-            for _ in 0..20 {
-                if way(shared, phone) == Some(Way::Direct) {
-                    return Ok(hosted);
+        while let Ok(answer) = answers.try_recv() {
+            shared.diary.note(format!("Direct: the phone says {}", if answer.is_ok() { "it has joined" } else { "it couldn’t" }));
+            told = Some(answer?);
+            until = Instant::now() + REACH;
+        }
+        for ip in hosted.joined() {
+            let place = SocketAddr::new(ip, PORT);
+            if is_at_home(&place) && !seen.contains(&place) {
+                shared.diary.note("Direct: something has joined");
+                seen.push(place);
+            }
+        }
+        for &address in told.iter().chain(&seen) {
+            let within = Duration::from_secs(if told == Some(address) { 8 } else { 3 });
+            match timeout(within, reach(shared, &paired, address)).await {
+                Ok(Ok(channel)) => {
+                    let (all, paired) = (shared.clone(), paired.clone());
+                    tokio::spawn(async move { talk(channel, paired, &all).await });
+                    for _ in 0..20 {
+                        if way(shared, phone) == Some(Way::Direct) {
+                            return Ok(hosted);
+                        }
+                        sleep(Duration::from_millis(50)).await;
+                    }
                 }
-                sleep(Duration::from_millis(50)).await;
+                Ok(Err(e)) => shared.diary.note(format!("Direct: calling the phone, {e}")),
+                Err(_) => shared.diary.note("Direct: calling the phone, no answer"),
             }
         }
         sleep(LOOK).await;
     }
-    Err(in_words("reach"))
+    Err(if told.is_some() || !seen.is_empty() { in_words("reach") } else { "Your phone didn’t answer".into() })
+}
+
+/// While Bluetooth is lost and the network is still opening. The phone only counts as gone if neither comes of it.
+pub(crate) async fn wait_between(shared: &Shared, phone: &str) {
+    shared.diary.note("Bluetooth went while WiFi Direct was opening");
+    while way(shared, phone).is_none() && shared.direct.is_opening(phone) {
+        sleep(LOOK).await;
+    }
+    lock(&shared.direct.between).remove(phone);
+    if way(shared, phone).is_none() {
+        let _ = shared.events.send(DeskEvent::Disconnected { phone: phone.into() });
+    }
 }
 
 async fn reach(shared: &Shared, phone: &Phone, address: SocketAddr) -> io::Result<Channel> {
@@ -312,11 +385,16 @@ mod tests {
     fn only_goes_to_an_address_nearby() {
         let direct = Direct::new(Arc::new(NoRadio("Not here")));
         let (answers, mut answered) = mpsc::unbounded_channel();
-        lock(&direct.open).insert("a".into(), Open { wish: watch::channel(Wish::Open).0, answers });
+        lock(&direct.open).insert("a".into(), Open { wish: watch::channel(Wish::Open).0, answers, name: "DIRECT-ab-LeafDesk".into(), on: false });
         for (address, good) in [("192.168.137.20:40123", true), ("169.254.3.4:40123", true), ("8.8.8.8:80", false), ("nowhere", false)] {
             direct.heard("a", &json!({ "t": "direct", "address": address }));
             assert_eq!(answered.try_recv().unwrap().is_ok(), good, "{address}");
         }
+        // Late, about one before this.
+        direct.heard("a", &json!({ "t": "direct", "why": "reach", "name": "DIRECT-cd-LeafDesk" }));
+        assert!(answered.try_recv().is_err());
+        direct.heard("a", &json!({ "t": "direct", "why": "reach", "name": "DIRECT-ab-LeafDesk" }));
+        assert!(answered.try_recv().unwrap().is_err());
     }
 
     #[test]
@@ -334,9 +412,13 @@ mod tests {
 
     /// Counts the networks that are open.
     #[derive(Default)]
-    struct Pretend(Arc<AtomicU32>);
-    struct Net(Arc<AtomicU32>);
-    impl Hosted for Net {}
+    struct Pretend(Arc<AtomicU32>, Vec<IpAddr>);
+    struct Net(Arc<AtomicU32>, Vec<IpAddr>);
+    impl Hosted for Net {
+        fn joined(&self) -> Vec<IpAddr> {
+            self.1.clone()
+        }
+    }
     impl Drop for Net {
         fn drop(&mut self) {
             self.0.fetch_sub(1, Ordering::SeqCst);
@@ -349,7 +431,7 @@ mod tests {
         fn host(&self, name: &str, password: &str) -> io::Result<Box<dyn Hosted>> {
             assert!(name.starts_with("DIRECT-") && name.len() <= 32 && password.len() == 24);
             self.0.fetch_add(1, Ordering::SeqCst);
-            Ok(Box::new(Net(self.0.clone())))
+            Ok(Box::new(Net(self.0.clone(), self.1.clone())))
         }
     }
 
@@ -382,9 +464,14 @@ mod tests {
     }
 
     fn set_up() -> Set {
+        set_up_with(Vec::new())
+    }
+
+    /// `joined`: where this computer sees the phone on its network.
+    fn set_up_with(joined: Vec<IpAddr>) -> Set {
         let folder = tempfile::tempdir().unwrap();
         let nets = Arc::<AtomicU32>::default();
-        let (desk, events) = Desk::start(Identity::create().unwrap(), folder.path(), "PC".into(), Arc::new(Pretend(nets.clone()))).unwrap();
+        let (desk, events) = Desk::start(Identity::create().unwrap(), folder.path(), "PC".into(), Arc::new(Pretend(nets.clone(), joined))).unwrap();
         let keys = new_keypair().unwrap();
         let phone = Phone { id: id_of(&keys.public), name: "Phone".into(), key: keys.public };
         lock(&desk.shared.phones).put(phone.clone()).unwrap();
@@ -470,5 +557,54 @@ mod tests {
         told(&mut bluetooth, false).await;
         assert_eq!(until(&mut events, DirectState::Off).await, None);
         assert_eq!(nets.load(Ordering::SeqCst), 0);
+    }
+
+    /// Joining cost the Bluetooth connection, before the phone could say where it is. It isn't gone, and it's found all the same.
+    #[tokio::test]
+    async fn does_without_bluetooth_once_it_is_opening() {
+        let Set { desk, mut events, nets, phone, key, _folder } = set_up_with(vec![Ipv4Addr::LOCALHOST.into()]);
+        let mut bluetooth = by_bluetooth(&desk, &phone, &key).await;
+        while desk.phones()[0].way.is_none() {
+            sleep(Duration::from_millis(10)).await;
+        }
+        desk.use_direct(&phone.id, true);
+        told(&mut bluetooth, true).await;
+        drop(bluetooth);
+        while !desk.shared.direct.is_between(&phone.id) {
+            sleep(Duration::from_millis(10)).await;
+        }
+        assert!(desk.phones()[0].connected && desk.shared.direct.wants_quiet(&phone.id));
+        let server = tokio::net::TcpListener::bind(("127.0.0.1", PORT)).await.unwrap();
+        let socket = tokio_tungstenite::accept_async(server.accept().await.unwrap().0).await.unwrap();
+        let _direct = Channel::answer(Wire::Socket(Box::new(socket), Way::Direct), &key).await.unwrap();
+        until(&mut events, DirectState::On).await;
+        assert_eq!(desk.phones()[0].way, Some(Way::Direct));
+        assert_eq!(nets.load(Ordering::SeqCst), 1);
+        while desk.shared.direct.is_between(&phone.id) {
+            sleep(Duration::from_millis(10)).await;
+        }
+        assert!(events.try_recv().is_err(), "nothing was said of it going");
+    }
+
+    /// Neither came of it: then it's gone, and that's said once.
+    #[tokio::test]
+    async fn is_gone_when_neither_comes_of_it() {
+        let Set { desk, mut events, nets, phone, key, _folder } = set_up();
+        let mut bluetooth = by_bluetooth(&desk, &phone, &key).await;
+        while desk.phones()[0].way.is_none() {
+            sleep(Duration::from_millis(10)).await;
+        }
+        desk.use_direct(&phone.id, true);
+        told(&mut bluetooth, true).await;
+        drop(bluetooth);
+        while !desk.shared.direct.is_between(&phone.id) {
+            sleep(Duration::from_millis(10)).await;
+        }
+        desk.use_direct(&phone.id, false);
+        let mut gone = 0;
+        while let Ok(Some(event)) = timeout(Duration::from_secs(2), events.recv()).await {
+            gone += i32::from(matches!(event, DeskEvent::Disconnected { .. }));
+        }
+        assert_eq!((gone, desk.phones()[0].connected, nets.load(Ordering::SeqCst)), (1, false, 0));
     }
 }

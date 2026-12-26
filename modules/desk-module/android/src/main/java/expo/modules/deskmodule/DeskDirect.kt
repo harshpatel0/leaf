@@ -27,6 +27,12 @@ private const val JOIN_MS = 38_000L
 /** With nobody calling for this long, it closes: LeafDesk may have been shut, or carried off. */
 private const val ALONE_S = 30L
 private const val LOOK_MS = 500L
+
+/** LeafDesk tries this one by itself (direct.rs), as Bluetooth may be gone by the time the phone could say. */
+private const val PORT = 47126
+
+/** An answer that may not have arrived is given again when the computer's back within this. */
+private const val AGAIN_S = 60L
 private val NAME = Regex("DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9-]{0,23}")
 private val PASSWORD = Regex("[A-Za-z0-9]{8,63}")
 
@@ -42,6 +48,10 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   private var channel: WifiP2pManager.Channel? = null
   private var server: DeskServer? = null
   private var alone = 0L
+
+  /** What was last said to a computer about all this, and when. */
+  private val said = LinkedHashMap<String, JSONObject>()
+  private var saidAt = 0L
 
   /** `opening`, `on`, or null while it's closed. */
   @Volatile
@@ -70,9 +80,19 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   }
 
   /** `say` goes to the computer that asked, whichever way it's connected by then. */
-  fun open(name: String, password: String, say: (JSONObject) -> Unit) {
+  fun open(name: String, password: String, tell: (JSONObject) -> Unit) {
     val mine = ++attempt
+    // Its name goes with every answer, so a late one isn't taken for another's.
+    val say = { answer: JSONObject ->
+      answer.put("name", name)
+      synchronized(said) {
+        said[answer.optString("t")] = answer
+        saidAt = System.nanoTime()
+      }
+      tell(answer)
+    }
     run {
+      synchronized(said) { said.clear() }
       val why = problem() ?: if (NAME.matches(name) && PASSWORD.matches(password)) null else "failed"
       if (why != null) return@run say(answer().put("why", why))
       shut()
@@ -90,7 +110,16 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     }
   }
 
+  /** A computer is connected again, and may have missed what was said. */
+  fun again(tell: (JSONObject) -> Unit) {
+    val all = synchronized(said) {
+      if (state == "on" || System.nanoTime() - saidAt < AGAIN_S * 1_000_000_000) said.values.toList() else emptyList()
+    }
+    all.forEach(tell)
+  }
+
   fun close() {
+    synchronized(said) { said.clear() }
     attempt++
     run(::shut)
   }
@@ -159,12 +188,8 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       here = groupOf(manager, line)?.takeIf { it.networkName == name }?.`interface`?.let(::addressOn)
     }
 
-    val listening = CompletableFuture<Int>()
-    val made = DeskServer(InetSocketAddress(here, 0), callers, DeskWay.DIRECT, { listening.complete(it) }, { listening.complete(0); close() })
-    made.isDaemon = true
-    server = made
-    made.start()
-    val port = listening.get(5, TimeUnit.SECONDS)
+    // Any will do if that one's taken.
+    val port = listen(mine, here, PORT).takeIf { it != 0 } ?: listen(mine, here, 0)
     if (port == 0 || mine != attempt) return "failed"
     become("on")
     alone = System.nanoTime()
@@ -172,6 +197,18 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     watch(mine)
     sayDebugging(mine, here, say)
     return null
+  }
+
+  /** Gives where it listens, or 0. */
+  private fun listen(mine: Int, here: Inet4Address, port: Int): Int {
+    val listening = CompletableFuture<Int>()
+    // Failing later on, it's over. Failing now, another port may do.
+    val failed = { if (!listening.complete(0) && listening.get() != 0 && mine == attempt) close() }
+    val made = DeskServer(InetSocketAddress(here, port), callers, DeskWay.DIRECT, { listening.complete(it) }, failed)
+    made.isDaemon = true
+    server = made
+    made.start()
+    return listening.get(5, TimeUnit.SECONDS)
   }
 
   private fun groupOf(manager: WifiP2pManager, line: WifiP2pManager.Channel): WifiP2pGroup? {

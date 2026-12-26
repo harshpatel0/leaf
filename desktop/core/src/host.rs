@@ -5,6 +5,7 @@
 
 use std::{
     io,
+    net::IpAddr,
     sync::{mpsc, Arc, Mutex},
     thread,
     time::Duration,
@@ -12,6 +13,7 @@ use std::{
 
 use windows::{
     core::{HSTRING, Ref},
+    Devices::Bluetooth::{BluetoothLEDevice, GenericAttributeProfile::GattSession},
     Devices::WiFiDirect::{
         WiFiDirectAdvertisementPublisher, WiFiDirectAdvertisementPublisherStatus as Status, WiFiDirectAdvertisementPublisherStatusChangedEventArgs, WiFiDirectConnectionListener,
         WiFiDirectConnectionRequestedEventArgs, WiFiDirectDevice, WiFiDirectError,
@@ -57,6 +59,26 @@ impl Radio for Windows {
     }
 }
 
+/// Asks Windows to keep a Bluetooth connection up for as long as what this gives is held. Otherwise it may let go of one whenever
+/// nothing's being asked over it. Blocks.
+pub(crate) fn keep_link(address: u64) -> Option<Box<dyn Send + Sync>> {
+    struct Kept(GattSession, BluetoothLEDevice);
+    impl Drop for Kept {
+        fn drop(&mut self) {
+            let _ = self.0.SetMaintainConnection(false);
+            let _ = self.0.Close();
+            let _ = self.1.Close();
+        }
+    }
+    let keep = || -> windows::core::Result<Kept> {
+        let device = BluetoothLEDevice::FromBluetoothAddressAsync(address)?.join()?;
+        let kept = Kept(GattSession::FromDeviceIdAsync(&device.BluetoothDeviceId()?)?.join()?, device);
+        kept.0.SetMaintainConnection(true)?;
+        Ok(kept)
+    };
+    keep().ok().map(|kept| Box::new(kept) as _)
+}
+
 struct On {
     publisher: WiFiDirectAdvertisementPublisher,
     /// Kept so that it goes on hearing.
@@ -65,7 +87,14 @@ struct On {
     phones: Arc<Mutex<Vec<WiFiDirectDevice>>>,
 }
 
-impl Hosted for On {}
+impl Hosted for On {
+    fn joined(&self) -> Vec<IpAddr> {
+        let places = |phone: &WiFiDirectDevice| -> windows::core::Result<Vec<IpAddr>> {
+            Ok(phone.GetConnectionEndpointPairs()?.into_iter().filter_map(|pair| pair.RemoteHostName().ok()?.ToString().ok()?.to_string().parse().ok()).collect())
+        };
+        lock(&self.phones).iter().filter_map(|phone| places(phone).ok()).flatten().filter(IpAddr::is_ipv4).collect()
+    }
+}
 
 impl On {
     fn start(name: &str, password: &str) -> io::Result<Self> {

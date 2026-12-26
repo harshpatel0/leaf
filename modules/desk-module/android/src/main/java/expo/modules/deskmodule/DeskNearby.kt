@@ -42,6 +42,9 @@ private val WANTS: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"
 private const val SMALLEST_MTU = 23
 private const val LONGEST_VALUE = 512
 
+/** For a device that has connected to turn out to be a computer. Reading what's on offer can take one most of a minute. */
+private const val PROVE_WITHIN_S = 90L
+
 /** Waiting to go out to one computer. More than this and it isn't keeping up. */
 private const val MOST_WAITING = 4 * 1024 * 1024
 
@@ -155,6 +158,7 @@ class DeskNearby(private val context: Context, private val callers: DeskCallers,
 
     // Also called for things that have nothing to do with this, such as a watch, so a caller only counts once it wants to be told things.
     override fun onConnectionStateChange(device: BluetoothDevice, status: Int, state: Int) {
+      if (state == BluetoothProfile.STATE_CONNECTED) hold(device)
       if (state == BluetoothProfile.STATE_DISCONNECTED) {
         sizes.remove(device.address)
         later { wires.remove(device.address)?.let(callers::closed) }
@@ -203,6 +207,25 @@ class DeskNearby(private val context: Context, private val callers: DeskCallers,
       later { wires[device.address]?.sent(status == BluetoothGatt.GATT_SUCCESS) }
     }
   }
+
+  /**
+   * Says Leaf wants this connection. Android may drop one that no app has asked for, and a computer that called hasn't been asked for.
+   * Computers are never paired with in Android's own settings, so a watch or a headset is left alone.
+   */
+  private fun hold(device: BluetoothDevice) = later {
+    try {
+      if (device.bondState != BluetoothDevice.BOND_NONE) return@later
+      server?.connect(device, false)
+      val since = System.nanoTime().also { holds[device.address] = it }
+      // It was something else after all. This only lets go of it here.
+      worker.schedule({ if (holds.remove(device.address, since) && !wires.containsKey(device.address)) server?.cancelConnection(device) }, PROVE_WITHIN_S, TimeUnit.SECONDS)
+    } catch (_: Exception) {
+      // Bluetooth went off.
+    }
+  }
+
+  /** Since when each has been held. */
+  private val holds = ConcurrentHashMap<String, Long>()
 
   /** What each device can take at once, which may be agreed before it counts as a caller. */
   private val sizes = ConcurrentHashMap<String, Int>()

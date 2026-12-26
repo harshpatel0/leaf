@@ -16,6 +16,7 @@ use tokio::{net::TcpStream, sync::{mpsc, Notify}, time::timeout};
 use crate::{
     asks::Asks,
     channel::{bad, Channel, Heard, Mode, Way, Wire},
+    diary::Diary,
     direct::{self, Direct, DirectState, Radio},
     nearby::{self, Nearby, NearbyNow},
     phones::{id_of, Identity, Phone, Phones},
@@ -122,6 +123,7 @@ pub(crate) struct Shared {
     look: Notify,
     pub nearby: Nearby,
     pub direct: Direct,
+    pub diary: Diary,
     pub events: mpsc::UnboundedSender<DeskEvent>,
 }
 
@@ -183,6 +185,7 @@ impl Desk {
             look: Notify::new(),
             nearby: Nearby::default(),
             direct: Direct::new(radio),
+            diary: Diary::default(),
             events,
         });
         tokio::spawn(browse(shared.clone()));
@@ -195,7 +198,8 @@ impl Desk {
         let phones = lock(&self.shared.phones).list.clone();
         let links = lock(&self.shared.links);
         phones.into_iter().map(|p| {
-            let way = links.get(&p.id).map(|link| link.way);
+            // Bluetooth went while its own network opens: not worth a word unless that doesn't work out either.
+            let way = links.get(&p.id).map(|link| link.way).or_else(|| self.shared.direct.is_between(&p.id).then_some(Way::Bluetooth));
             PhoneState { connected: way.is_some(), fast: way.is_some_and(Way::is_fast), way, direct: self.shared.direct.is_able(&p.id), nearby: self.shared.nearby.problem(&p.id), id: p.id, name: p.name }
         }).collect()
     }
@@ -249,6 +253,11 @@ impl Desk {
     /// Opens a network for just the two of them, for photos, files and its screen, or closes it. How that goes comes as events.
     pub fn use_direct(&self, phone: &str, on: bool) {
         direct::set(&self.shared, phone, on);
+    }
+
+    /// What happened to the connections lately, for finding out what went wrong.
+    pub fn diary(&self) -> String {
+        self.shared.diary.text()
     }
 
     /// Files are on their way to or from it.
@@ -498,22 +507,27 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
         links.insert(phone.id.clone(), Link { number, way, asked: Instant::now(), send });
         let _ = shared.events.send(DeskEvent::Connected { phone: phone.id.clone(), name: phone.name.clone() });
     }
+    shared.diary.note(format!("{way:?}: connected"));
+    let began = Instant::now();
 
     let silence = if way.is_fast() { SILENCE } else { SLOW_SILENCE };
     let mut ping = tokio::time::interval(PING_EVERY);
     let mut heard = Instant::now();
-    loop {
+    let why = loop {
         tokio::select! {
             message = outgoing.recv() => match message {
-                Some(Out::Message(message)) => if !matches!(timeout(SLOW_SILENCE, channel.send(&message)).await, Ok(Ok(()))) { break },
-                Some(Out::Piece(id, bytes)) => if !matches!(timeout(SLOW_SILENCE, channel.send_piece(id, &bytes)).await, Ok(Ok(()))) { break },
-                None => break,
+                Some(Out::Message(message)) => if !matches!(timeout(SLOW_SILENCE, channel.send(&message)).await, Ok(Ok(()))) { break "a message didn’t go out" },
+                Some(Out::Piece(id, bytes)) => if !matches!(timeout(SLOW_SILENCE, channel.send_piece(id, &bytes)).await, Ok(Ok(()))) { break "part of a file didn’t go out" },
+                None => break "let go of here",
             },
             _ = ping.tick() => {
-                if heard.elapsed() > silence || !matches!(timeout(silence, channel.send(&json!({ "t": "ping" }))).await, Ok(Ok(()))) { break }
+                if heard.elapsed() > silence {
+                    break "the phone went quiet";
+                }
+                if !matches!(timeout(silence, channel.send(&json!({ "t": "ping" }))).await, Ok(Ok(()))) { break "a ping didn’t go out" }
             }
             message = channel.receive() => {
-                let Ok(message) = message else { break };
+                let Ok(message) = message else { break "it ended at the phone’s end, or the line went" };
                 heard = Instant::now();
                 if matches!(&message, Heard::Message(message) if message["t"] == "reply") {
                     if let Some(link) = lock(&shared.links).get_mut(&phone.id) {
@@ -547,7 +561,7 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                     Some("unpair") => {
                         let _ = lock(&shared.phones).remove(&phone.id);
                         let _ = shared.events.send(DeskEvent::Unpaired { phone: phone.id.clone() });
-                        break;
+                        break "unpaired";
                     }
                     // Where to find it on the network.
                     Some("wifi") => {
@@ -562,16 +576,22 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                 }
             }
         }
-    }
+    };
+    shared.diary.note(format!("{way:?}: ended after {} s, {why}", began.elapsed().as_secs()));
     channel.close().await;
     // Moving to a better way, the phone ends this one a moment before the other is ready: that isn't it being gone.
     tokio::time::sleep(MOVING).await;
+    let between = way == Way::Bluetooth && shared.direct.is_opening(&phone.id);
     let replaced = {
         let mut links = lock(&shared.links);
         let replaced = links.get(&phone.id).is_some_and(|now| now.number != number);
         // Gone already if it was unpaired here.
         if !replaced && links.remove(&phone.id).is_some() {
+            if between {
+                shared.direct.begin_between(&phone.id);
+            } else {
             let _ = shared.events.send(DeskEvent::Disconnected { phone: phone.id.clone() });
+            }
         }
         replaced
     };
@@ -583,6 +603,9 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
     lock(&shared.tried).retain(|(_, id), _| *id != phone.id);
     shared.look.notify_one();
     shared.nearby.look.notify_one();
+    if between && !replaced {
+        direct::wait_between(shared, &phone.id).await;
+    }
 }
 
 /// On a network of your own. A phone has no business sending this computer anywhere else.

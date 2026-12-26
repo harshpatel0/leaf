@@ -297,6 +297,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   use_cable: ({ on }) => void (done.cable = on),
   use_nearby: ({ on }) => void (nearby.on = on),
   nearby_state: () => (nearby.on ? nearby.now : { state: 'off', why: null }),
+  copy_diary: () => {},
   need_direct: ({ what, on }) => {
     if (on) direct.needs.add(what);
     else direct.needs.delete(what);

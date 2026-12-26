@@ -8,6 +8,8 @@ import { usePrefs } from './prefs';
 interface Direct {
   /** With the phone that's shown. */
   state: DirectState;
+  /** The last try didn't work. */
+  failed: boolean;
   /** Why this computer can't. Undefined until it has been looked into, null when it can. */
   unable: string | null | undefined;
   /** You've been here lately, or something's playing. Nobody looking is no reason to use the phone's battery. */
@@ -16,7 +18,7 @@ interface Direct {
   kept: boolean;
 }
 
-export const useDirect = create<Direct>()(() => ({ state: 'off', unable: undefined, active: true, kept: false }));
+export const useDirect = create<Direct>()(() => ({ state: 'off', failed: false, unable: undefined, active: true, kept: false }));
 
 /** Both can. Whether it's to be used by itself is `prefs.direct`. */
 export const canDirect = (link = useLink.getState(), { unable }: Pick<Direct, 'unable'> = useDirect.getState()): boolean => unable === null && link.phones.some((p) => p.id === link.phone && p.direct);
@@ -36,6 +38,12 @@ export function need(what: string): () => void {
   const say = (on: boolean) => void host.call('need_direct', { phone, what, on }).catch(() => {});
   say(true);
   return () => say(false);
+}
+
+/** You've asked for it, on a page that's open. After a try that didn't work, the Rust side doesn't take the page's word for that. */
+export function askFor(what: string): void {
+  need('this')();
+  need(what);
 }
 
 /** For as long as this is on screen, and `on`. */

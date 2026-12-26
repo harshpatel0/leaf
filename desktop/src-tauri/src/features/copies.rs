@@ -198,6 +198,11 @@ impl Copies {
         shared.clipboard.set_text(text)
     }
 
+    /// Something of LeafDesk's own, that you asked for here.
+    pub fn put_own(&self, text: String) -> Outcome<()> {
+        self.lock().clipboard.set_text(text)
+    }
+
     /// Files on this computer's clipboard, if that's what's there.
     pub fn files(&self) -> Vec<PathBuf> {
         let found = self.lock().clipboard.get_files().unwrap_or_default();

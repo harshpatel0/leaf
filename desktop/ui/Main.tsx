@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { DemoBackdrop } from '@/showcase/look';
 
 import { FEATURES } from './features';
-import { NearbyStatus } from './features/nearby/NearbyStatus';
+import { NearbyCard } from './features/nearby/NearbyCard';
 import { LeaveKeychain } from './KeyStorage';
 import { isShut, useGuard } from './link/guard';
 import { begin, connected, fast, useLink } from './link/link';
@@ -91,7 +91,7 @@ function Middle({ children }: { children: React.ReactNode }) {
 function Home({ here, keptAt }: { here: boolean; keptAt: number | null }) {
   const { width } = useWindowDimensions();
   const panels = usePanels(FEATURES);
-  const away = <><Newcomer />{here ? null : <Away keptAt={keptAt} />}</>;
+  const away = <><Newcomer />{here ? null : <><NearbyCard /><Away keptAt={keptAt} /></>}</>;
   if (width < NARROW) {
     // Photos and files are a press away.
     return <Column style={styles.fill}>{away}{panels('top', 'left', 'middle')}</Column>;
@@ -133,7 +133,6 @@ function Away({ keptAt }: { keptAt: number | null }) {
     <Plate style={styles.away}>
       <Title>Not connected</Title>
       <Faint>{`This connects by itself when your phone is plugged in or nearby with Bluetooth on. If it doesn’t, open Leaf’s settings, LeafDesk, and tap Connect over WiFi now. Still nothing? Type the address it shows.${from ? ` These cards are from ${from}.` : ''}`}</Faint>
-      <NearbyStatus />
       <AddressRow />
     </Plate>
   );

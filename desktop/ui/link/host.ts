@@ -232,6 +232,8 @@ export interface Commands {
   /** Whether to listen for phones over Bluetooth. Off also ends a connection that's over it. */
   use_nearby: (args: { on: boolean }) => void;
   nearby_state: () => NearbyNow;
+  /** Puts what happened to the connections lately on this computer's clipboard. */
+  copy_diary: () => void;
   /** WiFi Direct with a phone that's on Bluetooth: `what` in this window needs it, or no longer does. It opens for the first and closes a little after the last, and says so as `direct` events. `always` and `session`: you want it in place of Bluetooth. */
   need_direct: (args: { phone: string; what: string; on: boolean }) => void;
   /** Now, whatever still needs it. */

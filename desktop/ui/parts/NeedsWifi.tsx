@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 
-import { need, useCanDirect, useDirect, useNeed } from '../link/direct';
+import { askFor, useCanDirect, useDirect, useNeed } from '../link/direct';
 import { send } from '../link/link';
 import { usePrefs } from '../link/prefs';
 
@@ -15,13 +15,13 @@ import { Faint, Title } from './Words';
 export function NeedsWifi({ what }: { what: string }) {
   const colors = useColors();
   const [asked, setAsked] = useState(false);
-  const { state } = useDirect();
+  const { state, failed } = useDirect();
   const can = useCanDirect();
   const direct = usePrefs((prefs) => prefs.direct);
   /** So the page has something to say for the moment before it begins to open. */
   const [began, setBegan] = useState(false);
   if (state !== 'off' && !began) setBegan(true);
-  const opening = can && direct && (state === 'opening' || state === 'on' || !began);
+  const opening = can && direct && (state === 'opening' || state === 'on' || (!began && !failed));
   return (
     <View style={styles.middle}>
       <Plate style={styles.card}>
@@ -42,7 +42,7 @@ export function NeedsWifi({ what }: { what: string }) {
                 : `Join the same WiFi as this computer on your phone, or plug it in.${can ? ' Or open WiFi Direct, which needs neither.' : ''}`}
             </Faint>
             <View style={styles.row}>
-              {can ? <Button label="Open WiFi Direct" main onPress={() => void need('page')} /> : null}
+              {can ? <Button label="Open WiFi Direct" main onPress={() => askFor('page')} /> : null}
               {asked ? null : <Button label="Try WiFi now" main={!can} onPress={() => void send({ t: 'wifi' }).then(setAsked)} />}
             </View>
           </>

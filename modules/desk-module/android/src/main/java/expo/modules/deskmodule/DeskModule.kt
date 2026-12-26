@@ -402,6 +402,7 @@ class DeskModule : Module() {
       }
       sayNearby(computer)
       sayDirect(computer)
+      if (way == DeskWay.BLUETOOTH) direct.again { callers.send(computer, it.toString()) }
       sayWhere(computer)
       tell()
       later(::lookForWifi)

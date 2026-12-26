@@ -10,7 +10,7 @@ use std::{
 };
 
 use btleplug::{
-    api::{Central, CentralEvent, CentralState, Characteristic, Manager as _, Peripheral as _, ScanFilter, WriteType},
+    api::{Central, CentralEvent, CentralState, Characteristic, ConnectionParameterPreset, Manager as _, Peripheral as _, ScanFilter, WriteType},
     platform::{Adapter, Manager, Peripheral, PeripheralId},
 };
 use futures_util::StreamExt;
@@ -24,6 +24,7 @@ use uuid::{uuid, Uuid};
 use crate::{
     channel::{bad, Channel, Way, Wire},
     desk::{lock, talk, DeskEvent, Shared},
+    diary::Diary,
     phones::Phone,
     stream::Pieces,
 };
@@ -39,8 +40,10 @@ const TAGS_BACK: u64 = 24 * 4;
 /// For clocks that don't agree.
 const TAGS_AHEAD: u64 = 4;
 
-/// For one step on the way to a phone, or one piece to go out.
+/// For one step on the way to a phone.
 const STEP: Duration = Duration::from_secs(15);
+/// For one piece to go out. The same radio may be busy with WiFi for a while.
+const OUT: Duration = Duration::from_secs(30);
 /// For reading what the phone offers over Bluetooth: Windows asks about all of it, not only Leaf's, a piece at a time.
 const READ: Duration = Duration::from_secs(40);
 /// The first try often fails on Windows, for no reason that lasts.
@@ -158,7 +161,7 @@ fn wanted(shared: &Shared) -> Vec<Phone> {
     let phones = lock(&shared.phones);
     let links = lock(&shared.links);
     // One on a network of its own that's about to close is wanted back.
-    phones.list.iter().filter(|p| links.get(&p.id).is_none_or(|link| link.way == Way::Direct && shared.direct.is_leaving(&p.id))).cloned().collect()
+    phones.list.iter().filter(|p| !shared.direct.wants_quiet(&p.id)).filter(|p| links.get(&p.id).is_none_or(|link| link.way == Way::Direct && shared.direct.is_leaving(&p.id))).cloned().collect()
 }
 
 /// For as long as LeafDesk runs. No Bluetooth, or none that works, only means there's never anyone there.
@@ -173,6 +176,7 @@ pub(crate) async fn listen(shared: Arc<Shared>) {
         match find(&shared, &mut tried).await {
             Ok(Some((adapter, id, phone))) => {
                 shared.nearby.is(NearbyState::Reaching);
+                shared.diary.note("Bluetooth: heard the phone, connecting");
                 let reached = reach(&adapter, &id, &shared, &phone).await;
                 // From when it ended, as trying can take longer than that.
                 tried.insert(phone.id.clone(), Instant::now());
@@ -186,7 +190,10 @@ pub(crate) async fn listen(shared: Arc<Shared>) {
                     }
                     // It got through a better way meanwhile.
                     Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-                    Err(e) => shared.nearby.went(Some(e.to_string())),
+                    Err(e) => {
+                        shared.diary.note(format!("Bluetooth: {e}"));
+                        shared.nearby.went(Some(e.to_string()));
+                    }
                 }
             }
             Ok(None) => {}
@@ -250,19 +257,34 @@ async fn step<T>(what: &str, within: Duration, work: impl Future<Output = btlepl
     }
 }
 
+/// Connects, and finds out what the phone offers.
+async fn look_over(device: &Peripheral, hold: &mut Hold) -> io::Result<()> {
+    step("Connecting", STEP, device.connect()).await?;
+    if hold.kept.is_none() {
+        let address = device.address().into();
+        hold.kept = tokio::task::spawn_blocking(move || crate::keep_link(address)).await.ok().flatten();
+    }
+    // Quicker while there's a lot to read. Not every system or phone does this, and it works without.
+    let _ = timeout(STEP, device.request_connection_parameters(ConnectionParameterPreset::ThroughputOptimized)).await;
+    let read = step("Reading what it offers", READ, device.discover_services()).await;
+    let _ = timeout(STEP, device.request_connection_parameters(ConnectionParameterPreset::Balanced)).await;
+    read
+}
+
 async fn reach(adapter: &Adapter, id: &PeripheralId, shared: &Shared, phone: &Phone) -> io::Result<Channel> {
     let device = adapter.peripheral(id).await.map_err(bad)?;
-    let hold = Hold(device.clone());
+    let mut hold = Hold { device: device.clone(), kept: None };
     let mut tries = 0;
-    while let Err(e) = step("Connecting", STEP, device.connect()).await {
+    // It can be lost again while reading, more so with the phone asleep.
+    while let Err(e) = look_over(&device, &mut hold).await {
         tries += 1;
+        shared.diary.note(format!("Bluetooth: try {tries}, {e}"));
         if tries == TRIES {
             return Err(e);
         }
         shared.still_better(&phone.id, Way::Bluetooth)?;
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    step("Reading what it offers", READ, device.discover_services()).await?;
     let lines = device.characteristics();
     let line = |which: Uuid| lines.iter().find(|c| c.service_uuid == SERVICE && c.uuid == which).cloned().ok_or_else(|| bad("Reading what it offers: Leaf isn’t there"));
     let (to_phone, to_computer) = (line(TO_PHONE)?, line(TO_COMPUTER)?);
@@ -274,7 +296,8 @@ async fn reach(adapter: &Adapter, id: &PeripheralId, shared: &Shared, phone: &Ph
     step("Asking to be told things", STEP, device.subscribe(&to_computer)).await?;
     // Three bytes of each are Bluetooth's, and no value is longer than 512.
     let most = usize::from(device.mtu().max(23) - 3).min(512);
-    tokio::spawn(speak(hold, to_phone, sending));
+    tokio::spawn(speak(hold, to_phone, sending, shared.diary.clone()));
+    let diary = shared.diary.clone();
     let id = id.clone();
     let adapter = adapter.clone();
     tokio::spawn(async move {
@@ -282,22 +305,23 @@ async fn reach(adapter: &Adapter, id: &PeripheralId, shared: &Shared, phone: &Ph
         let _adapter = adapter;
         let mut notified = notified.fuse();
         let mut events = events.fuse();
-        loop {
+        let why = loop {
             tokio::select! {
                 piece = notified.next() => match piece {
-                    Some(piece) if piece.uuid == TO_COMPUTER => if hearing.try_send(piece.value).is_err() { break },
+                    Some(piece) if piece.uuid == TO_COMPUTER => if hearing.try_send(piece.value).is_err() { break "too much came at once" },
                     Some(_) => {}
-                    None => break,
+                    None => break "nothing more will come",
                 },
                 event = events.next() => match event {
-                    Some(CentralEvent::DeviceDisconnected(gone)) if gone == id => break,
-                    None => break,
+                    Some(CentralEvent::DeviceDisconnected(gone)) if gone == id => break "the system says the phone went",
+                    None => break "the system stopped saying",
                     _ => {}
                 },
                 // Nobody's listening any more.
-                _ = hearing.closed() => break,
+                _ = hearing.closed() => break "let go of here",
             }
-        }
+        };
+        diary.note(format!("Bluetooth: {why}"));
     });
     shared.still_better(&phone.id, Way::Bluetooth)?;
     let session = Channel::session(Wire::Pieces(Pieces::new(out, heard, most)), &shared.identity.private, &phone.key);
@@ -309,20 +333,27 @@ async fn reach(adapter: &Adapter, id: &PeripheralId, shared: &Shared, phone: &Ph
 }
 
 /// Sends what there is to send, then hangs up. Each piece is waited for, so none can be lost on the way.
-async fn speak(hold: Hold, line: Characteristic, mut sending: mpsc::Receiver<Vec<u8>>) {
+async fn speak(hold: Hold, line: Characteristic, mut sending: mpsc::Receiver<Vec<u8>>, diary: Diary) {
     while let Some(piece) = sending.recv().await {
-        if !matches!(timeout(STEP, hold.0.write(&line, &piece, WriteType::WithResponse)).await, Ok(Ok(()))) {
-            break;
+        match timeout(OUT, hold.device.write(&line, &piece, WriteType::WithResponse)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => return diary.note(format!("Bluetooth: sending, {e}")),
+            Err(_) => return diary.note("Bluetooth: sending, no answer"),
         }
     }
 }
 
 /// Hangs up when it's let go of, however that comes about.
-struct Hold(Peripheral);
+struct Hold {
+    device: Peripheral,
+    /// What has the system keep the connection up. It goes first, or the system would connect again.
+    kept: Option<Box<dyn Send + Sync>>,
+}
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        let device = self.0.clone();
+        self.kept = None;
+        let device = self.device.clone();
         tokio::spawn(async move { device.disconnect().await });
     }
 }

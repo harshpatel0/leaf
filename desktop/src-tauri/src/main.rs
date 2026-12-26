@@ -63,6 +63,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             cable::cable_state,
             nearby::use_nearby,
             nearby::nearby_state,
+            nearby::copy_diary,
             direct::need_direct,
             direct::close_direct,
             direct::direct_unable,

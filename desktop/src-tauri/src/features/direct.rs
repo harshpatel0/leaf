@@ -37,10 +37,14 @@ impl Needs {
 
     fn set(&mut self, what: String, on: bool) {
         if on {
+            // A page that has only come back, as after losing the phone, hasn't asked: that would lose it again and again.
+            let asked = !what.ends_with(" page") || self.failed.is_none_or(|at| at.elapsed() > TRY_AGAIN);
             self.back &= !STANDING.contains(&what.as_str());
             self.what.insert(what);
             // You asked, so it's tried now.
-            self.failed = None;
+            if asked {
+                self.failed = None;
+            }
         } else if self.what.remove(&what) && !self.is_needed() {
             self.idle = Instant::now();
         }
@@ -206,6 +210,18 @@ mod tests {
         assert_eq!(needs.what, HashSet::from(["always".to_string()]));
         assert_eq!(needs.wish(Some(Way::Bluetooth), false), None);
         needs.failed = Some(ago(TRY_AGAIN));
+        assert_eq!(needs.wish(Some(Way::Bluetooth), false), Some(true));
+    }
+
+    #[test]
+    fn a_page_that_comes_back_does_not_try_again() {
+        let mut needs = Needs::new();
+        needs.set("main page".into(), true);
+        needs.fail();
+        needs.set("main page".into(), true);
+        assert_eq!(needs.wish(Some(Way::Bluetooth), false), None);
+        // You pressed the button, which says so first.
+        needs.set("main this".into(), true);
         assert_eq!(needs.wish(Some(Way::Bluetooth), false), Some(true));
     }
 
