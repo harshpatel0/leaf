@@ -20,7 +20,9 @@ import { PROBLEM_TEXT, type FeedProblem } from '@/transtrack/ask';
 import { currentLeave, currentRides, inMinutes, journeyFor, journeyLink, journeySettingsLink, LEAVE_LINK, nearestStop, nextFrom, SETTINGS_LINK, whereTo } from '@/transtrack/describe';
 import { RideSign } from '@/transtrack/RideSign';
 import { toggleRideStops, useRideView } from '@/transtrack/rideView';
+import type { Journey, JourneysAnswer } from '@/transtrack/feed';
 import { useTransTrackStore, useTransTrackWatch } from '@/transtrack/store';
+import { ChipScroll } from '@/ui/ChipScroll';
 import { PressableSurface } from '@/ui/Surface';
 import { formatAgo } from '@/utils/formatTime';
 import { haptics } from '@/utils/haptics';
@@ -35,7 +37,7 @@ const QUIET_MS = 2 * 60_000;
  * Your journeys in the TransTrack app, with what's leaving next. TransTrack does the working out and shares it with Leaf
  * (src/transtrack); collapsed, the card shows the stop nearest to you, open, the whole journey. Everything is changed in TransTrack.
  */
-function TransTrackBody({ card, expanded, fullscreen, narrow, header }: WidgetBodyProps) {
+function TransTrackBody({ card, update, expanded, fullscreen, narrow, header }: WidgetBodyProps) {
   const data = card.data as TransTrackData;
   const colors = useColors();
   const fonts = useFontFamily();
@@ -65,6 +67,7 @@ function TransTrackBody({ card, expanded, fullscreen, narrow, header }: WidgetBo
   return (
     <View style={styles.gap}>
       {header}
+      <Journeys answer={answer} current={journey.id} update={update} />
       {/* A ride has its own card on Root (RideCards); full screen covers that. */}
       {fullscreen ? rides.map((ride) => <RideSign key={ride.id} ride={ride} open={followed === ride.id} onFollow={() => toggleRideStops(ride.id)} />) : null}
       {currentLeave(answer, now).map((alert) => (
@@ -84,6 +87,23 @@ function TransTrackBody({ card, expanded, fullscreen, narrow, header }: WidgetBo
       {open ? <OpenButton label="Open in TransTrack" link={journeyLink(journey.id)} /> : null}
     </View>
   );
+}
+
+/** Your journeys side by side, when there's more than one, to look at another. */
+function Journeys({ answer, current, update }: { answer: JourneysAnswer; current: string } & Pick<WidgetBodyProps, 'update'>) {
+  if (answer.journeys.length < 2) return null;
+  return (
+    <ChipScroll contentContainerStyle={styles.journeys}>
+      <JourneyChips journeys={answer.journeys} current={current} update={update} />
+    </ChipScroll>
+  );
+}
+
+function JourneyChips({ journeys, current, update }: { journeys: Journey[]; current?: string } & Pick<WidgetBodyProps, 'update'>) {
+  return journeys.map((j) => (
+    // What was pinned was a stop of the other one.
+    <Chip key={j.id} label={j.name} selected={j.id === current} onPress={() => j.id !== current && update({ journey: j.id, pin: undefined, pinFor: undefined })} />
+  ));
 }
 
 /** No journeys to show: TransTrack isn't there or can't answer, there are none yet, or it hasn't been asked. */
@@ -139,9 +159,7 @@ function TransTrackSettings({ card, update }: WidgetSettingsProps) {
     <>
       {journeys.length > 1 ? (
         <ChipRow label="Journey">
-          {journeys.map((j) => (
-            <Chip key={j.id} label={j.name} selected={j.id === current?.id} onPress={() => update({ journey: j.id, pin: undefined, pinFor: undefined })} />
-          ))}
+          <JourneyChips journeys={journeys} current={current?.id} update={update} />
         </ChipRow>
       ) : null}
       <Text style={[styles.note, { color: colors.textMuted, fontFamily: fonts.regular }]}>These are set in TransTrack:</Text>
@@ -181,6 +199,7 @@ export const transTrackWidget: WidgetDefinition = {
 
 const styles = StyleSheet.create({
   gap: { gap: 10 },
+  journeys: { gap: 8 },
   note: { fontSize: 14 },
   more: { fontSize: 12 },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 14 },
