@@ -1,68 +1,34 @@
 import { Image } from 'expo-image';
-import { Monitor, Music, Pause, Play } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Monitor, Music, Smartphone } from 'lucide-react-native';
+import { StyleSheet } from 'react-native';
 
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
 import { chooseMedia, useMediaSources } from '@/data/liveStore';
 import { useColors } from '@/hooks/useColors';
-import { useFontFamily } from '@/hooks/useFontFamily';
-import { mediaCommand, type NativeMediaSession } from '@/native/notifications';
+import type { NativeMediaSession } from '@/native/notifications';
+import { Chip } from '@/root/settingsParts';
+import { ChipScroll } from '@/ui/ChipScroll';
 import { haptics } from '@/utils/haptics';
 
 /** Everything that's playing or paused, on this phone and on your computers, to pick which one the player is for. Nothing when there's only one. */
-export function MediaSources({ current, narrow = false }: { current: NativeMediaSession; narrow?: boolean }) {
+export function MediaSources({ current }: { current: NativeMediaSession }) {
   const sources = useMediaSources();
-  const colors = useColors();
-  const fonts = useFontFamily();
   if (sources.length < 2) return null;
   return (
-    <View style={styles.all} accessibilityRole="radiogroup">
-      <Text style={[styles.heading, { color: colors.textMuted, fontFamily: fonts.semibold }]}>Audio source</Text>
-      {sources.map((session) => (
-        <Source key={session.key} session={session} chosen={session.key === current.key} narrow={narrow} />
+    <ChipScroll contentContainerStyle={styles.all}>
+      {sources.map(({ key, appLabel, computer }) => (
+        <Chip
+          key={key}
+          label={appLabel}
+          icon={computer ? Monitor : Smartphone}
+          selected={key === current.key}
+          onPress={() => {
+            haptics.step();
+            chooseMedia(key);
+          }}
+        />
       ))}
-    </View>
-  );
-}
-
-function Source({ session, chosen, narrow }: { session: NativeMediaSession; chosen: boolean; narrow: boolean }) {
-  const colors = useColors();
-  const fonts = useFontFamily();
-  const playing = session.state === 'playing' || session.state === 'buffering';
-  const Button = playing ? Pause : Play;
-  const tint = chosen ? colors.accent : colors.textMuted;
-  return (
-    <Pressable
-      onPress={() => {
-        haptics.step();
-        chooseMedia(session.key);
-      }}
-      style={[styles.row, { borderColor: chosen ? colors.accent : colors.border }]}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: chosen }}
-      accessibilityLabel={`${session.appLabel} on ${session.device ?? 'this phone'}, ${session.title}`}
-    >
-      <SourceIcon session={session} size={24} />
-      <View style={styles.text}>
-        <Text style={[styles.name, { color: colors.text, fontFamily: fonts.semibold }]} numberOfLines={1}>
-          {session.appLabel}
-          {narrow ? null : <Text style={{ color: colors.textFaint, fontFamily: fonts.medium }}>{`   ${session.device ?? 'This phone'}`}</Text>}
-        </Text>
-        <Text style={[styles.title, { color: colors.textMuted, fontFamily: fonts.regular }]} numberOfLines={1}>
-          {session.title}
-        </Text>
-      </View>
-      <Pressable
-        hitSlop={10}
-        onPress={() => {
-          haptics.step();
-          void mediaCommand(session.key, 'toggle');
-        }}
-        accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${session.appLabel}`}
-      >
-        <Button size={18} color={tint} fill={tint} strokeWidth={0} />
-      </Pressable>
-    </Pressable>
+    </ChipScroll>
   );
 }
 
@@ -76,11 +42,6 @@ export function SourceIcon({ session, size }: { session: NativeMediaSession; siz
 }
 
 const styles = StyleSheet.create({
-  all: { gap: 6 },
-  heading: { fontSize: 12, marginBottom: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, paddingVertical: 8, paddingHorizontal: 10 },
-  text: { flex: 1, minWidth: 0 },
-  name: { fontSize: 13 },
-  title: { fontSize: 12, marginTop: 1 },
+  all: { gap: 8 },
   icon: { margin: 2 },
 });

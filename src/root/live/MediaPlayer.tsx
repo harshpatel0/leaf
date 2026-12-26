@@ -105,6 +105,7 @@ export function MediaPlayer({
   if (glance) {
     return (
       <View style={styles.gap}>
+        <MediaSources current={session} />
         <View>
           <View style={styles.top}>
             <View style={styles.titleRow}>
@@ -161,7 +162,6 @@ export function MediaPlayer({
             })}
           </View>
         ) : null}
-        <MediaSources current={session} />
       </View>
     );
   }
@@ -169,6 +169,7 @@ export function MediaPlayer({
   if (narrow) {
     return (
       <View style={styles.gap}>
+        {expanded ? <MediaSources current={session} /> : null}
         {expanded && session.artUri ? <Image source={{ uri: session.artUri }} style={styles.artNarrow} contentFit="cover" transition={150} /> : null}
         <View>
           <Pressable onPress={onToggleExpanded} style={styles.titleRow} hitSlop={6}>
@@ -221,13 +222,13 @@ export function MediaPlayer({
             })}
           </View>
         ) : null}
-        {expanded ? <MediaSources current={session} narrow /> : null}
       </View>
     );
   }
 
   return (
     <View style={styles.gap}>
+      {expanded ? <MediaSources current={session} /> : null}
       <View>
         {/* Title and controls share one row, so they line up. */}
         <View style={styles.top}>
@@ -286,7 +287,6 @@ export function MediaPlayer({
           </View>
         </Pressable>
       ) : null}
-      {expanded ? <MediaSources current={session} /> : null}
       {expanded ? <SongExtras session={session} fullscreen={fullscreen} auto={autoLyrics} onAllowApp={onAllowApp} /> : null}
       {session.durationMs ? <SeekBar session={session} /> : null}
       {/* Playing on another device (Spotify Connect, a cast): said under the seek bar. */}
