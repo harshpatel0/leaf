@@ -18,6 +18,19 @@ export const setDeskNearby = (on: boolean): void => DeskModule.setNearby(on);
 /** Picks Bluetooth up again if it's switched on: as Leaf starts, or after you've allowed it. */
 export const checkDeskNearby = (): void => DeskModule.checkNearby();
 
+/** Whether paired computers may have the phone join them over WiFi Direct. Remembered. */
+export const setDeskDirect = (on: boolean): void => DeskModule.setDirect(on);
+
+/** Asks for what WiFi Direct needs. From Android 13 that's in “Nearby devices” with Bluetooth, so if you've allowed that, Android doesn't ask again. Before, it's location. */
+export async function askDeskDirect(): Promise<void> {
+  const { NEARBY_WIFI_DEVICES, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION } = PermissionsAndroid.PERMISSIONS;
+  await PermissionsAndroid.requestMultiple(Number(Platform.Version) >= 33 ? [NEARBY_WIFI_DEVICES] : [ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
+  DeskModule.checkDirect();
+}
+
+/** Has another look at whether it's allowed. */
+export const checkDeskDirect = (): void => DeskModule.checkDirect();
+
 /** Whether paired computers may call by cable. Remembered. */
 export const setDeskCable = (on: boolean): void => DeskModule.setCable(on);
 /** Picks the cable up again if it's switched on, as Leaf starts. */

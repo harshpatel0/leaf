@@ -6,6 +6,7 @@ A desktop companion for Leaf, modelled on Blloc's BllocDesk.
 
 - **Built, over WiFi or a USB cable, and Bluetooth for small things:** pairing, cards, notifications, clipboard, phone status, photos and albums, playing videos, a file explorer, Leaf Assistant, and Leaf's look with its wallpaper.
 - **Bluetooth differs from the plan:** the phone advertises, under a name that keeps changing, and the computer listens. Windows, macOS and Linux can all do that half. Android waking Leaf when a computer is near (CompanionDeviceManager) isn't built.
+- **WiFi Direct was added after the plan**, from Windows, for what's too much for Bluetooth.
 - **USB differs from the plan:** Leaf listens on a local socket only adb may use, so there's no port on 127.0.0.1 and no forwarding. LeafDesk doesn't start Leaf by adb; it has to be running.
 - **Not built:** installing Leaf, trusted networks, and the connection log.
 

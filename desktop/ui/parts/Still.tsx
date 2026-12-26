@@ -3,16 +3,18 @@ import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-n
 
 import type { DeskFileRef } from '@/desk/format';
 
+import { fast, useLink } from '../link/link';
 import { nameOfRef, still, whole } from '../link/stills';
 
 const SMALL = 320;
 
-/** Undefined while it's coming, null when the phone can't make one. */
+/** Undefined while it's coming, null when the phone can't make one, or it's on Bluetooth, which is too slow for them. */
 export function useStill(what: DeskFileRef | null, size: number): string | null | undefined {
   const of = what ? nameOfRef(what) : '';
+  const quick = useLink(fast);
   const [shown, setShown] = useState<{ of: string; uri: string | null }>();
   useEffect(() => {
-    if (!what) return;
+    if (!what || !quick) return;
     let here = true;
     const show = (uri: string | null) => {
       if (here) setShown({ of, uri });
@@ -23,8 +25,8 @@ export function useStill(what: DeskFileRef | null, size: number): string | null 
     };
     // `of` says which one it is; the object itself is new each time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [of, size]);
-  return shown?.of === of ? shown.uri : undefined;
+  }, [of, size, quick]);
+  return shown?.of === of && (shown.uri || quick) ? shown.uri : quick ? undefined : null;
 }
 
 /** A picture in full. `uri` is undefined while it's coming, null when it won't; `share` of it is here. */

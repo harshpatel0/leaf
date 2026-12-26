@@ -2,7 +2,7 @@ import { ActivityAction, startActivityAsync } from 'expo-intent-launcher';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, ScrollView, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BOTTOM_BAR_SPACE } from '@/consts/layout';
@@ -13,7 +13,7 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 import { useOnReturn } from '@/hooks/useOnReturn';
 import { hasAllFilesAccess, requestAllFilesAccess } from '@/native/apps';
-import { allowDeskFiles, askDeskNearby, cancelDeskPairing, checkDeskNearby, pairDesk, setDeskCable, setDeskMay, setDeskNearby, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
+import { allowDeskFiles, askDeskDirect, askDeskNearby, cancelDeskPairing, checkDeskDirect, checkDeskNearby, pairDesk, setDeskCable, setDeskDirect, setDeskMay, setDeskNearby, startDesk, stopDesk, unpairDesk, type DeskComputer, type DeskPermission } from '@/native/desk';
 import { hasNotificationAccess } from '@/native/notifications';
 import { Clip } from '@/showcase/Clip';
 import { Row } from '@/ui/Row';
@@ -25,7 +25,16 @@ const NEARBY_PROBLEM = {
   failed: 'Bluetooth didn’t start. Turn this off and on again.',
 } as const;
 
-const WAY = { cable: 'Connected by cable', wifi: 'Connected over WiFi', bluetooth: 'Connected over Bluetooth' } as const;
+/** From Android 13 the OK for Bluetooth and the one for WiFi Direct are the same question. Before, WiFi Direct would be about your location, which can wait until you want it. */
+const TOGETHER = Number(Platform.Version) >= 33;
+
+async function askNearby(): Promise<void> {
+  await askDeskNearby();
+  const { direct, directAble, directAllowed } = useDeskStore.getState();
+  if (TOGETHER && direct && directAble && !directAllowed) await askDeskDirect();
+}
+
+const WAY = { cable: 'Connected by cable', wifi: 'Connected over WiFi', direct: 'Connected over WiFi Direct', bluetooth: 'Connected over Bluetooth' } as const;
 
 /**
  * LeafDesk: pair a computer, choose how paired ones may connect, and see or end the pairings. LeafDesk's QR code (leaf://desk?…) opens
@@ -35,7 +44,7 @@ export default function DeskScreen() {
   const colors = useColors();
   const fonts = useFontFamily();
   const params = useLocalSearchParams<{ v?: string; k?: string; s?: string }>();
-  const { on, address, pairing, problem, wifi, nearby, nearbyProblem, cable, cableFailed, computers } = useDeskStore();
+  const { on, address, pairing, problem, wifi, nearby, nearbyProblem, direct, directAble, directAllowed, directState, cable, cableFailed, computers } = useDeskStore();
   const offerScreenshots = useUiStore((state) => state.offerScreenshots);
   const [may, setMay] = useState<DeskPermission[]>(['edit', 'keys']);
   const [access, setAccess] = useState(true);
@@ -60,14 +69,20 @@ export default function DeskScreen() {
     void hasNotificationAccess().then(setAccess);
     setFileAccess(hasAllFilesAccess());
     if (useDeskStore.getState().nearby) checkDeskNearby();
+    checkDeskDirect();
   };
   useEffect(checkAccess, []);
   useOnReturn(checkAccess);
 
   /** It's switched on even if you say no to Android: then this says why it isn't working. */
   const switchNearby = async (yes: boolean) => {
-    if (yes) await askDeskNearby();
+    if (yes) await askNearby();
     setDeskNearby(yes);
+  };
+
+  const switchDirect = async (yes: boolean) => {
+    if (yes && !directAllowed) await askDeskDirect();
+    setDeskDirect(yes);
   };
 
   const pair = ({ key, secret }: { key: string; secret: string }) => {
@@ -75,7 +90,9 @@ export default function DeskScreen() {
     setBadCode(!good);
     setUsedCode(secret);
     // Asked now, so Bluetooth is there when the WiFi isn't. Pairing carries on meanwhile, and works whatever you answer.
-    if (good && nearby) void askDeskNearby().then(checkDeskNearby);
+    if (!good) return;
+    if (useDeskStore.getState().nearby) void askNearby().then(checkDeskNearby);
+    else if (TOGETHER && direct && directAble && !directAllowed) void askDeskDirect();
   };
   const nobody = !computers.some((computer) => computer.connected);
 
@@ -177,12 +194,29 @@ export default function DeskScreen() {
             <Row
               variant="toggle"
               label="Bluetooth"
-              description="For when there’s no WiFi, and to notice your computer. Cards, notifications and copied text work. Photos and files don’t"
+              description="For when there’s no WiFi, and to notice your computer. Cards, notifications, copied text and your list of files work. Photos and copying files need more"
               value={nearby}
               onValueChange={(yes) => void switchNearby(yes)}
             />
             {nearby && nearbyProblem ? <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>{NEARBY_PROBLEM[nearbyProblem]}</Text> : null}
             {nearby && nearbyProblem === 'permission' ? <View style={styles.buttons}>{button('Allow', () => void switchNearby(true), true)}</View> : null}
+            {directAble ? (
+              <Row
+                variant="toggle"
+                label="WiFi Direct"
+                description={directState === 'on' ? 'On now, for your computer. It closes by itself' : directState === 'opening' ? 'Joining your computer…' : 'Helps Bluetooth with photos, files and your screen when there’s no WiFi. It uses more battery, so it’s only on while it’s needed'}
+                value={direct}
+                onValueChange={(yes) => void switchDirect(yes)}
+              />
+            ) : null}
+            {directAble && direct && !directAllowed && !(TOGETHER && nearby && nearbyProblem === 'permission') ? (
+              <>
+                <Text style={[styles.body, { fontFamily: fonts.regular, color: colors.danger }]}>
+                  {TOGETHER ? NEARBY_PROBLEM.permission.replace('Bluetooth', 'WiFi Direct') : 'Before Android 13, WiFi Direct needs the location permission. LeafDesk never uses your location.'}
+                </Text>
+                <View style={styles.buttons}>{button('Allow', () => void switchDirect(true), true)}</View>
+              </>
+            ) : null}
           </Surface>
         ) : null}
 

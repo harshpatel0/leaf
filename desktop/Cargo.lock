@@ -2644,6 +2644,7 @@ dependencies = [
  "getrandom 0.4.4",
  "hex",
  "hmac 0.13.0",
+ "if-addrs",
  "mdns-sd",
  "qrcode",
  "serde",
@@ -2654,6 +2655,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "uuid",
+ "windows 0.62.2",
  "zeroize",
 ]
 

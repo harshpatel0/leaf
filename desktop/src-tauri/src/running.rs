@@ -12,7 +12,7 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
-    features::copies::Copies,
+    features::{copies::Copies, direct::Direct},
     keys,
     locks::{Area, Locks},
     pins,
@@ -106,7 +106,7 @@ fn run(app: &AppHandle) -> Result<Running, Begun> {
         let cache = Cache::open(&folder.join("cards"), &cache_key)?;
         let name = gethostname::gethostname().to_string_lossy().into_owned();
         // On the runtime, which outlives this.
-        let (desk, events) = tauri::async_runtime::block_on(async { Desk::start(identity, &folder, name) })?;
+        let (desk, events) = tauri::async_runtime::block_on(async { Desk::start(identity, &folder, name, leafdesk_core::radio()) })?;
         Ok((cache, desk, events))
     };
     let (cache, desk, mut events) = ready().map_err(|e| broken(e.to_string()))?;
@@ -119,6 +119,7 @@ fn run(app: &AppHandle) -> Result<Running, Begun> {
     // On a thread of its own: the keychain can keep it waiting, and messages have to stay in order.
     thread::spawn(move || {
         while let Some(mut event) = events.blocking_recv() {
+            window.state::<Direct>().heard(&event);
             match &mut event {
                 DeskEvent::Unpaired { phone } => {
                     let _ = kept.remove(phone);

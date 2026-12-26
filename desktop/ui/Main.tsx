@@ -14,7 +14,7 @@ import { Column, usePanels } from './Panels';
 import { Button } from './parts/Button';
 import { Locked } from './parts/Locked';
 import { Slide } from './parts/Moving';
-import { NeedsWifi } from './parts/NeedsWifi';
+import { KeepFast, NeedsWifi } from './parts/NeedsWifi';
 import { Plate } from './parts/Plate';
 import { NARROW, WIDE } from './parts/widths';
 import { Faint, Problem, Title } from './parts/Words';
@@ -50,7 +50,7 @@ export function Main() {
     if (!begun) return <Middle><Faint>Starting… If your system asks to unlock its keychain, allow it: LeafDesk’s key is kept there.</Faint></Middle>;
     if (touring) return <Tour hello={!again} doneLabel={phone ? 'Done' : 'Pair your phone'} onDone={endTour} />;
     if (adding) return <Middle><Pairing onCancel={phone ? () => setPairing(null) : null} /></Middle>;
-    if (current) return <View style={styles.page}>{current.wifi && !fast(link) ? <NeedsWifi what={current.label} /> : current.lock && isShut(current.lock, guard) ? <Middle><Locked area={current.lock} title={current.label} /></Middle> : <current.Page />}</View>;
+    if (current) return <View style={styles.page}>{current.lock && isShut(current.lock, guard) ? <Middle><Locked area={current.lock} title={current.label} /></Middle> : <>{current.wifi ? <KeepFast /> : null}{current.wifi && !fast(link) ? <NeedsWifi what={current.label} /> : <current.Page />}</>}</View>;
     return <Home here={here} keptAt={link.keptAt} />;
   };
   /** The pages are in a row, with the first one at its start (-1). */

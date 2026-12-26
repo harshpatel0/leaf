@@ -11,11 +11,16 @@ export interface Phone {
   id: string;
   name: string;
   connected: boolean;
-  /** Connected over the network or by cable. Otherwise it's Bluetooth, which only takes small things. */
+  /** Connected over the network, WiFi Direct or by cable. Otherwise it's Bluetooth, which only takes small things. */
   fast: boolean;
   /** Null when it isn't connected. */
-  way: 'cable' | 'wifi' | 'bluetooth' | null;
+  way: 'cable' | 'wifi' | 'direct' | 'bluetooth' | null;
+  /** It can do WiFi Direct, and may. */
+  direct: boolean;
 }
+
+/** `DirectState` in core/src/direct.rs. */
+export type DirectState = 'opening' | 'on' | 'closing' | 'off';
 
 /** How a file is going (`Transfer` in core/src/transfers.rs). */
 export interface Transfer {
@@ -213,6 +218,12 @@ export interface Commands {
   use_cable: (args: { on: boolean }) => void;
   /** How the phone on a cable is. Null: this computer sees none. */
   cable_state: () => ScreenPhone['state'] | null;
+  /** WiFi Direct with a phone that's on Bluetooth: `what` in this window needs it, or no longer does. It opens for the first and closes a little after the last, and says so as `direct` events. `always` and `session`: you want it in place of Bluetooth. */
+  need_direct: (args: { phone: string; what: string; on: boolean }) => void;
+  /** Now, whatever still needs it. */
+  close_direct: (args: { phone: string }) => void;
+  /** Why this computer can't do it. Null: it can. */
+  direct_unable: () => string | null;
   /** Whether to say what's copied here, as `copied` events. */
   share_copies: (args: { on: boolean }) => void;
   /** Puts text on this computer's clipboard. */
@@ -279,7 +290,9 @@ export interface Commands {
 /** What the Rust side says by itself. A feature adds its own here. */
 export type HostEvent =
   | { event: 'paired' | 'connected'; phone: string; name: string }
-  | { event: 'disconnected' | 'unpaired'; phone: string }
+  | { event: 'disconnected' | 'unpaired' | 'able'; phone: string }
+  /** `why`: it's off because it didn't work. */
+  | { event: 'direct'; phone: string; state: DirectState; why: string | null }
   | { event: 'message'; phone: string; message: ToDesk }
   | { event: 'copied'; text: string }
   | { event: 'locks'; locks: Locks }

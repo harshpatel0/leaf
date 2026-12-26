@@ -5,7 +5,7 @@ import { Row } from '@/ui/Row';
 import { Sheet } from '@/ui/Sheet';
 
 import { host, type ScreenPhone } from '../../link/host';
-import { ask, tell } from '../../link/link';
+import { ask, tell, useLink, way } from '../../link/link';
 import { Button } from '../../parts/Button';
 import { Field } from '../../parts/Field';
 import { Link } from '../../parts/Link';
@@ -64,8 +64,10 @@ function Steps() {
 const onPhone = (which: 'about' | 'developer') => void ask('setting', { which }).catch((e: unknown) => tell(e instanceof Error ? e.message : String(e)));
 
 function Guide() {
+  const now = useLink(way);
   return (
     <>
+      {now === 'direct' ? <Problem>WiFi Direct is open, but your phone’s Wireless debugging isn’t on. Android only keeps that on while your phone is on a WiFi network, any one. Without one, use a cable.</Problem> : null}
       <Faint>This uses Android’s own debugging, so it has to be turned on once. It lets a computer you allow do almost anything on your phone, so only allow your own.</Faint>
       <View style={styles.step}>
         <Title>1. Turn on Developer options</Title>

@@ -64,6 +64,11 @@ class DeskVault(context: Context) {
     get() = prefs.getBoolean("wifi", true)
     set(on) = prefs.edit().putBoolean("wifi", on).apply()
 
+  /** Whether they may have the phone join them over WiFi Direct. */
+  var direct: Boolean
+    get() = prefs.getBoolean("direct", true)
+    set(on) = prefs.edit().putBoolean("direct", on).apply()
+
   /** Whether they may call by cable. */
   var cable: Boolean
     get() = prefs.getBoolean("cable", true)

@@ -14,7 +14,8 @@ private const val PROVE_WITHIN_S = 8L
 /** What a scanned QR code held: the computer's key, and the secret that shows it was this phone that scanned it. */
 class DeskCode(val computer: ByteArray, val secret: String)
 
-enum class DeskWay { WIFI, BLUETOOTH, CABLE }
+/** `DIRECT`: a network the computer made for this phone (DeskDirect). */
+enum class DeskWay { WIFI, DIRECT, BLUETOOTH, CABLE }
 
 /** One caller's way in. It carries frames whole and in order, and knows nothing about what's in them. */
 interface DeskWire {
@@ -153,6 +154,8 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
   fun isFast(computer: ByteArray): Boolean = find(computer)?.key?.fast == true
 
   fun wayOf(computer: ByteArray): DeskWay? = find(computer)?.key?.way
+
+  fun isAnyoneOn(way: DeskWay): Boolean = callers.any { (wire, it) -> it.computer != null && wire.way == way }
 
   fun isOn(computer: ByteArray, way: DeskWay): Boolean = find(computer)?.key?.way == way
 

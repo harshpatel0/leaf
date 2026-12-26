@@ -10,12 +10,11 @@ import java.nio.ByteBuffer
 /** For the library, which counts a frame of exactly DESK_FRAME as too big. */
 private const val LARGEST = DESK_FRAME + 1024
 
-/** The way in over WiFi, while it's on. It listens on one address only. Who's calling is for `callers` to find out. */
-class DeskServer(address: InetSocketAddress, private val callers: DeskCallers, private val listening: (Int) -> Unit, private val failed: () -> Unit) :
+/** The way in over WiFi or WiFi Direct, while it's on. It listens on one address only. Who's calling is for `callers` to find out. */
+class DeskServer(address: InetSocketAddress, private val callers: DeskCallers, private val way: DeskWay, private val listening: (Int) -> Unit, private val failed: () -> Unit) :
   WebSocketServer(address, 1, listOf(Draft_6455(emptyList(), LARGEST))) {
 
-  private class Wire(private val socket: WebSocket) : DeskWire {
-    override val way = DeskWay.WIFI
+  private class Wire(private val socket: WebSocket, override val way: DeskWay) : DeskWire {
     override fun send(frame: ByteArray) = socket.send(frame)
     override fun drop() = socket.closeConnection(1000, "")
     override fun hangUp() = socket.close(1000)
@@ -34,7 +33,7 @@ class DeskServer(address: InetSocketAddress, private val callers: DeskCallers, p
     val mode = DeskMode.entries.find { it.path == request.resourceDescriptor }
     // LeafDesk's own client sends no Origin. A web page in a browser always does.
     if (mode == null || request.hasFieldValue("Origin")) return socket.closeConnection(1000, "")
-    callers.opened(Wire(socket).also { socket.setAttachment(it) }, mode)
+    callers.opened(Wire(socket, way).also { socket.setAttachment(it) }, mode)
   }
 
   override fun onMessage(socket: WebSocket, frame: ByteBuffer) {

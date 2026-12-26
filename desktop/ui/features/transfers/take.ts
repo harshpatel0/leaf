@@ -2,6 +2,7 @@ import { Copy, Download, type LucideIcon } from 'lucide-react-native';
 
 import type { DeskFileRef } from '@/desk/format';
 
+import { needFast } from '../../link/direct';
 import { host } from '../../link/host';
 import { tell, useLink } from '../../link/link';
 import { usePrefs, type Prefs } from '../../link/prefs';
@@ -30,7 +31,7 @@ export function ended(id: number, well: boolean): void {
 /** Brings files to where copied ones are kept. Gives the numbers of those that came, once they all have or won't. */
 export async function bringHere(files: DeskFileRef[]): Promise<number[]> {
   const { phone } = useLink.getState();
-  if (!phone) return [];
+  if (!phone || !(await needFast())) return [];
   const ids = await Promise.all(files.map((what) => host.call('get_file', { phone, what, copied: true })));
   const well = await Promise.all(ids.map((id) => early.get(id) ?? new Promise<boolean>((resolve) => waiting.set(id, resolve))));
   return ids.filter((_, i) => well[i]);
@@ -44,6 +45,7 @@ export async function take(files: DeskFileRef[], way: Way = usePrefs.getState().
   const { phone } = useLink.getState();
   if (!phone || files.length === 0) return;
   try {
+    if (way === 'download' && !(await needFast())) return;
     if (way === 'download') return void (await Promise.all(files.map((what) => host.call('get_file', { phone, what, copied: false }))));
     const mine = ++copies;
     const ids = await bringHere(files);

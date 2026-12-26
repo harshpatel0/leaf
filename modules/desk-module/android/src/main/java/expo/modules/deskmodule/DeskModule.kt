@@ -26,8 +26,9 @@ private const val EVENT_MOVING = "onMoving"
 private const val IDLE_MINUTES = 10L
 
 /**
- * LeafDesk on the phone: the ways in, and which computers may use them. Once a computer is paired it can use all three, and picks the best
- * there is: cable, then WiFi, then Bluetooth. Each has a switch, for you to stop it.
+ * LeafDesk on the phone: the ways in, and which computers may use them. Once a computer is paired it can use them all, and picks the best
+ * there is: cable, then WiFi, then Bluetooth. Each has a switch, for you to stop it. WiFi Direct helps Bluetooth out, for as long as the
+ * computer has something too big for that.
  *
  * WiFi is the one others could knock at, so it isn't left open: it opens when you say, or by itself once a paired computer has proved it's
  * near by Bluetooth or cable, and closes when idle or when the WiFi goes. Files and photos are dealt with here (DeskShare); what any other
@@ -59,6 +60,8 @@ class DeskModule : Module() {
   private val nearby by nearbyMade
 
   private val cable = DeskCable(callers, { vault.cable && vault.computers.isNotEmpty() }, { callers.code != null })
+
+  private val direct by lazy { DeskDirect(context, callers, { vault.direct }) { tell() } }
 
   /** Computers on Bluetooth that asked for WiFi. */
   private val wantWifi = ConcurrentHashMap.newKeySet<String>()
@@ -95,6 +98,7 @@ class DeskModule : Module() {
         phone.shareCopies(false, null)
       }
       if (nearbyMade.isInitialized()) nearby.shutDown()
+      direct.shutDown()
       cable.stop()
       worker.execute {
         network.unwatch()
@@ -119,6 +123,7 @@ class DeskModule : Module() {
     Function("stop") {
       worker.execute {
         vault.wifi = false
+        gate.clear()
         stop(null)
         lookForWifi()
       }
@@ -141,6 +146,19 @@ class DeskModule : Module() {
         tell()
       }
     }
+
+    /** Whether paired computers may have the phone join them over WiFi Direct. Remembered. */
+    Function("setDirect") { on: Boolean ->
+      worker.execute {
+        vault.direct = on
+        if (!on) direct.close()
+        for (computer in vault.computers) sayDirect(computer.key)
+        tell()
+      }
+    }
+
+    /** You may have allowed it, or not any more. */
+    Function("checkDirect") { worker.execute { tell() } }
 
     /** Leaf has started: picks the cable up again if it's on. */
     Function("checkCable") { worker.execute { cable.refresh() } }
@@ -249,6 +267,10 @@ class DeskModule : Module() {
       "wifi" to vault.wifi,
       "nearby" to vault.nearby,
       "nearbyProblem" to if (nearbyMade.isInitialized()) nearby.problem else null,
+      "direct" to vault.direct,
+      "directAble" to direct.able,
+      "directAllowed" to direct.isAllowedByAndroid(),
+      "directState" to direct.state,
       "cable" to vault.cable,
       "cableFailed" to cable.failed,
       "computers" to vault.computers.map {
@@ -303,7 +325,7 @@ class DeskModule : Module() {
     }
     val here = network.join { later { stop(if (callers.code != null) "wifi" else null) } } ?: return stop("wifi")
     val made = try {
-      DeskServer(InetSocketAddress(here, 0), callers, ::listening) { later { stop("failed") } }
+      DeskServer(InetSocketAddress(here, 0), callers, DeskWay.WIFI, ::listening) { later { stop("failed") } }
     } catch (_: Exception) {
       return stop("failed")
     }
@@ -326,10 +348,15 @@ class DeskModule : Module() {
     }
     wantWifi.clear()
     problem = why
-    gate.clear()
+    clearGate()
     network.leave()
     ending?.shutDown()
     tell()
+  }
+
+  /** What you allowed for now is over once nobody's connected any way. */
+  private fun clearGate() {
+    if (vault.computers.none { callers.isConnected(it.key) }) gate.clear()
   }
 
   private fun waitIdle() {
@@ -374,6 +401,7 @@ class DeskModule : Module() {
         if (callers.isFast(computer)) wantWifi.remove(it.id)
       }
       sayNearby(computer)
+      sayDirect(computer)
       sayWhere(computer)
       tell()
       later(::lookForWifi)
@@ -386,8 +414,7 @@ class DeskModule : Module() {
         // Unplugged, it's most likely still here.
         if (way == DeskWay.CABLE && find(computer) != null) startItself()
         if (server != null) waitIdle()
-        // With nobody on a cable either, what you allowed for now is over.
-        else if (vault.computers.none { callers.isFast(it.key) }) gate.clear()
+        else clearGate()
         tell()
       }
     }
@@ -398,6 +425,10 @@ class DeskModule : Module() {
         vault.remove(from.id)
         callers.hangUp(computer)
         return forgotten(from.id)
+      }
+      if (message.optString("t") == "direct") {
+        if (!message.optBoolean("on")) return direct.close()
+        return direct.open(message.optString("name"), message.optString("password")) { callers.send(computer, it.toString()) }
       }
       if (message.optString("t") == "wifi") return later {
         when {
@@ -440,6 +471,9 @@ class DeskModule : Module() {
 
   /** So a computer only listens for phones that may be there to hear. */
   private fun sayNearby(computer: ByteArray) = callers.send(computer, """{"t":"nearby","on":${vault.nearby}}""")
+
+  /** So a computer only offers it with phones that can. */
+  private fun sayDirect(computer: ByteArray) = callers.send(computer, """{"t":"direct","can":${direct.able && vault.direct}}""")
 
   /** Tells a computer on Bluetooth where the WiFi's way in is, to move over to. */
   private fun sayWhere(computer: ByteArray) {

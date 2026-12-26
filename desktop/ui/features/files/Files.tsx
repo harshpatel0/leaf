@@ -6,7 +6,8 @@ import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
 
 import { Portal } from '../../../shims/Portal';
-import { may, tell } from '../../link/link';
+import { needFast, useNeed } from '../../link/direct';
+import { fast, may, tell, useLink } from '../../link/link';
 import { Button } from '../../parts/Button';
 import { Endless } from '../../parts/Endless';
 import { KINDS, kindOf } from '../../parts/kinds';
@@ -24,6 +25,7 @@ import { FreeSpace } from '../status';
 import { dragging, dropOn, useDrag, type Load } from '../transfers/drag';
 import { take, WAYS, waysToTake } from '../transfers/take';
 
+import { FasterFiles } from './FasterFiles';
 import { Places } from './Places';
 import { sortBy, Toolbar } from './Toolbar';
 
@@ -72,11 +74,13 @@ export function Files() {
   const list = useMemo(() => listed(items ?? [], search, look), [items, search, look]);
   const picked = list.filter((item) => chosen.has(item.path));
   const viewable = list.filter((item) => VIEWED.includes(kindOf(item)));
-  const at = viewable.findIndex((item) => item.path === open);
+  const quick = useLink(fast);
+  const at = quick ? viewable.findIndex((item) => item.path === open) : -1;
+  useNeed('viewing', at >= 0);
 
   const enter = (item: Placed) => {
     if (item.folder) openFolder(item.path);
-    else if (VIEWED.includes(kindOf(item))) setOpen(item.path);
+    else if (VIEWED.includes(kindOf(item))) void needFast().then((here) => here && setOpen(item.path));
     else bring([item]);
   };
   const click = (event: Mouse, item: Placed) => {
@@ -169,6 +173,7 @@ export function Files() {
       <Places wide={wide} />
       <Plate style={styles.fill}>
         <Toolbar wide={wide} />
+        <FasterFiles />
         {wide && !look.grid && list.length > 0 ? <Heads /> : null}
         <Slide short id={path} at={path === RECENT ? null : path.split('/').filter(Boolean).length}>
           <ScrollView style={styles.fill} contentContainerStyle={styles.list} {...mouse({ onContextMenu: folderMenu })}>

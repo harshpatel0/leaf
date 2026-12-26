@@ -4,6 +4,7 @@ import type { DeskApp } from '@/desk/format';
 
 import { isShut, unlock } from '../../link/guard';
 import type { WindowFeature } from '../../link/feature';
+import { helps, needFast } from '../../link/direct';
 import { host, type ScreenPhone } from '../../link/host';
 import { tell, useLink } from '../../link/link';
 import { usePrefs } from '../../link/prefs';
@@ -65,13 +66,25 @@ export async function show(chosen: ScreenPhone): Promise<void> {
   await host.call('open_screen', { target }).catch((e: unknown) => tell(String(e)));
 }
 
+/** The phone says where its debugging answers a moment after WiFi Direct opens, if it's on. */
+const DEBUGGING_MS = 8000;
+
+async function lookFor(within: number): Promise<ScreenPhone | null> {
+  const until = Date.now() + within;
+  for (;;) {
+    const found = sure(await look());
+    if (found || Date.now() > until) return found;
+    await new Promise((again) => setTimeout(again, 1000));
+  }
+}
+
 /** Opens the phone's screen, a desktop of its own with an app in it if one's given, or an app in a window to itself, or what's needed to set that up. */
 export async function openScreen(kind: Kind, app: Opening | null = null): Promise<void> {
   if (useFinding.getState().busy) return;
   if (isShut('screen') && !(await unlock('screen'))) return;
   useFinding.setState({ busy: true, kind, app });
   try {
-    const found = sure(await look());
+    const found = sure(await look()) ?? (helps() && (await needFast()) ? await lookFor(DEBUGGING_MS) : null);
     if (found) await show(found);
     else useFinding.setState({ open: true });
   } catch (e) {

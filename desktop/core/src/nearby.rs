@@ -64,7 +64,8 @@ fn is_from(phone: &[u8], said: &[u8]) -> bool {
 fn wanted(shared: &Shared) -> Vec<Phone> {
     let phones = lock(&shared.phones);
     let links = lock(&shared.links);
-    phones.list.iter().filter(|p| !links.contains_key(&p.id)).cloned().collect()
+    // One on a network of its own that's about to close is wanted back.
+    phones.list.iter().filter(|p| links.get(&p.id).is_none_or(|link| link.way == Way::Direct && shared.direct.is_leaving(&p.id))).cloned().collect()
 }
 
 /// For as long as LeafDesk runs. No Bluetooth, or none that works, only means there's never anyone there.

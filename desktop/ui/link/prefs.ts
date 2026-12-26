@@ -7,6 +7,10 @@ export interface Prefs {
   taking: 'copy' | 'download';
   /** Looks for your phone on a cable too, and moves over to it. */
   cable: boolean;
+  /** Bluetooth gets WiFi Direct's help with photos, files and the phone's screen, for as long as they need it. */
+  direct: boolean;
+  /** It's used in place of Bluetooth all the time, not just for those. */
+  directAlways: boolean;
   /** Which of Root's cards is at the top: the last, which the phone shows first, or the first. */
   cardOrder: 'lastFirst' | 'firstFirst';
   /** Where pressing an app opens it. */
@@ -26,7 +30,7 @@ export interface Prefs {
   };
 }
 
-export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: true, cardOrder: 'lastFirst', opensIn: 'window', appSizes: {}, paneWidth: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), {
+export const usePrefs = create<Prefs>()(persist((): Prefs => ({ taking: 'copy', cable: true, direct: true, directAlways: false, cardOrder: 'lastFirst', opensIn: 'window', appSizes: {}, paneWidth: null, toured: false, screen: { quality: 'balanced', sound: true, dark: false } }), {
   name: 'leafdesk',
   // It used to be off until you asked for it, which was kept whether you'd chosen that or not.
   version: 2,

@@ -16,6 +16,7 @@ use tokio::{net::TcpStream, sync::{mpsc, Notify}, time::timeout};
 use crate::{
     asks::Asks,
     channel::{bad, Channel, Heard, Mode, Way, Wire},
+    direct::{self, Direct, DirectState, Radio},
     nearby,
     phones::{id_of, Identity, Phone, Phones},
     transfers::{Out, Transfer, Transfers},
@@ -59,6 +60,8 @@ pub struct PhoneState {
     pub fast: bool,
     /// None when it isn't connected.
     pub way: Option<Way>,
+    /// It can join a network this computer makes for it (direct.rs), and may.
+    pub direct: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -72,6 +75,10 @@ pub enum DeskEvent {
     Message { phone: String, message: Value },
     /// How a file is going.
     File { file: Transfer },
+    /// Whether it can do WiFi Direct has changed.
+    Able { phone: String },
+    /// WiFi Direct is opening, closing and so on. `why`: it's off because it didn't work.
+    Direct { phone: String, state: DirectState, why: Option<String> },
 }
 
 struct Code {
@@ -87,6 +94,12 @@ pub(crate) struct Link {
     /// When something was last asked over it, or answered.
     asked: Instant,
     send: mpsc::UnboundedSender<Out>,
+}
+
+impl Link {
+    pub fn say(&self, message: Value) -> bool {
+        self.send.send(Out::Message(message)).is_ok()
+    }
 }
 
 pub(crate) struct Shared {
@@ -107,13 +120,14 @@ pub(crate) struct Shared {
     look: Notify,
     /// Whether there's a phone to listen for over Bluetooth may have changed.
     pub nearby: Notify,
-    events: mpsc::UnboundedSender<DeskEvent>,
+    pub direct: Direct,
+    pub events: mpsc::UnboundedSender<DeskEvent>,
 }
 
 /// Keeps this computer connected to its phones, whenever they're serving. It never listens for connections itself.
 #[derive(Clone)]
 pub struct Desk {
-    shared: Arc<Shared>,
+    pub(crate) shared: Arc<Shared>,
 }
 
 /// A panic elsewhere while holding a lock leaves nothing half-written here, so carry on.
@@ -127,6 +141,8 @@ impl Shared {
         let now = lock(&self.links).get(id).map(|link| (link.way, link.asked.elapsed() > QUIET));
         match now {
             None => true,
+            // Its own network is about to close, and Bluetooth has to be there first.
+            Some((Way::Direct, _)) if to == Way::Bluetooth => self.direct.is_leaving(id) && !self.transfers.any(id),
             // Too slow to be worth waiting for.
             Some((Way::Bluetooth, _)) => to > Way::Bluetooth,
             Some((way, quiet)) => way < to && quiet && !self.transfers.any(id) && !self.asks.any(id),
@@ -145,7 +161,7 @@ const NEW_PHONE: &str = "";
 
 impl Desk {
     /// Must be called on a tokio runtime, and lasts as long as that does.
-    pub fn start(identity: Identity, folder: &Path, name: String) -> io::Result<(Self, mpsc::UnboundedReceiver<DeskEvent>)> {
+    pub fn start(identity: Identity, folder: &Path, name: String, radio: Arc<dyn Radio>) -> io::Result<(Self, mpsc::UnboundedReceiver<DeskEvent>)> {
         let (events, received) = mpsc::unbounded_channel();
         let tell = events.clone();
         let transfers = Transfers::new(move |file| {
@@ -165,6 +181,7 @@ impl Desk {
             made: AtomicU64::default(),
             look: Notify::new(),
             nearby: Notify::new(),
+            direct: Direct::new(radio),
             events,
         });
         tokio::spawn(browse(shared.clone()));
@@ -178,7 +195,7 @@ impl Desk {
         let links = lock(&self.shared.links);
         phones.into_iter().map(|p| {
             let way = links.get(&p.id).map(|link| link.way);
-            PhoneState { connected: way.is_some(), fast: way.is_some_and(Way::is_fast), way, id: p.id, name: p.name }
+            PhoneState { connected: way.is_some(), fast: way.is_some_and(Way::is_fast), way, direct: self.shared.direct.is_able(&p.id), id: p.id, name: p.name }
         }).collect()
     }
 
@@ -217,6 +234,26 @@ impl Desk {
     /// Phones that would be better off on a cable. Moving ends whatever is on its way, so one that's busy isn't yet.
     pub fn wanting(&self) -> Vec<String> {
         lock(&self.shared.phones).list.iter().map(|p| p.id.clone()).filter(|id| self.shared.may_move(id, Way::Cable)).collect()
+    }
+
+    /// Opens a network for just the two of them, for photos, files and its screen, or closes it. How that goes comes as events.
+    pub fn use_direct(&self, phone: &str, on: bool) {
+        direct::set(&self.shared, phone, on);
+    }
+
+    /// Files are on their way to or from it.
+    pub fn is_moving(&self, phone: &str) -> bool {
+        self.shared.transfers.any(phone)
+    }
+
+    /// Why this computer can't do that, in words for a person.
+    pub fn direct_unable(&self) -> Option<String> {
+        self.shared.direct.unable()
+    }
+
+    /// Where the debugging of phones on such a network answers.
+    pub fn direct_debugging(&self) -> Vec<SocketAddr> {
+        self.shared.direct.places()
     }
 
     /// A code is being shown, for a phone to scan.
@@ -395,7 +432,7 @@ fn tidy_name(message: &Value) -> String {
 }
 
 async fn pair_over_wifi(shared: &Shared, place: SocketAddr) -> io::Result<(Channel, Phone)> {
-    pair(shared, Wire::dial(place, Mode::Pair).await?).await
+    pair(shared, Wire::dial(place, Mode::Pair, Way::Wifi).await?).await
 }
 
 async fn pair(shared: &Shared, wire: Wire) -> io::Result<(Channel, Phone)> {
@@ -413,13 +450,13 @@ async fn pair(shared: &Shared, wire: Wire) -> io::Result<(Channel, Phone)> {
     Ok((channel, phone))
 }
 
-fn known(shared: &Shared, id: &str) -> io::Result<Phone> {
+pub(crate) fn known(shared: &Shared, id: &str) -> io::Result<Phone> {
     lock(&shared.phones).list.iter().find(|p| p.id == id).cloned().ok_or_else(|| io::ErrorKind::NotFound.into())
 }
 
 async fn reconnect(shared: &Shared, place: SocketAddr, id: &str) -> io::Result<(Channel, Phone)> {
     let phone = known(shared, id)?;
-    let wire = Wire::dial(place, Mode::Session).await?;
+    let wire = Wire::dial(place, Mode::Session, Way::Wifi).await?;
     shared.still_better(id, Way::Wifi)?;
     let channel = Channel::session(wire, &shared.identity.private, &phone.key).await?;
     Ok((channel, phone))
@@ -435,7 +472,7 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
         // Unpaired while connecting, or already connected another way (a phone can have two addresses). A better way takes over from
         // a worse one, which ends by itself now nobody can send on it.
         let before = links.get(&phone.id);
-        if !phones.list.iter().any(|p| p.id == phone.id) || before.is_some_and(|before| before.way >= way) {
+        if !phones.list.iter().any(|p| p.id == phone.id) || before.is_some_and(|before| before.way >= way && !(before.way == Way::Direct && way == Way::Bluetooth && shared.direct.is_leaving(&phone.id))) {
             return;
         }
         if before.is_some() {
@@ -480,6 +517,15 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                 match message["t"].as_str() {
                     // It says whether Bluetooth is on for it, which may have changed by the time that matters.
                     None | Some("pong" | "nearby") => {}
+                    Some("direct") => {
+                        let could = shared.direct.is_able(&phone.id);
+                        shared.direct.heard(&phone.id, &message);
+                        // So the window looks at the phones again.
+                        if could != shared.direct.is_able(&phone.id) {
+                            let _ = shared.events.send(DeskEvent::Able { phone: phone.id.clone() });
+                        }
+                    }
+                    Some("adb") => shared.direct.heard_adb(&phone.id, &message),
                     _ if shared.transfers.heard(&phone.id, &message) => {}
                     Some("unpair") => {
                         let _ = lock(&shared.phones).remove(&phone.id);
@@ -523,6 +569,6 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
 }
 
 /// On a network of your own. A phone has no business sending this computer anywhere else.
-fn is_at_home(place: &SocketAddr) -> bool {
+pub(crate) fn is_at_home(place: &SocketAddr) -> bool {
     matches!(place.ip(), IpAddr::V4(ip) if ip.is_private() || ip.is_link_local() || ip.is_loopback())
 }

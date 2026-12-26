@@ -62,9 +62,9 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
         photos.pictureOf(file, typeOf(file.name), asked.optInt("size"))
       }
     },
-    "folder" to { asked -> allow(FILES); folder.list(asked.optString("path")) },
-    "recent" to { _ -> allow(FILES); recent() },
-    "change" to { asked -> allow(ORGANISE); allow(FILES); change(asked) },
+    "folder" to { asked -> allow(FILES, small = true); folder.list(asked.optString("path")) },
+    "recent" to { _ -> allow(FILES, small = true); recent() },
+    "change" to { asked -> allow(ORGANISE, small = true); allow(FILES, small = true); change(asked) },
     "addToAlbum" to { asked -> allow(ORGANISE); allow(PHOTOS); addToAlbum(asked) },
     "deletePhotos" to { asked -> allow(ORGANISE); allow(PHOTOS); deletePhotos(asked) },
     "copies" to { _ -> allow(PHOTOS); photos.copies { worker.isShutdown } },
@@ -164,11 +164,12 @@ class DeskShare(private val context: Context, private val line: DeskLine, privat
   private val transfers = DeskTransfers(store, line, moves)
 
   private fun hurry() {
-    if (!fast()) throw DeskRefusal("That needs WiFi. Turn on LeafDesk in Leaf’s settings, on the same WiFi as this computer")
+    if (!fast()) throw DeskRefusal("That’s too much for Bluetooth. It needs WiFi, WiFi Direct or a cable")
   }
 
-  private fun allow(permission: String) {
-    hurry()
+  /** `small`: names and dates and so on, which Bluetooth is up to. */
+  private fun allow(permission: String, small: Boolean = false) {
+    if (!small) hurry()
     if (permission !in may()) throw DeskRefusal("This computer isn’t allowed to do that. You can change it in Leaf’s settings, under LeafDesk")
     if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
       throw DeskRefusal("Leaf can’t see your files yet. Allow it on your phone, in Leaf’s settings under LeafDesk")

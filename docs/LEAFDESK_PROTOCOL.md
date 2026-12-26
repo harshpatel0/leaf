@@ -103,7 +103,7 @@ The rules for a direct request are Leaf's own (`addressProblem`, `checkStatus`, 
 
 ## Connection
 
-You pair once, over WiFi or a USB cable, and from then on the computer uses the best way there is: **cable, then WiFi, then Bluetooth** (`Way` in `channel.rs`). It moves over by itself when a better one turns up, but not while files are on their way or a question is waiting (`may_move`), and falls back when one goes. Which is best is the computer's to say, as it's the one that calls; the phone lets a new connection end the old one. Each way has a switch in Leaf, on unless you turn it off.
+You pair once, over WiFi or a USB cable, and from then on the computer uses the best way there is: **cable, then WiFi, then Bluetooth** (`Way` in `channel.rs`). WiFi Direct sits between the last two, and is only there while something needs it. It moves over by itself when a better one turns up, but not while files are on their way or a question is waiting (`may_move`), and falls back when one goes. Which is best is the computer's to say, as it's the one that calls; the phone lets a new connection end the old one. Each way has a switch in Leaf, on unless you turn it off.
 
 - The **phone listens and the computer connects**. The WiFi server is the one way others could knock at, so it isn't left open. It opens when you turn LeafDesk on, or by itself once a paired computer has shown it's near by Bluetooth or cable. It uses a random port, and closes when the WiFi goes or after 10 minutes with no computer connected.
 - So a computer with neither Bluetooth nor a cable needs you to turn LeafDesk on in Leaf after the phone has been away.
@@ -123,9 +123,25 @@ A second way to carry the same encrypted frames, for when there's no WiFi betwee
 - A computer listens while a paired phone isn't connected, whether or not it has said `nearby`: you may only switch it on once the WiFi has gone. A lost WiFi connection is noticed after 20 to 40 seconds. LeafDesk never turns Bluetooth on, at either end.
 - One GATT service with two characteristics: one written with a response, one that notifies. A frame has its length in front (four bytes, big-endian) and is cut into pieces that fit (`DeskStream`, `stream.rs`).
 - It's a `/session`. Pairing needs WiFi or a cable.
-- **Only small things.** Photos, files, videos and pictures over 40 KB are refused, and their pages say they need WiFi.
+- **Only small things.** Folders can be looked through, searched and tidied. Photos, videos, copying files and pictures over 40 KB are refused: LeafDesk opens WiFi Direct for them, or says they need WiFi.
 - **Moving to WiFi:** the phone sends `{"t":"wifi","address":…}` once its server is on, and the computer connects there; the new connection ends the old one. `{"t":"wifi"}` from the computer asks for that: it opens, unless you've switched WiFi off in Leaf, and then a notification on the phone asks you.
 - Everything about who's calling is in `DeskCallers.kt`, which every way in shares. Another one is another `DeskWire` there, and another `Wire` in `channel.rs`.
+
+### WiFi Direct
+
+Helps Bluetooth out with what's too much for it, when there's no WiFi between you. It's hard on the phone's battery, so it's never open for nothing.
+
+- **The computer makes the network and the phone joins it.** That way nothing has to be confirmed on either. It's a group of its own on Windows' WiFi Direct adapter (`host.rs`), so the computer keeps its own WiFi, and so does the phone. Its name (`DIRECT-xx-LeafDesk`) and password are random and new each time.
+- **Bluetooth arranges it** (`direct.rs`, `DeskDirect.kt`), through the encrypted connection that's already there:
+  1. The phone says `{"t":"direct","can":true}` as it connects, if it has WiFi Direct and you haven't switched it off.
+  2. The computer sends `{"t":"direct","on":true,"name":…,"password":…}`.
+  3. The phone joins, listens on its address there alone, and answers `{"t":"direct","address":…}`. Or `why` it didn't: `wifi` (it's off), `permission`, `off`, `busy`, `unable`, `reach` or `failed`.
+  4. The computer connects there from its own address on that network. It's a `/session`, with the same handshake.
+- **What needs it says so** (`features/direct.rs`): the photos page while it's open, a file on its way, the phone's screen. It closes 20 seconds after the last, once no files are moving. Five minutes without you there counts as not needing it, unless something's playing. `always` (Replace Bluetooth with WiFi Direct) and `session` (the phone's menu) keep it open.
+- **To close it**, the computer goes back to Bluetooth first, then sends `{"t":"direct","on":false}`, so there's no moment without a connection. The phone also closes it after 30 seconds with nobody on it.
+- After it fails, a page that needed it has to ask again. `always` and `session` try again after two minutes.
+- **The phone's screen** goes through adb, not this connection. If wireless debugging is on, the phone sends `{"t":"adb","address":…}` for this network. Android only keeps that on while the phone is on some WiFi, so without any, the screen needs a cable.
+- It needs Android 10, and “Nearby devices” from Android 13 (location before that). Only Windows can make the network so far: macOS has no way for apps to, and Linux isn't built.
 
 ### Cable
 
@@ -135,7 +151,7 @@ A third way, for everything WiFi can do, and the first choice. In LeafDesk it's 
 - Being let in proves nothing: it's a `/session` with the same handshake.
 - **Pairing by cable** has a socket of its own, `leafdesk-pair`, only there while a code you've scanned waits for its computer. LeafDesk only tries it while it's showing one.
 - A frame has its length in front (four bytes, big-endian), as over Bluetooth, but isn't cut into pieces.
-- **It takes over from both others.** LeafDesk looks every 3 seconds while that's so, and tries a phone that didn't answer again after 10.
+- **It takes over from all the others.** LeafDesk looks every 3 seconds while that's so, and tries a phone that didn't answer again after 10.
 - There's no service, as with Bluetooth: Leaf has to be running.
 
 ## Pairing

@@ -17,6 +17,7 @@ use tauri::{
 };
 use tokio::{sync::watch, task::JoinHandle};
 
+use super::direct::Direct;
 use crate::{
     locks::{Area, Locks},
     pins,
@@ -99,6 +100,8 @@ struct Live {
 struct Told {
     app: AppHandle,
     number: u64,
+    /// The phone it goes to over WiFi Direct, which has to stay open for it.
+    direct: Option<String>,
 }
 
 /// What's open of which phone, by a number of each one's own.
@@ -109,7 +112,8 @@ struct Views {
 }
 
 impl Told {
-    fn new(app: AppHandle, phone: String, view: &'static str) -> Self {
+    fn new(app: AppHandle, phone: String, view: &'static str, serial: &str) -> Self {
+        let direct = running(&app.state::<Started>()).is_ok_and(|running| running.desk.direct_debugging().iter().any(|place| place.to_string() == serial));
         let number = {
             let screens = app.state::<Screens>();
             let mut views = lock(&screens.views);
@@ -119,12 +123,19 @@ impl Told {
             number
         };
         say(&app, &phone, Some(view));
-        Self { app, number }
+        let direct = direct.then_some(phone);
+        if let Some(phone) = &direct {
+            app.state::<Direct>().need(phone, &format!("screen {number}"), true);
+        }
+        Self { app, number, direct }
     }
 }
 
 impl Drop for Told {
     fn drop(&mut self) {
+        if let Some(phone) = &self.direct {
+            self.app.state::<Direct>().need(phone, &format!("screen {}", self.number), false);
+        }
         let screens = self.app.state::<Screens>();
         let mut views = lock(&screens.views);
         let Some((phone, _)) = views.open.remove(&self.number) else { return };
@@ -190,8 +201,13 @@ pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
 
 /// Phones whose screen can be had, or soon.
 #[tauri::command]
-pub async fn screen_phones(screens: State<'_, Screens>, locks: State<'_, Locks>) -> Result<Vec<Found>, String> {
+pub async fn screen_phones(screens: State<'_, Screens>, locks: State<'_, Locks>, started: State<'_, Started>) -> Result<Vec<Found>, String> {
     locks.check(Area::Screen)?;
+    // adb finds phones on the same WiFi itself, but not over WiFi Direct.
+    let places = running(&started).map(|running| running.desk.direct_debugging()).unwrap_or_default();
+    for place in places {
+        let _ = screens.adb.connect(&place.to_string()).await;
+    }
     screens.adb.phones().await
 }
 
@@ -375,7 +391,8 @@ pub async fn start_screen(app: AppHandle, window: WebviewWindow, screens: State<
         (None, true) => "desktop",
         (None, false) => "phone",
     };
-    let live = Live { serial, control: control.clone(), playing, sound, _told: Told::new(app, phone, view) };
+    let told = Told::new(app, phone, view, &serial);
+    let live = Live { serial, control: control.clone(), playing, sound, _told: told };
     let opening = {
         let mut open = lock(&screens.open);
         // It was closed meanwhile.

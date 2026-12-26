@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import type { WindowFeature } from '../../link/feature';
+import { need, needFast } from '../../link/direct';
 import { host, type Transfer } from '../../link/host';
 import { useLink } from '../../link/link';
 
@@ -32,9 +33,13 @@ export const clearFinished = (): void => useTransfers.setState(({ list }) => ({ 
 const SEND = { chosen: 'send_files', dropped: 'send_dropped', copied: 'send_copied' } as const;
 
 /** Sends files to a folder on the phone, or its downloads: ones you're asked to choose, that you dropped on the window, or that you copied on this computer. */
-export function sendFiles(from: keyof typeof SEND, folder?: string): void {
+export async function sendFiles(from: keyof typeof SEND, folder?: string): Promise<void> {
   const { phone } = useLink.getState();
-  if (phone) host.call(SEND[from], { phone, folder }).catch(problem);
+  if (!phone || !(await needFast())) return;
+  // You may take your time choosing.
+  const done = need('sending');
+  await host.call(SEND[from], { phone, folder }).catch(problem);
+  done();
 }
 
 /** Files on their way, either direction. Photos and Files both use it. */

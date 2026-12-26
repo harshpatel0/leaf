@@ -13,6 +13,7 @@ futures-util = "0.3.34"
 getrandom = "0.4.4"
 hex = { version = "0.4.3", features = ["serde"] }
 hmac = "0.13.0"
+if-addrs = "0.15.0"
 mdns-sd = "0.23.1"
 qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -23,6 +24,10 @@ tokio = { version = "1.55.0", features = ["net", "rt-multi-thread", "macros", "s
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake"] }
 uuid = { version = "1.30.0", features = ["macro-diagnostics"] }
 zeroize = "1.9.2"
+
+# Making a network for a phone (src/host.rs).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Devices_Enumeration", "Devices_WiFiDirect", "Foundation", "Security_Credentials", "Win32_Foundation", "Win32_NetworkManagement_WiFi"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

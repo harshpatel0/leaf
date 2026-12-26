@@ -1,9 +1,9 @@
-use std::{io, net::SocketAddr, time::Duration};
+use std::{io, net::{Ipv4Addr, SocketAddr}, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use snow::{Builder, HandshakeState, TransportState};
-use tokio::{net::TcpStream, time::timeout};
+use tokio::{net::{TcpSocket, TcpStream}, time::timeout};
 use tokio_tungstenite::{client_async_with_config, tungstenite::{protocol::WebSocketConfig, Message}, WebSocketStream};
 
 use crate::stream::{Cable, Pieces};
@@ -30,6 +30,8 @@ type Socket = WebSocketStream<TcpStream>;
 #[serde(rename_all = "camelCase")]
 pub enum Way {
     Bluetooth,
+    /// WiFi, but a network for just the two of them, only while it's needed (direct.rs).
+    Direct,
     Wifi,
     Cable,
 }
@@ -43,7 +45,8 @@ impl Way {
 
 /// What carries frames to a phone and back, whole and in order. It knows nothing about what's in them.
 pub enum Wire {
-    Socket(Box<Socket>),
+    /// Over the network, or WiFi Direct.
+    Socket(Box<Socket>, Way),
     #[allow(private_interfaces)]
     Pieces(Pieces),
     #[allow(private_interfaces)]
@@ -51,14 +54,23 @@ pub enum Wire {
 }
 
 impl Wire {
-    /// Over the network.
-    pub async fn dial(address: SocketAddr, mode: Mode) -> io::Result<Self> {
-        let socket = timeout(CONNECT, TcpStream::connect(address)).await??;
+    /// Over the network. `way`: which kind it is.
+    pub async fn dial(address: SocketAddr, mode: Mode, way: Way) -> io::Result<Self> {
+        Self::dial_from(None, address, mode, way).await
+    }
+
+    /// The same, from this address of ours.
+    pub(crate) async fn dial_from(from: Option<Ipv4Addr>, address: SocketAddr, mode: Mode, way: Way) -> io::Result<Self> {
+        let caller = TcpSocket::new_v4()?;
+        if let Some(from) = from {
+            caller.bind((from, 0).into())?;
+        }
+        let socket = timeout(CONNECT, caller.connect(address)).await??;
         socket.set_nodelay(true)?;
         let config = WebSocketConfig::default().max_message_size(Some(FRAME)).max_frame_size(Some(FRAME));
         let url = format!("ws://{address}{}", mode.path());
         let made = timeout(HANDSHAKE, client_async_with_config(url, socket, Some(config))).await?;
-        Ok(Self::Socket(Box::new(made.map_err(bad)?.0)))
+        Ok(Self::Socket(Box::new(made.map_err(bad)?.0), way))
     }
 
     /// By cable, once adb has got through to Leaf.
@@ -68,7 +80,7 @@ impl Wire {
 
     fn way(&self) -> Way {
         match self {
-            Self::Socket(_) => Way::Wifi,
+            Self::Socket(_, way) => *way,
             Self::Pieces(_) => Way::Bluetooth,
             Self::Cable(_) => Way::Cable,
         }
@@ -76,7 +88,7 @@ impl Wire {
 
     async fn feed(&mut self, frame: Vec<u8>) -> io::Result<()> {
         match self {
-            Self::Socket(socket) => socket.feed(Message::Binary(frame.into())).await.map_err(bad),
+            Self::Socket(socket, _) => socket.feed(Message::Binary(frame.into())).await.map_err(bad),
             Self::Pieces(pieces) => pieces.send(&frame).await,
             Self::Cable(cable) => cable.send(&frame).await,
         }
@@ -84,7 +96,7 @@ impl Wire {
 
     async fn flush(&mut self) -> io::Result<()> {
         match self {
-            Self::Socket(socket) => socket.flush().await.map_err(bad),
+            Self::Socket(socket, _) => socket.flush().await.map_err(bad),
             Self::Pieces(_) | Self::Cable(_) => Ok(()),
         }
     }
@@ -92,7 +104,7 @@ impl Wire {
     /// Safe to stop waiting for at any point.
     async fn next(&mut self) -> io::Result<Vec<u8>> {
         match self {
-            Self::Socket(socket) => next_binary(socket).await,
+            Self::Socket(socket, _) => next_binary(socket).await,
             Self::Pieces(pieces) => pieces.next().await,
             Self::Cable(cable) => cable.next().await,
         }
@@ -177,6 +189,15 @@ impl Channel {
         .await?
     }
 
+    /// The phone's end of a session, to test against.
+    #[cfg(test)]
+    pub async fn answer(mut wire: Wire, key: &[u8]) -> io::Result<Self> {
+        let mut noise = builder(Mode::Session, key).and_then(|b| b.build_responder()).map_err(bad)?;
+        hear(&mut wire, &mut noise).await?;
+        say(&mut wire, &mut noise, b"").await?;
+        Self::ready(wire, noise)
+    }
+
     fn ready(wire: Wire, noise: HandshakeState) -> io::Result<Self> {
         Ok(Self { wire, noise: noise.into_transport_mode().map_err(bad)?, arriving: Vec::new() })
     }
@@ -237,7 +258,7 @@ impl Channel {
 
     pub async fn close(self) {
         // The other kinds hang up by themselves once they're let go of and everything has gone out.
-        if let Wire::Socket(mut socket) = self.wire {
+        if let Wire::Socket(mut socket, _) = self.wire {
             let _ = timeout(Duration::from_secs(1), WebSocketStream::close(&mut *socket, None)).await;
         }
     }
@@ -276,10 +297,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cable_then_wifi_then_bluetooth() {
-        assert!(Way::Cable > Way::Wifi && Way::Wifi > Way::Bluetooth);
-        assert!(Way::Cable.is_fast() && Way::Wifi.is_fast() && !Way::Bluetooth.is_fast());
+    fn cable_then_wifi_then_direct_then_bluetooth() {
+        assert!(Way::Cable > Way::Wifi && Way::Wifi > Way::Direct && Way::Direct > Way::Bluetooth);
+        assert!(Way::Cable.is_fast() && Way::Wifi.is_fast() && Way::Direct.is_fast() && !Way::Bluetooth.is_fast());
         // As the window reads them (ui/link/host.ts).
-        assert_eq!(serde_json::to_value([Way::Cable, Way::Wifi, Way::Bluetooth]).unwrap(), serde_json::json!(["cable", "wifi", "bluetooth"]));
+        assert_eq!(serde_json::to_value([Way::Cable, Way::Wifi, Way::Direct, Way::Bluetooth]).unwrap(), serde_json::json!(["cable", "wifi", "direct", "bluetooth"]));
     }
 }

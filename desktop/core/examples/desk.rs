@@ -19,7 +19,7 @@ async fn main() -> std::io::Result<()> {
             made
         }
     };
-    let (desk, mut events) = Desk::start(identity, &folder, "Example PC".into())?;
+    let (desk, mut events) = Desk::start(identity, &folder, "Example PC".into(), leafdesk_core::radio())?;
     println!("{}", desk.begin_pairing()?.link);
     if let Some(address) = std::env::args().nth(2) {
         desk.try_address(address.parse().expect("an address like 192.168.1.5:41234"));

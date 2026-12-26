@@ -247,8 +247,8 @@ impl Adb {
         if said.starts_with("Successfully") { Ok(()) } else { Err("That didn’t pair. Check the code, which changes each time, and that the phone still shows it".into()) }
     }
 
-    /// adb says how it went in words either way.
-    pub(crate) async fn connect(&self, address: &str) -> Outcome<()> {
+    /// To a phone whose wireless debugging answers at this address. adb says how it went in words either way.
+    pub async fn connect(&self, address: &str) -> Outcome<()> {
         let said = self.ask(&format!("host:connect:{address}"), QUICK).await?;
         if said.contains("connected to") { Ok(()) } else { Err(said) }
     }

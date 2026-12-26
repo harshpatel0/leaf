@@ -1,6 +1,6 @@
 import { sameData, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, DeskPins, type DeskPhoneStatus, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
-import type { Commands, Guard, Host, HostEvent, Popped, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
+import type { Commands, DirectState, Guard, Host, HostEvent, Popped, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
 
 import { ALBUMS, CARDS, FOLDERS, APPS, GLANCE, inAlbum, LOOK, NOTIFICATIONS, PHOTOS, picture, realPhotos, STATUS } from './data';
 import { askedOf, KIT_CARDS, picture as cardPicture, reach, sources, straight, throughPhone } from './sources';
@@ -271,7 +271,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     guard = { ...guard, unprotected: true };
   },
   use_keychain: () => void (guard = { ...guard, unprotected: false }),
-  phones: () => (paired ? [{ ...PHONE, connected, fast: connected && fast, way: !connected ? null : done.cableState === 'ready' ? 'cable' : fast ? 'wifi' : 'bluetooth' }] : []),
+  phones: () => (paired ? [{ ...PHONE, connected, fast: connected && (fast || direct.on), way: !connected ? null : done.cableState === 'ready' ? 'cable' : fast ? 'wifi' : direct.on ? 'direct' : 'bluetooth', direct: direct.can }] : []),
   begin_pairing: () => ({ qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h2v2H0zM3 3h1v1H3z"/></svg>', seconds: 300 }),
   cancel_pairing: () => {},
   try_address: () => {
@@ -292,6 +292,16 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   unnotify: ({ keys }) => void (done.unshown = [...done.unshown, ...keys]),
   cable_state: () => done.cableState,
   use_cable: ({ on }) => void (done.cable = on),
+  need_direct: ({ what, on }) => {
+    if (on) direct.needs.add(what);
+    else direct.needs.delete(what);
+    direct.look();
+  },
+  close_direct: () => {
+    direct.needs.clear();
+    direct.look();
+  },
+  direct_unable: () => direct.unable,
   share_copies: ({ on }) => void (done.sharing = on),
   copy: ({ text }) => void (done.clipboard = text),
   ask_server: async ({ url, body }) => {
@@ -361,8 +371,39 @@ const SCREEN: ScreenPhone = { serial: 'SERIAL1', hardware: 'SERIAL1', name: PHON
 /** Its screen, as adb would have it. */
 const screen = { away: false, phones: [] as ScreenPhone[], scanned: (_: boolean) => {}, opened: [] as ScreenTarget[], inputs: [] as ScreenInput[], remembered: false, locked: globalThis.location?.search.includes('locked') ?? false, piece: (_: ArrayBuffer) => {}, end: (_: string) => {} };
 
+/** WiFi Direct, as the Rust side would open and close it, only quicker. */
+const direct = {
+  on: false,
+  can: true,
+  unable: null as string | null,
+  fails: null as string | null,
+  needs: new Set<string>(),
+  going: undefined as ReturnType<typeof setTimeout> | undefined,
+  say: (state: DirectState, why: string | null = null) => heard({ event: 'direct', phone: PHONE.id, state, why }),
+  look: () => {
+    const wanted = direct.needs.size > 0;
+    if (direct.going || fast || wanted === direct.on) return;
+    direct.say(wanted ? 'opening' : 'closing');
+    direct.going = setTimeout(() => {
+      direct.going = undefined;
+      if (wanted && direct.needs.size > 0 && !direct.fails) {
+        direct.on = true;
+        heard({ event: 'connected', phone: PHONE.id, name: PHONE.name });
+        direct.say('on');
+      } else {
+        if (direct.on) heard({ event: 'connected', phone: PHONE.id, name: PHONE.name });
+        direct.on = false;
+        if (wanted) direct.needs.clear();
+        direct.say('off', wanted ? direct.fails : null);
+      }
+      direct.look();
+    }, 1500);
+  },
+};
+
 const samplePhone = {
   screen,
+  direct,
   ready: SCREEN,
   /** As if the window was closed. */
   shut: () => lock({ shut: guard.locks.on }),

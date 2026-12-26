@@ -1,9 +1,10 @@
-import { Bluetooth, Cable, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Settings as Gear, Smartphone, Square, X } from 'lucide-react-native';
+import { Bluetooth, Cable, ChevronDown, LayoutDashboard, Link2Off, Minus, Plus, Settings as Gear, Smartphone, Square, Wifi, X } from 'lucide-react-native';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 
 import { FEATURES } from './features';
+import { directChoice } from './features/direct/choice';
 import { host, type Phone } from './link/host';
 import { connected, show, useLink, way } from './link/link';
 import { openPage, usePages } from './pages';
@@ -34,6 +35,7 @@ export function TitleBar({ running, pairing, onPair }: { /** Started, and not lo
     if (!phone) return;
     openMenu(event, [
       ...link.phones.map((p) => ({ label: p.name, Icon: Smartphone, chosen: p.id === phone.id, onPress: () => void show(p.id) })),
+      ...directChoice(),
       { label: 'Pair another phone', Icon: Plus, onPress: onPair },
       { label: 'LeafDesk settings', Icon: Gear, onPress: openSettings },
       {
@@ -86,7 +88,7 @@ export function TitleBar({ running, pairing, onPair }: { /** Started, and not lo
   );
 }
 
-const BY = { cable: 'connected by cable', wifi: 'connected over WiFi', bluetooth: 'connected over Bluetooth' } as const;
+const BY = { cable: 'connected by cable', wifi: 'connected over WiFi', direct: 'connected over WiFi Direct', bluetooth: 'connected over Bluetooth' } as const;
 
 function PhoneName({ name, by, onPress }: { name: string; by: Phone['way']; onPress: (event: Mouse) => void }) {
   const colors = useColors();
@@ -94,7 +96,7 @@ function PhoneName({ name, by, onPress }: { name: string; by: Phone['way']; onPr
     <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${by ? BY[by] : 'not connected'}`} onPress={pressed(onPress)} style={styles.phone}>
       <View style={[styles.dot, { backgroundColor: by ? colors.accent : colors.danger }]} />
       <TitleText strong>{name}</TitleText>
-      {by === 'bluetooth' ? <Bluetooth size={14} color={colors.onPageMuted} /> : by === 'cable' ? <Cable size={14} color={colors.onPageMuted} /> : null}
+      {by === 'bluetooth' ? <Bluetooth size={14} color={colors.onPageMuted} /> : by === 'direct' ? <Wifi size={14} color={colors.accent} /> : by === 'cable' ? <Cable size={14} color={colors.onPageMuted} /> : null}
       <ChevronDown size={15} color={colors.onPageMuted} />
     </Pressable>
   );

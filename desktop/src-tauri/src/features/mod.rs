@@ -3,6 +3,7 @@
 
 pub mod cable;
 pub mod copies;
+pub mod direct;
 pub mod files;
 pub mod guard;
 pub mod notes;

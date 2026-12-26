@@ -25,7 +25,7 @@ interface Actions {
   visit: (url: string) => void;
 }
 
-const WAY = { cable: 'Connected by cable', wifi: 'Connected', bluetooth: 'Connected over Bluetooth' } as const;
+const WAY = { cable: 'Connected by cable', wifi: 'Connected', direct: 'Connected over WiFi Direct', bluetooth: 'Connected over Bluetooth' } as const;
 
 const COPIED_MS = 10 * 60_000;
 const LINK = /^https?:\/\/\S+$/i;
@@ -41,7 +41,7 @@ function movingWords(files: Moving[]): { text: string; progress?: number } {
 const VIEWS = { phone: 'Phone view is open', desktop: 'Desktop view is open', app: 'Some of your apps are open there' };
 
 /** What LeafDesk has for At a Glance: that it's on, who's connected, what they're doing, and what was copied there. */
-export function deskGlance({ on, computers }: DeskStatus, { since, did, moving, screens, copied }: DeskActivity, now: number, { open, turnOff, copy, visit }: Actions): DeskItems {
+export function deskGlance({ on, computers, directState }: DeskStatus, { since, did, moving, screens, copied }: DeskActivity, now: number, { open, turnOff, copy, visit }: Actions): DeskItems {
   const items: DeskItems = { first: [], copied: [], running: [] };
   const base = { source: 'desk' as const, Icon: Monitor, onPress: open };
   const done = on ? { label: 'Turn off LeafDesk', run: turnOff } : undefined;
@@ -55,6 +55,7 @@ export function deskGlance({ on, computers }: DeskStatus, { since, did, moving, 
     const item = { ...base, id: `desk:${id}`, title: name, time: did[id]?.at ?? since[id], done };
     const sig = (doing: string) => `desk:${id}|${since[id]}|${doing}`;
     if (onTheWay.length > 0) items.first.push({ ...item, ...movingWords(onTheWay), sig: sig('moving') });
+    else if (directState === 'opening' && way === 'bluetooth') items.running.push({ ...item, text: 'Opening WiFi Direct', sig: sig('direct') });
     else if (screens[id]) items.running.push({ ...item, text: VIEWS[screens[id]], sig: sig(screens[id]) });
     else items.running.push({ ...item, text: did[id]?.text ?? (way ? WAY[way] : 'Connected'), sig: sig(did[id]?.text ?? '') });
   }

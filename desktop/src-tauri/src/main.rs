@@ -18,7 +18,7 @@ mod window;
 
 use std::error::Error;
 
-use features::{cable, copies, files, guard, notes, notify, phones, screen, servers, web};
+use features::{cable, copies, direct, files, guard, notes, notify, phones, screen, servers, web};
 
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
@@ -39,6 +39,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             files::set_up(app.handle());
             screen::set_up(app.handle())?;
             cable::set_up(app.handle());
+            direct::set_up(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -60,6 +61,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             notify::unnotify,
             cable::use_cable,
             cable::cable_state,
+            direct::need_direct,
+            direct::close_direct,
+            direct::direct_unable,
             copies::share_copies,
             copies::copy,
             servers::ask_server,

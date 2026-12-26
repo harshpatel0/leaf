@@ -31,10 +31,10 @@ export interface DeskComputer {
   /** What you let it do besides see cards. */
   may: DeskPermission[];
   connected: boolean;
-  /** Connected over WiFi or by cable. Otherwise it's Bluetooth, which only takes small things. */
+  /** Connected over WiFi, WiFi Direct or by cable. Otherwise it's Bluetooth, which only takes small things. */
   fast: boolean;
   /** How. Null when it isn't connected. */
-  way: 'cable' | 'wifi' | 'bluetooth' | null;
+  way: 'cable' | 'wifi' | 'direct' | 'bluetooth' | null;
   /** It's on Bluetooth and has asked for WiFi, which you've switched off. */
   wantsWifi: boolean;
   files: DeskFilesAnswer;
@@ -55,6 +55,14 @@ export interface DeskStatus {
   nearby: boolean;
   /** Why they can't although they may: Bluetooth is off, Leaf isn't allowed to use it, or something went wrong. */
   nearbyProblem: 'off' | 'permission' | 'failed' | null;
+  /** Paired computers may have the phone join them over WiFi Direct, for as long as they've something too big for Bluetooth. */
+  direct: boolean;
+  /** This phone can do that: it has WiFi Direct, and Android 10 or later. */
+  directAble: boolean;
+  /** Android lets Leaf. */
+  directAllowed: boolean;
+  /** Null: it's closed, as it mostly is. */
+  directState: 'opening' | 'on' | null;
   /** Paired computers may call by cable, through Android's USB debugging. */
   cable: boolean;
   /** They can't although they may. */

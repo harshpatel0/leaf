@@ -63,7 +63,7 @@ export function hold(items: Placed[], cut: boolean): void {
 export function paste(): void {
   const to = here();
   const { held } = useHeld.getState();
-  if (!held) return sendFiles('copied', to || undefined);
+  if (!held) return void sendFiles('copied', to || undefined);
   if (to === null || !allowed()) return;
   if (held.cut) letGo();
   const many = held.paths.length === 1 ? '' : ` ${held.paths.length} items`;
