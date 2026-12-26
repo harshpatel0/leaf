@@ -23,6 +23,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
+import android.os.PowerManager
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -45,6 +46,9 @@ private const val LONGEST_VALUE = 512
 /** For a device that has connected to turn out to be a computer. Reading what's on offer can take one most of a minute. */
 private const val PROVE_WITHIN_S = 90L
 
+/** Long enough to deal with one thing, and short enough not to matter to the battery. */
+private const val STAY_UP_MS = 2000L
+
 /** Waiting to go out to one computer. More than this and it isn't keeping up. */
 private const val MOST_WAITING = 4 * 1024 * 1024
 
@@ -62,6 +66,12 @@ class DeskNearby(private val context: Context, private val callers: DeskCallers,
   private var saying: AdvertiseCallback? = null
   private var again: ScheduledFuture<*>? = null
   private var on = false
+
+  /** With the phone locked, its processor may sleep between being told something and dealing with it. */
+  private val awake = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "leaf:desk").apply { setReferenceCounted(false) }
+
+  private fun stayUp() = awake.acquire(STAY_UP_MS)
 
   /** Why it isn't working although it's switched on: `off` (Bluetooth is), `permission` or `failed`. */
   @Volatile
@@ -84,6 +94,7 @@ class DeskNearby(private val context: Context, private val callers: DeskCallers,
     private var ending = false
 
     override fun send(frame: ByteArray) {
+      stayUp()
       synchronized(this) {
         if (bytes + frame.size > MOST_WAITING) throw IOException("not keeping up")
         // Three bytes of each are Bluetooth's.
@@ -193,6 +204,7 @@ class DeskNearby(private val context: Context, private val callers: DeskCallers,
       val good = line.uuid == TO_PHONE && !prepared && offset == 0
       if (answer) server?.sendResponse(device, id, if (good) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, null)
       if (!good) return
+      stayUp()
       later {
         val wire = wires[device.address] ?: return@later
         try {
@@ -267,7 +279,9 @@ class DeskNearby(private val context: Context, private val callers: DeskCallers,
     val line = BluetoothGattCharacteristic(TO_COMPUTER, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0)
     line.addDescriptor(BluetoothGattDescriptor(WANTS, BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE))
     val service = BluetoothGattService(SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
-    service.addCharacteristic(BluetoothGattCharacteristic(TO_PHONE, BluetoothGattCharacteristic.PROPERTY_WRITE, BluetoothGattCharacteristic.PERMISSION_WRITE))
+    // Without an answer is what computers use: Android throws answers away while it has a lot to send. With one is for a LeafDesk from before that.
+    val ways = BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE
+    service.addCharacteristic(BluetoothGattCharacteristic(TO_PHONE, ways, BluetoothGattCharacteristic.PERMISSION_WRITE))
     service.addCharacteristic(line)
     toComputer = line
     server = manager?.openGattServer(context, calls)

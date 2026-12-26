@@ -10,7 +10,7 @@ use std::{
 };
 
 use btleplug::{
-    api::{Central, CentralEvent, CentralState, Characteristic, ConnectionParameterPreset, Manager as _, Peripheral as _, ScanFilter, WriteType},
+    api::{Central, CentralEvent, CentralState, CharPropFlags, Characteristic, ConnectionParameterPreset, Manager as _, Peripheral as _, ScanFilter, WriteType},
     platform::{Adapter, Manager, Peripheral, PeripheralId},
 };
 use futures_util::StreamExt;
@@ -44,6 +44,8 @@ const TAGS_AHEAD: u64 = 4;
 const STEP: Duration = Duration::from_secs(15);
 /// For one piece to go out. The same radio may be busy with WiFi for a while.
 const OUT: Duration = Duration::from_secs(30);
+/// Nothing says when the last piece has gone, only that the system has it.
+const LAST: Duration = Duration::from_millis(500);
 /// For reading what the phone offers over Bluetooth: Windows asks about all of it, not only Leaf's, a piece at a time.
 const READ: Duration = Duration::from_secs(40);
 /// The first try often fails on Windows, for no reason that lasts.
@@ -305,10 +307,16 @@ async fn reach(adapter: &Adapter, id: &PeripheralId, shared: &Shared, phone: &Ph
         let _adapter = adapter;
         let mut notified = notified.fuse();
         let mut events = events.fuse();
+        let mut bytes = 0;
         let why = loop {
             tokio::select! {
                 piece = notified.next() => match piece {
-                    Some(piece) if piece.uuid == TO_COMPUTER => if hearing.try_send(piece.value).is_err() { break "too much came at once" },
+                    Some(piece) if piece.uuid == TO_COMPUTER => {
+                        bytes += piece.value.len();
+                        if hearing.try_send(piece.value).is_err() {
+                            break "too much came at once";
+                        }
+                    }
                     Some(_) => {}
                     None => break "nothing more will come",
                 },
@@ -321,7 +329,7 @@ async fn reach(adapter: &Adapter, id: &PeripheralId, shared: &Shared, phone: &Ph
                 _ = hearing.closed() => break "let go of here",
             }
         };
-        diary.note(format!("Bluetooth: {why}"));
+        diary.note(format!("Bluetooth: {why}, after hearing {bytes} bytes"));
     });
     shared.still_better(&phone.id, Way::Bluetooth)?;
     let session = Channel::session(Wire::Pieces(Pieces::new(out, heard, most)), &shared.identity.private, &phone.key);
@@ -332,15 +340,28 @@ async fn reach(adapter: &Adapter, id: &PeripheralId, shared: &Shared, phone: &Ph
     }
 }
 
-/// Sends what there is to send, then hangs up. Each piece is waited for, so none can be lost on the way.
+/// Android throws its answer to a write away when it has a lot of its own to say, as it does just after connecting, and then the wait for it
+/// never ends. Bluetooth itself sends again what gets lost, and the encryption would notice a gap. A Leaf from before this only takes the other.
+fn how_to_write(line: &Characteristic) -> WriteType {
+    if line.properties.contains(CharPropFlags::WRITE_WITHOUT_RESPONSE) { WriteType::WithoutResponse } else { WriteType::WithResponse }
+}
+
+/// Sends what there is to send, in order, then hangs up.
 async fn speak(hold: Hold, line: Characteristic, mut sending: mpsc::Receiver<Vec<u8>>, diary: Diary) {
+    let how = how_to_write(&line);
+    if how == WriteType::WithResponse {
+        diary.note("Bluetooth: this Leaf wants to answer each piece");
+    }
+    let mut bytes = 0;
     while let Some(piece) = sending.recv().await {
-        match timeout(OUT, hold.device.write(&line, &piece, WriteType::WithResponse)).await {
-            Ok(Ok(())) => {}
-            Ok(Err(e)) => return diary.note(format!("Bluetooth: sending, {e}")),
-            Err(_) => return diary.note("Bluetooth: sending, no answer"),
+        match timeout(OUT, hold.device.write(&line, &piece, how)).await {
+            Ok(Ok(())) => bytes += piece.len(),
+            Ok(Err(e)) => return diary.note(format!("Bluetooth: sending, {e}, after {bytes} bytes")),
+            Err(_) => return diary.note(format!("Bluetooth: sending, no answer, after {bytes} bytes")),
         }
     }
+    // The last may still be on its way out.
+    tokio::time::sleep(LAST).await;
 }
 
 /// Hangs up when it's let go of, however that comes about.
@@ -382,6 +403,13 @@ mod tests {
         assert!(gone.to_string().starts_with("Connecting: "));
         let slow = step("Connecting", Duration::from_millis(5), std::future::pending::<btleplug::Result<()>>()).await.unwrap_err();
         assert_eq!(slow.to_string(), "Connecting: no answer");
+    }
+
+    #[test]
+    fn waits_for_answers_only_from_an_older_leaf() {
+        let line = |properties| Characteristic { uuid: TO_PHONE, service_uuid: SERVICE, properties, descriptors: Default::default() };
+        assert_eq!(how_to_write(&line(CharPropFlags::WRITE)), WriteType::WithResponse);
+        assert_eq!(how_to_write(&line(CharPropFlags::WRITE | CharPropFlags::WRITE_WITHOUT_RESPONSE)), WriteType::WithoutResponse);
     }
 
     /// Made with `DeskTag`, which has to say the same.
