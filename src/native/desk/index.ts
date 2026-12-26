@@ -54,6 +54,17 @@ export const sendToDesk = (id: string, json: string): boolean => DeskModule.send
 export const allowDeskFiles = (id: string, answer: 'yes' | 'always' | 'no'): void => DeskModule.allowFiles(id, answer);
 /** The newest screenshot taken since then (milliseconds). */
 export const newScreenshot = (since: number): Promise<{ id: string; time: number } | null> => DeskModule.screenshot(since);
+
+/** Word of each new screenshot, as soon as it can be read. */
+export function onScreenshot(listener: () => void): () => void {
+  const subscription = DeskModule.addListener('onScreenshot', listener);
+  DeskModule.watchScreenshots(true);
+  return () => {
+    subscription.remove();
+    DeskModule.watchScreenshots(false);
+  };
+}
+
 export const watchPhone = (on: boolean): void => DeskModule.watchPhone(on);
 export const shareCopies = (on: boolean): void => DeskModule.shareCopies(on);
 /** `secret`: Android hides it when it shows what was copied. */

@@ -1,7 +1,7 @@
 import { useUiStore } from '@/data/uiStore';
 import { answering, type DeskFeature } from '@/desk/feature';
 import type { DeskGlance } from '@/desk/format';
-import { newScreenshot } from '@/native/desk';
+import { newScreenshot, onScreenshot } from '@/native/desk';
 import { dismissGlance } from '@/glance/dismissed';
 
 import { forDesk, glanceNow } from './readGlance';
@@ -10,6 +10,8 @@ import { forDesk, glanceNow } from './readGlance';
 const FRESH_MS = 10 * 60_000;
 /** The last one you said no to. */
 let refused: string | null = null;
+/** How many have been taken while a computer was there. */
+let taken = 0;
 
 /** A screenshot you've just taken, for a computer that may have photos. */
 async function screenshot(dismiss: string | undefined, mayEdit: boolean): Promise<DeskGlance[]> {
@@ -20,8 +22,36 @@ async function screenshot(dismiss: string | undefined, mayEdit: boolean): Promis
   return refused === id ? [] : [{ id, source: 'desk', title: 'New screenshot', text: 'Ready to copy', card: null, photo: shot.id }];
 }
 
-/** At a Glance. Read when a computer asks and never by itself: nobody may be looking. */
+/** At a Glance. Read when a computer asks and never by itself, as nobody may be looking. A new screenshot is only said to be there. */
 export const glance: DeskFeature = {
+  watch: (changed) => {
+    let stop: (() => void) | null = null;
+    const heard = () => {
+      taken++;
+      changed();
+    };
+    // Android wakes Leaf for every photo that's saved, so not without a reason.
+    const arrange = () => {
+      const wanted = useUiStore.getState().offerScreenshots;
+      if (wanted === (stop !== null)) return;
+      stop?.();
+      stop = wanted ? onScreenshot(heard) : null;
+    };
+    const unlisten = useUiStore.subscribe(arrange);
+    arrange();
+    return () => {
+      unlisten();
+      stop?.();
+    };
+  },
+  join: (send, may) => {
+    let told = taken;
+    return () => {
+      if (taken === told) return;
+      if (!may().includes('photos')) told = taken;
+      else if (send({ t: 'changed', what: ['screenshots'] })) told = taken;
+    };
+  },
   hear: {
     ask: answering({
       glance: async ({ dismiss }, { may }) => {

@@ -104,4 +104,5 @@ export type DeskModuleEvents = {
   onMessage: (message: DeskMessage) => void;
   onPhone: (status: DeskPhoneStatus) => void;
   onCopied: (copied: { text: string }) => void;
+  onScreenshot: () => void;
 };

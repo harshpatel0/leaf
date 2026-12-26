@@ -10,12 +10,12 @@ import { onMediaChanged, onNotificationsChanged } from '@/native/notifications';
 import { onFeedChanged } from '@/native/transtrack';
 
 /** How often each has changed since Leaf started. */
-const count: Record<DeskChange, number> = { notifications: 0, media: 0, transtrack: 0, apps: 0 };
+const count: Record<Exclude<DeskChange, 'screenshots'>, number> = { notifications: 0, media: 0, transtrack: 0, apps: 0 };
 
 /** What cards on a computer ask the phone itself, and word of when to ask again. */
 export const phoneCalls: DeskFeature = {
   watch: (changed) => {
-    const heard = (what: DeskChange) => () => {
+    const heard = (what: keyof typeof count) => () => {
       count[what]++;
       changed();
     };
@@ -35,7 +35,7 @@ export const phoneCalls: DeskFeature = {
   join: (send) => {
     let told = { ...count };
     return () => {
-      const what = (Object.keys(count) as DeskChange[]).filter((key) => count[key] !== told[key]);
+      const what = (Object.keys(count) as (keyof typeof count)[]).filter((key) => count[key] !== told[key]);
       if (what.length > 0 && send({ t: 'changed', what })) told = { ...count };
     };
   },

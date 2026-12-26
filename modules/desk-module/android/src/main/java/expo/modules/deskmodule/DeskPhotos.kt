@@ -61,11 +61,11 @@ class DeskPhotos(private val context: Context) {
     return found
   }
 
-  /** The newest screenshot, if it was taken since `since` (milliseconds). By its folder, which every phone calls the same. */
+  /** The newest screenshot, if it was taken since `since` (milliseconds). By its folder, or the name most phones give one. */
   @Suppress("DEPRECATION")
   fun screenshot(since: Long): Map<String, Any>? {
     val added = MediaStore.MediaColumns.DATE_ADDED
-    val where = "$added >= ? AND ${MediaStore.MediaColumns.DATA} LIKE '%/Screenshots/%'"
+    val where = "$added >= ? AND (${MediaStore.MediaColumns.DATA} LIKE '%/Screenshots/%' OR ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE 'Screenshot%')"
     return context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID, added), where, arrayOf("${since / 1000}"), "$added DESC")?.use { row ->
       if (row.moveToFirst()) mapOf("id" to row.getLong(0).toString(), "time" to row.getLong(1) * 1000.0) else null
     }

@@ -19,6 +19,7 @@ private const val EVENT_STATUS = "onStatus"
 private const val EVENT_MESSAGE = "onMessage"
 private const val EVENT_PHONE = "onPhone"
 private const val EVENT_COPIED = "onCopied"
+private const val EVENT_SCREENSHOT = "onScreenshot"
 private const val EVENT_DOING = "onDoing"
 private const val EVENT_MOVING = "onMoving"
 
@@ -84,11 +85,13 @@ class DeskModule : Module() {
     DeskPhone(context, { sendEvent(EVENT_PHONE, it) }, { sendEvent(EVENT_COPIED, mapOf("text" to it)) })
   }
   private val phone by phoneMade
+  private val screenshotsMade = lazy { DeskScreenshots(context) { sendEvent(EVENT_SCREENSHOT) } }
+  private val screenshots by screenshotsMade
 
   override fun definition() = ModuleDefinition {
     Name("DeskModule")
 
-    Events(EVENT_STATUS, EVENT_MESSAGE, EVENT_PHONE, EVENT_COPIED, EVENT_DOING, EVENT_MOVING)
+    Events(EVENT_STATUS, EVENT_MESSAGE, EVENT_PHONE, EVENT_COPIED, EVENT_SCREENSHOT, EVENT_DOING, EVENT_MOVING)
 
     OnActivityEntersForeground { if (phoneMade.isInitialized()) phone.opened(appContext.currentActivity) }
 
@@ -97,6 +100,7 @@ class DeskModule : Module() {
         phone.watch(false)
         phone.shareCopies(false, null)
       }
+      if (screenshotsMade.isInitialized()) screenshots.watch(false)
       if (nearbyMade.isInitialized()) nearby.shutDown()
       direct.shutDown()
       cable.stop()
@@ -247,6 +251,9 @@ class DeskModule : Module() {
         null
       }
     }
+
+    /** Whether to say when a screenshot is taken. */
+    Function("watchScreenshots") { on: Boolean -> if (on || screenshotsMade.isInitialized()) screenshots.watch(on) }
 
     /** Whether to say how the phone is doing (battery and so on), as events. */
     Function("watchPhone") { on: Boolean -> phone.watch(on).let { } }

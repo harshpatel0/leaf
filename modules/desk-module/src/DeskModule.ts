@@ -27,6 +27,8 @@ declare class DeskModule extends NativeModule<DeskModuleEvents> {
   screenshot(since: number): Promise<{ id: string; time: number } | null>;
   /** Whether to say how the phone is doing, as `onPhone`: at once, then on each change. */
   watchPhone(on: boolean): void;
+  /** Whether to say when a screenshot is taken, as `onScreenshot`. */
+  watchScreenshots(on: boolean): void;
   /** Whether to say what's copied on the phone, as `onCopied`. Android only lets Leaf see it while Leaf is in front. */
   shareCopies(on: boolean): void;
   /** Puts text on the phone's clipboard. `secret`: Android hides it when it shows what was copied. */

@@ -18,11 +18,17 @@ const EVERY_MS = 60_000;
 const SETTLE_MS = 800;
 
 let asking = false;
+/** There was something new while it was being asked. */
+let again = false;
 let soon: ReturnType<typeof setTimeout> | undefined;
 
 /** The phone puts it together when asked, so only while someone's looking. */
 async function look(dismiss?: string) {
-  if (!isShown() || !connected() || (asking && !dismiss)) return;
+  if (!isShown() || !connected()) return;
+  if (asking && !dismiss) {
+    again = true;
+    return;
+  }
   asking = true;
   try {
     const list = await ask('glance', { dismiss });
@@ -32,6 +38,10 @@ async function look(dismiss?: string) {
     useGlance.setState({ list: [] });
   } finally {
     asking = false;
+    if (again) {
+      again = false;
+      lookSoon();
+    }
   }
 }
 
@@ -58,7 +68,7 @@ export const glance: WindowFeature = {
     notifications: lookSoon,
     cards: lookSoon,
     // Not word from TransTrack: asking has it look again, which would go round and round.
-    changed: ({ what }) => what.includes('media') && lookSoon(),
+    changed: ({ what }) => void (what.includes('screenshots') ? look() : what.includes('media') && lookSoon()),
   },
   // The tray's window has no list of files, but copies a screenshot too.
   event: { file: ({ file }) => !file.toPhone && (file.state === 'done' || file.state === 'failed' || file.state === 'stopped') && ended(file.id, file.state === 'done') },
