@@ -81,3 +81,23 @@ tools/card-tests/.venv/
 desktop/tools/.kept/
 desktop/src-tauri/tools/*
 !desktop/src-tauri/tools/NOTICE.txt
+
+# Keys and passwords, under any name they've been copied to
+*.pfx
+*.jks.*
+*.keystore.*
+*.key.*
+*.gpg
+id_rsa*
+id_ed25519*
+revoke*.asc
+*secret*.asc
+*private*.asc
+/env
+/env.*
+keystore.properties
+signing.properties
+/build-server/
+/updater-key/
+/packages-key/
+/Leaf-backup*/
