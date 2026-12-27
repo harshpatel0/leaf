@@ -878,11 +878,13 @@ function Collapse({ open, children }: { open: boolean; children: React.ReactNode
       shown.value = 1;
       return;
     }
+    // Already gone: saying so again is kept by React for later, and can shut the drawer just as it opens.
+    if (!present) return;
     shown.value = withTiming(0, { duration: FADE_OUT_MS });
     // A timer, not the animation's callback: a lost animation must never leave the grid mounted.
     const timer = setTimeout(() => setPresent(false), FADE_OUT_MS + 20);
     return () => clearTimeout(timer);
-  }, [open, shown]);
+  }, [open, present, shown]);
 
   // Coming back from an app: an open drawer's grid is fully there, whatever the fade left behind.
   useOnReturn(() => {
