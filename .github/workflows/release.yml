@@ -107,8 +107,9 @@ jobs:
           "$tools/apksigner" verify --print-certs out/Leaf.apk | tee certs
           if [ "$REAL" = true ]; then grep -qi "SHA-256 digest: $SIGNER" certs || { echo "::error::That isn't Leaf's key"; exit 1; }; fi
           # Leaf only goes over it with the same key, and phones only take it if it asks for very little.
-          key() { "$tools/apksigner" verify --print-certs "$1" | grep -m1 'certificate SHA-256 digest'; }
-          [ "$(key out/Leaf-Installer-Android.apk)" = "$(key out/Leaf.apk)" ]
+          # Only the key: apksigner names the kind of signature before it, and theirs differ.
+          key() { "$tools/apksigner" verify --print-certs "$1" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-f]{64}).*/\1/p' | head -1; }
+          [ -n "$(key out/Leaf.apk)" ] && [ "$(key out/Leaf-Installer-Android.apk)" = "$(key out/Leaf.apk)" ] || { echo "::error::Leaf Installer hasn't got Leaf's key"; exit 1; }
           about=$("$tools/aapt2" dump badging out/Leaf-Installer-Android.apk)
           grep -q "^package: name='com.harshpatel.leaf' versionCode='1' " <<< "$about"
           [ "$(grep -c '^uses-permission' <<< "$about")" = 2 ]
