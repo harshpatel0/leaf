@@ -744,6 +744,35 @@ mod tests {
         assert_eq!(nets.load(Ordering::SeqCst), 0);
     }
 
+    /// Over Bluetooth, a phone that's still saying everything isn't asked to say it all again.
+    #[tokio::test]
+    async fn asks_for_everything_once() {
+        let Set { desk, events: _events, phone, key, _folder, .. } = set_up();
+        let mut bluetooth = by_bluetooth(&desk, &phone, &key).await;
+        while desk.phones()[0].way.is_none() {
+            sleep(Duration::from_millis(10)).await;
+        }
+        let heard = async |bluetooth: &mut Channel| match timeout(Duration::from_secs(6), bluetooth.receive()).await.unwrap().unwrap() {
+            Heard::Message(said) => said["t"].as_str().unwrap().to_string(),
+            _ => panic!(),
+        };
+        let ask = |what: &str| assert!(desk.send(&phone.id, json!({ "t": what })));
+        assert_eq!(heard(&mut bluetooth).await, "ping");
+        ask("refresh");
+        ask("one");
+        assert_eq!(heard(&mut bluetooth).await, "one");
+        bluetooth.send(&json!({ "t": "hello" })).await.unwrap();
+        sleep(Duration::from_millis(300)).await;
+        // It has it all now, so this is for something new. The second is answered by the first.
+        ask("refresh");
+        ask("refresh");
+        ask("two");
+        assert_eq!(heard(&mut bluetooth).await, "refresh");
+        assert_eq!(heard(&mut bluetooth).await, "two");
+        // Nothing came of it, so it's asked again after a while.
+        assert_eq!(heard(&mut bluetooth).await, "refresh");
+    }
+
     #[tokio::test]
     async fn can_be_called_off() {
         let Set { desk, mut events, nets, phone, key, _folder } = set_up();

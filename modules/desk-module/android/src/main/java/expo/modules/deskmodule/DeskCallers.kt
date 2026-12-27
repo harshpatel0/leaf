@@ -145,9 +145,10 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
     } else {
       if (!owner.knows(computer)) throw IOException("not paired")
       // Asked for by a computer that can, over Bluetooth only.
-      val numbered = wire.asks && isNumbered(said)
+      val numbered = wire.asks && asksFor("numbered", said)
       wire.send(caller.channel.writeHandshake(if (numbered) """{"numbered":true}""".toByteArray() else ByteArray(0)))
       if (numbered) wire.number()
+      caller.channel.packs = wire.asks && asksFor("packed", said)
     }
     // Back before the old connection was seen to be gone, or moving to a better way. Which is best is the computer's to say: it's the one
     // that calls, and it only does for a better way than it has.
@@ -162,8 +163,8 @@ class DeskCallers(private val phone: () -> DeskKeys, private val phoneName: () -
     return (0 until gaps.length()).mapNotNull { gaps.optJSONArray(it) }.map { it.optInt(0) to it.optInt(1) }
   }
 
-  private fun isNumbered(said: ByteArray): Boolean = try {
-    said.isNotEmpty() && JSONObject(String(said, Charsets.UTF_8)).optBoolean("numbered")
+  private fun asksFor(what: String, said: ByteArray): Boolean = try {
+    said.isNotEmpty() && JSONObject(String(said, Charsets.UTF_8)).optBoolean(what)
   } catch (_: JSONException) {
     false
   }
