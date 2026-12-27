@@ -1,4 +1,4 @@
-/** The first page: Leaf itself (site/leaf) following along as you scroll, and three things LeafDesk does. */
+/** The first page: Leaf itself (site/leaf) following along as you scroll (or swipe, on a phone), and three things LeafDesk does. */
 import type { Tour } from '../leaf/phone/tour';
 
 import { $, $$, glides, still, wait } from './page';
@@ -75,30 +75,38 @@ const lights = $$('[data-light]').map((words) => ({ words, spans: $$('span', wor
 const grows = $$('[data-grow]');
 const hold = $('.hold');
 const stage = hold.parentElement!;
+/** Nothing moves with the page on a phone. The steps are side by side there, to swipe through. */
 const isSmall = () => innerWidth <= 860;
+const row = $('.steps');
+const turns = steps.map((step, i) => {
+  const turn = Object.assign(document.createElement('button'), { type: 'button', ariaLabel: $('h1, h2', step).textContent });
+  turn.addEventListener('click', () => row.scrollTo({ left: i * row.clientWidth, behavior: still.matches ? 'instant' : 'smooth' }));
+  return turn;
+});
+$('.turns').replaceChildren(...turns);
 
 function follow(): void {
   const height = innerHeight;
-  const { top: begins, bottom, height: long } = stage.getBoundingClientRect();
-  if (isSmall()) {
-    // The words take turns in one place, and share out the way down.
-    const along = clamp(-begins / (long - hold.offsetHeight));
-    stepTo(steps[Math.min(steps.length - 1, Math.floor(along * steps.length))].dataset.step!);
-  } else stepTo((steps.findLast((step) => step.getBoundingClientRect().top < height * 0.55) ?? steps[0]).dataset.step!);
+  const small = isSmall();
+  if (small) stepTo(steps[Math.round(row.scrollLeft / row.clientWidth)].dataset.step!);
+  else stepTo((steps.findLast((step) => step.getBoundingClientRect().top < height * 0.55) ?? steps[0]).dataset.step!);
   for (const step of steps) step.classList.toggle('now', step.dataset.step === at);
+  press(turns, turns[steps.findIndex((step) => step.dataset.step === at)]);
   for (const { words, spans } of lights) {
     const { top } = words.getBoundingClientRect();
-    const lit = still.matches ? 1 : clamp((height * 0.88 - top) / (height * 0.42));
+    const lit = still.matches || small ? 1 : clamp((height * 0.88 - top) / (height * 0.42));
     spans.forEach((span, i) => span.classList.toggle('lit', lit * spans.length > i));
   }
   if (glides) return;
+  const flat = still.matches || small;
   for (const grow of grows) {
     const { top } = grow.getBoundingClientRect();
-    grow.style.setProperty('--grown', String(still.matches ? 1 : clamp((height - top) / (height * 0.75))));
+    grow.style.setProperty('--grown', String(flat ? 1 : clamp((height - top) / (height * 0.75))));
   }
   // It leans as the stage arrives and leaves.
-  phone.style.setProperty('--lean', String(still.matches ? 0 : clamp(scrollY / (height * 0.7)) - 1));
-  phone.style.setProperty('--leaving', String(still.matches ? 0 : 1 - clamp((bottom - height * 0.4) / (height * 0.6))));
+  const { bottom } = stage.getBoundingClientRect();
+  phone.style.setProperty('--lean', String(flat ? 0 : clamp(scrollY / (height * 0.7)) - 1));
+  phone.style.setProperty('--leaving', String(flat ? 0 : 1 - clamp((bottom - height * 0.4) / (height * 0.6))));
 }
 
 let asked = false;
@@ -108,12 +116,13 @@ const soon = () => {
   requestAnimationFrame(() => ((asked = false), follow()));
 };
 function fit(): void {
-  // Beside the words there's the bar under it; on a small screen, the words as well. The stage's height, unlike the window's, stays
-  // the same when a phone's address bar comes and goes.
-  fitPhone(isSmall() ? Math.min(hold.offsetHeight * 0.62, hold.offsetHeight - 290) : hold.offsetHeight - 124);
+  // Beside the words there's the bar under it; on a small screen, the words as well. The stage, unlike the window, stays as tall
+  // when a phone's address bar comes and goes.
+  fitPhone(isSmall() ? Math.min(stage.offsetHeight * 0.62, stage.offsetHeight - 312) : hold.offsetHeight - 124);
   follow();
 }
 addEventListener('scroll', soon, { passive: true });
+row.addEventListener('scroll', soon, { passive: true });
 addEventListener('resize', fit);
 fit();
 
@@ -179,7 +188,7 @@ for (const moment of $$('[data-moment]')) {
 
 const typed = $('[data-type]');
 const whole = typed.textContent!;
-if (!still.matches) {
+if (!still.matches && !isSmall()) {
   typed.textContent = '';
   new IntersectionObserver(async ([entry], seen) => {
     if (!entry.isIntersecting) return;

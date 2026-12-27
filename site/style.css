@@ -61,6 +61,7 @@ video { display: block; width: 100%; height: auto; }
 /* On a small screen it's only to look at, and this opens the whole thing. */
 .phone .all { display: none; position: absolute; inset: 0; }
 .glass { background: var(--glass); border: 1px solid var(--edge); border-radius: 24px; backdrop-filter: blur(18px); }
+.turns { display: none; }
 .dots { display: grid; gap: 4px; }
 .dots button { font-size: 15px; font-weight: 600; padding: 5px 14px; border-radius: 16px; color: var(--muted); transition: background 0.3s; }
 .dots [aria-pressed='true'], .themes [aria-pressed='true'] { background: var(--inset); color: var(--text); }
@@ -244,20 +245,21 @@ footer a { text-decoration: none; }
 footer a:hover { color: var(--text); }
 
 @media (max-width: 860px) {
-  .stage { grid-template-columns: 100%; width: 100%; }
-  .hold { grid-area: 1 / 1; height: 100svh; align-content: start; padding: 20px 0 0; }
+  /* One screen: the phone, and the steps side by side under it, to swipe through. */
+  .stage { grid-template: auto 1fr auto / 100%; width: 100%; height: 100svh; min-height: 540px; padding-bottom: 86px; }
+  .hold { grid-area: 1 / 1; position: static; height: auto; padding: 20px 0 0; }
   .phone .all { display: block; }
   .dots { display: none; }
-  .steps { pointer-events: none; }
-  /* All in one place under the phone, one at a time. home.ts says whose turn it is. */
-  .steps { display: grid; height: 660svh; }
-  .step { display: contents; }
-  .step > div:only-child { grid-area: 1 / 1; position: sticky; top: 0; height: 100svh; align-content: end; gap: 6px; padding: 0 20px 92px; text-align: center; opacity: 0; translate: 0 10px; transition: opacity 0.18s, translate 0.3s var(--out); }
-  .step.now > div:only-child { opacity: 1; translate: none; transition-delay: 0.12s; }
+  .steps { grid-area: 2 / 1; display: flex; align-items: center; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .step, .step:first-child, .step:last-child { flex: 0 0 100%; min-height: 0; display: block; padding: 0 20px; text-align: center; opacity: 1; scroll-snap-align: center; scroll-snap-stop: always; }
+  .step > div:only-child { gap: 6px; }
+  .turns { grid-area: 3 / 1; display: flex; justify-content: center; }
+  .turns button { padding: 8px 5px; }
+  .turns button::before { content: ''; display: block; width: 7px; height: 7px; border-radius: 4px; background: var(--muted); opacity: 0.45; transition: width 0.3s var(--out), opacity 0.3s; }
+  .turns [aria-pressed='true']::before { width: 20px; background: var(--text); opacity: 1; }
   .step h1, .step h2 { font-size: clamp(28px, 8.8vw, 34px); }
   .step p { font-size: clamp(17px, 5vw, 19px); }
   .step .ps { font-size: 14px; justify-self: center; }
-  .step.now button { pointer-events: auto; }
   .themes, .accents { justify-content: center; }
   .themes { gap: 6px; }
   .themes button { padding: 5px 12px; font-size: 16px; }
@@ -284,7 +286,7 @@ footer a:hover { color: var(--text); }
 }
 
 /* Nothing to light the steps up as you go. */
-@media (scripting: none) { .step { opacity: 1; } .steps { height: auto; } .step > div:only-child { grid-area: auto; opacity: 1; } }
+@media (scripting: none) { .step { opacity: 1; } }
 
 /* From page to page, as LeafDesk's go (desktop/ui/parts/motion.ts). turn.ts says which way. */
 @media (prefers-reduced-motion: no-preference) {
@@ -300,6 +302,11 @@ footer a:hover { color: var(--text); }
 
   @supports (animation-timeline: scroll()) {
     .along { animation: along linear both; animation-timeline: scroll(root); }
+  }
+}
+/* Only beside a big enough window: on a phone the page just scrolls. */
+@media (min-width: 861px) and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
     /* It leans as the stage arrives, and shrinks a little as it leaves. */
     .stage { view-timeline: --stage; }
     .stage .phone { animation: straighten linear both, shrink linear both; animation-timeline: scroll(root), --stage; animation-range: 0 70svh, exit 0% exit 60%; will-change: transform, rotate, scale; }
