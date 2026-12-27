@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Harsh Patel. MIT licence: https://github.com/harshpatel0/leaf/blob/master/tools/card-kits/LICENSE
 /**
  * Make cards for Leaf without writing any XML. One file, nothing to install: copy it next to your own.
  *

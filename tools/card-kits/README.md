@@ -14,6 +14,8 @@ Everything for making and trying cards for Leaf. New to it? Start with [the guid
 
 All three kits do the same work for you: they write and escape the XML, say which CardKit it's for, and make sure a tap that's sent twice is only done once. The two server kits do access keys too.
 
+They're under the [MIT licence](LICENSE), unlike the rest of Leaf: use them in anything, sold or not.
+
 ## TypeScript
 
 One file with nothing to install. Copy `leafcards.ts` next to your own code. `cards.fetch` takes a web `Request` and gives a `Response`, so it works as it is in Bun, Deno, Cloudflare Workers and Hono.
