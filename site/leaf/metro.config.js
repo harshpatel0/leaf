@@ -15,10 +15,15 @@ const OWN = { '@/root/FullscreenPlace': 'FullscreenPlace', '@/ui/toast': 'toast'
 /** What LeafDesk stands in for that a phone does itself. */
 const REAL = { '@/ui/Sheet': '../../src/ui/Sheet.tsx' };
 
+/** What babel.config.js makes of an imported icon. */
+const ICONS = { lucide: path.join(__dirname, '../../node_modules/lucide-react-native/dist/esm'), phosphor: path.join(__dirname, '../../node_modules/phosphor-react-native/lib/module/icons') };
+
 const { resolveRequest } = config.resolver;
 config.resolver.resolveRequest = (context, name, platform) => {
   const own = mine.get(OWN[name] ?? (name.endsWith('-module') ? name : ''));
   if (own) return file(own);
+  const [, set, icon] = /^one-icon\/(\w+)\/(.+)$/.exec(name) ?? [];
+  if (icon) return file(path.join(ICONS[set], icon));
   if (REAL[name]) return file(path.join(__dirname, REAL[name]));
   if (name === 'expo-image') return context.resolveRequest(context, name, platform);
   if (/\/link\/link$/.test(name)) return file(mine.get('link'));
