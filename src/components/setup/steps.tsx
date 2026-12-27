@@ -299,7 +299,7 @@ export function LayoutStep({ show }: { show: (demo: DemoId) => void }) {
   const fonts = useFontFamily();
   const vertical = useUiStore((state) => state.drawerVertical);
   const horizontal = useUiStore((state) => state.drawerHorizontal);
-  const tuck = useUiStore((state) => state.hidePinnedTiles);
+  const always = useUiStore((state) => !state.hidePinnedTiles);
   return (
     <>
       <View style={styles.place}>
@@ -332,11 +332,11 @@ export function LayoutStep({ show }: { show: (demo: DemoId) => void }) {
       </View>
       <Offer
         Icon={ChevronsUp}
-        title="Tuck pinned apps away"
-        sub="Swipe up when you want them"
-        on={tuck}
+        title="Always show pinned tiles"
+        sub="Off, you swipe up for them"
+        on={always}
         onPress={() => {
-          useUiStore.getState().setHidePinnedTiles(!tuck);
+          useUiStore.getState().setHidePinnedTiles(always);
           show('tuck');
         }}
       />
