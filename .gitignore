@@ -101,3 +101,8 @@ signing.properties
 /updater-key/
 /packages-key/
 /Leaf-backup*/
+
+# The Leaf on the website
+site/leaf/dist/
+site/leaf/made/phrases.json
+site/leaf/.expo/

@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "Leaf's cards",
+    "slug": "leaf-cards",
+    "platforms": ["web"],
+    "userInterfaceStyle": "automatic",
+    "web": { "bundler": "metro", "output": "single" }
+  }
+}

@@ -5,6 +5,7 @@ Plain pages for GitHub Pages, at https://harshpatel0.github.io/leaf/. No framewo
 ```bash
 bun site/build.ts           # into site/dist, which isn't in git
 bun site/build.ts --serve   # and shows it at http://localhost:4173/leaf/
+bun site/build.ts --same-leaf   # quicker, if nothing in leaf/ or src/ changed
 ```
 
 `.github/workflows/site.yml` puts it up when something it's made from changes on `master`, and after each release, which brings the apt and dnf repos.
@@ -12,11 +13,16 @@ bun site/build.ts --serve   # and shows it at http://localhost:4173/leaf/
 | | |
 |---|---|
 | `pages/` | Each page's own part, inside `layout.html`. `build.ts` fills in `{{base}}`, `{{repo}}` and `{{icon:name}}` (from Lucide) |
+| `leaf/` | Leaf itself, from `src/`, for a browser: the phone on the first page, `/try/`, and the row of cards. `made/` is the made-up phone it runs on, `phone/` is what a phone does and a browser doesn't, and `shims/` stands in for native modules |
 | `scripts/site.ts` | Every page: which device you're on, the newest version, the clips and the bar |
-| `scripts/home.ts` | The phone you can use, and what happens as you scroll |
+| `scripts/home.ts` | What the phone does as you scroll, and the rest of the first page |
+| `scripts/bento.ts` | The row of every card |
+| `scripts/turn.ts` | The change from page to page |
 | `scripts/cardkit.ts` | The card editor. It reads cards with Leaf's own parser, `src/external/format.ts` |
 | `leaf-packages.asc` | The key people's Linux checks our packages with |
 | `build.ts` | The list of pages. Clips come from `assets/showcase`, and the privacy page from `docs/PRIVACY.md` |
+
+Nothing in `leaf/` asks anything of the internet. A card that would gets something made up in `leaf/made/web.ts`, or hears it's offline. A new kind of card needs a place in `leaf/Bento.tsx`. Leaf Assistant's word-matching is a small copy of the phone's (`leaf/shims/assistant-module.ts`), with the phrases read out of `Understander.kt` as it builds.
 
 It has to work without its scripts, with reduced motion, and on a phone. Keep the words few.
 

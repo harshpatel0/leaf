@@ -1,0 +1,12 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "@/*": ["../../src/*"],
+      "*-module": ["../../modules/*-module"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../../desktop/shims/*.d.ts", "../../desktop/ui/**/*.d.ts"],
+  "exclude": ["dist", ".expo"]
+}

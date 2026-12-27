@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; frame-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
 <title>{{title}}</title>
 <meta name="description" content="{{about}}">
 <meta name="robots" content="{{robots}}">
@@ -17,6 +17,7 @@
 <link rel="icon" href="{{base}}icon.png">
 <link rel="preload" href="{{base}}fonts/jost-400.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="{{base}}style.css">
+<script src="{{base}}turn.js"></script>
 <script src="{{base}}site.js" type="module"></script>
 </head>
 <body data-base="{{base}}">
@@ -24,6 +25,7 @@
 <nav class="dock" aria-label="Leaf">
   <span class="along"></span>
   <a class="home" href="{{base}}">{{icon:leaf}}Leaf</a>
+  <a class="wide" href="{{base}}try/">Try it</a>
   <a class="wide" href="{{base}}#leafdesk">LeafDesk</a>
   <a class="wide" href="{{base}}cardkit/">CardKit</a>
   <a class="get" href="{{base}}download/">Get Leaf</a>

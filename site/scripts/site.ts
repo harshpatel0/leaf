@@ -85,7 +85,11 @@ async function newest(): Promise<void> {
 if (document.querySelector('[data-file], [data-version]')) newest().catch(() => {});
 
 const along = document.querySelector<HTMLElement>('.along')!;
-const moved = () => along.style.setProperty('--along', String(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)));
+const moved = () => {
+  const far = scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight);
+  along.style.setProperty('--along', String(far));
+  along.parentElement!.classList.toggle('done', far > 0.995);
+};
 addEventListener('scroll', moved, { passive: true });
 addEventListener('resize', moved);
 moved();

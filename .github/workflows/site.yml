@@ -4,7 +4,7 @@ name: Website
 on:
   push:
     branches: [master]
-    paths: [site/**, assets/showcase/**, docs/PRIVACY.md, src/consts/links.ts, src/external/*.ts, .github/workflows/site.yml]
+    paths: [site/**, assets/showcase/**, docs/PRIVACY.md, src/**, modules/assistant-module/**, desktop/shims/**, desktop/metro.config.js, .github/workflows/site.yml]
   # A new release brings new packages for its apt and dnf repos.
   release:
     types: [published]
@@ -21,7 +21,7 @@ jobs:
   site:
     name: Build and publish
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       pages: write
@@ -37,6 +37,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
       - run: bun install --frozen-lockfile
       - run: bun site/build.ts
       - name: The apt and dnf repos, from the latest release

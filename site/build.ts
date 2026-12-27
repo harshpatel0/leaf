@@ -1,8 +1,9 @@
 /**
  * bun site/build.ts: makes Leaf's website in site/dist. site/README.md says what's where.
  * bun site/build.ts --serve: the same, then shows it at http://localhost:4173/leaf/
+ * --same-leaf keeps the Leaf it made last time (leaf/dist), which is most of the wait. --out <folder> puts it elsewhere.
  */
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { REPO, SITE } from '../src/consts/links';
@@ -11,7 +12,8 @@ import { icons, sheet } from './icons';
 
 const HERE = import.meta.dir;
 const ROOT = join(HERE, '..');
-const OUT = join(HERE, 'dist');
+const to = process.argv.indexOf('--out');
+const OUT = to > 0 ? process.argv[to + 1] : join(HERE, 'dist');
 /** The folder it's in on github.io. Links are made from it, so the 404 page works at any address. */
 const BASE = `${new URL(SITE).pathname}/`;
 
@@ -41,6 +43,7 @@ const go = (what: string, name: string): Page => ({
 
 const PAGES: Page[] = [
   { at: '', title: 'Leaf', about: 'A calm home screen for Android, and LeafDesk for your computer.', body: page('home') },
+  { at: 'try', title: 'Try Leaf', about: 'Leaf, in your browser.', body: page('try') },
   { at: 'cardkit', title: 'CardKit', about: 'Make your own cards for Leaf.', body: page('cardkit') },
   { at: 'download', title: 'Download', about: 'Leaf for Android, and LeafDesk for Windows and Linux.', body: page('download') },
   { at: 'download/by-hand', title: 'Install Leaf by hand', about: 'Put Leaf on your phone with Shizuku or adb.', body: page('by-hand') },
@@ -55,6 +58,22 @@ const icon = (name: string): string => {
   if (!icons.has(name)) throw new Error(`There's no icon called ${name}`);
   return `<svg class="icon" aria-hidden="true"><use href="${BASE}icons.svg#${name}"/></svg>`;
 };
+
+/** Leaf for the phone in the page (leaf/), made by Expo as LeafDesk's window is. It has a page of its own, as React writes its styles into it. */
+function bringLeaf(): void {
+  const made = join(HERE, 'leaf/dist');
+  if (!process.argv.includes('--same-leaf') || !existsSync(made)) {
+    const { exitCode } = Bun.spawnSync(['node', join(ROOT, 'node_modules/expo/bin/cli'), 'export', '--platform', 'web', '--output-dir', made], { cwd: join(HERE, 'leaf'), stdout: 'ignore', stderr: 'inherit', env: { ...process.env, CI: '1', EXPO_NO_TELEMETRY: '1' } });
+    if (exitCode !== 0) throw new Error('Leaf didn’t build');
+  }
+  const folder = join(made, '_expo/static/js/web');
+  const [script, ...others] = readdirSync(folder).filter((name) => name.endsWith('.js'));
+  if (!script || others.length > 0) throw new Error('Expected one script from Expo');
+  mkdirSync(join(OUT, 'phone'), { recursive: true });
+  // Its name changes when it does, so a browser never keeps an old one.
+  cpSync(join(folder, script), join(OUT, 'phone', script));
+  writeFileSync(join(OUT, 'phone/index.html'), page('phone').replace('{{script}}', script));
+}
 
 export async function build(): Promise<void> {
   rmSync(OUT, { recursive: true, force: true });
@@ -73,16 +92,17 @@ export async function build(): Promise<void> {
   const bring = (from: string, to: string) => cpSync(join(ROOT, from), join(OUT, to));
   bring('site/style.css', 'style.css');
   writeFileSync(join(OUT, 'icons.svg'), sheet());
-  const scripts = await Bun.build({ entrypoints: ['site', 'home', 'cardkit'].map((name) => join(HERE, 'scripts', `${name}.ts`)), outdir: OUT, target: 'browser', minify: true });
+  const scripts = await Bun.build({ entrypoints: ['site', 'turn', 'home', 'try', 'cardkit'].map((name) => join(HERE, 'scripts', `${name}.ts`)), outdir: OUT, target: 'browser', minify: true });
   if (!scripts.success) throw new AggregateError(scripts.logs, 'The scripts didn’t build');
   for (const clip of ['desk', 'deskApps']) for (const end of ['mp4', 'jpg']) bring(`assets/showcase/${clip}.${end}`, `media/${clip}.${end}`);
   bring('assets/showcase/wall.jpg', 'media/wall.jpg');
   bring('assets/icon.png', 'icon.png');
   bring('site/leaf-packages.asc', 'leaf-packages.asc');
-  for (const weight of ['400Regular', '600SemiBold', '800ExtraBold']) bring(`node_modules/@expo-google-fonts/jost/${weight}/Jost_${weight}.ttf`, `fonts/jost-${weight.slice(0, 3)}.ttf`);
+  for (const weight of ['400Regular', '500Medium', '600SemiBold', '700Bold', '800ExtraBold']) bring(`node_modules/@expo-google-fonts/jost/${weight}/Jost_${weight}.ttf`, `fonts/jost-${weight.slice(0, 3)}.ttf`);
   bring('node_modules/@expo-google-fonts/jost/LICENSE_FONT', 'fonts/LICENCE.txt');
+  bringLeaf();
   // Its address, for things that ask.
-  writeFileSync(join(OUT, 'sitemap.txt'), `${['', 'cardkit/', 'download/', 'privacy/'].map((at) => `${SITE}/${at}`).join('\n')}\n`);
+  writeFileSync(join(OUT, 'sitemap.txt'), `${['', 'try/', 'cardkit/', 'download/', 'privacy/'].map((at) => `${SITE}/${at}`).join('\n')}\n`);
 }
 
 if (import.meta.main) {
