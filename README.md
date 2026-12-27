@@ -14,7 +14,7 @@ The phone, messages and photos in these pictures are made up.
 
 ## Getting it
 
-**[Download Leaf and LeafDesk](https://harshpatel0.github.io/leaf/download/).** Most phones block Leaf as a download, because of the permissions it asks for, so Leaf Installer puts it on from a computer. Leaf and LeafDesk tell you when there's a newer version, and can install it. What changed is in [the releases](https://github.com/harshpatel0/leaf/releases).
+**[Download Leaf and LeafDesk](https://harshpatel0.github.io/leaf/download/).** Most phones block Leaf as a download, because of the permissions it asks for, so Leaf Installer puts it on from a computer. It's nothing special: it gets Leaf from GitHub and installs it with adb. If you'd rather not use it, take the APK and run `adb install Leaf.apk` yourself. Leaf and LeafDesk tell you when there's a newer version, and can install it. What changed is in [the releases](https://github.com/harshpatel0/leaf/releases).
 
 [What Leaf keeps, and what it asks for](docs/PRIVACY.md).
 
