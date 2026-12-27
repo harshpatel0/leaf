@@ -9,8 +9,9 @@ import { useTourSheet } from '@/components/TourSheet';
 import { CHANGELOG } from '@/consts/changelog';
 import { useUiStore } from '@/data/uiStore';
 import { Sheet } from '@/ui/Sheet';
+import { useUpdateStore } from '@/updates/store';
 
-/** The What's new sheet: opened from Settings, and once after an update. */
+/** The What's new sheet: opened from Settings, and from At a Glance after an update. */
 export const useChangelogStore = create<{ open: boolean; setOpen: (open: boolean) => void }>()((set) => ({
   open: false,
   setOpen: (open) => set({ open }),
@@ -20,8 +21,8 @@ export const useChangelogStore = create<{ open: boolean; setOpen: (open: boolean
 const TOUR_SINCE = 2;
 
 /**
- * Called once at start: after an update (the version has changed since it was last seen) the What's new
- * sheet opens by itself (after the one-time settings tour, on 1.5). Coming from before 2.0.0, it recommends the tour instead, which leads to it. A first install is left to onboarding, which has just told you what Leaf is.
+ * Called once at start: after an update (the version has changed since it was last seen) At a Glance says so, and leads to What's new.
+ * Coming from before 1.5 or 2.0.0, a tour that leads there is offered once instead. A first install is left to onboarding, which has just told you what Leaf is.
  */
 export function showChangelogAfterUpdate(): void {
   const version = Application.nativeApplicationVersion;
@@ -48,7 +49,7 @@ export function showChangelogAfterUpdate(): void {
   setTimeout(() => {
     if (tour) useExploreSettings.getState().setOpen(true);
     else if (supercharge) useSuperchargeSheet.getState().setOpen(true);
-    else useChangelogStore.getState().setOpen(true);
+    else useUpdateStore.setState({ have: { version, at: Date.now() } });
   }, 900);
 }
 

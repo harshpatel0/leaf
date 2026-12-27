@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+import type { NewVersion } from '../../ui/link/host';
+
 import { host, type Phone, type Progress } from './host';
 
 const OFTEN = 1500;
@@ -22,9 +24,15 @@ interface Installer {
   /** The one you picked, by its serial number, when there are several. */
   chosen: string | null;
   doing: Doing;
+  /** A newer Leaf Installer. */
+  update: NewVersion | null;
+  /** How much of it has downloaded, out of 100. Null: it isn't. */
+  getting: number | null;
+  /** Why it didn't go in. */
+  updateWhy: string | null;
 }
 
-export const useInstaller = create<Installer>(() => ({ newest: null, offline: null, phones: [], trouble: null, chosen: null, doing: { now: 'looking' } }));
+export const useInstaller = create<Installer>(() => ({ newest: null, offline: null, phones: [], trouble: null, chosen: null, doing: { now: 'looking' }, update: null, getting: null, updateWhy: null }));
 const { setState: set, getState: get } = useInstaller;
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -46,6 +54,8 @@ export function watch(): () => void {
   };
   void ask();
   void look();
+  // Nobody asked, so a failure isn't mentioned.
+  host.lookForUpdate().then((update) => set({ update }), () => {});
   return () => {
     here = false;
     clearTimeout(next);
@@ -55,8 +65,15 @@ export function watch(): () => void {
 
 export const choose = (hardware: string | null) => set({ chosen: hardware });
 
+/** Gets the newer Leaf Installer. When it works, this one closes. */
+export async function update(): Promise<void> {
+  if (get().getting !== null) return;
+  set({ getting: 0, updateWhy: null });
+  await host.update((getting) => set({ getting })).catch((e: unknown) => set({ getting: null, updateWhy: words(e) }));
+}
+
 export async function install(phone: Phone): Promise<void> {
-  if (get().doing.now === 'installing') return;
+  if (get().doing.now === 'installing' || get().getting !== null) return;
   set({ doing: { now: 'installing', phone, progress: { copying: false, part: 0 } } });
   try {
     await host.install(phone.serial, (progress) => {

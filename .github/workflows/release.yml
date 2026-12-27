@@ -169,12 +169,14 @@ jobs:
         if: env.REAL != 'true'
         working-directory: desktop/installer
         run: bunx tauri build --bundles ${{ matrix.desk }}
-      - name: Leaf Installer, signed
+      - name: Leaf Installer, with signed updates
         if: env.REAL == 'true'
         working-directory: desktop/installer
         env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.LEAFDESK_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
           TAURI_SIGNING_RPM_KEY: ${{ secrets.LEAF_PACKAGES_KEY }}
-        run: bunx tauri build --bundles ${{ matrix.desk }}
+        run: bunx tauri build --bundles ${{ matrix.desk }} --config src-tauri/tauri.release.conf.json
       - name: Give them their names
         run: |
           mkdir out

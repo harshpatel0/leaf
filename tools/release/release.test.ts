@@ -32,7 +32,7 @@ function signer() {
 const folders: string[] = [];
 afterAll(() => folders.forEach((folder) => rmSync(folder, { recursive: true })));
 
-const SIGNED = [FILES.leaf, FILES.deskWindows, FILES.deskAppImage, FILES.deskDeb, FILES.deskRpm];
+const SIGNED = [FILES.leaf, FILES.deskWindows, FILES.deskAppImage, FILES.deskDeb, FILES.deskRpm, FILES.installerWindows, FILES.installerAppImage, FILES.installerDeb, FILES.installerRpm];
 
 /** The files of a finished release. */
 function finished(key: ReturnType<typeof signer>) {
@@ -79,7 +79,7 @@ describe('the Linux packages’ key', () => {
     // Its first part is the key, as 0x99, two bytes of length, and then what the fingerprint is made from.
     expect(bytes[0]).toBe(0x99);
     const fingerprint = createHash('sha1').update(bytes.subarray(0, 3 + bytes.readUInt16BE(1))).digest('hex');
-    const looksFor = /PACKAGES_KEY: &str = "([0-9a-f]{8})"/.exec(readFileSync(join(ROOT, 'desktop/src-tauri/src/features/updates.rs'), 'utf8'))?.[1];
+    const looksFor = /PACKAGES_KEY: &str = "([0-9a-f]{8})"/.exec(readFileSync(join(ROOT, 'desktop/updates/src/lib.rs'), 'utf8'))?.[1];
     expect(fingerprint).toEndWith(looksFor!);
   });
 });
@@ -114,20 +114,20 @@ describe('a finished release', () => {
   const key = signer();
   const now = { leaf: '2.0.1', desk: '0.3.1' };
 
-  test('tells Leaf and LeafDesk where to get theirs', () => {
+  test('tells each app where to get its own', () => {
     const made = manifests(finished(key), 'v2.0.1', now, key.pubkey);
     expect(readRelease(made['leaf.json'])).toEqual({ version: '2.0.1', minAndroid: 24, size: `this is ${FILES.leaf}`.length, url: `${REPO}/releases/download/v2.0.1/Leaf.apk` });
-    const { version, platforms } = made['leafdesk.json'];
-    expect(version).toBe('0.3.1');
-    expect(Object.keys(platforms).sort()).toEqual(['linux-x86_64-appimage', 'linux-x86_64-deb', 'linux-x86_64-rpm', 'windows-x86_64-nsis']);
-    // Each kind gets its own.
-    expect(platforms['windows-x86_64-nsis'].url).toEndWith('.exe');
-    expect(platforms['linux-x86_64-appimage'].url).toEndWith('.AppImage');
-    expect(platforms['linux-x86_64-deb'].url).toEndWith('.deb');
-    expect(platforms['linux-x86_64-rpm'].url).toEndWith('.rpm');
-    for (const { url, signature } of Object.values(platforms)) {
-      expect(url).toStartWith(`${REPO}/releases/download/v2.0.1/LeafDesk-`);
-      expect(signature).not.toBe('');
+    for (const [file, is, name] of [['leafdesk.json', '0.3.1', 'LeafDesk'], ['leaf-installer.json', '2.0.1', 'Leaf-Installer']] as const) {
+      const { version, platforms } = made[file];
+      expect(version).toBe(is);
+      expect(Object.keys(platforms).sort()).toEqual(['linux-x86_64-appimage', 'linux-x86_64-deb', 'linux-x86_64-rpm', 'windows-x86_64-nsis']);
+      // Each kind gets its own.
+      const base = `${REPO}/releases/download/v2.0.1/${name}`;
+      expect(platforms['windows-x86_64-nsis'].url).toBe(`${base}-Windows.exe`);
+      expect(platforms['linux-x86_64-appimage'].url).toBe(`${base}-Linux.AppImage`);
+      expect(platforms['linux-x86_64-deb'].url).toBe(`${base}-Linux.deb`);
+      expect(platforms['linux-x86_64-rpm'].url).toBe(`${base}-Linux.rpm`);
+      for (const { signature } of Object.values(platforms)) expect(signature).not.toBe('');
     }
   });
 

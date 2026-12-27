@@ -1,4 +1,4 @@
-import { PixelRatio } from 'react-native';
+import { PixelRatio, Platform } from 'react-native';
 
 import AppsModule, {
   type ExportedWallpaper,
@@ -7,9 +7,10 @@ import AppsModule, {
   type NativeAppCategory,
   type NativeWebApp,
   type PackagesChangedEvent,
+  type UpdateSaid,
 } from 'apps-module';
 
-export type { ExportedWallpaper, LiveUpdateSpec, NativeApp, NativeAppCategory, NativeWebApp, PackagesChangedEvent };
+export type { ExportedWallpaper, LiveUpdateSpec, NativeApp, NativeAppCategory, NativeWebApp, PackagesChangedEvent, UpdateSaid };
 
 /**
  * Sole app-level entry point for the apps-module native calls - nothing
@@ -175,4 +176,18 @@ export function restartApp(): boolean {
   if (typeof AppsModule.restartApp !== 'function') return false;
   AppsModule.restartApp();
   return true;
+}
+
+/** Whether Leaf can put a newer Leaf in without Android asking: Android 12 and up, and not on a build from before this existed. */
+export const canUpdateQuietly = (): boolean => Number(Platform.Version) >= 31 && typeof AppsModule.stageUpdate === 'function';
+
+/** Whether you've let Leaf install its own updates, in Android's settings. */
+export const mayInstallUpdates = (): boolean => AppsModule.mayInstallUpdates();
+export const stageUpdate = (uri: string): Promise<number> => AppsModule.stageUpdate(uri);
+export const installUpdateWhenAway = (id: number): void => AppsModule.installUpdateWhenAway(id);
+export const installUpdateNow = (id: number): void => AppsModule.installUpdateNow(id);
+
+/** Why one didn't go in. When one does, this Leaf is gone. */
+export function onUpdateSaid(listener: (what: UpdateSaid) => void): void {
+  AppsModule.addListener('onUpdateSaid', ({ what }) => listener(what));
 }

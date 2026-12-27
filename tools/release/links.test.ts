@@ -12,8 +12,11 @@ const LOOKED_IN = ['*.md', 'docs/*.md', 'site/**/*.html', 'site/**/*.js', 'site/
 const places = LOOKED_IN.flatMap((where) => [...new Glob(where).scanSync({ cwd: ROOT, dot: true })]).filter((path) => !path.includes('dist/'));
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
-test('LeafDesk looks for updates where they’re put', () => {
-  expect(JSON.parse(read('desktop/src-tauri/tauri.conf.json')).plugins.updater.endpoints).toEqual([`${REPO}/releases/latest/download/leafdesk.json`]);
+test('LeafDesk and Leaf Installer look for updates where they’re put', () => {
+  const [desk, installer] = ['desktop/src-tauri', 'desktop/installer/src-tauri'].map((path) => JSON.parse(read(`${path}/tauri.conf.json`)).plugins.updater);
+  expect(desk.endpoints).toEqual([`${REPO}/releases/latest/download/leafdesk.json`]);
+  expect(installer.endpoints).toEqual([`${REPO}/releases/latest/download/leaf-installer.json`]);
+  expect(installer.pubkey).toBe(desk.pubkey);
   expect(SITE).toBe(`https://${owner}.github.io/${name}`);
 });
 
@@ -24,7 +27,7 @@ test('Leaf Installer looks for Leaf there too', () => {
 });
 
 test('downloads anywhere in the repo have a name that a release has', () => {
-  const names = new Set<string>([...Object.values(FILES), 'leaf.json', 'leafdesk.json', 'SHA256SUMS.txt']);
+  const names = new Set<string>([...Object.values(FILES), 'leaf.json', 'leafdesk.json', 'leaf-installer.json', 'SHA256SUMS.txt']);
   expect(places.length).toBeGreaterThan(10);
   for (const path of places) for (const [, file] of read(path).matchAll(/releases\/latest\/download\/([\w.-]+)/g)) expect([path, names.has(file)]).toEqual([path, true]);
 });

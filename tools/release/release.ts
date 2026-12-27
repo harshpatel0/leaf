@@ -29,10 +29,11 @@ export const FILES = {
 } as const;
 
 /**
- * What Tauri's updater calls each LeafDesk: the system, the processor and the kind of package. Every one is given its own kind, so nothing
+ * What Tauri's updater calls each LeafDesk and Leaf Installer: the system, the processor and the kind of package. Every one is given its own kind, so nothing
  * is listed without it (`linux-x86_64`), which would be offered to any other kind.
  */
-const UPDATES = { 'windows-x86_64-nsis': FILES.deskWindows, 'linux-x86_64-appimage': FILES.deskAppImage, 'linux-x86_64-deb': FILES.deskDeb, 'linux-x86_64-rpm': FILES.deskRpm };
+const DESK = { 'windows-x86_64-nsis': FILES.deskWindows, 'linux-x86_64-appimage': FILES.deskAppImage, 'linux-x86_64-deb': FILES.deskDeb, 'linux-x86_64-rpm': FILES.deskRpm };
+const INSTALLER = { 'windows-x86_64-nsis': FILES.installerWindows, 'linux-x86_64-appimage': FILES.installerAppImage, 'linux-x86_64-deb': FILES.installerDeb, 'linux-x86_64-rpm': FILES.installerRpm };
 
 export interface Versions {
   leaf: string;
@@ -144,12 +145,18 @@ export function manifests(folder: string, tag: string, { leaf, desk }: Versions,
     if (!isSigned(readFileSync(at(name)), said, pubkey)) throw new Error(`${name} isn't signed with the key in tauri.conf.json, so it would be turned down`);
     return said;
   };
-  const platforms = Object.fromEntries(Object.entries(UPDATES).map(([platform, name]) => [platform, { url: url(name), signature: signature(name) }]));
+  const update = (version: string, files: Record<string, string>) => ({
+    version,
+    pub_date: now.toISOString(),
+    platforms: Object.fromEntries(Object.entries(files).map(([platform, name]) => [platform, { url: url(name), signature: signature(name) }])),
+  });
   const { minAndroid } = JSON.parse(readFileSync(at(ABOUT_LEAF), 'utf8'));
   if (!Number.isInteger(minAndroid)) throw new Error(`${ABOUT_LEAF} doesn't say which Android it needs`);
   return {
     'leaf.json': { version: leaf, minAndroid, size: statSync(at(FILES.leaf)).size, url: url(FILES.leaf), signature: signature(FILES.leaf) },
-    'leafdesk.json': { version: desk, pub_date: now.toISOString(), platforms },
+    'leafdesk.json': update(desk, DESK),
+    // Its version is Leaf's.
+    'leaf-installer.json': update(leaf, INSTALLER),
   };
 }
 

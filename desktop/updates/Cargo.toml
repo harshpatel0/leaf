@@ -1,0 +1,11 @@
+[package]
+name = "leafdesk-updates"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "zip"] }

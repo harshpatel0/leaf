@@ -35,7 +35,7 @@ Settings → Backup & advanced → Connection log shows what Leaf has asked for.
 
 ## Updates
 
-Leaf and LeafDesk ask GitHub once a day which version is newest. GitHub sees your internet address, and nothing about you or your phone is sent. You can switch it off in each: Settings → About Leaf → Updates, and LeafDesk settings → Updates.
+Leaf and LeafDesk ask GitHub once a day which version is newest. GitHub sees your internet address, and nothing about you or your phone is sent. You can switch it off in each: Settings → About Leaf → Updates, and LeafDesk settings → Updates. Leaf Installer asks when you open it.
 
 Leaf Installer downloads Leaf from GitHub, and the Linux repos are there too.
 

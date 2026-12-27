@@ -33,27 +33,27 @@ These names never change, so `releases/latest/download/<name>` always works. The
 | `LeafDesk-Windows.exe`, `LeafDesk-Linux.AppImage`, `.deb` and `.rpm` | |
 | `Leaf-Installer-Windows.exe`, `Leaf-Installer-Linux.AppImage`, `.deb` and `.rpm` | Like the Android one, they download `Leaf.apk` from the latest release |
 | `Linux-Repos.tar` | The apt and dnf repos, which the website unpacks |
-| `leaf.json`, `leafdesk.json` | What the apps read to find an update |
+| `leaf.json`, `leafdesk.json`, `leaf-installer.json` | What each app reads to find an update |
 | `SHA256SUMS.txt`, `LICENCES.txt` | |
 
 A release marked as a pre-release isn't "latest", so nobody is offered it.
 
 ## How each one updates
 
-Both look once a day while they're open, and can be told not to. Neither installs anything without being asked.
+Leaf and LeafDesk look once a day while they're open, and can be told not to. Leaf Installer looks when it opens. None of them installs anything without being asked.
 
 | | |
 |---|---|
-| **Leaf** | Downloads the APK and hands it to Android, which asks. Android checks it's signed with the same key. A phone too old for it isn't offered it |
-| **LeafDesk, Windows** | Downloads the installer, checks its signature, runs it and opens again |
-| **LeafDesk, AppImage** | Replaces itself, after the same check |
-| **LeafDesk, .deb** | Installs the new .deb after the same check. Linux asks for your password |
-| **LeafDesk, .rpm** | The same, if Leaf's repo was added. Fedora refuses a package whose key it doesn't know, so otherwise it opens the website |
-| **LeafDesk, anything else** | Says there's a newer one and opens the website |
+| **Leaf, Android 12 and up** | Says so in At a Glance and nowhere else. Once you tap Update it downloads, then goes in while you're in another app, without Android asking. The first time, you have to let Leaf install apps in Android's settings. If Android still wants to ask, At a Glance says to finish it |
+| **Leaf, before Android 12** | The same, but you tap Finish and Android asks |
+| **LeafDesk and Leaf Installer, Windows** | Downloads the installer, checks its signature, runs it and opens again |
+| **Both, AppImage** | Replaces itself, after the same check |
+| **Both, .deb** | Installs the new .deb after the same check. Linux asks for your password |
+| **Both, .rpm** | The same, if Leaf's repo was added. Fedora refuses a package whose key it doesn't know, so otherwise it opens the website |
+| **Both, anything else** | Says there's a newer one and opens the website |
 | **From the apt or dnf repo** | With the rest of the system too |
-| **Leaf Installer** | Always gets the newest Leaf. It updates itself only through the repos |
 
-Each kind of LeafDesk is only ever offered its own kind of file: `leafdesk.json` has a separate entry for each.
+Android only takes a Leaf signed with the same key, and a phone too old for it isn't offered it. On computers each kind is only offered its own kind of file: `leafdesk.json` and `leaf-installer.json` have an entry for each. The code for both is `desktop/updates`.
 
 Leaf's Android version code comes from its version (2.0.1 is 20001, from `plugins/withVersionCode.js`), so it has to go up for Android to take it. Minor and patch numbers stop at 99.
 
@@ -87,7 +87,7 @@ Once, in the repo's settings:
 | Lost | |
 |---|---|
 | The keystore | Nobody can update Leaf without uninstalling it |
-| The updater key | No LeafDesk can update itself, and Leaf Installer turns down every new Leaf |
+| The updater key | No LeafDesk or Leaf Installer can update itself, and Leaf Installer turns down every new Leaf |
 | The packages key | Everyone on apt or dnf has to add the repo again |
 
 The checksum in `release.yml` (`SIGNER`) is of Leaf's public certificate. A real release fails if the APK isn't signed with that key.

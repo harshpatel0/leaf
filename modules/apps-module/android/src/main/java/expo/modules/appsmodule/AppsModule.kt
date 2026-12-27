@@ -28,6 +28,8 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -56,6 +58,7 @@ class AppsModule : Module() {
     get() = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
 
   private var packageCallback: LauncherApps.Callback? = null
+  private val selfUpdate = SelfUpdate { sendEvent("onUpdateSaid", bundleOf("what" to it)) }
 
   override fun definition() = ModuleDefinition {
     Name("AppsModule")
@@ -63,9 +66,17 @@ class AppsModule : Module() {
     // Run at the display's highest refresh rate (120 Hz where available).
     // Android keeps apps at 60 unless they ask; re-asked each time Leaf comes
     // to the front, since the window can be recreated.
-    OnActivityEntersForeground { requestMaxRefreshRate() }
+    OnActivityEntersForeground {
+      requestMaxRefreshRate()
+      selfUpdate.back()
+    }
 
-    Events("onPackagesChanged", "onWebAppsChanged")
+    OnActivityEntersBackground {
+      val leaf = appContext.currentActivity as? LifecycleOwner
+      appContext.reactContext?.let { selfUpdate.left(it) { leaf?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true } }
+    }
+
+    Events("onPackagesChanged", "onWebAppsChanged", "onUpdateSaid")
 
 
     OnCreate {
@@ -348,6 +359,16 @@ class AppsModule : Module() {
     // A real restart: Leaf's process ends and a fresh one starts, freeing everything (a JS
     // reload keeps the process, and whatever it was holding). The activity start is queued
     // before the process goes, so Android brings Leaf straight back up in a new one.
+    // A newer Leaf, over this one (SelfUpdate.kt).
+    // Android's "Allow from this source" for Leaf. Without it every update is asked about.
+    Function("mayInstallUpdates") { context.packageManager.canRequestPackageInstalls() }
+
+    AsyncFunction("stageUpdate") { uri: String -> selfUpdate.stage(context, File(Uri.parse(uri).path!!)) }
+
+    Function("installUpdateWhenAway") { id: Int -> selfUpdate.whenAway(id) }
+
+    Function("installUpdateNow") { id: Int -> selfUpdate.install(context, id, appContext.currentActivity) }
+
     Function("restartApp") {
       // As the home screen (the Home route), never the ordinary app-open route: that one
       // put a second copy of Leaf in a separate task.

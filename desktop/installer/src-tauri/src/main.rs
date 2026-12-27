@@ -10,8 +10,9 @@ use std::{
 };
 
 use leafdesk_mirror::{has, install as put, pair_by_code, start, Adb, Found, Has, PairingCodes, State as PhoneState};
+use leafdesk_updates::{download, look, Found as FoundUpdate, NewVersion};
 use serde::Serialize;
-use tauri::{ipc::Channel, path::BaseDirectory, Manager, State};
+use tauri::{ipc::Channel, path::BaseDirectory, AppHandle, Manager, State};
 
 use leaf::{Leaf, Newest};
 
@@ -106,15 +107,32 @@ async fn open(installer: State<'_, Installer>, serial: String) -> Result<(), Str
     start(&installer.adb, &serial, LEAF).await
 }
 
+/// A newer Leaf Installer. None: this is the newest.
+#[tauri::command]
+async fn look_for_update(app: AppHandle, found: State<'_, FoundUpdate>) -> Result<Option<NewVersion>, String> {
+    look(&app, &found).await
+}
+
+/// Puts it in this one's place and starts it. `percent` is how much has downloaded.
+#[tauri::command]
+async fn update(app: AppHandle, installer: State<'_, Installer>, found: State<'_, FoundUpdate>, percent: Channel<u64>) -> Result<(), String> {
+    let _busy = installer.busy.try_lock().map_err(|_| "It’s installing Leaf. Try again when that’s done")?;
+    let ready = download(&found, |now| drop(percent.send(now))).await?;
+    installer.adb.stop().await;
+    ready.install(&app)
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let resource = |name: &str| app.path().resolve(name, BaseDirectory::Resource);
             let adb = resource(if cfg!(windows) { "tools/adb.exe" } else { "tools/adb" })?;
             app.manage(Installer { adb: Adb::new(adb), codes: PairingCodes::default(), leaf: Leaf::new()?, busy: tokio::sync::Mutex::default() });
+            app.manage(FoundUpdate::default());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![newest, phones, code, scanned, pair, install, open])
+        .invoke_handler(tauri::generate_handler![newest, phones, code, scanned, pair, install, open, look_for_update, update])
         .build(tauri::generate_context!())?
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {

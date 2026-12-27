@@ -41,6 +41,14 @@ declare class AppsModule extends NativeModule<AppsModuleEvents> {
   wellbeingState(packageName: string): { usedMs: number; nextGrantAt: number; strict: boolean; waitSeconds: number; windowMinutes: number };
   /** "Open for 2 minutes" (strict) / "Continue" (gentle). False when strict isn't due yet. */
   wellbeingGrant(packageName: string): boolean;
+  /** Whether Android lets Leaf install apps, which its own updates count as. */
+  mayInstallUpdates(): boolean;
+  /** Gives Android a newer Leaf's APK (file://), to install later. Its id. */
+  stageUpdate(uri: string): Promise<number>;
+  /** Installs it once you've been in another app for a little while. */
+  installUpdateWhenAway(id: number): void;
+  /** Installs it now, for when Android wants to ask. */
+  installUpdateNow(id: number): void;
   /** Ends Leaf's process and starts a fresh one. */
   restartApp(): void;
   /** Posts (or updates) Leaf's live notification for a card, tagged by its id. */

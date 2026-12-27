@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { KeyStorage } from '../../KeyStorage';
 import type { WindowFeature } from '../../link/feature';
 import { isShut, useGuard } from '../../link/guard';
+import { host } from '../../link/host';
 import { begin, useLink } from '../../link/link';
 
 import { LockChoices } from './LockChoices';
@@ -10,7 +11,7 @@ import { LockChoices } from './LockChoices';
 function Settings() {
   return (
     <View style={styles.all}>
-      <LockChoices />
+      {host.windows ? <LockChoices /> : null}
       <KeyStorage />
     </View>
   );

@@ -29,8 +29,12 @@ export interface NativeWebApp {
   addedAt: number;
 }
 
+/** Why a newer Leaf didn't go in: Android wants to ask first, you said no, there's no room, or anything else. */
+export type UpdateSaid = 'asks' | 'stopped' | 'full' | 'failed';
+
 export type AppsModuleEvents = {
   onWebAppsChanged: () => void;
+  onUpdateSaid: (event: { what: UpdateSaid }) => void;
   onPackagesChanged: (event: PackagesChangedEvent) => void;
 };
 

@@ -614,7 +614,8 @@ export function TilesPage() {
               {useDrawers && drawerVertical !== 'bottom' ? <LockTapArea style={styles.spacer} /> : null}
               {/* Pinned apps sit at the bottom, just above the bar - unless tucked away. */}
               {trayMode ? <Animated.View style={trayRoomStyle} /> : (
-                <View style={styles.pinned}>
+                // Not collapsable, so the row moves as one. Without a view of its own each tile slides by itself, and as Leaf opens they'd stay under At a Glance.
+                <View style={styles.pinned} collapsable={false}>
                   <PinnedApps renderApp={renderPinnedApp} renderShortcut={renderPinnedShortcut} renderFolder={renderPinnedFolder} renderFolderMember={renderFolderMember} />
                 </View>
               )}

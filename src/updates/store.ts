@@ -8,6 +8,8 @@ import { persist } from 'zustand/middleware';
 import { NEWEST_LEAF } from '@/consts/links';
 import { persistStorage } from '@/data/storage';
 import { useUiStore } from '@/data/uiStore';
+import { canUpdateQuietly, installUpdateNow, installUpdateWhenAway, mayInstallUpdates, onUpdateSaid, stageUpdate, type UpdateSaid } from '@/native/apps';
+import type { UpdateStep } from '@/updates/glance';
 import { isNewer, readRelease, type LeafRelease } from '@/updates/release';
 
 const DAY_MS = 24 * 3600_000;
@@ -22,19 +24,24 @@ interface UpdateState {
   nextAt: number;
   /** The newest there was, last time. */
   newest: LeafRelease | null;
+  /** The version you said yes to, until it's in. */
+  wanted: string | null;
+  /** The one that just went in, and when, for At a Glance to say so. */
+  have: { version: string; at: number } | null;
   /** Below, nothing is saved. */
   looking: boolean;
   /** How much of it has downloaded, from 0 to 1. Null: it isn't. */
   getting: number | null;
+  step: UpdateStep;
   /** How the last thing you asked for went, when there's something to say. */
   said: string | null;
 }
 
 export const useUpdateStore = create<UpdateState>()(
-  persist((): UpdateState => ({ on: true, nextAt: 0, newest: null, looking: false, getting: null, said: null }), {
+  persist((): UpdateState => ({ on: true, nextAt: 0, newest: null, wanted: null, have: null, looking: false, getting: null, step: null, said: null }), {
     name: 'canopy.updates.v1',
     storage: persistStorage(),
-    partialize: ({ on, nextAt, newest }) => ({ on, nextAt, newest }) as UpdateState,
+    partialize: ({ on, nextAt, newest, wanted, have }) => ({ on, nextAt, newest, wanted, have }) as UpdateState,
   }),
 );
 
@@ -60,6 +67,8 @@ export async function lookForUpdate(quietly = false): Promise<void> {
     const answer = await fetch(NEWEST_LEAF, { signal: stop.signal, cache: 'no-store' });
     const newest = answer.ok ? readRelease(await answer.json()) : null;
     if (!newest) throw new Error();
+    // One waiting to go in is no longer the newest.
+    if (newest.version !== useUpdateStore.getState().newest?.version) set({ step: null, wanted: null });
     set({ newest, nextAt: Date.now() + DAY_MS, said: quietly ? null : wordsFor(newest) });
   } catch {
     set({ nextAt: Date.now() + AGAIN_MS, said: quietly ? null : 'Couldn’t look for updates. Try again later.' });
@@ -82,55 +91,101 @@ function clear() {
 
 const VIEW = 'android.intent.action.VIEW';
 const APK = 'application/vnd.android.package-archive';
-/** FLAG_GRANT_READ_URI_PERMISSION: for Android's installer to read it. */
-const MAY_READ = 1;
+/** FLAG_GRANT_READ_URI_PERMISSION, for Android's installer to read it, and FLAG_ACTIVITY_NEW_TASK, as Leaf's own goes when Leaf is replaced. */
+const MAY_READ = 0x10000001;
 
-/**
- * Downloads the newest Leaf and hands it to Android, which asks you, and only installs it if it's signed with the same key as this one.
- * That's what makes it safe, so Leaf only checks that all of it came.
- */
-export async function installUpdate(): Promise<void> {
-  const release = updateFor(useUpdateStore.getState());
-  if (!release || useUpdateStore.getState().getting !== null) return;
-  set({ getting: 0, said: null });
-  let file: File;
+const fileFor = ({ version }: LeafRelease) => new File(folder(), `Leaf-${version}.apk`);
+const whole = (file: File, { size }: LeafRelease) => file.exists && file.size === size;
+
+/** Null when it didn't download. */
+async function download(release: LeafRelease): Promise<File | null> {
   try {
     folder().create({ intermediates: true, idempotent: true });
-    file = new File(folder(), `Leaf-${release.version}.apk`);
-    if (!file.exists || file.size !== release.size) {
-      let shown = 0;
-      await File.downloadFileAsync(release.url, file, {
-        idempotent: true,
-        onProgress: ({ bytesWritten }) => {
-          const part = Math.min(1, bytesWritten / release.size);
-          if (part - shown < 0.01) return;
-          shown = part;
-          set({ getting: part });
-        },
-      });
-      if (file.size !== release.size) throw new Error();
-    }
+    const file = fileFor(release);
+    if (whole(file, release)) return file;
+    let shown = 0;
+    await File.downloadFileAsync(release.url, file, {
+      idempotent: true,
+      onProgress: ({ bytesWritten }) => {
+        const part = Math.min(1, bytesWritten / release.size);
+        if (part - shown < 0.01) return;
+        shown = part;
+        set({ getting: part });
+      },
+    });
+    if (whole(file, release)) return file;
   } catch {
-    clear();
-    set({ getting: null, said: 'The update didn’t download. Try again.' });
+    // Said by whoever asked.
+  }
+  clear();
+  return null;
+}
+
+/**
+ * Downloads the newest Leaf, which then goes in while you're in another app, or `now`. Android only installs it if it's signed with the same key
+ * as this one. That's what makes it safe, so Leaf only checks that all of it came. Before Android 12, Android asks you once you finish it.
+ */
+export async function installUpdate(now = false): Promise<void> {
+  const release = updateFor(useUpdateStore.getState());
+  if (!release || useUpdateStore.getState().getting !== null) return;
+  if (canUpdateQuietly() && !mayInstallUpdates()) {
+    set({ step: 'allow', said: null });
     return;
   }
-  set({ getting: null });
+  set({ getting: 0, said: null, step: null, wanted: release.version });
+  const file = await download(release);
+  if (!file) {
+    set({ getting: null, wanted: null, said: 'The update didn’t download. Try again.' });
+    return;
+  }
   try {
-    await startActivityAsync(VIEW, { data: file.contentUri, type: APK, flags: MAY_READ });
+    if (canUpdateQuietly()) {
+      const id = await stageUpdate(file.uri);
+      set({ getting: null, step: 'waiting' });
+      if (now) installUpdateNow(id);
+      else installUpdateWhenAway(id);
+    } else if (!now) {
+      set({ getting: null, wanted: null, step: 'asks' });
+    } else {
+      set({ getting: null, wanted: null });
+      await startActivityAsync(VIEW, { data: file.contentUri, type: APK, flags: MAY_READ });
+    }
   } catch {
-    set({ said: 'Your phone wouldn’t open the update. Get it from Leaf’s website instead.' });
+    set({ getting: null, wanted: null, step: null, said: 'Your phone wouldn’t open the update. Get it from Leaf’s website instead.' });
   }
 }
 
-/** Looks once a day while Leaf is used, and clears away the last update. */
+/** Where Android lets you allow it, which is only needed once. Leaf carries on when you're back. */
+export function allowUpdates(): void {
+  void startActivityAsync('android.settings.MANAGE_UNKNOWN_APP_SOURCES', { data: `package:${Application.applicationId}` }).catch(() => {});
+}
+
+const WHY: Record<Exclude<UpdateSaid, 'asks'>, string | null> = {
+  stopped: null,
+  full: 'Your phone doesn’t have room for the update. Make some, then try again.',
+  failed: 'Your phone wouldn’t install the update. Get it from Leaf’s website instead.',
+};
+
+/** Looks once a day while Leaf is used, carries on with an update you'd said yes to, and clears away the last one. */
 export function startUpdateSync(): void {
-  if (!updateFor(useUpdateStore.getState())) clear();
+  if (canUpdateQuietly()) onUpdateSaid((what) => set(what === 'asks' ? { step: 'asks', wanted: null } : { step: null, wanted: null, said: WHY[what] }));
+  const release = updateFor(useUpdateStore.getState());
+  if (!release) clear();
+  const { wanted } = useUpdateStore.getState();
+  const goOn = wanted !== null && wanted === release?.version && whole(fileFor(release), release);
+  if (wanted && !goOn) set({ wanted: null });
   const look = () => {
     const { on, nextAt } = useUpdateStore.getState();
     if (!__DEV__ && on && Date.now() >= nextAt && useUiStore.getState().onboarded) void lookForUpdate(true);
   };
   // Not while Leaf is still drawing itself.
-  setTimeout(look, 10_000);
-  AppState.addEventListener('change', (state) => state === 'active' && look());
+  setTimeout(() => {
+    if (goOn) void installUpdate();
+    look();
+  }, 10_000);
+  AppState.addEventListener('change', (state) => {
+    if (state !== 'active') return;
+    if (useUpdateStore.getState().step === 'allow' && mayInstallUpdates()) void installUpdate();
+    look();
+  });
 }

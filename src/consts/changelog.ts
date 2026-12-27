@@ -43,7 +43,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'The Media card shows what’s playing on your computer too, with its controls, while LeafDesk is connected.' },
       { kind: 'new', text: 'TransTrack card: your journeys are along the top, so you can tap to another one.' },
       { kind: 'new', text: 'Your own photo as a background: set it as your Home screen or Lock screen wallpaper too.' },
-      { kind: 'new', text: 'Leaf tells you when a newer one is out, and gets it for you. Settings → About Leaf → Updates.' },
+      { kind: 'new', text: 'At a Glance tells you when a newer Leaf is out. Tap it when you like, and it goes in while you’re in another app. Before Android 12, your phone asks first.' },
       { kind: 'new', text: 'Search when adding a card.' },
       { kind: 'new', text: 'App cards: uninstall an app from where you trust it. Its cards go with it.' },
       { kind: 'new', text: 'Credits for the icons, photos, fonts and services Leaf uses, in Settings → About Leaf.' },
@@ -57,6 +57,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'fixed', text: 'A sheet no longer floats in the middle of the screen after the keyboard closes.' },
       { kind: 'fixed', text: 'The backgrounds that come with Leaf load again.' },
       { kind: 'fixed', text: 'Cards on Root no longer get squashed.' },
+      { kind: 'fixed', text: 'At a Glance no longer covers your pinned apps when Leaf opens.' },
     ],
   },
   {

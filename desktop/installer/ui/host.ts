@@ -1,7 +1,7 @@
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
-import type { ScreenPhone } from '../../ui/link/host';
+import type { NewVersion, ScreenPhone } from '../../ui/link/host';
 
 import { sample } from './sample';
 
@@ -30,6 +30,10 @@ export interface Host {
   install(serial: string, progress: (now: Progress) => void): Promise<void>;
   /** Opens Leaf on the phone. */
   open(serial: string): Promise<void>;
+  /** A newer Leaf Installer. Null: this is the newest. */
+  lookForUpdate(): Promise<NewVersion | null>;
+  /** Puts it in place. This closes, and the new one opens. */
+  update(percent: (now: number) => void): Promise<void>;
 }
 
 const tauriHost: Host = {
@@ -40,6 +44,8 @@ const tauriHost: Host = {
   pair: (code, address) => invoke('pair', { code, address }),
   install: (serial, progress) => invoke('install', { serial, progress: new Channel<Progress>(progress) }),
   open: (serial) => invoke('open', { serial }),
+  lookForUpdate: () => invoke('look_for_update'),
+  update: (percent) => invoke('update', { percent: new Channel<number>(percent) }),
 };
 
 export const host = isTauri() ? tauriHost : sample;

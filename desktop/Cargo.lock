@@ -2661,12 +2661,14 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "leafdesk-mirror",
+ "leafdesk-updates",
  "minisign-verify",
  "reqwest",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+ "tauri-plugin-updater",
  "tokio",
 ]
 
@@ -2684,6 +2686,7 @@ dependencies = [
  "leafdesk-media",
  "leafdesk-mirror",
  "leafdesk-notices",
+ "leafdesk-updates",
  "reqwest",
  "rfd",
  "serde",
@@ -2760,6 +2763,15 @@ dependencies = [
  "tokio",
  "windows 0.62.2",
  "zbus 5.19.0",
+]
+
+[[package]]
+name = "leafdesk-updates"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin-updater",
 ]
 
 [[package]]

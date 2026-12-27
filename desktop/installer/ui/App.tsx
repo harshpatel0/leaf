@@ -14,6 +14,7 @@ import { Plate } from '../../ui/parts/Plate';
 import { TitleText } from '../../ui/parts/TitleText';
 
 import { frame } from './host';
+import { Newer } from './Newer';
 import { Done, Failed, Guide, Installing, Ready, Waiting, Which } from './steps';
 import { useInstaller, watch } from './store';
 
@@ -49,6 +50,7 @@ export function App() {
       <Slide id={id} at={null}>
         <ScrollView contentContainerStyle={styles.under}>
           <Plate radius={30} style={styles.box}>{body}</Plate>
+          <Newer />
         </ScrollView>
       </Slide>
     </View>

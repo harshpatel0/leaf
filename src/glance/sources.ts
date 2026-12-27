@@ -18,6 +18,7 @@ import { act } from '@/transtrack/act';
 import { LEAVE_LINK, leaveTitle, rideLink } from '@/transtrack/describe';
 import type { LeaveAlert, Ride } from '@/transtrack/feed';
 import { alreadyShown, rideLines, ridePhase, rideShort } from '@/transtrack/ride';
+import type { UpdateGlance } from '@/updates/glance';
 import { cleanArtist } from '@/utils/mediaArtist';
 import { formatClock } from '@/utils/formatTime';
 import { GAP } from '@/utils/gap';
@@ -41,7 +42,7 @@ export const GLANCE_SOURCES = [
   { id: 'traffic', label: 'Traffic', description: 'Heavy traffic or a road closure on the route set on your Traffic card', Icon: Car },
   { id: 'media', label: 'Now playing', description: 'What is playing, with its cover: tap for the player, hold to go to the Media card in Root', Icon: Music },
   { id: 'desk', label: 'LeafDesk', description: 'Which computer is connected, what it’s doing, and text copied on it', Icon: Monitor },
-  { id: 'update', label: 'Leaf updates', description: 'When a newer Leaf is out: tap to get it', Icon: Download },
+  { id: 'update', label: 'Leaf updates', description: 'When a newer Leaf is out, and what’s new once you have it', Icon: Download },
   { id: 'remote', label: 'External cards', description: 'What cards from servers and other apps have for you', Icon: Globe },
 ] as const;
 
@@ -105,9 +106,10 @@ export interface GlanceInput {
   leave: LeaveAlert[];
   /** What LeafDesk has (src/glance/desk.ts). */
   desk: DeskItems;
-  /** The version of a newer Leaf, if there is one, and what opens it. */
-  update: string | null;
+  /** A newer Leaf, or the one you now have (src/updates/glance.ts), and what it opens. */
+  update: UpdateGlance | null;
   openUpdate: () => void;
+  openNews: () => void;
   /** Copy a code (given by the caller, which owns the clipboard). */
   copy: (code: string) => void;
   open: (key: string) => void;
@@ -389,6 +391,10 @@ const remotes = (i: GlanceInput): GlanceItem[] =>
     done: press && entry.button ? { label: entry.button.label, run: press } : undefined,
   }));
 
+function updated(i: GlanceInput, { news, ...says }: UpdateGlance): GlanceItem {
+  return { id: 'update', source: 'update', Icon: Download, onPress: news ? i.openNews : i.openUpdate, ...says };
+}
+
 /** Everything worth a glance now, most pressing first, without the sources switched off. */
 export function buildGlance(i: GlanceInput): GlanceItem[] {
   const on = (id: GlanceSourceId) => !i.off.includes(id);
@@ -420,6 +426,6 @@ export function buildGlance(i: GlanceInput): GlanceItem[] {
     ...(on('weather') ? weather(i) : []),
     ...(on('sports') ? fromSpecs(i, 'sports', 'sports', Trophy) : []),
     ...(on('countdowns') ? countdowns(i) : []),
-    ...(on('update') && i.update ? [{ id: 'update', source: 'update' as const, title: `Leaf ${i.update} is out`, text: 'Tap to update', Icon: Download, onPress: i.openUpdate, pressLabel: 'Update' }] : []),
+    ...(on('update') && i.update ? [updated(i, i.update)] : []),
   ];
 }

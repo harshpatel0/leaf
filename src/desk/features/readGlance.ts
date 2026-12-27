@@ -73,6 +73,7 @@ export async function glanceNow(mayReadShade: boolean): Promise<GlanceItem[]> {
     // Only the phone can install it.
     update: null,
     openUpdate: nothing,
+    openNews: nothing,
     copy: nothing,
     open: nothing,
   }).filter((item) => !dismissed.includes(glanceSig(item)));

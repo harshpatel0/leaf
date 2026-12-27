@@ -25,8 +25,10 @@ import { refreshCalendarCache, useCalendarCache } from '@/root/widgets/calendar/
 import { currentLeave, currentRides } from '@/transtrack/describe';
 import { useTransTrackOn, useTransTrackStore, useTransTrackWatch } from '@/transtrack/store';
 import { toast } from '@/ui/toast';
+import { updateGlance } from '@/updates/glance';
 import { updateFor, useUpdateStore } from '@/updates/store';
-import { useUpdateSheet } from '@/updates/UpdateSheet';
+import { useChangelogStore } from '@/components/ChangelogSheet';
+import { updateFromGlance } from '@/updates/UpdateSheet';
 import { haptics } from '@/utils/haptics';
 
 /** The last list handed out. Card data churns (timers, refreshes) without changing what shows, and a new list re-renders the whole stack. */
@@ -119,7 +121,13 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
     [wantsDesk, deskStatus, deskActivity, now],
   );
 
-  const update = useUpdateStore((s) => updateFor(s)?.version ?? null);
+  const newer = useUpdateStore((s) => updateFor(s)?.version ?? null);
+  const step = useUpdateStore((s) => s.step);
+  // In steps, as each one works all of this out again.
+  const getting = useUpdateStore((s) => (s.getting === null ? null : Math.floor(s.getting * 20) / 20));
+  const said = useUpdateStore((s) => s.said);
+  const have = useUpdateStore((s) => s.have);
+  const update = useMemo(() => updateGlance({ newer, getting, step, said, have, now }), [newer, getting, step, said, have, now]);
 
   return useMemo(
     () =>
@@ -142,7 +150,11 @@ export function useGlanceItems(enabled: boolean): GlanceItem[] {
         },
         desk,
         update,
-        openUpdate: () => useUpdateSheet.getState().setOpen(true),
+        openUpdate: updateFromGlance,
+        openNews: () => {
+          useUpdateStore.setState({ have: null });
+          useChangelogStore.getState().setOpen(true);
+        },
         copy: (code) => {
           haptics.step();
           void Clipboard.setStringAsync(code);
