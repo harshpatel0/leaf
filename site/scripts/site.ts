@@ -19,9 +19,10 @@ function device(): Device {
 }
 const here = device();
 
-/** What each short address leads to (download/leaf and so on). Anything that isn't here goes to the list. */
+/** What each short address leads to (download/leaf and so on). Anything that isn't here goes to the list: Leaf always does, as most phones block
+ * the APK and the list says what to do instead. */
 const GO: Record<string, Partial<Record<Device, string>>> = {
-  leaf: { android: 'Leaf.apk' },
+  leaf: {},
   // Linux has a few kinds, and a browser can't tell which you'd want.
   leafdesk: { windows: 'LeafDesk-Windows.exe' },
   installer: { windows: 'Leaf-Installer-Windows.exe' },
@@ -29,20 +30,22 @@ const GO: Record<string, Partial<Record<Device, string>>> = {
 const going = document.querySelector<HTMLElement>('[data-go]');
 if (going) {
   const file = GO[going.dataset.go!]?.[here];
-  location.replace(file ? LATEST + file : `${base}download/${here === 'linux' && going.dataset.go !== 'leaf' ? '#linux' : ''}`);
+  const part = { leaf: '#leaf', installer: '#installer', leafdesk: here === 'linux' ? '#linux' : '' }[going.dataset.go!] ?? '';
+  location.replace(file ? LATEST + file : `${base}download/${part}`);
 }
 
 const CANNOT: Partial<Record<Device, string>> = {
   ios: 'Leaf is only for Android.',
-  mac: 'There’s no LeafDesk for Mac yet.',
-  arm: 'There’s no LeafDesk for ARM computers on Linux yet.',
+  mac: 'There’s no LeafDesk or Leaf Installer for Mac yet.',
+  arm: 'There’s no LeafDesk or Leaf Installer for ARM computers on Linux yet.',
 };
 const list = document.querySelector('.downloads');
 if (list) {
-  // The one for this device comes first.
+  // Leaf, then the LeafDesk for this computer.
+  const leaf = document.getElementById('leaf')!;
   const mine = document.getElementById(here);
-  if (mine) list.querySelector('.card')!.before(mine);
-  mine?.classList.add('mine');
+  if (mine) leaf.after(mine);
+  list.querySelector(`[data-for="${here}"]`)?.classList.add('main');
   const cannot = document.getElementById('cannot')!;
   cannot.textContent = CANNOT[here] ?? '';
   cannot.hidden = !CANNOT[here];

@@ -87,10 +87,10 @@ export function notes(release: Release, deskRelease: Release, { leaf, desk }: Ve
 
 | | |
 |---|---|
-| **Leaf**, for Android | \`${FILES.leaf}\` |
+| **Leaf**, with a computer | Leaf Installer: \`${FILES.installerWindows}\`, or \`${FILES.installerDeb}\`, \`${FILES.installerRpm}\` or \`${FILES.installerAppImage}\` for Linux |
+| **Leaf**, on your phone | \`${FILES.leaf}\`, which most phones block |
 | **LeafDesk**, for Windows | \`${FILES.deskWindows}\` |
 | **LeafDesk**, for Linux | \`${FILES.deskDeb}\` for Debian and Ubuntu, \`${FILES.deskRpm}\` for Fedora, or \`${FILES.deskAppImage}\` |
-| **Leaf Installer**, to put Leaf on a phone from a computer | \`${FILES.installerWindows}\`, or the same three for Linux |
 
 ## Leaf ${leaf}
 

@@ -26,8 +26,8 @@ They always lead to the latest release, for the device that opens them.
 
 | | Leads to |
 |---|---|
-| `/download/` | The list, with your device's first |
-| `/download/leaf/` | The APK on Android, or the list |
+| `/download/` | The list, with your device's picked out |
+| `/download/leaf/` | The ways to get Leaf. Never straight to the APK, as most phones block it |
 | `/download/leafdesk/` | The installer on Windows, or the list |
 | `/download/installer/` | Leaf Installer on Windows, or the list |
 

@@ -3,18 +3,23 @@
   <p id="state" hidden></p>
   <p id="cannot" hidden></p>
 
-  <section class="card" id="android">
+  <section class="card" id="leaf">
     <h2>Leaf</h2>
     <p>Android 7 or newer</p>
-    <p class="buttons"><a class="main" data-file="Leaf.apk" href="{{repo}}/releases/latest/download/Leaf.apk">Download</a></p>
-    <p class="small">Your browser will ask to install apps. On a Samsung, switch off Auto Blocker first.</p>
+    <h3 id="installer">With Leaf Installer</h3>
+    <p>Most phones block Leaf as a download, because of the permissions it asks for. This puts it on from your computer, by cable or WiFi.</p>
+    <p class="buttons"><a data-file="Leaf-Installer-Windows.exe" data-for="windows" href="{{repo}}/releases/latest/download/Leaf-Installer-Windows.exe">Windows</a><a data-file="Leaf-Installer-Linux.AppImage" data-for="linux" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.AppImage">AppImage</a><a data-file="Leaf-Installer-Linux.deb" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.deb">.deb</a><a data-file="Leaf-Installer-Linux.rpm" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.rpm">.rpm</a></p>
+    <h3>On your phone</h3>
+    <p>Worth a try. If it’s blocked, use Leaf Installer.</p>
+    <p class="buttons"><a data-file="Leaf.apk" data-for="android" href="{{repo}}/releases/latest/download/Leaf.apk">Leaf.apk</a></p>
+    <p class="small">On a Samsung, switch off Auto Blocker first, either way.</p>
   </section>
 
   <section class="card" id="windows">
     <h2>LeafDesk for Windows</h2>
     <p>Windows 10 and 11</p>
     <p class="buttons"><a class="main" data-file="LeafDesk-Windows.exe" href="{{repo}}/releases/latest/download/LeafDesk-Windows.exe">Download</a></p>
-    <p class="small">Windows may not recognise it. Choose More info, then Run anyway.</p>
+    <p class="small">Windows may not recognise it, or Leaf Installer. Choose More info, then Run anyway.</p>
   </section>
 
   <section class="card" id="linux">
@@ -26,14 +31,9 @@ sudo apt update && sudo apt install leaf-desk</pre></div>
     <h3>Fedora</h3>
     <div class="line"><pre data-copy>sudo curl -o /etc/yum.repos.d/leaf.repo {{site}}/rpm/leaf.repo
 sudo dnf install leaf-desk</pre></div>
+    <p class="small">Leaf Installer is there too, as <code>leaf-installer</code>.</p>
     <h3>Or a file</h3>
     <p class="buttons"><a data-file="LeafDesk-Linux.AppImage" href="{{repo}}/releases/latest/download/LeafDesk-Linux.AppImage">AppImage</a><a data-file="LeafDesk-Linux.deb" href="{{repo}}/releases/latest/download/LeafDesk-Linux.deb">.deb</a><a data-file="LeafDesk-Linux.rpm" href="{{repo}}/releases/latest/download/LeafDesk-Linux.rpm">.rpm</a></p>
-  </section>
-
-  <section class="card" id="installer">
-    <h2>Leaf Installer</h2>
-    <p>Puts Leaf on your phone from a computer. With Leaf’s packages on Linux, it’s <code>leaf-installer</code>.</p>
-    <p class="buttons"><a data-file="Leaf-Installer-Windows.exe" href="{{repo}}/releases/latest/download/Leaf-Installer-Windows.exe">Windows</a><a data-file="Leaf-Installer-Linux.AppImage" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.AppImage">AppImage</a><a data-file="Leaf-Installer-Linux.deb" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.deb">.deb</a><a data-file="Leaf-Installer-Linux.rpm" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.rpm">.rpm</a></p>
   </section>
 
   <p class="small"><a href="{{repo}}/releases">Older versions</a> and <a href="{{repo}}/releases/latest/download/SHA256SUMS.txt">checksums</a></p>
