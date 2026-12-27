@@ -127,6 +127,8 @@ jobs:
     timeout-minutes: 90
     environment: ${{ github.event_name == 'push' && 'release' || '' }}
     strategy:
+      # A rehearsal says all that's wrong at once.
+      fail-fast: ${{ github.event_name == 'push' }}
       matrix:
         include:
           - { name: Windows, os: windows-2025, desk: nsis }
@@ -166,6 +168,7 @@ jobs:
           [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::LEAFDESK_UPDATER_KEY isn't in the release environment"; exit 1; }
           [ -n "$TAURI_SIGNING_RPM_KEY" ] || { echo "::error::LEAF_PACKAGES_KEY isn't in the release environment"; exit 1; }
           bunx tauri build --bundles ${{ matrix.desk }} --config src-tauri/tauri.release.conf.json
+      - run: tools/release/collect.sh LeafDesk out
       - name: Leaf Installer, for a rehearsal
         if: env.REAL != 'true'
         working-directory: desktop/installer
@@ -178,24 +181,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
           TAURI_SIGNING_RPM_KEY: ${{ secrets.LEAF_PACKAGES_KEY }}
         run: bunx tauri build --bundles ${{ matrix.desk }} --config src-tauri/tauri.release.conf.json
-      - name: Give them their names
-        run: |
-          mkdir out
-          cd desktop/target/release/bundle
-          # There has to be exactly one of each.
-          take() { local found=("$1"/$2); [ ${#found[@]} = 1 ] && [ -f "${found[0]}" ] || { echo "::error::Expected one $1/$2"; ls -R .; exit 1; }; mv "${found[0]}" "$GITHUB_WORKSPACE/out/$3"; if [ -f "${found[0]}.sig" ]; then mv "${found[0]}.sig" "$GITHUB_WORKSPACE/out/$3.sig"; fi; }
-          if [ "$RUNNER_OS" = Windows ]; then
-            take nsis 'LeafDesk_*-setup.exe' LeafDesk-Windows.exe
-            take nsis 'Leaf Installer_*-setup.exe' Leaf-Installer-Windows.exe
-          else
-            take appimage 'LeafDesk_*.AppImage' LeafDesk-Linux.AppImage
-            take deb 'LeafDesk_*.deb' LeafDesk-Linux.deb
-            take rpm 'LeafDesk-*.rpm' LeafDesk-Linux.rpm
-            take appimage 'Leaf Installer_*.AppImage' Leaf-Installer-Linux.AppImage
-            take deb 'Leaf Installer_*.deb' Leaf-Installer-Linux.deb
-            take rpm 'Leaf Installer-*.rpm' Leaf-Installer-Linux.rpm
-          fi
-          ls -la "$GITHUB_WORKSPACE/out"
+      - run: tools/release/collect.sh "Leaf Installer" out
       - name: The apt and dnf repos
         if: env.REAL == 'true' && runner.os == 'Linux'
         env:
