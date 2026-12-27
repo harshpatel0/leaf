@@ -1,6 +1,6 @@
 # What isn't under Leaf's licence
 
-Leaf's code is under [version 3 of the GPL](LICENSE). These parts of the repo aren't:
+Leaf's code is under [version 3 of the GPL](LICENSE), with [a few added terms](ADDITIONAL_TERMS.md). These parts of the repo aren't:
 
 | What | Where | Whose, and the licence |
 |---|---|---|

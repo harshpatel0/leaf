@@ -26,3 +26,7 @@ Say what you tried it on, and what you didn't.
 - Anything by someone else needs a line in `src/consts/credits.ts`, and in [THIRD_PARTY.md](THIRD_PARTY.md) if it's in the repo.
 - Use made-up data in examples, tests and screenshots: no real addresses, messages or keys.
 - Don't make Leaf ask outside services for more than it needs, and add new ones to [PRIVACY.md](docs/PRIVACY.md).
+
+## Licence
+
+What you send comes under the same terms as the rest of Leaf: [version 3 of the GPL](LICENSE), with [the added terms](ADDITIONAL_TERMS.md). Changes to the card kits and example cards come under the [MIT licence](tools/card-kits/LICENSE), as they do. There's nothing to sign, and what you wrote stays yours.

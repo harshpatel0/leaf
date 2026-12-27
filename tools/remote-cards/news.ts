@@ -5,6 +5,8 @@
  *
  * Then add http://<this computer>:18083 in Leaf. Without HOST it answers this computer only. It asks a news site for its feed at
  * most once every 15 minutes, and only while someone is looking.
+ *
+ * This file is under the MIT licence, but Leaf's feed reader, which it uses, is under the GPL.
  */
 import { lookup } from 'node:dns/promises';
 

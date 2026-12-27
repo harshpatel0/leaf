@@ -82,7 +82,7 @@ export function licences(): string {
   if (!apache) throw new Error('No crate has the Apache licence in it any more');
   return [
     'What Leaf, LeafDesk and Leaf Installer are made with, and its licences. THIRD_PARTY.md in the source has the photos, icons and services.',
-    `${RULE}\nLeaf, LeafDesk and Leaf Installer\n${RULE}\n\n${file('LICENSE')}`,
+    `${RULE}\nLeaf, LeafDesk and Leaf Installer\n${RULE}\n\n${file('ADDITIONAL_TERMS.md')}\n\n\n${file('LICENSE')}`,
     `${RULE}\nadb and scrcpy's server\n${RULE}\n\n${file('desktop/src-tauri/tools/NOTICE.txt')}`,
     `${RULE}\nGlacial Indifference\n${RULE}\n\n${file('assets/fonts/GlacialIndifference-LICENSE.txt')}`,
     `${RULE}\nAndroidX, Kotlin, Hermes and the other Android libraries, and Leaf Assistant's model\n${RULE}\n\nThey come from Maven, most of them under the Apache licence. The model was made with all-MiniLM-L6-v2, under the same one.\nHermes is under the MIT licence, © Meta Platforms, Inc. and affiliates.\n\n${apache}`,
