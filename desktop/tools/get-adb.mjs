@@ -48,9 +48,10 @@ if (!existsSync(archive) || sha256(archive) !== what.sha256) {
 
 rmSync(folder, { recursive: true, force: true });
 mkdirSync(folder, { recursive: true });
-// Windows' own tar reads zips too.
+// Windows' own tar reads zips too. Git's, which a shell may find first, doesn't, and takes D: for another computer.
+const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
 if (what.kind === 'zip' && process.platform !== 'win32') execFileSync('unzip', ['-q', archive, '-d', folder]);
-else execFileSync('tar', ['-xf', archive, '-C', folder]);
+else execFileSync(tar, ['-xf', archive, '-C', folder]);
 const inside = path.join(folder, `scrcpy-${what.name}-v${VERSION}`);
 
 if (sha256(path.join(inside, 'scrcpy-server')) !== SERVER) throw new Error('scrcpy’s server isn’t what it should be');
