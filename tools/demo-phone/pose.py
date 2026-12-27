@@ -1,9 +1,9 @@
 """Sets Leaf up on an emulator as a phone someone lives with, for recording clips.
 
-    python3 tools/demo-phone/pose.py <adb> <emulator serial> <wallpaper.jpg>
+    python3 tools/demo-phone/pose.py <adb> <emulator serial> <wallpaper.jpg> <icon pack's package>
 
-The emulator needs root (a Google APIs image), Leaf opened once since the apps were installed (make-apps.py), and the
-Delta icon pack. It replaces Leaf's cards, tiles and look there: only for a phone kept for this.
+The emulator needs root (a Google APIs image), Leaf opened once since the apps were installed (make-apps.py), and an
+icon pack. It replaces Leaf's cards, tiles and look there: only for a phone kept for this.
 """
 import json
 import subprocess
@@ -15,13 +15,12 @@ from pathlib import Path
 
 import mmkv
 
-adb, serial, wallpaper = sys.argv[1:4]
+adb, serial, wallpaper, pack = sys.argv[1:5]
 if not serial.startswith('emulator-'):
     sys.exit('Only for an emulator')
 
 APP = 'com.harshpatel.leaf'
 FILES = f'/data/data/{APP}/files'
-DELTA = 'website.leifs.delta.foss'
 
 
 def run(*args):
@@ -68,7 +67,7 @@ put('canopy.ui', {
     'onboarded': True, 'settingsTourSeen': True, 'homePromptPending': False, 'folderOpen': 'full', 'useDrawers': True,
     'hidePinnedTiles': False, 'drawerVertical': 'bottom', 'drawerHorizontal': 'left', 'pinnedStripOnRoot': False, 'autoPinLive': False, 'messageStrip': True, 'glanceOff': ['calls'],
 }, 5)
-put('canopy.iconPacks', {'selectedPacks': [DELTA]})
+put('canopy.iconPacks', {'selectedPacks': [pack]})
 put('canopy.background', {'source': 'photo', 'photoUri': f'file://{FILES.replace("/data/data", "/data/user/0")}/demo-wallpaper.jpg', 'presetId': None, 'unsplash': None, 'seed': None})
 put('canopy.assistant.v1', {'enabled': True, 'superchargeSeen': True})
 put('canopy.root', {'archived': {}, 'disabledWidgets': [], 'foldedGroups': [], 'cards': [

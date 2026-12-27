@@ -4,8 +4,8 @@ A calm home screen for Android, with your apps, cards and messages in one place.
 
 <p>
   <img src="assets/showcase/tiles.jpg" width="32%" alt="Tiles: drawers of apps over a wallpaper">
-  <img src="assets/showcase/root.jpg" width="32%" alt="Root: cards for the weather, a to-do list and a timer">
-  <img src="assets/showcase/glance.jpg" width="32%" alt="At a Glance: a message on the home screen">
+  <img src="assets/showcase/root.jpg" width="32%" alt="Root: cards for the weather, a shopping list and a delivery">
+  <img src="assets/showcase/glance.jpg" width="32%" alt="At a Glance: a code to copy on the home screen">
 </p>
 
 <img src="assets/showcase/desk.jpg" alt="LeafDesk on a computer: notifications, cards, photos and files from the phone">

@@ -1,43 +1,37 @@
 /**
  * Pictures and clips of LeafDesk, for Leaf's tour and its own, from its sample phone (desktop/ui/sample).
  *
- *   node tools/demo-phone/leafdesk.js <web export of desktop/> <folder of photos> <wallpaper.jpg> <output folder> [clip…]
+ *   cd desktop && node ../node_modules/expo/bin/cli export --platform web --output-dir <web export>
+ *   node tools/demo-phone/leafdesk.js <web export> <folder of photos> <wallpaper.jpg> <output folder> [clip…]
  *
- * `leafdesk` is the one in the phone's tour (assets/showcase/desk), and those named `desk…` are for Leaf's own settings, beside it.
- * The rest are LeafDesk's own (desktop/ui/tour/clips); Leaf has smaller copies of some (1280 across, `deskApps` and so on).
+ * `COPIES` says what each one is saved as: LeafDesk's own are for desktop/ui/tour/clips, and those named `desk…` for
+ * assets/showcase. `phone` and `deskScreenshot` have Leaf's `tiles` in them, so put that in assets/showcase first (leaf.js).
  *
- * The folder also has `faces/`: `mia.jpg`, `messages.png` and `mail.png`, for the notifications, and `app-<name>.png` for the apps in
- * `apps` (`APPS` below), from Delta Icon Pack.
- *
- * Needs playwright and ffmpeg. The page's clock is stepped a frame at a time, so a slow computer still gives a smooth clip.
+ * The folder has 30 photos, used in order of their names, and `faces/mia.jpg`. The apps' icons are assets/app-icons.
  */
-const { execFileSync } = require('child_process');
 const fs = require('fs');
-const http = require('http');
 const path = require('path');
 const { chromium } = require('playwright');
 
+const { FPS, START, base64, camera, drawIcons, ease, ffmpeg, freeze, serve, settle } = require('./filming');
+
 const [root, photoFolder, wallpaper, out, ...only] = process.argv.slice(2);
+const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, '../../desktop/src-tauri/tauri.conf.json'), 'utf8')).version;
 const SIZE = { width: 1440, height: 900 };
-const FPS = 30;
-/** How long the end takes to become the start again. */
-const FADE = 0.5;
-const START = new Date('2026-12-27T10:12:00');
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/ttf', '.png': 'image/png' };
-const server = http.createServer((ask, answer) => {
-  if (ask.url === '/computer') return answer.setHeader('content-type', 'text/html').end(COMPUTER);
-  let file = path.join(root, path.normalize(decodeURIComponent(ask.url.split('?')[0])));
-  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, 'index.html');
-  answer.setHeader('content-type', types[path.extname(file)] ?? 'application/octet-stream');
-  fs.createReadStream(file).pipe(answer);
-});
+/** What to save of each. The biggest is no bigger than it's filmed. */
+const TOUR = { size: '1920:1200', crf: 29 };
+const SMALL = { size: '1280:800', crf: 30 };
+const COPIES = {
+  leafdesk: [{ name: 'desk', size: '1600:1000', still: '1080:676', crf: 25 }],
+  assistant: [{ name: 'assistant', ...TOUR }],
+  ...Object.fromEntries(['Apps', 'Cards', 'Messages', 'Phone', 'Photos'].map((name) => [name.toLowerCase(), [{ name: name.toLowerCase(), ...TOUR }, { name: `desk${name}`, ...SMALL }]])),
+  ...Object.fromEntries(['deskDirect', 'deskFiles', 'deskScreenshot'].map((name) => [name, [{ name, ...SMALL }]])),
+};
 
-const base64 = (file) => fs.readFileSync(file).toString('base64');
 const files = fs.readdirSync(photoFolder).filter((f) => f.endsWith('.jpg')).sort();
-const photos = { wallpaper: base64(wallpaper) };
-for (let i = 0; i < 30; i++) photos[`p${i}`] = base64(path.join(photoFolder, files[(i * 7) % files.length]));
-for (const face of fs.readdirSync(path.join(photoFolder, 'faces'))) photos[path.parse(face).name] = base64(path.join(photoFolder, 'faces', face));
+const photos = { wallpaper: base64(wallpaper), mia: base64(path.join(photoFolder, 'faces/mia.jpg')) };
+files.slice(0, 30).forEach((file, i) => (photos[`p${i}`] = base64(path.join(photoFolder, file))));
 
 // For the clip of one being offered.
 photos.shot = base64(path.join(__dirname, '../../assets/showcase/tiles.jpg'));
@@ -56,19 +50,23 @@ const COMPUTER = `<!doctype html><style>
 </style><div id="wall"></div><div id="bar"><div id="leaf"><span><i></i><i></i><i></i><i></i></span></div><div id="time">10:12<br>27/12/2026</div></div>
 <script>document.getElementById('wall').style.backgroundImage = 'url(data:image/jpeg;base64,' + samplePhotos.wallpaper + ')'</script>`;
 
-/** Those on the phone, for the small Leaf: name, and its icon's. */
-const APPS = ['Airbnb', 'Calendar', 'Camera', 'Chrome', 'Clock', 'Discord', 'Duolingo', 'Gmail', 'Instagram', 'Keep Notes', 'Maps', 'Messages', 'Netflix', 'Phone', 'Photos', 'Reddit', 'Slack', 'Spotify', 'Strava', 'Uber', 'WhatsApp', 'YouTube']
-  .map((name) => ({ app: `com.sample.${name.toLowerCase().split(' ')[0]}`, name, icon: `file:///app-${name.toLowerCase().split(' ')[0]}.png` }));
+/** Those whose names are more than a capital. */
+const NAMES = { transtrack: 'TransTrack', ubereats: 'Uber Eats', whatsapp: 'WhatsApp', youtube: 'YouTube' };
+/** Those on the phone: a name, and its icon. */
+const APPS = fs.readdirSync(path.join(__dirname, '../../assets/app-icons')).map((file) => path.parse(file).name)
+  .map((name) => ({ app: `made.up.${name}`, name: NAMES[name] ?? name[0].toUpperCase() + name.slice(1), icon: `file:///app-${name}.png` }));
+const PINNED = ['phone', 'messages', 'photos', 'spotify', 'whatsapp', 'maps', 'youtube', 'camera'].map((name) => `made.up.${name}`);
 
 /** Runs in the page: a phone someone lives with. */
-function pose() {
+function pose({ apps, pinned: pinnedApps }) {
   const now = Date.now();
   const minute = 60_000;
   const phone = globalThis.samplePhone;
   const old = (type) => phone.cards.get(`sample_${type}`);
   const card = (type, data, more) => ({ id: `sample_${type}`, type, title: type, summary: '', by: 'data', collapsed: false, updatedAt: now - 4 * minute, data, ...more });
   phone.pose({
-    name: 'Pixel 10',
+    name: 'My phone',
+    apps: { apps, tucked: [], drawers: [], pinned: pinnedApps },
     cards: [
       card('todo', { lists: [{ id: 'l1', name: '', items: [{ id: 'a', text: 'Book the ferry', done: true }, { id: 'b', text: 'Pick up the cake', done: false }, { id: 'c', text: 'Water the plants', done: false }, { id: 'd', text: 'Call Nan', done: false }] }], list: 0 }),
       { ...old('weather'), updatedAt: now - 4 * minute },
@@ -79,12 +77,12 @@ function pose() {
     ].reverse(),
     pinned: ['sample_countdown', 'sample_timer', 'sample_weather'],
     glance: [
-      { id: 'sms:1', source: 'codes', title: '482 913', code: '482 913', text: 'MyBank', card: null },
+      { id: 'sms:1', source: 'codes', title: '482 913', code: '482 913', text: 'Bank', card: null },
       { id: 'wx:uv', source: 'weather', title: 'UV 11 today in Perth', text: 'Sunscreen and a hat', card: 'sample_weather' },
     ],
     notifications: [
-      { key: 'chat', app: 'Messages', title: 'Mia', icon: 'file:///messages.png', picture: 'file:///mia.jpg', text: 'Shall I bring the esky?', time: now - 2 * minute, canReply: true, actions: [{ index: 1, title: 'Mark as read' }], messages: [{ sender: 'Mia', text: 'Still on for Rotto?', time: now - 6 * minute }, { sender: null, text: 'Yep, 11 o’clock ferry', time: now - 5 * minute }, { sender: 'Mia', text: 'Shall I bring the esky?', time: now - 2 * minute }] },
-      { key: 'mail', app: 'Gmail', title: 'Your ferry booking', icon: 'file:///mail.png', text: 'Rottnest Island, today at 11:00', time: now - 50 * minute, canReply: false, actions: [] },
+      { key: 'chat', app: 'Messages', title: 'Mia', icon: 'file:///app-messages.png', picture: 'file:///mia.jpg', text: 'Shall I bring the esky?', time: now - 2 * minute, canReply: true, actions: [{ index: 1, title: 'Mark as read' }], messages: [{ sender: 'Mia', text: 'Still on for Rotto?', time: now - 6 * minute }, { sender: null, text: 'Yep, 11 o’clock ferry', time: now - 5 * minute }, { sender: 'Mia', text: 'Shall I bring the esky?', time: now - 2 * minute }] },
+      { key: 'mail', app: 'Gmail', title: 'Your ferry booking', icon: 'file:///app-gmail.png', text: 'Rottnest Island, today at 11:00', time: now - 50 * minute, canReply: false, actions: [] },
     ],
   });
   phone.wear({ surfaceStyle: 'glass', theme: 'dark', accent: '#8FD3FF' });
@@ -98,8 +96,6 @@ function drawPointer() {
   pointer.innerHTML = '<svg width="26" height="30" viewBox="0 0 26 30"><path d="M3 2v21l5.6-5 3.7 8.6 4-1.8-3.7-8.4h7.6z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   document.body.append(pointer);
 }
-
-const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 
 /** Runs in an app's own window: what the phone would send of it. All made up, and laid out by how wide the window is. */
 function drawApp(name) {
@@ -145,37 +141,31 @@ function drawApp(name) {
   }
 }
 
-/** Fonts and pictures load in real time, the rest on the page's clock. */
-async function settle(page) {
-  for (let i = 0; i < 20; i++) {
-    await page.clock.runFor(200);
-    await new Promise((done) => setTimeout(done, 100));
-  }
-}
+/** Runs in the page: opened before, so it doesn't offer the tour or say what's new. */
+const used = (seenVersion) => localStorage.setItem('leafdesk', JSON.stringify({ state: { toured: true, seenVersion }, version: 2 }));
 
-async function open(browser) {
+async function open(browser, url) {
   const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2 });
   page.on('pageerror', (e) => console.log('page error:', String(e).slice(0, 300)));
   await page.addInitScript((all) => void (globalThis.samplePhotos = all), photos);
-  // Not the card that recommends the tour.
-  await page.addInitScript(() => localStorage.setItem('leafdesk', JSON.stringify({ state: { toured: true }, version: 2 })));
+  await page.addInitScript(used, VERSION);
   await page.clock.install({ time: START });
-  await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.goto(url);
   await settle(page);
-  await page.evaluate(pose);
+  await page.evaluate(pose, { apps: APPS, pinned: PINNED });
   await page.evaluate(drawPointer);
   await settle(page);
   return page;
 }
 
 /** A computer with nothing open but LeafDesk's icon by the clock, and the windows that will be, unseen. */
-async function openComputer(browser) {
+async function openComputer(browser, url) {
   const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2 });
   page.on('pageerror', (e) => console.log('page error:', String(e).slice(0, 300)));
   await page.addInitScript((all) => void (globalThis.samplePhotos = all), photos);
-  await page.addInitScript(() => localStorage.setItem('leafdesk', JSON.stringify({ state: { toured: true }, version: 2 })));
+  await page.addInitScript(used, VERSION);
   await page.clock.install({ time: START });
-  await page.goto(`http://127.0.0.1:${server.address().port}/computer`);
+  await page.goto(`${url}/computer`);
   await page.evaluate(drawPointer);
   const windows = {};
   const add = async (id, query, { x, y, width, height }) => {
@@ -194,15 +184,14 @@ async function openComputer(browser) {
   await add('Photos', 'screen&alone=Photos', { x: 440, y: 40, width: 380, height: 772 });
   await add('Spotify', 'screen&alone=Spotify', { x: 1028, y: 40, width: 380, height: 772 });
   await settle(page);
-  await windows.tray.evaluate(pose);
-  await windows.tray.evaluate((apps) => {
+  await windows.tray.evaluate(pose, { apps: APPS, pinned: PINNED });
+  await windows.tray.evaluate(() => {
     const { samplePhone } = globalThis;
-    const { name, cards, glance } = { name: 'Pixel 10', cards: [...samplePhone.cards.values()], glance: [] };
-    samplePhone.pose({ name, cards, glance, pinned: [], notifications: [], apps: { apps, tucked: [], drawers: [], pinned: ['phone', 'messages', 'photos', 'spotify', 'whatsapp', 'maps', 'youtube', 'camera'].map((app) => `com.sample.${app}`) } });
+    samplePhone.pose({ name: 'My phone', cards: [...samplePhone.cards.values()], pinned: [], notifications: [], glance: [] });
     // It asks for them each time it comes up.
     samplePhone.show(false);
     setTimeout(() => samplePhone.show(true), 100);
-  }, APPS);
+  });
   for (const name of ['Messages', 'Photos', 'Spotify']) {
     await windows[name].evaluate(() => {
       const head = new DataView(new ArrayBuffer(13));
@@ -218,27 +207,15 @@ async function openComputer(browser) {
   return { page, windows };
 }
 
-/** Films a page: each step is so many frames. `left` aims that far from a thing's left edge, not at its middle. */
+/** Films a page, with a pointer. `left` aims that far from a thing's left edge, not at its middle. */
 async function film(page, name, act) {
-  const frames = fs.mkdtempSync(path.join(out, 'frames-'));
-  let n = 0;
+  const shot = camera(page, out, name);
+  const { frame } = shot;
   let at = { x: 820, y: 640 };
   const put = (p) => page.evaluate(({ x, y }) => void (document.getElementById('pointer').style.transform = `translate(${x - 3}px, ${y - 2}px)`), p);
   await put(at);
-  let each = async () => {};
-  const frame = async () => {
-    await each();
-    await page.clock.runFor(Math.round(1000 / FPS));
-    await page.screenshot({ path: path.join(frames, `${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 94 });
-  };
-  const time = () => (n / FPS).toFixed(2);
-  const film = {
-    /** Before every frame. */
-    each: (what) => void (each = what),
-    note: (what) => console.log(`${name} ${time()}s ${what}`),
-    wait: async (seconds) => {
-      for (let i = 0; i < seconds * FPS; i++) await frame();
-    },
+  await act({
+    ...shot,
     to: async (target, seconds = 0.8, left = null) => {
       const box = await target.boundingBox();
       const end = { x: left === null ? box.x + box.width / 2 : box.x + left, y: box.y + box.height / 2 };
@@ -251,7 +228,7 @@ async function film(page, name, act) {
         await put(at);
         await frame();
       }
-      console.log(`${name} ${time()}s at ${(end.x / SIZE.width).toFixed(3)}, ${(end.y / SIZE.height).toFixed(3)}`);
+      shot.note(`at ${(end.x / SIZE.width).toFixed(3)}, ${(end.y / SIZE.height).toFixed(3)}`);
     },
     /** At once: a frame takes longer to film than it lasts, and a gesture on a card would take that for a hold. */
     click: async () => {
@@ -268,27 +245,14 @@ async function film(page, name, act) {
     },
     press: (key) => page.keyboard.press(key),
     at: () => at,
-  };
-  await act(film);
-  const length = n / FPS;
-  const encode = ['-c:v', 'libx264', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-g', '30', '-an', '-movflags', '+faststart', path.join(out, `${name}.mp4`)];
-  const all = ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(frames, '%05d.jpg')];
-  if (name === 'leafdesk') execFileSync('ffmpeg', [...all, '-vf', 'scale=1600:-2:flags=lanczos', '-crf', '25', ...encode]);
-  else {
-    // Ends on the picture it starts with, so it loops without a jump.
-    const [wide, crf] = name.startsWith('desk') ? [1280, '30'] : [1920, '29'];
-    const first = ['-loop', '1', '-framerate', String(FPS), '-t', String(FADE), '-i', path.join(frames, '00000.jpg')];
-    execFileSync('ffmpeg', [...all, ...first, '-filter_complex', `[0][1]xfade=duration=${FADE}:offset=${(length - FADE).toFixed(3)},scale=${wide}:-2:flags=lanczos`, '-crf', crf, ...encode]);
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(frames, '00000.jpg'), '-vf', `scale=${wide}:-2:flags=lanczos`, '-q:v', '4', path.join(out, `${name}.jpg`)]);
-  }
-  fs.rmSync(frames, { recursive: true });
-  console.log(`${name}: ${time()}s, ${Math.round(fs.statSync(path.join(out, `${name}.mp4`)).size / 1024)} KB`);
+  });
+  shot.save(COPIES[name]);
 }
 
 /** Phone view, in its own window over the first: the phone in it plays `clip`, as the real one would. */
 async function openPhone(page, clip) {
   const folder = fs.mkdtempSync(path.join(out, 'phone-'));
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', clip, '-vf', `fps=${FPS}`, '-q:v', '3', path.join(folder, '%05d.jpg')]);
+  ffmpeg('-i', clip, '-vf', `fps=${FPS}`, '-q:v', '3', path.join(folder, '%05d.jpg'));
   const pictures = fs.readdirSync(folder).sort().map((name) => path.join(folder, name));
   await page.evaluate(() => {
     const view = document.createElement('iframe');
@@ -307,7 +271,7 @@ async function openPhone(page, clip) {
     head.setUint32(9, 2400);
     globalThis.samplePhone.screen.piece(head.buffer);
     const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    while (words.nextNode()) if (words.currentNode.data === 'Pixel (sample)') words.currentNode.data = 'Pixel 10';
+    while (words.nextNode()) if (words.currentNode.data === 'Pixel (sample)') words.currentNode.data = 'My phone';
   });
   const draw = async (n) => {
     const data = base64(pictures[Math.min(n, pictures.length - 1)]);
@@ -364,7 +328,7 @@ const CLIPS = {
     await f.to(page.getByText('Photos', { exact: true }).first(), 0.8);
     await f.click();
     f.note('photos');
-    await f.wait(1.8);
+    await f.wait(2);
   },
   cards: async (f, page) => {
     await f.wait(0.8);
@@ -431,15 +395,15 @@ const CLIPS = {
     }
     f.note('open');
     n = 1;
-    // Where the recording was tapped, when it was.
-    await f.to(await phone.at(0.17, 0.54), 0.7);
-    await f.wait(1.5);
-    await f.to(await phone.at(0.17, 0.22), 0.6);
-    await f.wait(0.3);
-    await f.to(await phone.at(0.24, 0.59), 0.4);
-    await f.wait(1.6);
-    await f.to(await phone.at(0.24, 0.37), 0.5);
-    await f.wait(0.9);
+    // Where the recording was tapped, when it was (leaf.js says).
+    await f.to(await phone.at(0.23, 0.47), 0.7);
+    await f.wait(1.7);
+    await f.to(await phone.at(0.23, 0.25), 0.5);
+    await f.wait(0.15);
+    await f.to(await phone.at(0.38, 0.53), 0.5);
+    await f.wait(1.2);
+    await f.to(await phone.at(0.38, 0.31), 0.5);
+    await f.wait(1.2);
     phone.end();
   },
   apps: async (f, page, windows) => {
@@ -542,7 +506,7 @@ const CLIPS = {
     await f.wait(0.8);
     await page.evaluate(() => globalThis.samplePhone.glance([
       { id: 'desk:shot', source: 'desk', title: 'New screenshot', text: 'Ready to copy', card: null, photo: 'shot' },
-      { id: 'sms:1', source: 'codes', title: '482 913', code: '482 913', text: 'MyBank', card: null },
+      { id: 'sms:1', source: 'codes', title: '482 913', code: '482 913', text: 'Bank', card: null },
     ]));
     await f.wait(1.2);
     f.note('offered');
@@ -579,24 +543,22 @@ const CLIPS = {
   },
 };
 
-server.listen(0, '127.0.0.1', async () => {
+(async () => {
   fs.mkdirSync(out, { recursive: true });
+  const { url, stop } = await serve(root, { '/computer': COMPUTER });
   const browser = await chromium.launch();
+  for (const [name, icon] of Object.entries(await drawIcons(browser))) photos[`app-${name}`] = icon;
   for (const [name, act] of Object.entries(CLIPS)) {
     if (only.length > 0 && !only.includes(name)) continue;
-    const { page, windows } = name === 'apps' ? await openComputer(browser) : { page: await open(browser) };
-    if (name === 'leafdesk') {
-      await page.evaluate(() => (document.getElementById('pointer').style.opacity = 0));
-      await page.screenshot({ path: path.join(out, 'leafdesk.png') });
-      await page.evaluate(() => (document.getElementById('pointer').style.opacity = 1));
-    }
+    const { page, windows } = name === 'apps' ? await openComputer(browser, url) : { page: await open(browser, url) };
     if (name === 'deskDirect') {
       await page.evaluate(() => globalThis.samplePhone.wifi(false));
       await settle(page);
     }
+    await freeze(page);
     await film(page, name, (f) => act(f, page, windows));
     await page.close();
   }
   await browser.close();
-  server.close();
-});
+  stop();
+})();

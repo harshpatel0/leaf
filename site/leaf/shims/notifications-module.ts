@@ -1,7 +1,7 @@
 import { later, nothing, now } from '../../../desktop/shims/none';
 import { appOf } from '../made/apps';
 import { native } from '../made/changes';
-import { badges, chats, playing, press, reply, tellChats, waiting } from '../made/people';
+import { badges, chats, live, playing, press, reply, tellChats, waiting } from '../made/people';
 import { launch } from '../phone/launch';
 
 const drop = (key: string) => {
@@ -12,7 +12,7 @@ const drop = (key: string) => {
 };
 
 export default native({
-  hasNotificationAccess: later(true), setSmsCodes: nothing, getSmsCodes: now([]), getLiveNotifications: later([]), getMediaNotifications: later([]),
+  hasNotificationAccess: later(true), setSmsCodes: nothing, getSmsCodes: now([]), getLiveNotifications: async () => live, getMediaNotifications: later([]),
   getActiveNotifications: async () => [...waiting.values()],
   getPackagesWithNotifications: async () => badges(),
   getAppFace: async (name: string) => ({ label: appOf(name)?.label ?? '', iconUri: appOf(name)?.iconUri ?? null }),

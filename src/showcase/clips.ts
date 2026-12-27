@@ -29,8 +29,8 @@ export const CLIPS = {
     label: 'Drawers on Tiles opening to show their apps',
     shots: [
       { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-      { at: 0.7, x: 0.5, y: 0.34, zoom: 1.62 },
-      { at: 3.3, x: 0.5, y: 0.45, zoom: 1.62 },
+      { at: 0.7, x: 0.5, y: 0.36, zoom: 1.62 },
+      { at: 3.3, x: 0.5, y: 0.42, zoom: 1.62 },
       { at: 5.6, x: 0.5, y: 0.5, zoom: 1 },
     ],
   },
@@ -41,8 +41,8 @@ export const CLIPS = {
     label: 'Ticking off a shopping list on Root, then scrolling to screen time and the weather',
     shots: [
       { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-      { at: 0.3, x: 0.5, y: 0.27, zoom: 1.62 },
-      { at: 2.7, x: 0.5, y: 0.24, zoom: 1.5 },
+      { at: 0.3, x: 0.5, y: 0.37, zoom: 1.62 },
+      { at: 2.5, x: 0.5, y: 0.33, zoom: 1.5 },
       { at: 5.6, x: 0.5, y: 0.5, zoom: 1 },
     ],
   },
@@ -54,7 +54,7 @@ export const CLIPS = {
     shots: [
       { at: 0, x: 0.5, y: 0.5, zoom: 1 },
       { at: 0.4, x: 0.5, y: 0.83, zoom: 1.7 },
-      { at: 3.2, x: 0.5, y: 0.72, zoom: 1.62 },
+      { at: 2.9, x: 0.5, y: 0.76, zoom: 1.62 },
       { at: 6.5, x: 0.5, y: 0.5, zoom: 1 },
     ],
   },
@@ -67,7 +67,7 @@ export const CLIPS = {
       { at: 0, x: 0.5, y: 0.5, zoom: 1 },
       { at: 0.5, x: 0.5, y: 0.44, zoom: 1.62 },
       { at: 3.6, x: 0.5, y: 0.86, zoom: 1.62 },
-      { at: 5.3, x: 0.5, y: 0.5, zoom: 1 },
+      { at: 5.6, x: 0.5, y: 0.5, zoom: 1 },
     ],
   },
   desk: {

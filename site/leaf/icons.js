@@ -1,4 +1,4 @@
-/** The made-up apps' icons (assets/app-icons), as text for a script to hold. Writes made/icons.json. */
+/** The demo phone's app icons (assets/app-icons), as text for a script to hold. Writes made/icons.json. */
 const fs = require('fs');
 const path = require('path');
 

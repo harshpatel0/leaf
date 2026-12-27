@@ -1566,7 +1566,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<HeartHandshake size={18} color={colors.textMuted} />}
             label="Credits"
-            keywords="credits thanks licences licenses attribution delta icons photos unsplash fonts open source"
+            keywords="credits thanks licences licenses attribution icons photos unsplash fonts open source"
             onPress={() => useCreditsStore.getState().setOpen(true)}
           />
           <Row

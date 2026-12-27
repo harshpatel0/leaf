@@ -24,7 +24,7 @@ With motion turned down in Android, the camera holds still and clips are picture
 
 - **A demo for a setting:** a scene in `scenes.tsx`, an entry in `DEMOS` (`demos.tsx`) that reads the setting itself, and `demo="…"` on its `Row`. Not every setting needs one.
 - **A page in the tour:** an entry in `CHAPTERS` (`Showcase.tsx`, or `Tour.tsx` for LeafDesk). A title and one short line.
-- **A clip:** see `tools/demo-phone/README.md`. LeafDesk's are filmed from its browser version with the made-up phone (`leafdesk.js`), so they need no phone at all.
+- **A clip:** see `tools/demo-phone/README.md`. They're filmed in a browser, from the Leaf on the website and LeafDesk with its made-up phone, so they need no phone at all.
 - **Anything by someone else** (a photo, font, icon pack or service) goes in `src/consts/credits.ts`. The first few are on the tour's last page, and all of them in Settings → About Leaf → Credits.
 
 ## Decided
@@ -33,5 +33,5 @@ With motion turned down in Android, the camera holds still and clips are picture
 - A new Leaf starts in Glass over a bundled picture. Setting up again changes nothing you don't touch, drawers included.
 - **Leaf Assistant is pulled down from the camera**, until the camera glows and a frosted veil shows. Pulling down elsewhere is At a Glance. An early demo mixed them up.
 - **An inline folder doesn't push its neighbours aside**: they move to a new row.
-- Delta Icon Pack is in the recordings only, never in the repo (CC BY-NC-ND).
+- **The apps in the clips have real names, and Phosphor's icons** (`assets/app-icons/`, MIT), as on the website. What's in them is made up. No icon pack that can't be shared.
 - Few words, and no video where a picture will do.

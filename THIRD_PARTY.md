@@ -8,7 +8,7 @@ Leaf's code is under [version 3 of the GPL](LICENSE), with [a few added terms](A
 | Photos of Kenya | `assets/backgrounds/` | © Harsh Patel. All rights reserved: they come with Leaf, and aren't for use elsewhere |
 | The lake | `assets/showcase/wall.jpg`, and in the recordings | Matteo Minelli, [Unsplash licence](https://unsplash.com/license) |
 | Demo photos | `assets/demo/`, and in the recordings | The photographers in `src/consts/credits.ts`, [Unsplash licence](https://unsplash.com/license) |
-| Delta Icons | Seen in the recordings and stills in `assets/showcase/` and `desktop/ui/tour/clips/`. The pack itself isn't here | Leif Niemczik and contributors, [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) |
+| Phosphor | `assets/app-icons/`, and in the recordings | Phosphor Icons, [MIT](https://github.com/phosphor-icons/core/blob/main/LICENSE). The apps' names and logos belong to their owners, who have nothing to do with Leaf |
 | Glacial Indifference | `assets/fonts/` | Alfredo Marco Pradil, [Open Font License](assets/fonts/GlacialIndifference-LICENSE.txt) |
 | Leaf Assistant's model | `modules/assistant-module/android/src/main/assets/leaf-embed.bin` | Trained from [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) by Sentence Transformers, [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 

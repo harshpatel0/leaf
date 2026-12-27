@@ -13,6 +13,7 @@ bun site/build.ts --same-leaf   # quicker, if nothing in leaf/ or src/ changed
 | | |
 |---|---|
 | `pages/` | Each page's own part, inside `layout.html`. `build.ts` fills in `{{base}}`, `{{repo}}` and `{{icon:name}}` (from Lucide) |
+| `../assets/app-icons/` | The icons of the apps on its phone, from Phosphor. The clips use them too |
 | `leaf/` | Leaf itself, from `src/`, for a browser: the phone on the first page, `/try/`, and the row of cards. `made/` is the made-up phone it runs on, `phone/` is what a phone does and a browser doesn't, and `shims/` stands in for native modules |
 | `scripts/site.ts` | Every page: which device you're on, the newest version, the clips and the bar |
 | `scripts/home.ts` | What the phone does as you scroll, and the rest of the first page |

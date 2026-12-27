@@ -23,7 +23,7 @@ import { DrawerPage } from '@/components/pages/DrawerPage';
 import { RootPage } from '@/components/pages/RootPage';
 import { TilesPage } from '@/components/pages/TilesPage';
 import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
-import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
+import { isLightTheme, THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { PageId } from '@/consts/pages';
 import { BlurTargetContext } from '@/context/BlurTargetContext';
 import { useAppSheetStore } from '@/data/appSheetStore';
@@ -40,7 +40,9 @@ import { RestoreArchiveSheet } from '@/root/RestoreArchiveSheet';
 import { PortalHost } from '@/ui/Portal';
 
 import { Bento } from './Bento';
+import { drawFor } from './made/apps';
 import { switchOn } from './made/cards';
+import { setFor } from './made/film';
 import { layOut } from './made/rest';
 import { startFeed } from './phone/feed';
 import { BOTTOM, Screens, TOP } from './phone/Screens';
@@ -63,7 +65,12 @@ const cards = location.search === '?cards';
 
 switchOn(wall);
 if (cards) layOut();
+/** Being filmed. */
+const clip = new URLSearchParams(location.search).get('film');
+if (clip) setFor(clip);
 void useInstalledAppsStore.getState().refresh();
+// The apps' icons are white lines, or dark ones on a light theme.
+useUiStore.subscribe(({ theme, accentTone }) => void (drawFor(isLightTheme(theme, accentTone)) && useInstalledAppsStore.getState().refresh()));
 
 function Leaf() {
   const colors = useColors();

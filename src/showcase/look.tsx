@@ -65,7 +65,7 @@ export function useYourLook(over?: Partial<Choices>): Look {
   }, [uri, you, theme, surfaceStyle, accent, accentTone, fontFamily, blurEnabled, over]);
 }
 
-/** The phone the recordings were made on (tools/demo-phone/pose.py). */
+/** The phone in the recordings (site/leaf/made/film.ts). */
 const DEMO_CHOICES: Choices = { theme: 'dark', surfaceStyle: 'glass', accent: '#8FD3FF', accentTone: 'dark', fontFamily: 'jost', blurEnabled: true };
 const DEMO_PICTURE = require('../../assets/showcase/wall.jpg') as number;
 /** The same phone as in the recordings, for what's drawn beside them: the tour is one phone from start to end, not yours halfway through. */

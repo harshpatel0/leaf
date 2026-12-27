@@ -1,5 +1,5 @@
 /** Who's messaging, what's playing and what else is waiting. */
-import type { NativeActiveNotification, NativeMediaSession, NativeMessageNotification } from '@/native/notifications';
+import type { NativeActiveNotification, NativeLiveNotification, NativeMediaSession, NativeMessageNotification } from '@/native/notifications';
 
 import { drawn, pkg } from './apps';
 import { changed } from './changes';
@@ -12,7 +12,7 @@ const face = (letter: string, back: string) =>
 
 type Said = [string | null, string, number];
 const chat = (title: string, iconUri: string, said: Said[]): NativeMessageNotification => ({
-  key: `chat:${title}`, packageName: pkg('Chat'), appLabel: 'Chat', title, isGroup: false, postTime: said[said.length - 1][2], iconUri, canReply: true,
+  key: `chat:${title}`, packageName: pkg('WhatsApp'), appLabel: 'WhatsApp', title, isGroup: false, postTime: said[said.length - 1][2], iconUri, canReply: true,
   messages: said.map(([sender, text, time]) => ({ sender, text, time, mime: null, uri: null })),
   actions: [{ index: 1, title: 'Mark as read' }],
 });
@@ -29,6 +29,11 @@ export function messageArrives(): void {
   tellChats();
 }
 
+/** Someone wrote just now. */
+export function saysHello(name: string, text: string): void {
+  chats.set(`chat:${name}`, chat(name, face(name[0], '#5b7fa6'), [[name, text, Date.now()]]));
+}
+
 /** What you sent shows up in the chat, and it goes a moment later as it does on a phone. Mia has something to say to that. */
 export function reply(key: string, text: string): boolean {
   const before = chats.get(key);
@@ -41,11 +46,14 @@ export function reply(key: string, text: string): boolean {
   return true;
 }
 
-const plain = (label: string, title: string, text: string, ago: number, more: Partial<NativeActiveNotification> = {}): NativeActiveNotification => ({
+export const plain = (label: string, title: string, text: string, ago: number, more: Partial<NativeActiveNotification> = {}): NativeActiveNotification => ({
   key: `${label}:${title}`, packageName: pkg(label), title, text, subText: null, postTime: now - ago * MIN, isOngoing: false, category: null,
   progress: null, progressMax: null, progressIndeterminate: false, liveUpdateExtras: {}, ...more,
 });
-export const waiting = new Map([plain('Shop', 'Out for delivery', 'Your parcel arrives today by 2 pm', 24)].map((one) => [one.key, one]));
+export const waiting = new Map([plain('Amazon', 'Out for delivery', 'Your parcel arrives today by 2 pm', 24)].map((one) => [one.key, one]));
+
+/** Live updates, such as a delivery on its way. */
+export const live: NativeLiveNotification[] = [];
 
 // ---------------------------------------------------------------- music
 
@@ -63,7 +71,7 @@ const position = () => Math.min(SONGS[player.song].durationMs, player.at + (play
 export function playing(): NativeMediaSession[] {
   if (position() >= SONGS[player.song].durationMs) Object.assign(player, { song: (player.song + 1) % SONGS.length, at: 0, since: Date.now() });
   return [{
-    key: 'music', packageName: pkg('Music'), appLabel: 'Music', ...SONGS[player.song], positionMs: position(), capturedAt: Date.now(), speed: 1,
+    key: 'music', packageName: pkg('Spotify'), appLabel: 'Spotify', ...SONGS[player.song], positionMs: position(), capturedAt: Date.now(), speed: 1,
     state: player.playing ? 'playing' : 'paused', canPrevious: true, canNext: true, canSeek: true, customActions: [],
   }];
 }
@@ -81,4 +89,4 @@ export function press(command: string, to: number | null): boolean {
   return true;
 }
 
-export const badges = (): string[] => [...new Set([...[...chats.values(), ...waiting.values()].map((one) => one.packageName), pkg('Mail')])];
+export const badges = (): string[] => [...new Set([...[...chats.values(), ...waiting.values()].map((one) => one.packageName), pkg('Gmail')])];

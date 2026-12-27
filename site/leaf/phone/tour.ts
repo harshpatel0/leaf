@@ -52,7 +52,7 @@ export const tour = {
     }
   },
   message: messageArrives,
-  breathe: () => launch(pkg('Clips')),
+  breathe: () => launch(pkg('Instagram')),
   /** Swipes a card open, for what's under it. */
   async slide(title: string): Promise<void> {
     const mine = (step += 1);

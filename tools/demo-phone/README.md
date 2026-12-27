@@ -1,17 +1,19 @@
 # Demo phone
 
-Makes an emulator look lived in, and records the clips in `assets/showcase/` (listed in `src/showcase/clips.ts`). Everything on it is made up. Never point it at your own phone: it replaces Leaf's data.
+Films the clips in `assets/showcase/` (listed in `src/showcase/clips.ts`) and in LeafDesk's tour (`desktop/ui/tour/clips/`, listed in `desktop/ui/tour/clips.ts`). It all happens in a browser, with no phone. The people, messages and photos are made up.
 
 | File | What it does |
 |---|---|
-| `make-apps.py`, `apps.json` | Small stand-in apps with the names and packages of ones people use, so icon packs have something to dress |
-| `pose.py` | Fills Leaf's stores: drawers, cards, pins, a wallpaper, limits. `mmkv.py` reads and writes them |
-| `slow-build.sh` | Builds a Leaf that runs several times slower, because an emulator without a graphics card can't draw every frame. It puts the source back afterwards. Never hand this build to anyone |
-| `record.py` | Plays a script of touches (JSON, timed as in the finished clip), records it and speeds it back up |
-| `leafdesk.js` | The same for LeafDesk, in a browser with its sample data. `apps` is several windows on a made-up computer, with what is in them drawn by the script. Also films the clips in LeafDesk's own tour (`desktop/ui/tour/clips`) |
+| `leaf.js` | Leaf's own clips, from the Leaf on the website (`site/leaf/`). What's on the phone is in `site/leaf/made/film.ts` |
+| `leafdesk.js` | LeafDesk's, from a web export of it with its sample phone. `apps` is several windows on a made-up computer, with what's in them drawn by the script |
+| `filming.js` | What both use: the page's clock goes a frame at a time, so a slow computer still gives a smooth clip |
 
-To redo a clip: slow build, install, pose, Demo mode on, then `record.py`. Save the video and its first frame as a `.jpg` in `assets/showcase/`, and set where the camera goes in `clips.ts`. Then install a normal build.
+Both need playwright and ffmpeg, and say at the top how to run them. They print when and where things happen: use that to set where the camera goes, in the two lists above. Film `tiles` before LeafDesk's `phone` and `deskScreenshot`, which show it.
 
-Delta Icon Pack is by Leif (CC BY-NC-ND 4.0): install it on the emulator, don't add it to the repo.
+The apps are the ones on the website, with real names and Phosphor's icons (regular weight, white) from `assets/app-icons/`. To add one, put its SVG there and list it in `site/leaf/made/apps.ts`. Its file is its name in small letters, without spaces.
 
-`assets/showcase/wall.jpg` is the wallpaper on the demo phone, cropped. Leaf draws it behind the hello and the tour, and on the small phones there, so everything before setup is one phone. If you record the clips again with another wallpaper, replace it too (and `DEMO_CHOICES` in `src/showcase/look.tsx` if the theme or accent changed). It's by Matteo Minelli, on Unsplash. Everyone whose photos, icons or fonts are in a clip is credited in `src/consts/credits.ts`: change that with the clips.
+`assets/showcase/wall.jpg` is the wallpaper on the demo phone, cropped. Leaf draws it behind the hello and the tour, and on the small phones there, so everything before setup is one phone. If you film the clips again with another wallpaper, replace it too (and `DEMO_CHOICES` in `src/showcase/look.tsx` if the theme or accent changed). It's by Matteo Minelli, on Unsplash. The photos aren't in the repo. Everyone whose photos or fonts are in a clip is credited in `src/consts/credits.ts`: change that with the clips.
+
+## On an emulator
+
+How the clips were made before, and nothing uses it now. `make-apps.py` and `apps.json` make stand-in apps, `pose.py` (with `mmkv.py`) fills Leaf's stores, `slow-build.sh` builds a Leaf slow enough to record, and `record.py` plays touches and records them. Never point these at your own phone: they replace Leaf's data.

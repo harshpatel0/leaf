@@ -79,13 +79,13 @@ export const CARDS: RootCard[] = [
   }),
 ];
 
-const drawer = (id: string, name: string, iconKey: Drawer['iconKey'], apps: string[]): Drawer => ({ id, name, iconKey, packageNames: apps.map(pkg) });
+export const drawer = (id: string, name: string, iconKey: Drawer['iconKey'], apps: string[]): Drawer => ({ id, name, iconKey, packageNames: apps.map(pkg) });
 export const DRAWERS: Drawer[] = [
-  drawer('social', 'Social', 'social', ['Friends', 'Mail', 'Clips']),
-  drawer('watch', 'Watch & listen', 'entertainment', ['Music', 'Video', 'Watch', 'Books']),
-  drawer('work', 'Work', 'briefcase', ['Files', 'Calendar', 'Recorder', 'Sketch']),
-  drawer('out', 'Out & about', 'favorites', ['Maps', 'Trains', 'Eats']),
-  drawer('money', 'Money & shops', 'finance', ['Bank', 'Wallet', 'Shop']),
+  drawer('social', 'Social', 'social', ['Reddit', 'Gmail', 'Instagram']),
+  drawer('watch', 'Watch & listen', 'entertainment', ['Spotify', 'YouTube', 'Netflix', 'Goodreads']),
+  drawer('work', 'Work', 'briefcase', ['Files', 'Calendar', 'Recorder', 'Figma']),
+  drawer('out', 'Out & about', 'favorites', ['Maps', 'TransTrack', 'Uber Eats']),
+  drawer('money', 'Money & shops', 'finance', ['Bank', 'Wallet', 'Amazon']),
 ];
 
 /** They need a map, a key, a camera or another app, none of which are here. */
@@ -96,7 +96,7 @@ export function switchOn(wall: string): void {
   useBackgroundStore.setState({ source: 'photo', photoUri: wall });
   useRootStore.setState({ cards: CARDS, disabledWidgets: OFF });
   useTilesStore.setState({ drawers: DRAWERS });
-  usePinnedStore.setState({ items: [{ id: 'pin_weather', kind: 'card', cardId: 'card_weather' }, ...['Phone', 'Chat', 'Web', 'Music', 'Camera'].map((label) => ({ id: `pin_${label}`, kind: 'app' as const, packageName: pkg(label) }))] });
-  useWellbeingStore.setState({ limits: { [pkg('Clips')]: { mode: 'gentle', minutes: 30, waitSeconds: 5, windowMinutes: 2 } } });
+  usePinnedStore.setState({ items: [{ id: 'pin_weather', kind: 'card', cardId: 'card_weather' }, ...['Phone', 'WhatsApp', 'Chrome', 'Spotify', 'Camera'].map((label) => ({ id: `pin_${label}`, kind: 'app' as const, packageName: pkg(label) }))] });
+  useWellbeingStore.setState({ limits: { [pkg('Instagram')]: { mode: 'gentle', minutes: 30, waitSeconds: 5, windowMinutes: 2 } } });
   useAssistantStore.setState({ enabled: true });
 }

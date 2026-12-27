@@ -16,7 +16,6 @@ export interface Credit {
   licence?: Licence;
 }
 
-const CC_BY_NC_ND: Licence = { name: 'CC BY-NC-ND 4.0', url: 'https://creativecommons.org/licenses/by-nc-nd/4.0/' };
 const CC_BY: Licence = { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' };
 const CC_BY_SA: Licence = { name: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0/' };
 const ODBL: Licence = { name: 'ODbL', url: 'https://opendatacommons.org/licenses/odbl/1-0/' };
@@ -28,7 +27,7 @@ const APACHE: Licence = { name: 'Apache 2.0', url: 'https://www.apache.org/licen
 
 /** What you see in the tour. */
 export const TOUR_CREDITS: Credit[] = [
-  { title: 'Delta Icons', by: 'App icons in the demos, by Leif Niemczik and contributors', url: 'https://github.com/Delta-Icons/android', licence: CC_BY_NC_ND },
+  { title: 'Phosphor', by: 'App icons in the demos, and a few of Leaf’s own, by Phosphor Icons', url: 'https://phosphoricons.com/', licence: MIT },
   { title: 'The lake', by: 'Wallpaper in the demos, by Matteo Minelli', url: 'https://unsplash.com/photos/hlnucYOsL-c', licence: UNSPLASH },
   { title: 'Jost', by: 'Leaf’s font, by the Jost Project Authors', url: 'https://github.com/indestructible-type', licence: OFL },
   { title: 'Lucide', by: 'Leaf’s own icons, by Lucide contributors', url: 'https://lucide.dev', licence: ISC },
@@ -40,7 +39,6 @@ export const DEMO_PHOTOGRAPHERS: { name: string; url: string }[] = [
   { name: 'Go Wild', url: 'https://unsplash.com/photos/V0yAek6BgGk' },
   { name: 'Isaak Dury', url: 'https://unsplash.com/photos/YhZbnxqtooM' },
   { name: 'Linh Nguyen', url: 'https://unsplash.com/photos/oFAVqfTSby8' },
-  { name: 'müllermarc', url: 'https://unsplash.com/photos/k7bQqdUf954' },
   { name: 'Jerry Adney', url: 'https://unsplash.com/photos/_WiFMBRT7Aw' },
   { name: 'Justin Leibow', url: 'https://unsplash.com/photos/ZJsseAxEcqM' },
   { name: 'Anton Sulsky', url: 'https://unsplash.com/photos/fj0tFloTPGQ' },
@@ -105,7 +103,6 @@ export const CREDITS: { title: string; items: Credit[] }[] = [
   {
     title: 'Under the hood',
     items: [
-      { title: 'Phosphor', by: 'More icons, by Phosphor Icons', url: 'https://phosphoricons.com/', licence: MIT },
       { title: 'React Native', by: 'Meta and contributors', url: 'https://reactnative.dev/', licence: MIT },
       { title: 'Expo', by: '650 Industries and contributors', url: 'https://expo.dev/', licence: MIT },
       { title: 'Reanimated, Gesture Handler and Screens', by: 'Software Mansion', url: 'https://swmansion.com/', licence: MIT },
