@@ -1,5 +1,6 @@
-use std::{io, net::{Ipv4Addr, SocketAddr}, sync::{atomic::{AtomicU64, Ordering}, Arc}, time::{Duration, Instant}};
+use std::{io, io::Read, net::{Ipv4Addr, SocketAddr}, sync::{atomic::{AtomicU64, Ordering}, Arc}, time::{Duration, Instant}};
 
+use flate2::read::ZlibDecoder;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use snow::{Builder, HandshakeState, TransportState};
@@ -16,6 +17,8 @@ const LAST: u8 = 0;
 const MORE: u8 = 1;
 /// Part of a file: four bytes saying which, then what's in it. These come between other messages, or in the middle of one.
 const FILE: u8 = 2;
+/// As `LAST`, for a message that was made smaller (zlib) before it was cut up. Only from the phone, and only if it was asked to.
+const PACKED: u8 = 3;
 /// How much of a file fits in a frame.
 pub(crate) const FILE_PIECE: usize = PIECE - 4;
 /// Put back together. Files aren't one of these.
@@ -160,6 +163,8 @@ pub enum Heard {
 pub(crate) struct Moved {
     pub came: AtomicU64,
     pub went: AtomicU64,
+    /// What the messages that came were before they were packed.
+    pub said: AtomicU64,
 }
 
 /// A proved, encrypted conversation with one phone.
@@ -179,7 +184,7 @@ impl Channel {
         timeout(HANDSHAKE, async {
             let mut noise = builder(Mode::Session, key).and_then(|b| b.remote_public_key(phone)).and_then(|b| b.build_initiator()).map_err(bad)?;
             // A Leaf that can't doesn't read this, and says nothing back.
-            let asks = if matches!(wire, Wire::Pieces(_)) { serde_json::to_vec(&json!({ "numbered": true }))? } else { Vec::new() };
+            let asks = if matches!(wire, Wire::Pieces(_)) { serde_json::to_vec(&json!({ "numbered": true, "packed": true }))? } else { Vec::new() };
             say(&mut wire, &mut noise, &asks).await?;
             let said = hear(&mut wire, &mut noise).await?;
             if let Wire::Pieces(pieces) = &mut wire {
@@ -287,9 +292,12 @@ impl Channel {
                 return Err(bad("message too big"));
             }
             self.arriving.extend_from_slice(piece);
-            if *more == LAST {
+            if *more == LAST || *more == PACKED {
+                let came = std::mem::take(&mut self.arriving);
+                let said = if *more == PACKED { unpack(&came)? } else { came };
+                self.moved.said.fetch_add(said.len() as u64, Ordering::Relaxed);
                 // One that can't be read is no reason to hang up: it came whole, and from the phone.
-                return Ok(Heard::Message(serde_json::from_slice(&std::mem::take(&mut self.arriving)).unwrap_or_default()));
+                return Ok(Heard::Message(serde_json::from_slice(&said).unwrap_or_default()));
             }
         }
     }
@@ -300,6 +308,13 @@ impl Channel {
             let _ = timeout(Duration::from_secs(1), WebSocketStream::close(&mut *socket, None)).await;
         }
     }
+}
+
+/// Never more than a message may be, however little it came as.
+fn unpack(packed: &[u8]) -> io::Result<Vec<u8>> {
+    let mut plain = Vec::new();
+    ZlibDecoder::new(packed).take(LONGEST as u64 + 1).read_to_end(&mut plain).map_err(bad)?;
+    if plain.len() > LONGEST { Err(bad("message too big")) } else { Ok(plain) }
 }
 
 async fn say(wire: &mut Wire, noise: &mut HandshakeState, payload: &[u8]) -> io::Result<()> {
@@ -325,6 +340,8 @@ async fn next_binary(socket: &mut Socket) -> io::Result<Vec<u8>> {
             // Pings are answered by the library.
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
             Some(Ok(_)) | None => return Err(io::ErrorKind::ConnectionAborted.into()),
+            // The link itself went, which isn't something wrong with what came over it.
+            Some(Err(tokio_tungstenite::tungstenite::Error::Io(e))) => return Err(e),
             Some(Err(e)) => return Err(bad(e)),
         }
     }
@@ -333,6 +350,18 @@ async fn next_binary(socket: &mut Socket) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unpacks_no_more_than_a_message() {
+        let pack = |plain: &[u8]| {
+            let mut packed = Vec::new();
+            flate2::read::ZlibEncoder::new(plain, flate2::Compression::default()).read_to_end(&mut packed).unwrap();
+            packed
+        };
+        assert_eq!(unpack(&pack(b"hello")).unwrap(), b"hello");
+        assert!(unpack(&pack(&vec![0; LONGEST])).is_ok() && unpack(&pack(&vec![0; LONGEST + 1])).is_err());
+        assert!(unpack(b"not packed").is_err());
+    }
 
     #[test]
     fn cable_then_wifi_then_direct_then_bluetooth() {

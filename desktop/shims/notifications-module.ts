@@ -1,7 +1,21 @@
 import type { NativeMediaSession } from '@/native/notifications';
 
 import { later, nothing, now } from './none';
-import { call, present } from './phone';
+import { call, present, sparing } from './phone';
+
+const MEDIA = { of: ['media', 'notifications'], forMs: 15_000, atLeastMs: 4000 } satisfies Parameters<typeof sparing>[1];
+const sessions = sparing(async () => (await call<NativeMediaSession[]>('media.sessions')).map((s) => ({ ...s, capturedAt: Date.now() - s.capturedAt, device: 'Your phone' })), MEDIA);
+const notes = sparing(() => call('media.notes'), MEDIA);
+
+/** A button's answer shows at once: what's asked next, once it has been pressed, is new. */
+async function press<T>(name: string, ...args: unknown[]): Promise<T> {
+  try {
+    return await call<T>(name, ...args);
+  } finally {
+    sessions.anew();
+    notes.anew();
+  }
+}
 
 /** What the media and reminder cards need. The notifications themselves have a page of their own (ui/features/notifications). */
 export default present({
@@ -9,9 +23,9 @@ export default present({
   getLiveNotifications: later([]), getMessageNotifications: later([]), replyToNotification: later(false), dismissNotification: later(false),
   hasNotificationAccess: () => call('notifications.access'),
   openNotification: (key: string) => call('notifications.open', key),
-  invokeNotificationAction: (key: string, index: number) => call('media.press', key, index),
-  getMediaSessions: async () => (await call<NativeMediaSession[]>('media.sessions')).map((s) => ({ ...s, capturedAt: Date.now() - s.capturedAt, device: 'Your phone' })),
-  getMediaNotifications: () => call('media.notes'),
-  mediaCustomAction: (session: string, action: string) => call('media.custom', session, action),
-  mediaCommand: (session: string, command: string, argument: number | null) => call('media.command', session, command, argument),
+  invokeNotificationAction: (key: string, index: number) => press('media.press', key, index),
+  getMediaSessions: sessions.get,
+  getMediaNotifications: notes.get,
+  mediaCustomAction: (session: string, action: string) => press('media.custom', session, action),
+  mediaCommand: (session: string, command: string, argument: number | null) => press('media.command', session, command, argument),
 });

@@ -66,8 +66,8 @@ pub struct LinkNow {
 pub trait Hosted: Send + Sync {
     /// What this computer goes by on WiFi Direct, for the phone to know it by.
     fn called(&self) -> String;
-    /// What the phone goes by there, so nobody else is let in.
-    fn expect(&self, _guest: &str) {}
+    /// What the phone goes by there, so nobody else is let in, and whether it wants to run the network itself this time.
+    fn expect(&self, _guest: &str, _runs: bool) {}
     /// The phone's try came to nothing, so the next should find it ready afresh. May block.
     fn missed(&self) {}
     /// Whether the phone asked and this computer couldn't let it in, since this was last looked at. It's ready for another try by then.
@@ -134,8 +134,8 @@ enum Answer {
     At(SocketAddr),
     /// Why it isn't on it.
     Not(String),
-    /// What it goes by.
-    Called(String),
+    /// What it goes by, and whether it wants to run the network.
+    Called(String, bool),
     /// It couldn't find this computer, or get through to it.
     OtherWay,
 }
@@ -222,7 +222,7 @@ impl Direct {
         } else if let Some(why) = said["why"].as_str() {
             Answer::Not(in_words(why))
         } else if let Some(name) = said["called"].as_str() {
-            Answer::Called(name.into())
+            Answer::Called(name.into(), said["runs"] == true)
         } else if said["other"] == true {
             Answer::OtherWay
         } else {
@@ -357,7 +357,11 @@ async fn run(shared: &Arc<Shared>, phone: &str, turn: &str, mut wish: watch::Rec
         let (hosted, diary) = (hosted.clone(), shared.diary.clone());
         tokio::task::spawn_blocking(move || {
             if let Some(link) = hosted.link() {
-                diary.note(format!("Direct: {when}, the link runs at {} Mbps to the phone and {} back", link.mbps_there, link.mbps_back));
+                diary.note(if link.mbps_there + link.mbps_back == 0 {
+                    format!("Direct: {when}, Windows doesn’t say how fast the link runs. It counted {} KB there and {} back", link.went / 1000, link.came / 1000)
+                } else {
+                    format!("Direct: {when}, the link runs at {} Mbps to the phone and {} back", link.mbps_there, link.mbps_back)
+                });
             }
         })
     };
@@ -412,7 +416,7 @@ async fn open(shared: &Arc<Shared>, phone: &str, turn: &str, answers: &mut mpsc:
     let diary = shared.diary.clone();
     let note: Note = Arc::new(move |what| diary.note(format!("Direct: {what}")));
     let hosted = tokio::task::spawn_blocking(move || radio.host(note)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
-    if !say(shared, phone, json!({ "t": "direct", "on": true, "turn": turn, "computer": hosted.called() })) {
+    if !say(shared, phone, json!({ "t": "direct", "on": true, "turn": turn, "computer": hosted.called(), "mayRun": true })) {
         return Err("Your phone isn’t connected".into());
     }
     // What the phone says, and what this computer can see for itself.
@@ -434,7 +438,7 @@ async fn open(shared: &Arc<Shared>, phone: &str, turn: &str, answers: &mut mpsc:
                     shared.diary.note(format!("Direct: the phone couldn’t, {why}"));
                     return Err(why);
                 }
-                Answer::Called(name) => hosted.expect(&name),
+                Answer::Called(name, runs) => hosted.expect(&name, runs),
                 Answer::OtherWay => {
                     shared.diary.note("Direct: the phone’s try came to nothing");
                     let hosted = hosted.clone();
@@ -573,7 +577,7 @@ mod tests {
         direct.heard("a", &json!({ "t": "direct", "why": "reach", "turn": "ab" }), &Diary::default());
         assert!(matches!(answered.try_recv().unwrap(), Answer::Not(_)));
         direct.heard("a", &json!({ "t": "direct", "called": "Phone", "turn": "ab" }), &Diary::default());
-        assert_eq!(answered.try_recv().unwrap(), Answer::Called("Phone".into()));
+        assert_eq!(answered.try_recv().unwrap(), Answer::Called("Phone".into(), false));
     }
 
     #[test]
@@ -738,6 +742,35 @@ mod tests {
         assert!(until(&mut events, DirectState::Off).await.unwrap().contains("Turn on WiFi"));
         assert_eq!(desk.phones()[0].way, Some(Way::Bluetooth));
         assert_eq!(nets.load(Ordering::SeqCst), 0);
+    }
+
+    /// Over Bluetooth, a phone that's still saying everything isn't asked to say it all again.
+    #[tokio::test]
+    async fn asks_for_everything_once() {
+        let Set { desk, events: _events, phone, key, _folder, .. } = set_up();
+        let mut bluetooth = by_bluetooth(&desk, &phone, &key).await;
+        while desk.phones()[0].way.is_none() {
+            sleep(Duration::from_millis(10)).await;
+        }
+        let heard = async |bluetooth: &mut Channel| match timeout(Duration::from_secs(6), bluetooth.receive()).await.unwrap().unwrap() {
+            Heard::Message(said) => said["t"].as_str().unwrap().to_string(),
+            _ => panic!(),
+        };
+        let ask = |what: &str| assert!(desk.send(&phone.id, json!({ "t": what })));
+        assert_eq!(heard(&mut bluetooth).await, "ping");
+        ask("refresh");
+        ask("one");
+        assert_eq!(heard(&mut bluetooth).await, "one");
+        bluetooth.send(&json!({ "t": "hello" })).await.unwrap();
+        sleep(Duration::from_millis(300)).await;
+        // It has it all now, so this is for something new. The second is answered by the first.
+        ask("refresh");
+        ask("refresh");
+        ask("two");
+        assert_eq!(heard(&mut bluetooth).await, "refresh");
+        assert_eq!(heard(&mut bluetooth).await, "two");
+        // Nothing came of it, so it's asked again after a while.
+        assert_eq!(heard(&mut bluetooth).await, "refresh");
     }
 
     #[tokio::test]

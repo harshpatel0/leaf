@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
+import java.util.zip.DeflaterOutputStream
 
 private const val PROTOCOL = "Noise_IK_25519_ChaChaPoly_SHA256"
 const val DESK_FRAME = 65_535
@@ -20,6 +21,12 @@ private const val MORE: Byte = 1
 
 /** Part of a file: four bytes saying which, then what is in it. These come between other messages, or in the middle of one. */
 private const val FILE: Byte = 2
+
+/** As `LAST`, for a message that was made smaller (zlib) before it was cut up. */
+private const val PACKED: Byte = 3
+
+/** Anything shorter hardly gets smaller. */
+private const val PACK_FROM = 200
 
 /** How much of a file fits in a frame. */
 const val DESK_PIECE = PIECE - 4
@@ -62,6 +69,10 @@ class DeskChannel private constructor(private val handshake: HandshakeState) {
 
   val ready: Boolean get() = receiver != null
 
+  /** The computer can unpack messages, and the connection is slow enough for that to matter. */
+  @Volatile
+  var packs = false
+
   /** The computer's key. Proved once a message from it has been read. */
   fun computer(): ByteArray = ByteArray(32).also { handshake.remotePublicKey.getPublicKey(it, 0) }
 
@@ -94,20 +105,26 @@ class DeskChannel private constructor(private val handshake: HandshakeState) {
 
   /** The frames for a message, to be sent in this order and before those of any later one. */
   fun seal(json: String): List<ByteArray> {
-    val content = json.toByteArray(Charsets.UTF_8)
-    if (content.size > LONGEST) throw IOException("message too big")
+    val plainly = json.toByteArray(Charsets.UTF_8)
+    if (plainly.size > LONGEST) throw IOException("message too big")
+    val packed = if (packs && plainly.size >= PACK_FROM) pack(plainly).takeIf { it.size < plainly.size } else null
+    val content = packed ?: plainly
+    val last = if (packed != null) PACKED else LAST
     val frames = ArrayList<ByteArray>()
     var at = 0
     do {
       val length = minOf(PIECE, content.size - at)
       val plain = ByteArray(length + 1)
-      plain[0] = if (at + length < content.size) MORE else LAST
+      plain[0] = if (at + length < content.size) MORE else last
       content.copyInto(plain, 1, at, at + length)
       frames += seal(plain)
       at += length
     } while (at < content.size)
     return frames
   }
+
+  /** Each by itself, so nothing about one can be told from the size of another. */
+  private fun pack(content: ByteArray): ByteArray = ByteArrayOutputStream().also { out -> DeflaterOutputStream(out).use { it.write(content) } }.toByteArray()
 
   /** The frame for part of a file, at most DESK_PIECE long. */
   fun seal(transfer: Int, bytes: ByteArray, length: Int): ByteArray {

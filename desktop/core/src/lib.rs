@@ -12,6 +12,7 @@ mod host;
 mod nearby;
 mod phones;
 mod stream;
+mod tally;
 mod transfers;
 
 pub use cache::{Cache, KeptPicture};

@@ -1,3 +1,4 @@
+import { markOf } from '@/desk/cards/mark';
 import { sameData, type DeskApps, type DeskLook, type DeskReply, type DeskArrange, type DeskAct, type DeskAnswer, type DeskCard, type DeskNotification, type DeskPermission, DeskPins, type DeskPhoneStatus, type DeskPlayer, type DeskChangeFiles, type DeskFile, type DeskFileRef, type FromDesk, type ToDesk } from '@/desk/format';
 
 import type { Commands, DirectState, Guard, Host, HostEvent, NearbyNow, Phone, Popped, ScreenInput, ScreenPhone, ScreenTarget, Transfer } from '../link/host';
@@ -28,11 +29,11 @@ let heard: (event: HostEvent) => void = () => {};
 const nearby = { on: true, now: { state: 'idle', why: null } as NearbyNow, there: null as Phone['nearby'] };
 
 /** What each side was asked to do, for checking. */
-const done = { media: [] as FromDesk[], copied: [] as string[], saved: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], unshown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], removed: [] as string[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
+const done = { wanted: [] as string[][], media: [] as FromDesk[], copied: [] as string[], saved: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], unshown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], removed: [] as string[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
-const sayCards = (changed: DeskCard[]) => say({ t: 'cards', order, changed, off: [], pins });
+const sayCards = (changed: DeskCard[]) => say({ t: 'cards', order, changed: changed.map((card) => ({ ...card, mark: markOf(card) })), off: [], pins });
 
 async function sayAll() {
   const list = await sources();
@@ -41,7 +42,7 @@ async function sayAll() {
   if (may.includes('notifications')) sayNotifications(notifications);
   if (may.includes('keys')) say({ t: 'keys', keys: { tmdb: 'leafdesk-key-tmdb-sample' } });
   say({ t: 'sources', list, allowHttp: true });
-  sayCards([...cards.values()]);
+  say({ t: 'cards', order, changed: [], off: [], pins, marks: Object.fromEntries([...cards.values()].map((card) => [card.id, markOf(card)])) });
 }
 
 function put(id: string, data: Record<string, unknown>) {
@@ -196,6 +197,10 @@ const nameOf = (what: DeskFileRef) => ('photo' in what ? (PHOTOS.find((p) => p.i
 /** How the phone answers each kind of message. */
 const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) => unknown } = {
   refresh: sayAll,
+  want: ({ cards: ids }) => {
+    done.wanted.push(ids);
+    sayCards([...cards.values()].filter((card) => ids.includes(card.id)));
+  },
   media: (said) => done.media.push(said),
   cover: (said) => done.media.push(said),
   ask: async (asked) => {

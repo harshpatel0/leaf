@@ -6,7 +6,7 @@ import { Cards } from './Cards';
 import { OrderChoice } from './OrderChoice';
 import { PackedPins, Pins } from './Pins';
 import { hearSources, watchTaps } from './sources';
-import { clear, hearCards, hearResult, keep, lost, restore, watchEdits } from './sync';
+import { clear, hearCards, hearMarks, hearResult, keep, lost, restore, watchEdits } from './sync';
 
 let done = () => {};
 
@@ -20,6 +20,7 @@ export const cards: WindowFeature = {
   hear: {
     sources: hearSources,
     cards: (message) => {
+      if (hearMarks(message)) return;
       done();
       hearCards(message);
     },

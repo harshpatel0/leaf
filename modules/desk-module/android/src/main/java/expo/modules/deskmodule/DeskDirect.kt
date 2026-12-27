@@ -2,7 +2,10 @@ package expo.modules.deskmodule
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
@@ -15,6 +18,7 @@ import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Looper
 import android.os.Parcel
+import android.os.PowerManager
 import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.InetSocketAddress
@@ -48,6 +52,22 @@ private const val LOOK_MS = 500L
 /** LeafDesk tries this one by itself (direct.rs), as Bluetooth may be gone by the time the phone could say. */
 private const val PORT = 47126
 
+/**
+ * Without a line to it, Android puts WiFi Direct away, and may give this phone another address the next time. Two devices pairing by push
+ * button within two minutes is something the other end has to refuse, so it stays the same one for that long.
+ */
+private const val KEEP_S = 150L
+
+/** By then what's said goes over WiFi Direct: Bluetooth may have gone before it got there. */
+private const val RESAY_S = 5L
+
+/** How much the phone wants to run the network itself, of 15. */
+private const val RUN_IT = 15
+private const val JOIN_IT = 0
+
+/** Said again every few seconds while it's on, so it ends by itself if that stops. */
+private const val STAY_UP_MS = 60_000L
+
 /** An answer that may not have arrived is given again when the computer's back within this. */
 private const val AGAIN_S = 60L
 
@@ -61,8 +81,23 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   private val worker = Executors.newSingleThreadScheduledExecutor()
   private val manager = context.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
   private var channel: WifiP2pManager.Channel? = null
+
+  /** Android's line of the last connection, for the next one. See `KEEP_S`. */
+  @Volatile
+  private var spare: WifiP2pManager.Channel? = null
+  private var closings = 0
   private var server: DeskServer? = null
   private var alone = 0L
+
+  /** With the phone locked, its processor would sleep between one thing and the next, and everything would crawl. */
+  private val awake = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "leaf:desk-direct").apply { setReferenceCounted(false) }
+
+  /** Says when the screen goes off and on, for LeafDesk's log. */
+  private var screen: BroadcastReceiver? = null
+
+  /** Which way round worked last: whether this phone ran the network. That's tried first. */
+  private var ranIt = true
 
   /** What was last said to a computer about all this, and when. */
   private val said = LinkedHashMap<String, JSONObject>()
@@ -100,8 +135,8 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     else -> "wifi"
   }
 
-  /** `turn` is the computer's own word for this try. `computer` is what it goes by on WiFi Direct. `say` goes to it, whichever way it's connected by then. */
-  fun open(turn: String, computer: String, tell: (JSONObject) -> Unit) {
+  /** `turn` is the computer's own word for this try. `computer` is what it goes by on WiFi Direct. `mayRun`: it can be let onto a network of this phone's. `say` goes to it, whichever way it's connected by then. */
+  fun open(turn: String, computer: String, mayRun: Boolean, tell: (JSONObject) -> Unit) {
     val mine = ++attempt
     turnNow = turn
     // It goes with every answer, so a late one isn't taken for another's.
@@ -122,7 +157,8 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       if (mine != attempt) return@run
       become("opening")
       val failed = try {
-        join(mine, computer, say)
+        awake.acquire(JOIN_MS + STAY_UP_MS)
+        join(mine, computer, mayRun, say)
       } catch (_: Exception) {
         "failed"
       }
@@ -154,6 +190,7 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
 
   fun shutDown() {
     close()
+    run { letGo(spare) }
     worker.shutdown()
   }
 
@@ -174,11 +211,12 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   }
 
   /** Null when it's on, or why it isn't. */
-  private fun join(mine: Int, computer: String, say: (JSONObject) -> Unit): String? {
+  private fun join(mine: Int, computer: String, mayRun: Boolean, say: (JSONObject) -> Unit): String? {
     if (Build.VERSION.SDK_INT < 29) return "unable"
     val manager = manager ?: return "unable"
     val until = System.nanoTime() + JOIN_MS * 1_000_000
-    val line = manager.initialize(context.applicationContext, Looper.getMainLooper(), null) ?: return "failed"
+    val line = spare ?: manager.initialize(context.applicationContext, Looper.getMainLooper()) { spare = null } ?: return "failed"
+    spare = null
     channel = line
     groupOf(manager, line)?.let { before ->
       // Another app's, such as one that's sending files: it isn't ours to end.
@@ -205,12 +243,15 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       if (there != null) {
         found = true
         // So the computer lets nobody else in. Android only knows once it has begun looking.
-        quietly { ownName(manager, line) }?.let { say(answer().put("called", it)) }
-        step("found it and asking to connect")
+        // As Quick Share does, this phone runs the network if it can: one that has only joined a network dozes between messages, more so once
+        // it's locked. Every other try is the other way round.
+        val run = mayRun && ranIt == (turn % 2 == 1)
+        quietly { ownName(manager, line) }?.let { say(answer().put("called", it).put("runs", run)) }
+        step(if (run) "found it and asking it onto a network here" else "found it and asking to connect")
         refused = false
-        val code = ask { manager.connect(line, asking(there.deviceAddress), it) }
+        val code = ask { manager.connect(line, asking(there.deviceAddress, if (run) RUN_IT else JOIN_IT), it) }
         if (code != null) step("Android refused to connect code $code")
-        else here = connect(mine, manager, line, step)
+        else here = connect(mine, manager, line, mayRun, step)
         if (here == null) ask { manager.cancelConnect(line, it) }
       }
       if (there == null && blind) return "busy"
@@ -228,9 +269,13 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     alone = System.nanoTime()
     say(answer().put("address", "${here.hostAddress}:$port"))
     watch(mine)
+    watchScreen(mine, step)
+    worker.schedule({ if (mine == attempt) step(bands) }, RESAY_S, TimeUnit.SECONDS)
     sayDebugging(mine, here, say)
     return null
   }
+
+  private var bands = ""
 
   /** Android wouldn't look at all, last time. */
   private var blind = false
@@ -271,7 +316,7 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   }
 
   /** This phone's address, once it's connected, or null when that didn't come of it. */
-  private fun connect(mine: Int, manager: WifiP2pManager, line: WifiP2pManager.Channel, step: (String) -> Unit): Inet4Address? {
+  private fun connect(mine: Int, manager: WifiP2pManager, line: WifiP2pManager.Channel, mayRun: Boolean, step: (String) -> Unit): Inet4Address? {
     var until = System.nanoTime() + CONNECT_MS * 1_000_000
     var joined = false
     while (mine == attempt && System.nanoTime() < until) {
@@ -279,19 +324,29 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       val group = groupOf(manager, line)
       if (group == null) {
         if (joined) return null.also { step("the connection went") }
-        if (refused) return null.also { step("the computer couldn't let it in") }
+        if (refused) return null.also { step("the computer said no") }
         continue
       }
-      if (group.isGroupOwner) {
-        // The computer can't work that way.
+      if (group.isGroupOwner && !mayRun) {
+        // An older LeafDesk can't work that way.
         step("the wrong way round")
         ask { manager.removeGroup(line, it) }
         return null
       }
+      // It's there before the computer is on it.
+      if (group.isGroupOwner && group.clientList.isEmpty()) {
+        if (refused) return null.also {
+          step("the computer said no")
+          ask { manager.removeGroup(line, it) }
+        }
+        continue
+      }
       if (!joined) {
-        step("connected and waiting for an address")
+        ranIt = group.isGroupOwner
+        step(if (ranIt) "connected and running the network" else "connected and waiting for an address")
         // Which bands both are on says a lot about how fast it'll be. A phone on two channels has to share its time between them.
-        step("on ${group.frequency} MHz and its WiFi ${quietly(::ownFrequency) ?: "is on none"}")
+        bands = "on ${group.frequency} MHz and its WiFi ${quietly(::ownFrequency) ?: "is on none"}"
+        step(bands)
         joined = true
         until = System.nanoTime() + ADDRESS_MS * 1_000_000
       }
@@ -299,17 +354,18 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     }
     if (mine != attempt) return null
     step(if (joined) "no address came" else "no answer from the computer")
-    if (joined) ask { manager.removeGroup(line, it) }
+    // One it runs may be there with nobody on it.
+    if (joined || groupOf(manager, line) != null) ask { manager.removeGroup(line, it) }
     return null
   }
 
   /**
-   * To connect with nothing to confirm, on a network the computer runs, that's forgotten after. A remembered one Android would try to
+   * To connect with nothing to confirm, on a network that's forgotten after. `wish` is how much this phone wants to run it. A remembered one Android would try to
    * reopen by inviting the computer to it, which Windows always declines. Android has no way to ask for one that isn't, short of knowing the
    * network's name, so it's written into what the request is sent as: the number of the remembered network comes right after the wish to
    * run it. WinDrop found this out.
    */
-  private fun asking(address: String): WifiP2pConfig {
+  private fun asking(address: String, wish: Int): WifiP2pConfig {
     val plain = WifiP2pConfig().apply {
       deviceAddress = address
       wps.setup = WpsInfo.PBC
@@ -322,7 +378,7 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
         parcel.setDataPosition(at)
         if (parcel.readInt() != MARK || parcel.readInt() != REMEMBERED) continue
         parcel.setDataPosition(at)
-        parcel.writeInt(0)
+        parcel.writeInt(wish)
         parcel.writeInt(FORGOTTEN)
         parcel.setDataPosition(0)
         return WifiP2pConfig.CREATOR.createFromParcel(parcel)
@@ -332,7 +388,7 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     } finally {
       parcel.recycle()
     }
-    return plain.apply { groupOwnerIntent = 0 }
+    return plain.apply { groupOwnerIntent = wish }
   }
 
   /** Either end may cut a name short, or change its case. */
@@ -409,13 +465,34 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   private fun watch(mine: Int) {
     worker.schedule({
       if (mine == attempt && state == "on") {
+        awake.acquire(STAY_UP_MS)
         if (callers.isAnyoneOn(DeskWay.DIRECT)) alone = System.nanoTime()
         if (System.nanoTime() - alone > ALONE_S * 1_000_000_000) shut() else watch(mine)
       }
     }, 5, TimeUnit.SECONDS)
   }
 
+  private fun watchScreen(mine: Int, step: (String) -> Unit) {
+    val hears = object : BroadcastReceiver() {
+      override fun onReceive(context: Context, intent: Intent) {
+        val said = if (intent.action == Intent.ACTION_SCREEN_OFF) "the screen went off" else "the screen came on"
+        run { if (mine == attempt) step(said) }
+      }
+    }
+    // Only Android itself can send these.
+    context.applicationContext.registerReceiver(hears, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
+    screen = hears
+  }
+
+  private fun letGo(line: WifiP2pManager.Channel?) {
+    if (line == null || spare !== line) return
+    spare = null
+    line.close()
+  }
+
   private fun shut() {
+    screen?.let { context.applicationContext.unregisterReceiver(it) }
+    screen = null
     val ending = server
     server = null
     ending?.shutDown()
@@ -438,10 +515,18 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       } catch (_: Exception) {
         // It's gone already.
       }
-      if (Build.VERSION.SDK_INT >= 27) line.close()
+      spare = line
+      val closing = ++closings
+      try {
+        // Used and closed again in the meantime, it's kept from then.
+        worker.schedule({ if (closing == closings) letGo(line) }, KEEP_S, TimeUnit.SECONDS)
+      } catch (_: RejectedExecutionException) {
+        // It's shutting down, and lets go of it by itself.
+      }
     }
     channel = null
     become(null)
+    if (awake.isHeld) awake.release()
   }
 
   /** Where Android's wireless debugging answers, which LeafDesk shows the phone's screen through. Only the phone itself can tell, and only if it's on. */

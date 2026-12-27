@@ -17,6 +17,7 @@ use crate::{
     asks::Asks,
     channel::{bad, Channel, Heard, Mode, Way, Wire},
     stream::Odd,
+    tally::Tally,
     diary::Diary,
     direct::{self, Direct, DirectState, Radio},
     nearby::{self, Nearby, NearbyNow},
@@ -32,6 +33,8 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 /// Before trying a phone that didn't answer to us again at the same place.
 const TRY_AGAIN: Duration = Duration::from_secs(20);
 const PING_EVERY: Duration = Duration::from_secs(20);
+/// Over WiFi Direct, which gets slow without saying so. Quick Share looks as often.
+const PING_DIRECT_EVERY: Duration = Duration::from_secs(5);
 /// Two pings without a word, and it has gone: turning WiFi off says nothing. The sooner that's noticed, the sooner Bluetooth takes over.
 const SILENCE: Duration = Duration::from_secs(35);
 /// Over Bluetooth, where one long message can take a while. Hanging up is something Bluetooth does say. Also for sending, either way.
@@ -40,6 +43,8 @@ const SLOW_SILENCE: Duration = Duration::from_secs(60);
 const MOVING: Duration = Duration::from_millis(400);
 /// With nothing asked or answered for this long, nobody would notice moving to a better way.
 const QUIET: Duration = Duration::from_secs(1);
+/// For a phone that has just connected to say everything by itself, before it's asked to.
+const GREETS_WITHIN: Duration = Duration::from_secs(4);
 /// For a phone to answer a question.
 const ANSWER_WITHIN: Duration = Duration::from_secs(30);
 
@@ -506,6 +511,7 @@ async fn reconnect(shared: &Shared, place: SocketAddr, id: &str) -> io::Result<(
 pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
     let (send, mut outgoing) = mpsc::unbounded_channel::<Out>();
     let (number, way) = (shared.made.fetch_add(1, Ordering::Relaxed), channel.way());
+    let moved;
     {
         let phones = lock(&shared.phones);
         let mut links = lock(&shared.links);
@@ -515,7 +521,8 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
         if !phones.list.iter().any(|p| p.id == phone.id) || before.is_some_and(|before| before.way >= way && !(before.way == Way::Direct && way == Way::Bluetooth && shared.direct.is_leaving(&phone.id))) {
             return;
         }
-        if before.is_some() {
+        moved = before.is_some();
+        if moved {
             shared.asks.gone(&phone.id);
             shared.transfers.gone(&phone.id);
         }
@@ -529,13 +536,35 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
     let began = Instant::now();
 
     let silence = if way.is_fast() { SILENCE } else { SLOW_SILENCE };
-    let mut ping = tokio::time::interval(PING_EVERY);
+    let mut ping = tokio::time::interval(if way == Way::Direct { PING_DIRECT_EVERY } else { PING_EVERY });
+    // The same since the phone's screen last went on or off.
+    let (mut lately, mut lately_pongs) = (Duration::ZERO, 0u32);
     // How long the phone takes to answer a ping: the quickest, all of them together, and how many.
     let (mut pinged, mut quickest, mut waited, mut pongs) = (Instant::now(), Duration::MAX, Duration::ZERO, 0u32);
+    let mut tally = Tally::default();
+    let count = channel.moved();
+    let mut counted = 0;
+    // A phone says everything as it connects, and again whenever a window asks. Over Bluetooth that takes a while, so what's on its way
+    // already isn't asked for again: each time begins with `hello`. One that only changed ways says nothing by itself.
+    let mut coming = !way.is_fast() && !moved;
+    let mut ask_again: Option<tokio::time::Instant> = None;
     let why = loop {
         tokio::select! {
+            _ = tokio::time::sleep_until(ask_again.unwrap_or_else(tokio::time::Instant::now)), if ask_again.is_some() => {
+                ask_again = None;
+                if !matches!(timeout(SLOW_SILENCE, channel.send(&json!({ "t": "refresh" }))).await, Ok(Ok(()))) { break "a message didn’t go out" }
+            }
             message = outgoing.recv() => match message {
-                Some(Out::Message(message)) => if !matches!(timeout(SLOW_SILENCE, channel.send(&message)).await, Ok(Ok(()))) { break "a message didn’t go out" },
+                Some(Out::Message(message)) if coming && message["t"] == "refresh" => {
+                    ask_again.get_or_insert_with(|| tokio::time::Instant::now() + GREETS_WITHIN);
+                }
+                Some(Out::Message(message)) => {
+                    if !way.is_fast() {
+                        tally.asked(&message);
+                        coming |= message["t"] == "refresh";
+                    }
+                    if !matches!(timeout(SLOW_SILENCE, channel.send(&message)).await, Ok(Ok(()))) { break "a message didn’t go out" }
+                }
                 Some(Out::Piece(id, bytes)) => if !matches!(timeout(SLOW_SILENCE, channel.send_piece(id, &bytes)).await, Ok(Ok(()))) { break "part of a file didn’t go out" },
                 None => break "let go of here",
             },
@@ -571,6 +600,14 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                         continue;
                     }
                 };
+                if !way.is_fast() {
+                    let came = count.came.load(Ordering::Relaxed);
+                    tally.heard(&message, came - counted);
+                    counted = came;
+                    if message["t"] == "hello" {
+                        (coming, ask_again) = (false, None);
+                    }
+                }
                 if shared.asks.heard(&phone.id, &mut message) {
                     continue;
                 }
@@ -578,11 +615,16 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
                     Some("pong") => {
                         let took = pinged.elapsed();
                         (quickest, waited, pongs) = (quickest.min(took), waited + took, pongs + 1);
+                        (lately, lately_pongs) = (lately + took, lately_pongs + 1);
                     }
                     None => shared.diary.note(format!("{way:?}: a message couldn’t be read")),
                     // It's still listened for: this may have changed by the time that matters.
                     Some("nearby") => shared.nearby.heard(&phone.id, &message),
                     Some("direct") => {
+                        if way == Way::Direct && lately_pongs > 0 && message["step"].as_str().is_some_and(|step| step.starts_with("the screen")) {
+                            shared.diary.note(format!("Direct: up to now the phone answered in {} ms on average", (lately / lately_pongs).as_millis()));
+                            (lately, lately_pongs) = (Duration::ZERO, 0);
+                        }
                         let could = shared.direct.is_able(&phone.id);
                         shared.direct.heard(&phone.id, &message, &shared.diary);
                         // So the window looks at the phones again.
@@ -614,6 +656,14 @@ pub(crate) async fn talk(mut channel: Channel, phone: Phone, shared: &Shared) {
     shared.diary.note(format!("{way:?}: ended after {} s, {why}", began.elapsed().as_secs()));
     if pongs > 0 {
         shared.diary.note(format!("{way:?}: the phone answered in {} ms at best, {} ms on average", quickest.as_millis(), (waited / pongs).as_millis()));
+    }
+    if !way.is_fast() {
+        let (came, said) = (count.came.load(Ordering::Relaxed) / 1000, count.said.load(Ordering::Relaxed) / 1000);
+        let unfinished = count.came.load(Ordering::Relaxed).saturating_sub(counted) / 1000;
+        if unfinished > 0 {
+            shared.diary.note(format!("{way:?}: {unfinished} KB of that was a message that wasn’t finished"));
+        }
+        shared.diary.note(format!("{way:?}: the phone sent {came} KB, which was {said} KB before it was packed. Mostly {}", tally.most()));
     }
     let odd = channel.odd();
     if odd != Odd::default() {

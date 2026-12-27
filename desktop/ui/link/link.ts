@@ -124,14 +124,19 @@ export async function show(phone: string | null): Promise<void> {
   features.forEach((f) => f.clear?.());
   useLink.setState({ phone, may: [], keptAt: null, notices: [] });
   if (!phone) return;
-  // Asked for first: if it's connected, its answer may well beat what was kept here.
-  void send({ t: 'refresh' });
   const json = await host.call('cached', { phone }).catch(() => null);
-  if (!json || greeted || useLink.getState().phone !== phone) return;
+  if (useLink.getState().phone !== phone) return;
+  if (json) restore(json);
+  // Asked for last, so the phone only has to send what isn't here.
+  void send({ t: 'refresh' });
+}
+
+function restore(json: string) {
   const kept = JSON.parse(json) as Partial<Kept>;
   // Kept by a LeafDesk from before this shape: the phone has it all anyway.
   if (!kept.features || !kept.at) return;
-  useLink.setState({ keptAt: kept.at, may: kept.may ?? [] });
+  // It may have said hello meanwhile. What it says is newer.
+  if (!greeted) useLink.setState({ keptAt: kept.at, may: kept.may ?? [] });
   for (const f of features) if (kept.features[f.name] !== undefined) f.restore?.(kept.features[f.name]);
 }
 
