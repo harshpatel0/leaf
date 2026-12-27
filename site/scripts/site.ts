@@ -25,7 +25,7 @@ const GO: Record<string, Partial<Record<Device, string>>> = {
   leaf: {},
   // Linux has a few kinds, and a browser can't tell which you'd want.
   leafdesk: { windows: 'LeafDesk-Windows.exe' },
-  installer: { windows: 'Leaf-Installer-Windows.exe' },
+  installer: { android: 'Leaf-Installer-Android.apk', windows: 'Leaf-Installer-Windows.exe' },
 };
 const going = document.querySelector<HTMLElement>('[data-go]');
 if (going) {
@@ -45,7 +45,7 @@ if (list) {
   const leaf = document.getElementById('leaf')!;
   const mine = document.getElementById(here);
   if (mine) leaf.after(mine);
-  list.querySelector(`[data-for="${here}"]`)?.classList.add('main');
+  for (const link of list.querySelectorAll(`[data-for="${here}"]`)) link.classList.add('main');
   const cannot = document.getElementById('cannot')!;
   cannot.textContent = CANNOT[here] ?? '';
   cannot.hidden = !CANNOT[here];
@@ -78,7 +78,7 @@ async function newest(): Promise<void> {
   for (const place of document.querySelectorAll('[data-version]')) place.textContent = `Version ${tag.replace(/^v/, '')}`;
   for (const link of document.querySelectorAll<HTMLElement>('.buttons [data-file]')) {
     const file = assets.find((asset) => asset.name === link.dataset.file);
-    if (file) link.append(Object.assign(document.createElement('span'), { className: 'size', textContent: `${Math.round(file.size / 1e6)} MB` }));
+    if (file) link.append(Object.assign(document.createElement('span'), { className: 'size', textContent: file.size < 1e6 ? `${Math.ceil(file.size / 1e3)} KB` : `${Math.round(file.size / 1e6)} MB` }));
   }
 }
 // Without an answer the links still work, as GitHub sends them on to the latest.

@@ -73,7 +73,7 @@ One name per thing, in UI copy, code comments, commits and chat. Agreed 2026-11-
 | Term | What it is | Code |
 |---|---|---|
 | **LeafDesk** | Leaf on a computer. One word, both capitals | `desktop/` |
-| **Leaf Installer** | The app that puts Leaf on a phone, and nothing else | `desktop/installer/` |
+| **Leaf Installer** | The app that puts Leaf on a phone, and nothing else. There's one for computers and one for Android | `desktop/installer/`, `tools/android-installer/` |
 | **Home** | LeafDesk's first page. Only there: on the phone it's Tiles | `Home` in `Main.tsx` |
 | **Tray window** | What LeafDesk's icon by the clock opens | `TrayApp` |
 | **Android app launcher** | The small Leaf with only your apps, from its own icon in the tray or taskbar | `AppsApp` |

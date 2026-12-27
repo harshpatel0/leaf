@@ -25,6 +25,10 @@ pub struct Has {
 /// `dumpsys package`: about the app, then about each person who uses the phone. It can be there for only some of them.
 fn read_package(said: &str) -> Option<Has> {
     let version = said.lines().find_map(|line| line.trim().strip_prefix("versionName="))?.to_string();
+    // Leaf Installer for Android, which has Leaf's package name (tools/android-installer). "stub" was one before it.
+    if version == "installer" || version == "stub" {
+        return None;
+    }
     let first = said.lines().map(str::trim).find(|line| line.starts_with("User 0:"))?;
     first.split_whitespace().any(|word| word == "installed=true").then_some(Has { version })
 }
@@ -107,6 +111,7 @@ mod tests {
     fn reads_what_is_there() {
         let said = "Packages:\n  Package [com.example] (a1b2):\n    versionCode=1 minSdk=26 targetSdk=36\n    versionName=1.9.2\n    User 0: ceDataInode=12 installed=true hidden=false\n    User 10: installed=false\n";
         assert_eq!(read_package(said), Some(Has { version: "1.9.2".into() }));
+        assert_eq!(read_package(&said.replace("1.9.2", "installer")), None);
         assert_eq!(read_package(&said.replace("installed=true", "installed=false")), None);
         assert_eq!(read_package("Unable to find package: com.example\n"), None);
     }

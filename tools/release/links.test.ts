@@ -33,3 +33,9 @@ test('nothing points at the repo by another name', () => {
   for (const path of places)
     for (const [link] of read(path).matchAll(/https:\/\/github\.com\/harshpatel0\/[\w-]+/g)) expect([path, link]).toEqual([path, REPO]);
 });
+
+test('Leaf Installer for Android looks where Leaf does', () => {
+  const read = (path: string) => readFileSync(join(ROOT, 'tools/android-installer', path), 'utf8');
+  expect(read('res/values/values.xml')).toContain(`>${NEWEST_LEAF}<`);
+  expect(read('src/com/harshpatel/leaf/installer/Installer.java')).toContain(`"${REPO}/releases/download/"`);
+});

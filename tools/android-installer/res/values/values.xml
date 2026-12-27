@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="page">#161616</color>
+    <!-- Where to look for the newest Leaf. make.sh changes it for a test. -->
+    <string name="newest" translatable="false">https://github.com/harshpatel0/leaf/releases/latest/download/leaf.json</string>
+    <bool name="test">false</bool>
+</resources>

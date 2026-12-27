@@ -29,7 +29,7 @@ They always lead to the latest release, for the device that opens them.
 | `/download/` | The list, with your device's picked out |
 | `/download/leaf/` | The ways to get Leaf. Never straight to the APK, as most phones block it |
 | `/download/leafdesk/` | The installer on Windows, or the list |
-| `/download/installer/` | Leaf Installer on Windows, or the list |
+| `/download/installer/` | Leaf Installer on Android and Windows, or the list |
 
 A browser can't tell which kind of Linux you have, so that's left to you. Macs, iPhones and ARM computers are told there's nothing for them yet.
 

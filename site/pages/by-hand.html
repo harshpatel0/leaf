@@ -1,0 +1,23 @@
+<main class="words">
+  <h1>By hand</h1>
+  <p>Leaf’s APK, and two ways to install it if your phone blocks it.</p>
+  <p class="buttons"><a class="main" data-file="Leaf.apk" href="{{repo}}/releases/latest/download/Leaf.apk">Leaf.apk</a></p>
+
+  <h2>Shizuku</h2>
+  <p>No computer needed. Android 11 or newer, and two apps by other people.</p>
+  <ol>
+    <li>Get <a href="https://shizuku.rikka.app/download/">Shizuku</a> and <a href="https://github.com/zacharee/InstallWithOptions/releases">Install with Options</a>.</li>
+    <li>In your phone’s settings, open About phone and tap Build number seven times. That turns on Developer options.</li>
+    <li>In Developer options, open Wireless debugging and turn it on. You need to be on WiFi.</li>
+    <li>In Shizuku, tap Pairing under Start via Wireless debugging. Back in Wireless debugging, tap Pair device with pairing code, and type the code into Shizuku’s notification.</li>
+    <li>In Shizuku, tap Start.</li>
+    <li>Open Install with Options and let it use Shizuku. Tap Choose Files, pick Leaf.apk, then Install. Leave the options as they are.</li>
+  </ol>
+  <p>Stuck? <a href="https://shizuku.rikka.app/guide/setup/">Shizuku’s own guide</a> covers most phones. It stops when your phone restarts, and Leaf doesn’t need it again.</p>
+
+  <h2>adb</h2>
+  <p>From a computer, with <a href="https://developer.android.com/tools/releases/platform-tools">adb</a> and USB debugging on.</p>
+  <div class="line"><pre data-copy>adb install Leaf.apk</pre></div>
+
+  <p class="small">On a Samsung, switch off Auto Blocker first.</p>
+</main>

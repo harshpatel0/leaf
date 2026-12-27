@@ -13,6 +13,8 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 /** What people download. The names never change, as links to the latest ones are made from them (site/, src/consts/links.ts). */
 export const FILES = {
   leaf: 'Leaf.apk',
+  /** Goes on first, and Leaf over it (tools/android-installer). */
+  installerAndroid: 'Leaf-Installer-Android.apk',
   deskWindows: 'LeafDesk-Windows.exe',
   deskAppImage: 'LeafDesk-Linux.AppImage',
   deskDeb: 'LeafDesk-Linux.deb',
@@ -87,8 +89,8 @@ export function notes(release: Release, deskRelease: Release, { leaf, desk }: Ve
 
 | | |
 |---|---|
-| **Leaf**, with a computer | Leaf Installer: \`${FILES.installerWindows}\`, or \`${FILES.installerDeb}\`, \`${FILES.installerRpm}\` or \`${FILES.installerAppImage}\` for Linux |
-| **Leaf**, on your phone | \`${FILES.leaf}\`, which most phones block |
+| **Leaf** | Leaf Installer: \`${FILES.installerAndroid}\` on your phone, or \`${FILES.installerWindows}\`, \`${FILES.installerDeb}\`, \`${FILES.installerRpm}\` or \`${FILES.installerAppImage}\` on a computer |
+| **Leaf**, by hand | \`${FILES.leaf}\`, which most phones block |
 | **LeafDesk**, for Windows | \`${FILES.deskWindows}\` |
 | **LeafDesk**, for Linux | \`${FILES.deskDeb}\` for Debian and Ubuntu, \`${FILES.deskRpm}\` for Fedora, or \`${FILES.deskAppImage}\` |
 

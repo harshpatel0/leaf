@@ -29,8 +29,9 @@ These names never change, so `releases/latest/download/<name>` always works. The
 | File | |
 |---|---|
 | `Leaf.apk` | For 64-bit ARM phones |
+| `Leaf-Installer-Android.apk` | Goes on first, then Leaf over it ([why](../tools/android-installer/README.md)) |
 | `LeafDesk-Windows.exe`, `LeafDesk-Linux.AppImage`, `.deb` and `.rpm` | |
-| `Leaf-Installer-Windows.exe`, `Leaf-Installer-Linux.AppImage`, `.deb` and `.rpm` | They download `Leaf.apk` from the latest release |
+| `Leaf-Installer-Windows.exe`, `Leaf-Installer-Linux.AppImage`, `.deb` and `.rpm` | Like the Android one, they download `Leaf.apk` from the latest release |
 | `Linux-Repos.tar` | The apt and dnf repos, which the website unpacks |
 | `leaf.json`, `leafdesk.json` | What the apps read to find an update |
 | `SHA256SUMS.txt`, `LICENCES.txt` | |

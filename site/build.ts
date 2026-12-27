@@ -43,6 +43,7 @@ const PAGES: Page[] = [
   { at: '', title: 'Leaf', about: 'A calm home screen for Android, and LeafDesk for your computer.', body: page('home') },
   { at: 'cardkit', title: 'CardKit', about: 'Make your own cards for Leaf.', body: page('cardkit') },
   { at: 'download', title: 'Download', about: 'Leaf for Android, and LeafDesk for Windows and Linux.', body: page('download') },
+  { at: 'download/by-hand', title: 'Install Leaf by hand', about: 'Put Leaf on your phone with Shizuku or adb.', body: page('by-hand') },
   go('leaf', 'Leaf'),
   go('leafdesk', 'LeafDesk'),
   go('installer', 'Leaf Installer'),
@@ -59,7 +60,7 @@ export async function build(): Promise<void> {
   rmSync(OUT, { recursive: true, force: true });
   const layout = page('layout');
   for (const { at, title, about, body } of PAGES) {
-    const values: Record<string, string> = { title: title === 'Leaf' ? 'Leaf, a calm home screen for Android' : `${title}${title.includes('Leaf') ? '' : ' | Leaf'}`, about, address: `${SITE}/${at && at !== '404' ? `${at}/` : ''}`, base: BASE, repo: REPO, site: SITE, robots: at === '404' || at.includes('/') ? 'noindex' : 'index' };
+    const values: Record<string, string> = { title: title === 'Leaf' ? 'Leaf, a calm home screen for Android' : `${title}${title.includes('Leaf') ? '' : ' | Leaf'}`, about, address: `${SITE}/${at && at !== '404' ? `${at}/` : ''}`, base: BASE, repo: REPO, site: SITE, robots: at === '404' || body.includes('data-go') ? 'noindex' : 'index' };
     const html = layout.replace('{{body}}', () => body).replace(/\{\{icon:([\w-]+)\}\}/g, (_, name: string) => icon(name)).replace(/\{\{(\w+)\}\}/g, (_, name: string) => {
       if (!(name in values)) throw new Error(`{{${name}}} in ${at || 'home'}`);
       return values[name];
