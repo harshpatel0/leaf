@@ -16,7 +16,7 @@ function names(): [string, string][] {
 }
 
 /** Ones only the website uses. */
-const more: [string, string][] = [['arrow-up-right', 'ArrowUpRight']];
+const more: [string, string][] = [['arrow-up-right', 'ArrowUpRight'], ['chevron-right', 'ChevronRight']];
 
 function symbol(name: string, component: string): string {
   const file = new RegExp(`\\bas ${component}\\b[^\\n]* from '([^']+)'`).exec(index)?.[1];

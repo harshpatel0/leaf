@@ -16,7 +16,7 @@ function turnTo(page: PageName): void {
   phone.dataset.page = page;
   for (const one of $$('.page', phone)) one.inert = one.dataset.is !== page;
   for (const dot of $$('[data-to]')) dot.setAttribute('aria-pressed', String(dot.dataset.to === page));
-  $('[data-hint]').textContent = page === 'root' ? 'Type a command' : 'Search for apps';
+  $('[data-hint]').textContent = page === 'root' ? 'Type a command' : 'Tap to search for apps';
 }
 
 const drawers = $$('.drawer', phone);
@@ -57,7 +57,7 @@ function open(app: HTMLElement | null): void {
   $('[data-opened-icon]').replaceChildren($('svg', app).cloneNode(true));
   $('[data-opened-name]').textContent = app.dataset.app!;
 }
-const goHome = () => (breathe(false), open(null));
+const goHome = () => (breathe(false), open(null), write(false));
 
 let wanted: HTMLElement | null = null;
 for (const app of $$('[data-app]', phone)) app.addEventListener('click', () => {
@@ -87,37 +87,94 @@ start.addEventListener('click', () => {
   start.textContent = running ? 'Pause' : 'Start';
 });
 
-const toast = $('[data-toast]');
+// At a Glance: tap the card to open it out, then Reply, as in Leaf (GlanceStrip and ReplyBox).
+const ANSWER = 'Yep, 11 ferry';
+const glanceCard = $('[data-glance]');
+const expand = $('[data-expand]');
 const said = $('[data-said]');
 const ASKED = said.textContent!;
-let toastTurn = 0;
+const writing = $('[data-writing]');
+const typedReply = $('[data-typed]');
+const send = $<HTMLButtonElement>('[data-send]');
+/** Goes up whenever the reply box opens or closes, so typing for an earlier one stops. */
+let turn = 0;
+
+for (const letters of ['qwertyuiop', 'asdfghjkl', 'zxcvbnm', ' ']) {
+  const row = document.createElement('div');
+  row.append(...[...letters].map((key) => Object.assign(document.createElement('i'), { textContent: key })));
+  $('[data-keys]').append(row);
+}
+const keys = $$('i', $('[data-keys]'));
+
+function openOut(on: boolean): void {
+  glanceCard.classList.toggle('out', on);
+  expand.setAttribute('aria-expanded', String(on));
+  $('.more', glanceCard).inert = !on;
+}
+function hint(text: string): void {
+  typedReply.textContent = text;
+  typedReply.classList.add('hint');
+  send.disabled = true;
+}
+function write(on: boolean): void {
+  turn++;
+  writing.classList.toggle('on', on);
+  writing.inert = !on;
+  glanceCard.classList.toggle('lifted', on);
+  if (on) void typeReply(turn);
+}
+async function typeReply(mine: number): Promise<void> {
+  const byKeyboard = $('[data-write]').matches(':focus-visible');
+  hint('Reply');
+  await wait(650);
+  for (let i = 1; i <= ANSWER.length; i++) {
+    if (mine !== turn) return;
+    const key = keys.find((one) => one.textContent === ANSWER[i - 1].toLowerCase());
+    typedReply.classList.remove('hint');
+    typedReply.textContent = ANSWER.slice(0, i);
+    key?.classList.add('down');
+    await wait(75);
+    key?.classList.remove('down');
+  }
+  if (mine !== turn) return;
+  send.disabled = false;
+  if (byKeyboard) send.focus({ preventScroll: true });
+}
 function glance(on: boolean): void {
-  toastTurn++;
-  toast.classList.remove('sent');
-  toast.classList.toggle('on', on);
-  toast.inert = !on;
+  write(false);
+  openOut(false);
+  glanceCard.classList.toggle('on', on);
+  glanceCard.inert = !on;
   if (on) said.textContent = ASKED;
 }
-for (const answer of $$('[data-reply]')) answer.addEventListener('click', async () => {
-  const turn = toastTurn;
-  said.textContent = `You: ${answer.dataset.reply}`;
-  toast.classList.add('sent');
-  await new Promise((done) => setTimeout(done, 1600));
-  if (turn === toastTurn) glance(false);
+expand.addEventListener('click', () => openOut(!glanceCard.classList.contains('out')));
+$('[data-write]').addEventListener('click', () => write(true));
+$('[data-unwrite]').addEventListener('click', () => write(false));
+send.addEventListener('click', async () => {
+  const mine = turn;
+  hint('Sent');
+  said.textContent = `You: ${ANSWER}`;
+  await new Promise((done) => setTimeout(done, 1100));
+  if (mine !== turn) return;
+  write(false);
+  openOut(false);
 });
 
 for (const dot of $$('[data-to]')) dot.addEventListener('click', () => (goHome(), turnTo(dot.dataset.to as PageName)));
 
 // A swipe, or a drag with a mouse.
-let from: { x: number; y: number } | null = null;
+let from: { x: number; y: number; card: boolean } | null = null;
 let swiped = false;
-phone.addEventListener('pointerdown', ({ clientX: x, clientY: y }) => ((from = { x, y }), (swiped = false)));
+phone.addEventListener('pointerdown', ({ clientX: x, clientY: y, target }) => ((from = { x, y, card: glanceCard.contains(target as Node) }), (swiped = false)));
 addEventListener('pointerup', ({ clientX, clientY }) => {
   if (!from) return;
-  const [x, y] = [clientX - from.x, clientY - from.y];
+  const [x, y, card] = [clientX - from.x, clientY - from.y, from.card];
   from = null;
   if (Math.abs(x) < 40 || Math.abs(x) < Math.abs(y)) return;
   swiped = true;
+  if (writing.classList.contains('on')) return;
+  // Swiped right, the card goes away.
+  if (card && x > 0) return glance(false);
   turnTo(PAGES[Math.min(2, Math.max(0, PAGES.indexOf(phone.dataset.page as PageName) - Math.sign(x)))]);
 });
 addEventListener('pointercancel', () => (from = null));
@@ -239,6 +296,15 @@ const PLAY: Record<string, (moment: HTMLElement) => Promise<void>> = {
   },
   async reply(moment) {
     const line = $('[data-line]', moment);
+    const field = $('[data-field]', moment);
+    moment.classList.add('typing');
+    for (let i = 1; i <= 'Yes please'.length; i++) {
+      field.textContent = 'Yes please'.slice(0, i);
+      await wait(70);
+    }
+    await wait(500);
+    moment.classList.remove('typing');
+    field.textContent = 'Reply';
     line.textContent = 'You: Yes please';
     moment.classList.add('sent');
     await wait(1700);

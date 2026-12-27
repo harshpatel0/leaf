@@ -17,11 +17,7 @@
             <div class="glass timer"><div><b>Timer</b><strong data-timer>5:00</strong></div><button type="button" data-start>Start</button></div>
           </div>
           <div class="page tiles" data-is="tiles">
-            <div class="glass today">{{icon:cloud-sun}}<b>Today</b><span>24° Sunny</span></div>
-            <div class="toast glass" data-toast>
-              <div class="from">{{icon:message}}<div><b>Mia</b><span data-said>Still on for Rotto?</span></div></div>
-              <div class="answers"><button type="button" data-reply="Yep, 11 ferry">Yep, 11 ferry</button><button type="button" data-reply="Running late">Running late</button></div>
-            </div>
+            <div class="glass today">{{icon:cloud-sun}}<b>Today</b><span>24° Sunny</span><span class="where">Perth</span>{{icon:chevron-right}}</div>
             <div class="drawers">
               <div class="drawer"><button type="button" aria-expanded="false">{{icon:users}}<b>Social</b><span>1h 23min</span></button>
                 <div class="apps"><div><button type="button" data-app="Messages">{{icon:message}}Messages</button><button type="button" data-app="Photos">{{icon:image}}Photos</button><button type="button" data-app="Video" data-pull>{{icon:video}}Video</button><button type="button" data-app="Calls">{{icon:phone}}Calls</button></div></div></div>
@@ -32,6 +28,12 @@
               <div class="drawer"><button type="button" aria-expanded="false">{{icon:map-pin}}<b>Out &amp; about</b><span>9min</span></button>
                 <div class="apps"><div><button type="button" data-app="Maps">{{icon:map}}Maps</button><button type="button" data-app="Trains">{{icon:train}}Trains</button><button type="button" data-app="Parking">{{icon:parking}}Parking</button><button type="button" data-app="Wallet">{{icon:wallet}}Wallet</button></div></div></div>
             </div>
+            <div class="glance" data-glance><div>
+              <div class="slip glass">
+                <button type="button" class="from" data-expand aria-expanded="false"><i class="face">M</i><div><b>Mia</b><span data-said>Still on for Rotto?</span></div>{{icon:message}}{{icon:chevron-right}}</button>
+                <div class="more" inert><div><button type="button" class="write" data-write>Reply{{icon:send}}</button></div></div>
+              </div>
+            </div></div>
           </div>
           <div class="page drawerpage" data-is="drawer">
             <b class="letter">C</b><button type="button" data-app="Calendar">{{icon:calendar}}Calendar</button><button type="button" data-app="Camera">{{icon:camera}}Camera</button>
@@ -39,7 +41,12 @@
             <b class="letter">M</b><button type="button" data-app="Mail">{{icon:mail}}Mail</button><button type="button" data-app="Maps">{{icon:map}}Maps</button><button type="button" data-app="Messages">{{icon:message}}Messages</button><button type="button" data-app="Music">{{icon:music}}Music</button>
           </div>
         </div>
-        <div class="bar glass"><span data-hint>Search for apps</span><i>{{icon:leaf}}</i></div>
+        <div class="bar glass"><span data-hint>Tap to search for apps</span><i>{{icon:leaf}}</i></div>
+        <div class="writing" data-writing inert>
+          <button type="button" class="scrim" data-unwrite aria-label="Close"></button>
+          <div class="box glass"><span data-typed></span><button type="button" data-send aria-label="Send" disabled>{{icon:send}}</button></div>
+          <div class="keys" data-keys aria-hidden="true"></div>
+        </div>
         <div class="breath" data-breath>
           <div class="ring"></div>
           <b>Take a breath</b><span>47 minutes of Video today. Still want it?</span>
@@ -53,7 +60,7 @@
       <div class="step" data-step="start"><h1>A calm home&nbsp;screen</h1><p>For Android. Go on, try it.</p></div>
       <div class="step" data-step="tiles"><h2>Your apps, put&nbsp;away</h2><p>In drawers you name. Tap one.</p></div>
       <div class="step" data-step="root"><h2>Done without opening an&nbsp;app</h2><p>Swipe right for your cards.</p></div>
-      <div class="step" data-step="glance"><h2>What matters comes to&nbsp;you</h2><p>Reply right there.</p></div>
+      <div class="step" data-step="glance"><h2>What matters comes to&nbsp;you</h2><p>Tap it to reply.</p></div>
       <div class="step" data-step="breath"><h2>Take a breath</h2><p>Before the apps that eat your day.</p></div>
       <div class="step" data-step="theme"><h2>Make it yours</h2>
         <div class="themes" role="group" aria-label="Theme"><button type="button" data-theme="dark">Dark</button><button type="button" data-theme="light">Light</button><button type="button" data-theme="focus">Focus</button><button type="button" data-theme="sun">Sun</button></div>
@@ -89,7 +96,7 @@
       <h3>Answer, and back to it</h3>
       <div class="play">
         <div class="window page-of-words"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="note reply">{{icon:message}}<div><b>Mia</b><span data-line>Shall I bring the esky?</span></div><button type="button" data-do>Yes please</button></div>
+        <div class="note reply"><i class="face">M</i><div><b>Mia</b><span data-line>Shall I bring the esky?</span></div><div class="field"><span data-field>Reply</span><button type="button" data-do>Send</button></div></div>
       </div>
     </article>
   </section>
