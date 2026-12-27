@@ -4,7 +4,7 @@ Leaf's code is under [version 3 of the GPL](LICENSE). These parts of the repo ar
 
 | What | Where | Whose, and the licence |
 |---|---|---|
-| Card kits | `tools/card-kits/` | © Harsh Patel, [MIT](tools/card-kits/LICENSE) |
+| Card kits and example cards | `tools/card-kits/`, `tools/remote-cards/`, `tools/app-cards/` | © Harsh Patel, [MIT](tools/card-kits/LICENSE) |
 | Photos of Kenya | `assets/backgrounds/` | © Harsh Patel. All rights reserved: they come with Leaf, and aren't for use elsewhere |
 | The lake | `assets/showcase/wall.jpg`, and in the recordings | Matteo Minelli, [Unsplash licence](https://unsplash.com/license) |
 | Demo photos | `assets/demo/`, and in the recordings | The photographers in `src/consts/credits.ts`, [Unsplash licence](https://unsplash.com/license) |

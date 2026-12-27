@@ -73,4 +73,4 @@ Leaf is under [version 3 of the GPL](LICENSE).
 
 
 
-The card kits are under the [MIT licence](tools/card-kits/LICENSE), so your cards are yours to do anything with. Photos, fonts, icons and a few other things have licences of their own, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+The card kits and example cards are under the [MIT licence](tools/card-kits/LICENSE), so your cards are yours to do anything with. Photos, fonts, icons and a few other things have licences of their own, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
