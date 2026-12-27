@@ -66,8 +66,8 @@ pub struct LinkNow {
 pub trait Hosted: Send + Sync {
     /// What this computer goes by on WiFi Direct, for the phone to know it by.
     fn called(&self) -> String;
-    /// What the phone goes by there, so nobody else is let in.
-    fn expect(&self, _guest: &str) {}
+    /// What the phone goes by there, so nobody else is let in, and whether it wants to run the network itself this time.
+    fn expect(&self, _guest: &str, _runs: bool) {}
     /// The phone's try came to nothing, so the next should find it ready afresh. May block.
     fn missed(&self) {}
     /// Whether the phone asked and this computer couldn't let it in, since this was last looked at. It's ready for another try by then.
@@ -134,8 +134,8 @@ enum Answer {
     At(SocketAddr),
     /// Why it isn't on it.
     Not(String),
-    /// What it goes by.
-    Called(String),
+    /// What it goes by, and whether it wants to run the network.
+    Called(String, bool),
     /// It couldn't find this computer, or get through to it.
     OtherWay,
 }
@@ -222,7 +222,7 @@ impl Direct {
         } else if let Some(why) = said["why"].as_str() {
             Answer::Not(in_words(why))
         } else if let Some(name) = said["called"].as_str() {
-            Answer::Called(name.into())
+            Answer::Called(name.into(), said["runs"] == true)
         } else if said["other"] == true {
             Answer::OtherWay
         } else {
@@ -416,7 +416,7 @@ async fn open(shared: &Arc<Shared>, phone: &str, turn: &str, answers: &mut mpsc:
     let diary = shared.diary.clone();
     let note: Note = Arc::new(move |what| diary.note(format!("Direct: {what}")));
     let hosted = tokio::task::spawn_blocking(move || radio.host(note)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
-    if !say(shared, phone, json!({ "t": "direct", "on": true, "turn": turn, "computer": hosted.called() })) {
+    if !say(shared, phone, json!({ "t": "direct", "on": true, "turn": turn, "computer": hosted.called(), "mayRun": true })) {
         return Err("Your phone isn’t connected".into());
     }
     // What the phone says, and what this computer can see for itself.
@@ -438,7 +438,7 @@ async fn open(shared: &Arc<Shared>, phone: &str, turn: &str, answers: &mut mpsc:
                     shared.diary.note(format!("Direct: the phone couldn’t, {why}"));
                     return Err(why);
                 }
-                Answer::Called(name) => hosted.expect(&name),
+                Answer::Called(name, runs) => hosted.expect(&name, runs),
                 Answer::OtherWay => {
                     shared.diary.note("Direct: the phone’s try came to nothing");
                     let hosted = hosted.clone();
@@ -577,7 +577,7 @@ mod tests {
         direct.heard("a", &json!({ "t": "direct", "why": "reach", "turn": "ab" }), &Diary::default());
         assert!(matches!(answered.try_recv().unwrap(), Answer::Not(_)));
         direct.heard("a", &json!({ "t": "direct", "called": "Phone", "turn": "ab" }), &Diary::default());
-        assert_eq!(answered.try_recv().unwrap(), Answer::Called("Phone".into()));
+        assert_eq!(answered.try_recv().unwrap(), Answer::Called("Phone".into(), false));
     }
 
     #[test]

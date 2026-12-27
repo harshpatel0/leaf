@@ -5,7 +5,8 @@ import { deskDid } from '@/desk/activity';
 import { arrange } from '@/desk/cards/arrange';
 import { applyAct, applyEdit, type Refusal } from '@/desk/cards/edit';
 import { kindOf, watchExtras } from '@/desk/cards/kinds';
-import { LOOK_ONLY, type DeskFeature } from '@/desk/feature';
+import { markOf } from '@/desk/cards/mark';
+import { LOOK_ONLY, type DeskFeature, type Send } from '@/desk/feature';
 import type { DeskCard, DeskPins, ToDesk } from '@/desk/format';
 import { cardTitle, WIDGETS } from '@/root/registry';
 
@@ -20,7 +21,7 @@ function words(make: () => string, otherwise: string): string {
 
 function forDesk(card: RootCard, extra: unknown): DeskCard {
   const kind = kindOf(card.type);
-  return {
+  const made: DeskCard = {
     ...card,
     data: kind?.kit ? { ...kind.kit.data(card) } : kind ? card.data : {},
     extra,
@@ -28,6 +29,37 @@ function forDesk(card: RootCard, extra: unknown): DeskCard {
     title: words(() => cardTitle(card), 'Card'),
     summary: words(() => WIDGETS[card.type].summary(card), ''),
   };
+  return { ...made, mark: markOf(made) };
+}
+
+const shownCards = (): RootCard[] => {
+  const { cards: all, disabledWidgets } = useRootStore.getState();
+  return all.filter((card) => !disabledWidgets.includes(card.type));
+};
+const extraOf = (card: RootCard): unknown => kindOf(card.type)?.extra?.read(card);
+
+/** Before it's packed. Cards go in messages of about this much, so over Bluetooth others get a turn, and those that made it are kept if it drops. */
+const AT_ONCE = 30_000;
+
+/** Those a computer asked for, a few at a time. */
+function sendWanted(wanted: Set<string>, send: Send) {
+  const now = shownCards();
+  const rest = { order: now.map(({ id }) => id), off: useRootStore.getState().disabledWidgets, pins: pinsNow() };
+  let some: DeskCard[] = [];
+  let size = 0;
+  const go = () => some.length === 0 || send({ t: 'cards', ...rest, changed: some });
+  for (const card of now) {
+    if (!wanted.has(card.id)) continue;
+    const next = forDesk(card, extraOf(card));
+    const more = JSON.stringify(next).length;
+    if (size + more > AT_ONCE) {
+      if (!go()) return;
+      [some, size] = [[], 0];
+    }
+    some.push(next);
+    size += more;
+  }
+  go();
 }
 
 const pinsNow = (): DeskPins => ({ cards: usePinnedStore.getState().items.flatMap((item) => (item.kind === 'card' ? [item.cardId] : [])), onlyThere: !useUiStore.getState().showPinnedInRoot });
@@ -50,24 +82,42 @@ export const cards: DeskFeature = {
     return () => stops.forEach((stop) => stop());
   },
   join: (send) => {
-    /** Each card as it was when it was sent. */
-    let told = new Map<string, { card: RootCard; extra: unknown }>();
+    /** Each card as it was when the computer last heard of it. */
+    let told = new Map<string, { card: RootCard; extra: unknown; mark: string }>();
     /** All but the cards themselves. Null until the first list, so an empty one is sent too. */
     let toldRest: string | null = null;
     return () => {
-      const { cards: all, disabledWidgets } = useRootStore.getState();
-      const now = new Map(
-        all.filter((card) => !disabledWidgets.includes(card.type)).map((card) => [card.id, { card, extra: kindOf(card.type)?.extra?.read(card) }]),
-      );
-      const changed = [...now].filter(([id, { card, extra }]) => told.get(id)?.card !== card || told.get(id)?.extra !== extra);
+      const now: typeof told = new Map();
+      const changed: DeskCard[] = [];
+      for (const card of shownCards()) {
+        const extra = extraOf(card);
+        const before = told.get(card.id);
+        if (before?.card === card && before.extra === extra) {
+          now.set(card.id, before);
+          continue;
+        }
+        const made = forDesk(card, extra);
+        now.set(card.id, { card, extra, mark: made.mark! });
+        if (made.mark !== before?.mark) changed.push(made);
+      }
+      const off = useRootStore.getState().disabledWidgets;
       const order = [...now.keys()];
       const pins = pinsNow();
-      const rest = JSON.stringify([order, disabledWidgets, pins]);
-      if (changed.length === 0 && toldRest === rest) return;
-      if (!send({ t: 'cards', order, changed: changed.map(([, { card, extra }]) => forDesk(card, extra)), off: disabledWidgets, pins })) return;
+      const rest = JSON.stringify([order, off, pins]);
+      if (changed.length > 0 || toldRest !== rest) {
+        // It may well have most of them from last time, so it only hears which there are, and asks.
+        const first = toldRest === null;
+        const marks = first ? Object.fromEntries([...now].map(([id, { mark }]) => [id, mark])) : undefined;
+        if (!send({ t: 'cards', order, changed: first ? [] : changed, off, pins, marks })) return;
+      }
       told = now;
       toldRest = rest;
     };
+  },
+  hear: {
+    want: ({ cards: ids }, { send }) => {
+      if (Array.isArray(ids)) sendWanted(new Set(ids), send);
+    },
   },
 };
 

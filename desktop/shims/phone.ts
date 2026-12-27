@@ -1,6 +1,6 @@
 import type { DeskChange } from '@/desk/format';
 
-import { ask, connected, tell } from '../ui/link/link';
+import { ask, connected, tell, useLink, way } from '../ui/link/link';
 
 import { absent } from './none';
 
@@ -28,8 +28,40 @@ const EVENTS: Record<string, DeskChange | undefined> = {
 };
 const listeners = new Map<DeskChange, Set<() => void>>();
 
+/** When the phone last said each was different. */
+const news = new Map<DeskChange, number>();
+
 /** The phone says these are different now. */
-export const changed = (what: DeskChange[]): void => what.forEach((one) => listeners.get(one)?.forEach((listener) => listener()));
+export function changed(what: DeskChange[]): void {
+  what.forEach((one) => news.set(one, Date.now()));
+  what.forEach((one) => listeners.get(one)?.forEach((listener) => listener()));
+}
+
+/**
+ * Leaf's cards ask as if it cost nothing, some every other second. Over Bluetooth the last answer is given again: for `forMs`, or
+ * once there's news `of` it, for `atLeastMs`. `anew` has the next one asked for, such as after a button was pressed.
+ */
+export function sparing<T>(get: () => Promise<T>, { of, forMs, atLeastMs }: { of: DeskChange[]; forMs: number; atLeastMs: number }) {
+  let last: { at: number; phone: string | null; answer: Promise<T> } | null = null;
+  return {
+    get: (): Promise<T> => {
+      const now = Date.now();
+      const { phone } = useLink.getState();
+      if (last && way() === 'bluetooth' && last.phone === phone) {
+        const { at } = last;
+        if (now - at < (of.some((what) => (news.get(what) ?? 0) >= at) ? atLeastMs : forMs)) return last.answer;
+      }
+      const asked = { at: now, phone, answer: get() };
+      last = asked;
+      // Not what went wrong, though.
+      asked.answer.catch(() => {
+        if (last === asked) last = null;
+      });
+      return asked.answer;
+    },
+    anew: () => void (last = null),
+  };
+}
 
 /** As `absent`, for a module that has events the phone passes on. */
 export function present<T extends object>(answers: T) {

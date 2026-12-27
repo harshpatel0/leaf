@@ -44,6 +44,8 @@ use crate::{
 };
 
 const START: Duration = Duration::from_secs(15);
+/// For the phone's word on who's to run the network, which comes over Bluetooth and may be slower than its asking.
+const SAY_SO: Duration = Duration::from_secs(4);
 /// Pairing takes seconds. Failing within this, Windows never got as far as the phone.
 const AT_ONCE: Duration = Duration::from_secs(2);
 /// Seconds to connect in, and when pairing failed first: it's unlikely by then, and the phone could be trying again.
@@ -189,6 +191,8 @@ struct Group {
     phone: Mutex<Option<WiFiDirectDevice>>,
     /// The phone's name on WiFi Direct, once it has said.
     guest: Mutex<Option<String>>,
+    /// The phone wants to run the network itself, in the try that's under way.
+    phone_runs: AtomicBool,
     /// Someone's being let in.
     busy: AtomicBool,
     closed: AtomicBool,
@@ -213,8 +217,9 @@ impl Hosted for On {
         std::env::var("COMPUTERNAME").unwrap_or_default()
     }
 
-    fn expect(&self, guest: &str) {
+    fn expect(&self, guest: &str, runs: bool) {
         *lock(&self.group.guest) = Some(guest.into());
+        self.group.phone_runs.store(runs, Ordering::SeqCst);
     }
 
     fn missed(&self) {
@@ -247,6 +252,7 @@ impl On {
             advert: Mutex::default(),
             phone: Mutex::default(),
             guest: Mutex::default(),
+            phone_runs: AtomicBool::new(false),
             busy: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             owner: AtomicBool::new(false),
@@ -392,6 +398,8 @@ impl Group {
         *advert = None;
         // Started again at once, Windows sometimes ends the new one.
         thread::sleep(Duration::from_millis(400));
+        // It says so again with each try.
+        *lock(&self.guest) = None;
         if self.closed.load(Ordering::SeqCst) {
             return;
         }
@@ -417,6 +425,10 @@ impl Group {
         if self.closed.load(Ordering::SeqCst) || self.is_linked() {
             return Err(No::Stranger("turned away, as nobody else is expected".into()));
         }
+        let asked = Instant::now();
+        while lock(&self.guest).is_none() && asked.elapsed() < SAY_SO && !self.closed.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(50));
+        }
         if lock(&self.guest).as_ref().is_some_and(|guest| !is_same_name(guest, &name)) {
             return Err(No::Stranger("turned away, as it goes by another name than the phone does".into()));
         }
@@ -428,11 +440,12 @@ impl Group {
         }
 
         let wanted = WiFiDirectConnectionParameters::new().map_err(code)?;
-        // This computer runs the network, on the channel its own WiFi is on.
-        wanted.SetGroupOwnerIntent(15).map_err(code)?;
+        let owner = self.owner.load(Ordering::SeqCst);
+        // The phone runs the network if it asked to, unless there's one here already. Otherwise this computer does.
+        let phone_runs = !owner && self.phone_runs.load(Ordering::SeqCst);
+        wanted.SetGroupOwnerIntent(if phone_runs { 0 } else { 15 }).map_err(code)?;
         wanted.PreferenceOrderedConfigurationMethods().and_then(|all| all.Append(Method::PushButton)).map_err(code)?;
 
-        let owner = self.owner.load(Ordering::SeqCst);
         let pairing = info.Pairing().map_err(code)?;
         let mut patience = OPEN;
         if pairing.IsPaired().map_err(code)? {
@@ -467,7 +480,7 @@ impl Group {
             self.forget(&info);
             format!("Windows didn’t connect, {why}")
         })?;
-        (self.note)("Windows has connected to it".into());
+        (self.note)(if phone_runs { "Windows has connected to it, on the phone’s network".into() } else { "Windows has connected to it, on this computer’s network".into() });
         *lock(&WORKED) = Some(owner);
         self.missed.store(0, Ordering::SeqCst);
         *lock(&self.phone) = Some(phone);

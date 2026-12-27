@@ -27,6 +27,8 @@ export interface DeskCard extends Omit<RootCard, 'type'> {
   summary: string;
   /** What it draws from besides `data` (src/desk/cards/kind.ts). */
   extra?: unknown;
+  /** Short for how it is now (src/desk/cards/mark.ts). Not from an older Leaf. */
+  mark?: string;
 }
 
 /** Where `kit` cards come from: a server, or an app on the phone. */
@@ -285,8 +287,11 @@ export type ToDesk =
   | { t: 'player'; key: string; do: Exclude<MediaCommand, 'open'>; to?: number }
   /** Something to tell the person at the computer. */
   | { t: 'notice'; message: string }
-  /** `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. `off`: types you've switched off. `pins` isn't from an older Leaf. */
-  | { t: 'cards'; order: string[]; changed: DeskCard[]; off: string[]; pins?: DeskPins }
+  /**
+   * `order`: every card, top to bottom; one not in it is gone. `changed`: those the computer doesn't have as they are now. `off`: types you've switched off. `pins` isn't from an older Leaf.
+   * `marks`: the first of these has each card's mark in place of the cards, and the computer asks for those it lacks with `want`.
+   */
+  | { t: 'cards'; order: string[]; changed: DeskCard[]; off: string[]; pins?: DeskPins; marks?: Record<string, string> }
   | { t: 'reply'; id: string; ok: true; value: unknown }
   /** `waitMs`: not to be asked again sooner than this. */
   | { t: 'reply'; id: string; ok: false; message: string; waitMs?: number }
@@ -354,7 +359,7 @@ export type DeskAnswer = { t: 'answer'; key: string } & ({ do: 'dismiss' } | { d
  */
 export type DeskAsk = { [Q in keyof DeskQuestions]: { t: 'ask'; id: string; what: Q } & DeskQuestions[Q]['with'] }[keyof DeskQuestions];
 
-export type FromDesk = DeskAsk | DeskEdit | DeskArrange | DeskAct | DeskAnswer | DeskPlaying | { t: 'clip'; text: string } | { t: 'refresh' } | { t: 'wifi' } | DeskScreen;
+export type FromDesk = DeskAsk | DeskEdit | DeskArrange | DeskAct | DeskAnswer | DeskPlaying | { t: 'clip'; text: string } | { t: 'refresh' } | { t: 'want'; cards: string[] } | { t: 'wifi' } | DeskScreen;
 
 /**
  * What's playing on the computer: all of it, whenever any of it changes other than by playing on. A cover follows once, as a small JPEG in

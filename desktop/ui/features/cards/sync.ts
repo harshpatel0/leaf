@@ -158,6 +158,13 @@ export function settle(card: string, keep: 'phone' | 'computer') {
   draw();
 }
 
+/** The phone says which cards there are. True if some aren't here as they are now, and are on their way. */
+export function hearMarks({ marks }: Pick<Extract<ToDesk, { t: 'cards' }>, 'marks'>): boolean {
+  const lacking = Object.entries(marks ?? {}).flatMap(([id, mark]) => (cards.get(id)?.mark === mark ? [] : [id]));
+  if (lacking.length > 0) void send({ t: 'want', cards: lacking });
+  return lacking.length > 0;
+}
+
 export function hearCards({ order: now, changed, off: switchedOff, pins: nowPinned }: Pick<Extract<ToDesk, { t: 'cards' }>, 'order' | 'changed' | 'pins'> & { off?: string[] }) {
   // What you've just added or archived here, the phone may not have got to yet.
   const waiting = [...arranging.values()];
@@ -267,8 +274,8 @@ interface Kept {
 
 export function keep(): Kept {
   const list = order.flatMap((id) => cards.get(id) ?? []);
-  // A kit card's extra is only news.
-  return { list: list.map((card) => (card.by === 'kit' ? { ...card, extra: undefined } : card)), off, pins, sources: keepSources(list) };
+  // A kit card's extra is only news. Without it, it isn't all of the card.
+  return { list: list.map((card) => (card.by === 'kit' ? { ...card, extra: undefined, mark: undefined } : card)), off, pins, sources: keepSources(list) };
 }
 
 export function restore(kept: unknown) {
@@ -329,10 +336,11 @@ function arrange(now: RootCard[], old: Map<string, RootCard>): void {
     const known = cards.get(card.id);
     if (!known) continue;
     if (card.group !== was.group) {
-      cards.set(card.id, { ...known, group: card.group });
+      // Without its mark: if the phone says no, it's sent again.
+      cards.set(card.id, { ...known, group: card.group, mark: undefined });
       ask({ do: 'group', card: card.id, group: card.group ?? null });
     } else if (!card.deactivated !== !was.deactivated) {
-      cards.set(card.id, { ...known, deactivated: card.deactivated });
+      cards.set(card.id, { ...known, deactivated: card.deactivated, mark: undefined });
       ask({ do: 'power', card: card.id, on: !card.deactivated });
     }
   }

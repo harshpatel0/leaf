@@ -1,10 +1,12 @@
 import { useBackgroundStore } from '@/data/backgroundStore';
 
 import { later, nothing, now } from './none';
-import { call, onPhone, present } from './phone';
+import { call, onPhone, present, sparing } from './phone';
+
+const apps = sparing(() => call('apps.list'), { of: ['apps'], forMs: 600_000, atLeastMs: 0 });
 
 export default present({
-  getApps: () => call('apps.list'), getWebApps: later([]), removeWebApp: nothing, hasAllFilesAccess: now(false), getDeviceState: now(null),
+  getApps: apps.get, getWebApps: later([]), removeWebApp: nothing, hasAllFilesAccess: now(false), getDeviceState: now(null),
   requestAllFilesAccess: nothing, exportSystemWallpaper: later(null), setWallpaper: later(false),
   launch: (name: string, activity: string | null) => onPhone('apps.launch', name, activity),
   launchFrom: (name: string, activity: string | null) => onPhone('apps.launch', name, activity),

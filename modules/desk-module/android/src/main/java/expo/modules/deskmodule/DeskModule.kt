@@ -437,7 +437,7 @@ class DeskModule : Module() {
       if (message.optString("t") == "direct") {
         if (!message.optBoolean("on")) return direct.close()
         if (message.optBoolean("again")) return direct.again(message.optString("turn"))
-        return direct.open(message.optString("turn"), message.optString("computer")) { callers.send(computer, it.toString(), soon = true) }
+        return direct.open(message.optString("turn"), message.optString("computer"), message.optBoolean("mayRun")) { callers.send(computer, it.toString(), soon = true) }
       }
       if (message.optString("t") == "wifi") return later {
         when {

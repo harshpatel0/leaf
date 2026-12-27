@@ -340,6 +340,8 @@ async fn next_binary(socket: &mut Socket) -> io::Result<Vec<u8>> {
             // Pings are answered by the library.
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
             Some(Ok(_)) | None => return Err(io::ErrorKind::ConnectionAborted.into()),
+            // The link itself went, which isn't something wrong with what came over it.
+            Some(Err(tokio_tungstenite::tungstenite::Error::Io(e))) => return Err(e),
             Some(Err(e)) => return Err(bad(e)),
         }
     }
