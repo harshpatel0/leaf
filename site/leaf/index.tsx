@@ -1,5 +1,5 @@
 /**
- * Leaf on its website: the real thing, from src/, with made-up apps, messages and cards (made/) where a phone's would be.
+ * Leaf on its website: the real thing, from src/, with made-up messages, cards and a few apps (made/) where a phone's would be.
  * Nothing in it asks anything of the internet (made/web.ts, which has to come first).
  */
 import './made/web';

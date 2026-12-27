@@ -30,7 +30,7 @@ const serve = (root, pages = {}) => new Promise((done) => {
   }).listen(0, '127.0.0.1', () => done({ url: `http://127.0.0.1:${server.address().port}`, stop: () => server.close() }));
 });
 
-/** The made-up apps' icons as PNGs (base64), by name. */
+/** The apps' icons as PNGs (base64), by name. */
 async function drawIcons(browser) {
   const page = await browser.newPage();
   const icons = {};
