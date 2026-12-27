@@ -39,8 +39,9 @@ video { display: block; width: 100%; height: auto; }
 .dock .get, .button, .buttons a { display: inline-flex; align-items: center; gap: 10px; background: var(--accent); color: var(--ink); border-radius: 30px; padding: 8px 22px; font-weight: 600; text-decoration: none; transition: scale 0.25s var(--out); }
 .dock .get:hover, .button:hover, .buttons a:hover { scale: 1.04; }
 /* How far down the page you are. At the end it goes right around the bar. */
+@property --along { syntax: '<number>'; inherits: false; initial-value: 0; }
 @property --wrap { syntax: '<number>'; inherits: false; initial-value: 0; }
-.along { position: absolute; inset: 0; border-radius: 30px; padding: 3px; pointer-events: none; background: var(--accent); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); clip-path: inset(0 calc((1 - var(--along, 0)) * 100%) calc((1 - var(--wrap)) * (100% - 3px)) 0); transition: --wrap 0.7s var(--out); }
+.along { position: absolute; inset: 0; border-radius: 30px; padding: 3px; pointer-events: none; background: var(--accent); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); clip-path: inset(0 calc((1 - var(--along)) * 100%) calc((1 - var(--wrap)) * (100% - 3px)) 0); transition: --wrap 0.7s var(--out); }
 .done .along { --wrap: 1; }
 
 /* The phone, and what's said beside it. */
@@ -87,7 +88,7 @@ body:has(.whole) footer { display: none; }
 .bento.on iframe { opacity: 1; }
 
 /* LeafDesk. */
-.beat { background: #f1f1ee; color: #111; padding: 14vh 24px 10vh; border-radius: 48px 48px 0 0; margin-top: 4vh; overflow: hidden; }
+.beat { background: #f1f1ee; color: #111; padding: 14vh 24px 10vh; border-radius: 48px 48px 0 0; margin-top: 4vh; overflow: clip; }
 .say { width: min(1100px, 100%); margin-inline: auto; display: grid; gap: 22px; }
 .say .name { font-weight: 600; }
 .say p[data-light] { font-size: clamp(24px, 2.8vw, 36px); line-height: 1.25; max-width: 24em; }
@@ -248,16 +249,18 @@ footer a:hover { color: var(--text); }
   .phone .all { display: block; }
   .dots { display: none; }
   .steps { pointer-events: none; }
-  /* Each stays put under the phone until the next one. */
-  .step { display: flex; flex-direction: column; justify-content: flex-end; text-align: center; padding: 0 20px; opacity: 0; }
-  .step > div:only-child { position: sticky; bottom: 92px; gap: 6px; }
-  .step:last-child { padding-bottom: 92px; }
-  .step h1, .step h2 { font-size: 34px; }
-  .step p { font-size: 19px; }
+  /* All in one place under the phone, one at a time. home.ts says whose turn it is. */
+  .steps { display: grid; height: 660svh; }
+  .step { display: contents; }
+  .step > div:only-child { grid-area: 1 / 1; position: sticky; top: 0; height: 100svh; align-content: end; gap: 6px; padding: 0 20px 92px; text-align: center; opacity: 0; translate: 0 10px; transition: opacity 0.18s, translate 0.3s var(--out); }
+  .step.now > div:only-child { opacity: 1; translate: none; transition-delay: 0.12s; }
+  .step h1, .step h2 { font-size: clamp(28px, 8.8vw, 34px); }
+  .step p { font-size: clamp(17px, 5vw, 19px); }
   .step .ps { font-size: 14px; justify-self: center; }
-  .step button { pointer-events: auto; }
+  .step.now button { pointer-events: auto; }
   .themes, .accents { justify-content: center; }
-  .themes button { padding: 6px 14px; font-size: 16px; }
+  .themes { gap: 6px; }
+  .themes button { padding: 5px 12px; font-size: 16px; }
   .accents button { width: 30px; height: 30px; }
   .moments { grid-template-columns: minmax(0, 440px); }
   .beat { padding-top: 11vh; border-radius: 34px 34px 0 0; }
@@ -281,7 +284,7 @@ footer a:hover { color: var(--text); }
 }
 
 /* Nothing to light the steps up as you go. */
-@media (scripting: none) { .step { opacity: 1; } }
+@media (scripting: none) { .step { opacity: 1; } .steps { height: auto; } .step > div:only-child { grid-area: auto; opacity: 1; } }
 
 /* From page to page, as LeafDesk's go (desktop/ui/parts/motion.ts). turn.ts says which way. */
 @media (prefers-reduced-motion: no-preference) {
@@ -295,10 +298,19 @@ footer a:hover { color: var(--text); }
   html:active-view-transition-type(on, back)::view-transition-new(root) { animation: slide-in 0.32s var(--out) both; }
   html:active-view-transition-type(back) { --way: -1; }
 
-  @supports (animation-timeline: view()) {
+  @supports (animation-timeline: scroll()) {
+    .along { animation: along linear both; animation-timeline: scroll(root); }
+    /* It leans as the stage arrives, and shrinks a little as it leaves. */
+    .stage { view-timeline: --stage; }
+    .stage .phone { animation: straighten linear both, shrink linear both; animation-timeline: scroll(root), --stage; animation-range: 0 70svh, exit 0% exit 60%; will-change: transform, rotate, scale; }
+    .grow { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% entry calc(0% + 75svh); will-change: transform; }
     .moment, .downloads .card { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 160px; }
   }
 }
+@keyframes along { from { --along: 0; } to { --along: 1; } }
+@keyframes straighten { from { rotate: 5 -14 0 14.9deg; } to { rotate: 5 -14 0 0deg; } }
+@keyframes shrink { to { scale: 0.9; } }
+@keyframes grow { from { transform: translateY(90px) scale(0.72); } }
 @keyframes leave { to { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes slide-out { to { transform: translateX(calc(var(--way, 1) * -100%)); } }

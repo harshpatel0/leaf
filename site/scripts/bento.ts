@@ -1,7 +1,7 @@
 /** All of Leaf's cards, in a row to slide along. They're real ones that work, in a second frame that arrives as you get near it. */
 import type { Tour } from '../leaf/phone/tour';
 
-import { $, $$, still } from './page';
+import { $, $$, nearby, still } from './page';
 
 const box = $('.bento');
 const frame = $<HTMLIFrameElement>('iframe', box);
@@ -25,6 +25,7 @@ addEventListener('message', ({ source, data }) => {
   leaf.wear(look);
   box.classList.add('on');
 });
+nearby(box, (near) => (frame.style.visibility = near ? '' : 'hidden'));
 new IntersectionObserver(([entry], seen) => {
   if (!entry.isIntersecting) return;
   seen.disconnect();

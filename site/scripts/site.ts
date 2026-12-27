@@ -87,7 +87,7 @@ if (document.querySelector('[data-file], [data-version]')) newest().catch(() => 
 const along = document.querySelector<HTMLElement>('.along')!;
 const moved = () => {
   const far = scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight);
-  along.style.setProperty('--along', String(far));
+  if (!CSS.supports('animation-timeline: scroll()')) along.style.setProperty('--along', String(far));
   along.parentElement!.classList.toggle('done', far > 0.995);
 };
 addEventListener('scroll', moved, { passive: true });

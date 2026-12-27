@@ -1,7 +1,7 @@
 /** The first page: Leaf itself (site/leaf) following along as you scroll, and three things LeafDesk does. */
 import type { Tour } from '../leaf/phone/tour';
 
-import { $, $$, still, wait } from './page';
+import { $, $$, glides, still, wait } from './page';
 import { wearCards } from './bento';
 import { fit as fitPhone, open, phone } from './phone';
 
@@ -41,17 +41,25 @@ const STEPS: Record<string, (leaf: Tour) => unknown> = {
   theme: (leaf) => (leaf.page('tiles'), leaf.drawer(1)),
 };
 let at = '';
+let shown = 'start';
+let settling = 0;
 function stepTo(step: string): void {
   if (step === at) return;
   at = step;
-  if (!leaf) return;
+  // Leaf waits for you to stop at one, rather than acting out all those you flick past.
+  clearTimeout(settling);
+  settling = setTimeout(show, 140);
+}
+function show(): void {
+  if (!leaf || at === shown) return;
+  shown = at;
   leaf.home();
-  STEPS[step](leaf);
+  STEPS[at](leaf);
 }
 void open().then((opened) => {
   leaf = opened;
   leaf.onTheme(wear);
-  if (at !== 'start') STEPS[at](leaf);
+  show();
 });
 
 // ---------------------------------------------------------------- scrolling
@@ -66,25 +74,29 @@ const steps = $$('[data-step]');
 const lights = $$('[data-light]').map((words) => ({ words, spans: $$('span', words) }));
 const grows = $$('[data-grow]');
 const hold = $('.hold');
+const stage = hold.parentElement!;
+const isSmall = () => innerWidth <= 860;
 
 function follow(): void {
   const height = innerHeight;
-  const small = innerWidth <= 860;
-  // On a small screen the words are under the phone.
-  const line = small ? height - 92 : height * 0.55;
-  stepTo((steps.findLast((step) => step.getBoundingClientRect().top < line) ?? steps[0]).dataset.step!);
+  const { top: begins, bottom, height: long } = stage.getBoundingClientRect();
+  if (isSmall()) {
+    // The words take turns in one place, and share out the way down.
+    const along = clamp(-begins / (long - hold.offsetHeight));
+    stepTo(steps[Math.min(steps.length - 1, Math.floor(along * steps.length))].dataset.step!);
+  } else stepTo((steps.findLast((step) => step.getBoundingClientRect().top < height * 0.55) ?? steps[0]).dataset.step!);
   for (const step of steps) step.classList.toggle('now', step.dataset.step === at);
   for (const { words, spans } of lights) {
     const { top } = words.getBoundingClientRect();
     const lit = still.matches ? 1 : clamp((height * 0.88 - top) / (height * 0.42));
     spans.forEach((span, i) => span.classList.toggle('lit', lit * spans.length > i));
   }
+  if (glides) return;
   for (const grow of grows) {
     const { top } = grow.getBoundingClientRect();
     grow.style.setProperty('--grown', String(still.matches ? 1 : clamp((height - top) / (height * 0.75))));
   }
   // It leans as the stage arrives and leaves.
-  const { bottom } = hold.parentElement!.getBoundingClientRect();
   phone.style.setProperty('--lean', String(still.matches ? 0 : clamp(scrollY / (height * 0.7)) - 1));
   phone.style.setProperty('--leaving', String(still.matches ? 0 : 1 - clamp((bottom - height * 0.4) / (height * 0.6))));
 }
@@ -96,9 +108,9 @@ const soon = () => {
   requestAnimationFrame(() => ((asked = false), follow()));
 };
 function fit(): void {
-  const small = innerWidth <= 860;
-  // Beside the words there's the bar under it; on a small screen, the words as well.
-  fitPhone(small ? innerHeight * 0.62 : innerHeight - 124);
+  // Beside the words there's the bar under it; on a small screen, the words as well. The stage's height, unlike the window's, stays
+  // the same when a phone's address bar comes and goes.
+  fitPhone(isSmall() ? Math.min(hold.offsetHeight * 0.62, hold.offsetHeight - 290) : hold.offsetHeight - 124);
   follow();
 }
 addEventListener('scroll', soon, { passive: true });

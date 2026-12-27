@@ -1,5 +1,13 @@
 {
   "extends": "expo/tsconfig.base",
-  "compilerOptions": { "strict": true, "noEmit": true, "lib": ["DOM", "DOM.Iterable", "ESNext"], "types": [] },
-  "include": ["*.ts"]
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "paths": {
+      "@/*": ["../../src/*"],
+      "*-module": ["../../modules/*-module"]
+    }
+  },
+  "include": ["*.ts", "../leaf/*.d.ts", "../../desktop/shims/*.d.ts", "../../desktop/ui/**/*.d.ts"]
 }

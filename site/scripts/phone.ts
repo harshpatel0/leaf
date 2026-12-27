@@ -1,10 +1,12 @@
 /** The phone in the page: a frame with Leaf in it (site/leaf), which takes a moment to arrive. */
 import type { Tour } from '../leaf/phone/tour';
 
-import { $ } from './page';
+import { $, nearby } from './page';
 
 export const phone = $('#phone');
 const frame = $<HTMLIFrameElement>('iframe', phone);
+
+nearby(phone.parentElement!, (near) => (frame.style.visibility = near ? '' : 'hidden'));
 
 /** So its height is this. */
 export const fit = (height: number): void => phone.style.setProperty('--size', String(Math.min(height / 892, 1.15)));

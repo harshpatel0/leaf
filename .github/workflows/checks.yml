@@ -38,7 +38,10 @@ jobs:
         working-directory: desktop
       - run: ../../node_modules/.bin/tsc --noEmit -p .
         working-directory: desktop/installer
+      # What the website's Leaf reads from files that are made for it.
+      - run: node site/leaf/icons.js && node site/leaf/phrases.js
       - run: node_modules/.bin/tsc -p site/scripts
+      - run: node_modules/.bin/tsc --noEmit -p site/leaf
       - run: node_modules/.bin/eslint src desktop/ui desktop/installer/ui
       - name: Python, for its card kit
         run: |
