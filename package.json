@@ -68,7 +68,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "bun test ./tools/card-tests ./tools/release && bun test ./tools/desk-tests"
+    "test": "bun test ./tools/card-tests ./tools/release && bun test ./tools/desk-tests && bun test ./tools/data-tests"
   },
   "private": true,
   "workspaces": [

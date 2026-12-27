@@ -6,6 +6,8 @@ Leaf has no accounts, no ads and no tracking. The people who make it never see w
 
 Your layout, cards, notes, lists, app usage and settings are kept on your phone. So is what Leaf reads to do its job: notifications, calendar, photos and files. Each permission is for a feature you can leave off, and Android can take any of them back.
 
+Leaf also notes when it was first opened, there and in your backups. If it ever has paid features, that's how it knows you were here before them.
+
 Android may include Leaf's data in your phone's own backup, as it does for most apps. Keys for cards from servers are left out of it.
 
 Leaf Assistant works out what you mean on your phone. Asking by voice uses the phone's own speech recognition, and only where that works without the internet.

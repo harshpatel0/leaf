@@ -27,6 +27,7 @@ import { THEME_SHOWS_WALLPAPER } from '@/consts/colors';
 import { BlurTargetContext } from '@/context/BlurTargetContext';
 import { startBackgroundSync, useBackgroundUri } from '@/data/backgroundStore';
 import { adoptCardKeys } from '@/data/connectionsStore';
+import { markEarlyUser } from '@/data/earlyUser';
 import { installRequestLogging } from '@/data/requestLog';
 import { startIconPackSync } from '@/data/iconPackStore';
 import { startInstalledAppsSync } from '@/data/installedAppsStore';
@@ -62,6 +63,8 @@ SplashScreen.setOptions({ duration: 150, fade: true });
 
 // Keys typed into cards before Settings → Connections existed move there - before any card fetches.
 adoptCardKeys();
+
+markEarlyUser();
 
 // Before anything is drawn: clear what was saved for widgets that are no longer part of Leaf.
 pruneRemovedCards();
