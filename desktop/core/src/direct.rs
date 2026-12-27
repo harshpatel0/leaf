@@ -357,7 +357,11 @@ async fn run(shared: &Arc<Shared>, phone: &str, turn: &str, mut wish: watch::Rec
         let (hosted, diary) = (hosted.clone(), shared.diary.clone());
         tokio::task::spawn_blocking(move || {
             if let Some(link) = hosted.link() {
-                diary.note(format!("Direct: {when}, the link runs at {} Mbps to the phone and {} back", link.mbps_there, link.mbps_back));
+                diary.note(if link.mbps_there + link.mbps_back == 0 {
+                    format!("Direct: {when}, Windows doesn’t say how fast the link runs. It counted {} KB there and {} back", link.went / 1000, link.came / 1000)
+                } else {
+                    format!("Direct: {when}, the link runs at {} Mbps to the phone and {} back", link.mbps_there, link.mbps_back)
+                });
             }
         })
     };

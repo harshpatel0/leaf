@@ -46,6 +46,9 @@ use crate::{
 const START: Duration = Duration::from_secs(15);
 /// Pairing takes seconds. Failing within this, Windows never got as far as the phone.
 const AT_ONCE: Duration = Duration::from_secs(2);
+/// Seconds to connect in, and when pairing failed first: it's unlikely by then, and the phone could be trying again.
+const OPEN: u64 = 20;
+const OPEN_UNPAIRED: u64 = 8;
 
 pub(crate) struct Windows;
 
@@ -201,6 +204,9 @@ struct Group {
 
 /// Which way round a phone got in last, so that's tried first: whether it was with a network of this computer's own.
 static WORKED: Mutex<Option<bool>> = Mutex::new(None);
+
+/// What Windows called the phone last time. It goes by the phone's address on WiFi Direct, which Android may change between connections.
+static LAST: Mutex<Option<String>> = Mutex::new(None);
 
 impl Hosted for On {
     fn called(&self) -> String {
@@ -415,6 +421,11 @@ impl Group {
             return Err(No::Stranger("turned away, as it goes by another name than the phone does".into()));
         }
         self.heard.store(true, Ordering::SeqCst);
+        // Only whether it's the same: the address itself has no place in the diary.
+        let id = info.Id().map_err(code)?.to_string();
+        if let Some(last) = lock(&LAST).replace(id.clone()) {
+            (self.note)(if last == id { "it has the same address as last time".into() } else { "it has another address than last time".into() });
+        }
 
         let wanted = WiFiDirectConnectionParameters::new().map_err(code)?;
         // This computer runs the network, on the channel its own WiFi is on.
@@ -423,6 +434,7 @@ impl Group {
 
         let owner = self.owner.load(Ordering::SeqCst);
         let pairing = info.Pairing().map_err(code)?;
+        let mut patience = OPEN;
         if pairing.IsPaired().map_err(code)? {
             (self.note)("Windows is still paired with it".into());
         } else {
@@ -437,11 +449,12 @@ impl Group {
             }
             match ended {
                 Ok(Paired::Paired | Paired::AlreadyPaired) => (self.note)("Windows paired with it".into()),
-                // Back on a network it has been on, a phone skips this step, and is on it all the same.
-                Ok(other) if owner => (self.note)(format!("Windows didn’t pair with it, code {}, going on", other.0)),
+                // Windows may say it failed and connect all the same. Back on a network it has been on, a phone even skips this step.
                 Ok(other) => {
-                    self.forget(&info);
-                    return Err(No::Failed(format!("Windows didn’t pair with it, code {}", other.0)));
+                    (self.note)(format!("Windows didn’t pair with it, code {}, going on", other.0));
+                    if !owner {
+                        patience = OPEN_UNPAIRED;
+                    }
                 }
                 Err(why) => {
                     self.forget(&info);
@@ -449,7 +462,7 @@ impl Group {
                 }
             }
         }
-        let phone = self.open(&info, &wanted).map_err(|why| {
+        let phone = self.open(&info, &wanted, patience).map_err(|why| {
             // What Windows remembers of it may be out of date.
             self.forget(&info);
             format!("Windows didn’t connect, {why}")
@@ -476,9 +489,9 @@ impl Group {
         ended
     }
 
-    fn open(&self, info: &DeviceInformation, wanted: &WiFiDirectConnectionParameters) -> Result<WiFiDirectDevice, String> {
+    fn open(&self, info: &DeviceInformation, wanted: &WiFiDirectConnectionParameters, seconds: u64) -> Result<WiFiDirectDevice, String> {
         let id = info.Id().map_err(code)?;
-        within!(20, WiFiDirectDevice::FromIdAsync2(&id, wanted))
+        within!(seconds, WiFiDirectDevice::FromIdAsync2(&id, wanted))
     }
 
     /// Has Windows forget a pairing that didn't work out, which would be in the way of the next.

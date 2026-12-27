@@ -48,6 +48,15 @@ private const val LOOK_MS = 500L
 /** LeafDesk tries this one by itself (direct.rs), as Bluetooth may be gone by the time the phone could say. */
 private const val PORT = 47126
 
+/**
+ * Without a line to it, Android puts WiFi Direct away, and may give this phone another address the next time. Two devices pairing by push
+ * button within two minutes is something the other end has to refuse, so it stays the same one for that long.
+ */
+private const val KEEP_S = 150L
+
+/** By then what's said goes over WiFi Direct: Bluetooth may have gone before it got there. */
+private const val RESAY_S = 5L
+
 /** An answer that may not have arrived is given again when the computer's back within this. */
 private const val AGAIN_S = 60L
 
@@ -61,6 +70,11 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
   private val worker = Executors.newSingleThreadScheduledExecutor()
   private val manager = context.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
   private var channel: WifiP2pManager.Channel? = null
+
+  /** Android's line of the last connection, for the next one. See `KEEP_S`. */
+  @Volatile
+  private var spare: WifiP2pManager.Channel? = null
+  private var closings = 0
   private var server: DeskServer? = null
   private var alone = 0L
 
@@ -154,6 +168,7 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
 
   fun shutDown() {
     close()
+    run { letGo(spare) }
     worker.shutdown()
   }
 
@@ -178,7 +193,8 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     if (Build.VERSION.SDK_INT < 29) return "unable"
     val manager = manager ?: return "unable"
     val until = System.nanoTime() + JOIN_MS * 1_000_000
-    val line = manager.initialize(context.applicationContext, Looper.getMainLooper(), null) ?: return "failed"
+    val line = spare ?: manager.initialize(context.applicationContext, Looper.getMainLooper()) { spare = null } ?: return "failed"
+    spare = null
     channel = line
     groupOf(manager, line)?.let { before ->
       // Another app's, such as one that's sending files: it isn't ours to end.
@@ -228,9 +244,12 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     alone = System.nanoTime()
     say(answer().put("address", "${here.hostAddress}:$port"))
     watch(mine)
+    worker.schedule({ if (mine == attempt) step(bands) }, RESAY_S, TimeUnit.SECONDS)
     sayDebugging(mine, here, say)
     return null
   }
+
+  private var bands = ""
 
   /** Android wouldn't look at all, last time. */
   private var blind = false
@@ -279,7 +298,7 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       val group = groupOf(manager, line)
       if (group == null) {
         if (joined) return null.also { step("the connection went") }
-        if (refused) return null.also { step("the computer couldn't let it in") }
+        if (refused) return null.also { step("the computer said no") }
         continue
       }
       if (group.isGroupOwner) {
@@ -291,7 +310,8 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       if (!joined) {
         step("connected and waiting for an address")
         // Which bands both are on says a lot about how fast it'll be. A phone on two channels has to share its time between them.
-        step("on ${group.frequency} MHz and its WiFi ${quietly(::ownFrequency) ?: "is on none"}")
+        bands = "on ${group.frequency} MHz and its WiFi ${quietly(::ownFrequency) ?: "is on none"}"
+        step(bands)
         joined = true
         until = System.nanoTime() + ADDRESS_MS * 1_000_000
       }
@@ -415,6 +435,12 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
     }, 5, TimeUnit.SECONDS)
   }
 
+  private fun letGo(line: WifiP2pManager.Channel?) {
+    if (line == null || spare !== line) return
+    spare = null
+    line.close()
+  }
+
   private fun shut() {
     val ending = server
     server = null
@@ -438,7 +464,14 @@ class DeskDirect(private val context: Context, private val callers: DeskCallers,
       } catch (_: Exception) {
         // It's gone already.
       }
-      if (Build.VERSION.SDK_INT >= 27) line.close()
+      spare = line
+      val closing = ++closings
+      try {
+        // Used and closed again in the meantime, it's kept from then.
+        worker.schedule({ if (closing == closings) letGo(line) }, KEEP_S, TimeUnit.SECONDS)
+      } catch (_: RejectedExecutionException) {
+        // It's shutting down, and lets go of it by itself.
+      }
     }
     channel = null
     become(null)
