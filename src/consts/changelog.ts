@@ -47,6 +47,7 @@ export const CHANGELOG: Release[] = [
       { kind: 'new', text: 'Search when adding a card.' },
       { kind: 'new', text: 'App cards: uninstall an app from where you trust it. Its cards go with it.' },
       { kind: 'new', text: 'Credits for the icons, photos, fonts and services Leaf uses, in Settings → About Leaf.' },
+      { kind: 'improved', text: '“Tuck pinned tiles away” in Settings is now “Always show pinned tiles”, the other way round. Yours stay as you had them.' },
       { kind: 'improved', text: 'Digital Wellbeing has its own place in Settings, and a calmer screen when an app is paused.' },
       { kind: 'improved', text: 'Converter: many more currencies to choose from, with the popular ones first.' },
       { kind: 'improved', text: 'Leaf Assistant tells you about a movie or show when you look one up. A question asked while you’re offline is answered once you’re back online.' },

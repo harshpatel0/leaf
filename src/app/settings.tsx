@@ -907,11 +907,12 @@ export default function SettingsScreen() {
           <Row
             variant="toggle"
             icon={<ChevronsUp size={18} color={colors.textMuted} />}
-            label="Tuck pinned tiles away"
+            label="Always show pinned tiles"
+            description="Off, you swipe up for them"
             demo="tuck"
-            keywords="hide pinned apps swipe up tray dock"
-            value={hidePinnedTiles}
-            onValueChange={setHidePinnedTiles}
+            keywords="hide tuck away pinned apps swipe up tray dock"
+            value={!hidePinnedTiles}
+            onValueChange={(on) => setHidePinnedTiles(!on)}
           />
           {hidePinnedTiles ? (
             <Row

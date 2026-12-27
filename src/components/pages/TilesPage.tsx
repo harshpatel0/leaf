@@ -117,7 +117,7 @@ export function TilesPage() {
   // A tile held or dragged: the page holds still and its own swipes stand aside.
   const holding = useDragStore((state) => state.holding || state.drag !== null);
 
-  // --- tucked-away pinned tiles (Settings → Tuck pinned tiles away) ---
+  // --- tucked-away pinned tiles (Settings → Always show pinned tiles, when it's off) ---
   const hidePinnedTiles = useUiStore((state) => state.hidePinnedTiles);
   const stickyStrip = useUiStore((state) => state.pinnedStripOnRoot);
   const stickySpace = useStickyStripSpace();
