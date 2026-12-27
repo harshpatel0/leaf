@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="back" x2="0" y2="1"><stop stop-color="#c05c70"/><stop offset="1" stop-color="#742a3c"/></linearGradient>
+    <linearGradient id="edge" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <filter id="shade" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dy="2" stdDeviation="1.8" flood-color="#742a3c" flood-opacity=".55"/><feDropShadow dy="1" stdDeviation=".8" flood-opacity=".16"/></filter>
+  </defs>
+  <path d="M48 2C84 2 94 12 94 48S84 94 48 94 2 84 2 48 12 2 48 2Z" fill="url(#back)"/>
+  <path d="M48 2.75C83.5 2.75 93.25 12.5 93.25 48S83.5 93.25 48 93.25 2.75 83.5 2.75 48 12.5 2.75 48 2.75Z" fill="none" stroke="url(#edge)" stroke-width="1.5"/>
+  <g filter="url(#shade)">
+    <path d="M62 35h11a4 4 0 0 1 4 4v28a7 7 0 0 1-7 7h-8z" fill="#f0dfbf"/>
+    <path d="M24 22h38a5 5 0 0 1 5 5v42a5 5 0 0 0 3 5H26a7 7 0 0 1-7-7V27a5 5 0 0 1 5-5z" fill="#fff8ea"/>
+    <rect x="25.5" y="29" width="35" height="7.5" rx="2" fill="#26314a"/>
+    <rect x="25.5" y="42" width="16" height="16" rx="3" fill="#f0604d"/>
+    <path d="M47.5 44.5h11.5M47.5 55.5h11.5M47.5 50h11.5M27 65.5h32" fill="none" stroke="#b9a88d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

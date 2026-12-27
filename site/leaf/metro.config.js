@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 require('./phrases');
+require('./icons');
 const { configFor } = require('../../desktop/metro.config');
 
 const config = configFor(__dirname);
@@ -18,7 +19,6 @@ const { resolveRequest } = config.resolver;
 config.resolver.resolveRequest = (context, name, platform) => {
   const own = mine.get(OWN[name] ?? (name.endsWith('-module') ? name : ''));
   if (own) return file(own);
-  if (name.startsWith('glyph/')) return file(path.join(__dirname, '../../node_modules/lucide-react-native/dist/esm/icons', `${name.slice(6)}.mjs`));
   if (REAL[name]) return file(path.join(__dirname, REAL[name]));
   if (name === 'expo-image') return context.resolveRequest(context, name, platform);
   if (/\/link\/link$/.test(name)) return file(mine.get('link'));
