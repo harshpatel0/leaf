@@ -134,7 +134,7 @@ body:has(.whole) footer { display: none; }
 .lime pre { font-size: clamp(15px, 1.5vw, 20px); min-height: 7.2em; margin: 0; }
 .last { min-height: 70vh; display: grid; place-content: center; justify-items: center; text-align: center; gap: 20px; padding: 0 24px; }
 .last .button { padding: 16px 36px; font-size: 21px; }
-pre { font: 15px/1.6 ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace; overflow-x: auto; }
+pre { font: 15px/1.6 ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace; overflow-x: auto; margin: 0; }
 
 /* CardKit. */
 .kit { width: min(1160px, 100% - 40px); margin: 0 auto; padding-top: 12vh; }
@@ -248,7 +248,7 @@ hr { width: 100%; border: 0; border-top: 1px solid rgb(255 255 255 / 0.18); marg
 .kit .words { padding-top: 0; margin: 0; width: min(780px, 100%); }
 .words > * + *, .words [data-for] > * + * { margin-top: 18px; }
 .words h2:not(:first-child) { padding-top: 34px; }
-.words pre, .line pre { background: var(--card); border-radius: 18px; padding: 18px 20px; margin: 0; }
+.words pre, .line pre { background: var(--card); border-radius: 18px; padding: 18px 20px; }
 .wide { overflow-x: auto; }
 .dock .wide { overflow: visible; }
 table { border-collapse: collapse; min-width: 560px; font-size: 17px; line-height: 1.4; }
