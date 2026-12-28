@@ -1,4 +1,4 @@
-//! Newer LeafDesks and Leaf Installers, from Leaf's releases on GitHub. Each comes signed, and only one signed with the key in its
+//! Newer LeafDesks, Leaf Installers and Leaf Runtimes, from Leaf's releases on GitHub. Each comes signed, and only one signed with the key in its
 //! tauri.conf.json is installed. docs/RELEASING.md says how they're made.
 
 use std::{

@@ -1,6 +1,6 @@
 # Makes a release of one app, put on a draft for a person to publish. docs/RELEASING.md says how to use it.
 #
-# It starts from a tag: v2.0.1 is Leaf, with Leaf Installer, and leafdesk-v0.3.1 is LeafDesk. Started by hand instead, it's a rehearsal: everything is built with keys nobody has to keep
+# It starts from a tag: v2.0.1 is Leaf, with Leaf Installer and Leaf Runtime, and leafdesk-v0.3.1 is LeafDesk. Started by hand instead, it's a rehearsal: everything is built with keys nobody has to keep
 # secret, nothing is published, and the files are on the run's page for a few days.
 name: Release
 
@@ -53,11 +53,11 @@ jobs:
             bun tools/release/run.ts check
             app=$ASKED
           fi
-          # Leaf Installer comes with Leaf.
+          # Leaf Installer and Leaf Runtime come with Leaf.
           case $app in
-            leaf) desktop='["Leaf Installer"]' ;;
+            leaf) desktop='["Leaf Installer","Leaf Runtime"]' ;;
             desk) desktop='["LeafDesk"]' ;;
-            both) desktop='["LeafDesk","Leaf Installer"]' ;;
+            both) desktop='["LeafDesk","Leaf Installer","Leaf Runtime"]' ;;
             *) echo "::error::Which app?"; exit 1 ;;
           esac
           echo "app=$app" >> "$GITHUB_OUTPUT"
@@ -165,11 +165,13 @@ jobs:
       fail-fast: ${{ github.event_name == 'push' }}
       matrix:
         app: ${{ fromJSON(needs.check.outputs.desktop) }}
-        system: [Windows, Linux]
+        system: [Windows, Linux, Mac]
         include:
           - { system: Windows, os: windows-2025, bundles: nsis }
           # The oldest Ubuntu there is: what's built on it runs on that and anything newer.
           - { system: Linux, os: ubuntu-22.04, bundles: 'appimage,deb,rpm' }
+          # One for both of a Mac's processors.
+          - { system: Mac, os: macos-15, bundles: 'app,dmg', target: '--target universal-apple-darwin' }
     defaults:
       run:
         shell: bash
@@ -181,6 +183,8 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf file xdg-utils libfuse2 rpm
       - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
@@ -191,11 +195,11 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Build, for a rehearsal
         if: env.REAL != 'true'
-        working-directory: ${{ matrix.app == 'LeafDesk' && 'desktop' || 'desktop/installer' }}
-        run: bunx tauri build --bundles ${{ matrix.bundles }}
+        working-directory: ${{ matrix.app == 'LeafDesk' && 'desktop' || matrix.app == 'Leaf Installer' && 'desktop/installer' || 'desktop/runtime' }}
+        run: bunx tauri build --bundles ${{ matrix.bundles }} ${{ matrix.target }}
       - name: Build, with signed updates
         if: env.REAL == 'true'
-        working-directory: ${{ matrix.app == 'LeafDesk' && 'desktop' || 'desktop/installer' }}
+        working-directory: ${{ matrix.app == 'LeafDesk' && 'desktop' || matrix.app == 'Leaf Installer' && 'desktop/installer' || 'desktop/runtime' }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.LEAFDESK_UPDATER_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
@@ -203,11 +207,11 @@ jobs:
         run: |
           [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::LEAFDESK_UPDATER_KEY isn't in the release environment"; exit 1; }
           [ -n "$TAURI_SIGNING_RPM_KEY" ] || { echo "::error::LEAF_PACKAGES_KEY isn't in the release environment"; exit 1; }
-          bunx tauri build --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.conf.json
+          bunx tauri build --bundles ${{ matrix.bundles }} ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
       - run: tools/release/collect.sh "${{ matrix.app }}" out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.app == 'LeafDesk' && 'leafdesk' || 'leaf-installer' }}-${{ matrix.system }}
+          name: ${{ matrix.app == 'LeafDesk' && 'leafdesk' || matrix.app == 'Leaf Installer' && 'leaf-installer' || 'leaf-runtime' }}-${{ matrix.system }}
           path: out/
           retention-days: 5
           if-no-files-found: error

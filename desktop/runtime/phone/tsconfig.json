@@ -1,0 +1,10 @@
+{
+  "extends": "../../../site/leaf/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../../../src/*"],
+      "*-module": ["../../../modules/*-module"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../bridge.ts", "../../shims/*.d.ts", "../../ui/**/*.d.ts"]
+}

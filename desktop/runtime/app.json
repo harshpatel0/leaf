@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "Leaf Runtime",
+    "slug": "leaf-runtime",
+    "platforms": ["web"],
+    "userInterfaceStyle": "automatic",
+    "web": { "bundler": "metro", "output": "single" }
+  }
+}

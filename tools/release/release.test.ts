@@ -8,7 +8,7 @@ import { REPO } from '../../src/consts/links';
 import { isNewer, readRelease } from '../../src/updates/release';
 
 import { newest } from './published';
-import { ABOUT_DESK, ABOUT_INSTALLER, ABOUT_LEAF, checkTag, FILES, isSigned, type Manifest, manifests, notes, ROOT, tagIn, tagOf, updaterKey, versions } from './release';
+import { ABOUT_DESK, ABOUT_INSTALLER, ABOUT_LEAF, ABOUT_RUNTIME, checkTag, FILES, isSigned, type Manifest, manifests, notes, ROOT, tagIn, tagOf, updaterKey, versions } from './release';
 
 const { versionCode } = require('../../plugins/withVersionCode');
 
@@ -33,7 +33,8 @@ function signer() {
 const folders: string[] = [];
 afterAll(() => folders.forEach((folder) => rmSync(folder, { recursive: true })));
 
-const SIGNED = [FILES.leaf, FILES.deskWindows, FILES.deskAppImage, FILES.deskDeb, FILES.deskRpm, FILES.installerWindows, FILES.installerAppImage, FILES.installerDeb, FILES.installerRpm];
+// A Mac's .dmg is only downloaded: it updates from its .app.tar.gz.
+const SIGNED: string[] = Object.values(FILES).filter((name) => name !== FILES.licences && name !== FILES.leaf && !name.endsWith('.dmg')).concat(FILES.leaf);
 
 /** The files of a finished release. */
 function finished(key: ReturnType<typeof signer>) {
@@ -119,20 +120,21 @@ describe('a finished release', () => {
   test('tells each app where to get its own', () => {
     const folder = finished(key);
     const [leaf, desk] = [manifests('leaf', folder, 'v2.0.1', now, key.pubkey), manifests('desk', folder, 'leafdesk-v0.3.1', now, key.pubkey)];
-    expect(Object.keys(leaf)).toEqual(['leaf.json', ABOUT_INSTALLER]);
+    expect(Object.keys(leaf)).toEqual(['leaf.json', ABOUT_INSTALLER, ABOUT_RUNTIME]);
     expect(Object.keys(desk)).toEqual([ABOUT_DESK]);
     expect(readRelease(leaf['leaf.json'])).toEqual({ version: '2.0.1', minAndroid: 24, size: `this is ${FILES.leaf}`.length, url: `${REPO}/releases/download/v2.0.1/Leaf.apk` });
-    for (const [about, is, tag, name] of [[desk[ABOUT_DESK], '0.3.1', 'leafdesk-v0.3.1', 'LeafDesk'], [leaf[ABOUT_INSTALLER], '2.0.1', 'v2.0.1', 'Leaf-Installer']] as const) {
+    for (const [about, is, tag, name] of [[desk[ABOUT_DESK], '0.3.1', 'leafdesk-v0.3.1', 'LeafDesk'], [leaf[ABOUT_INSTALLER], '2.0.1', 'v2.0.1', 'Leaf-Installer'], [leaf[ABOUT_RUNTIME], '2.0.1', 'v2.0.1', 'Leaf-Runtime']] as const) {
       const { version, platforms } = about as Manifest;
       expect(version).toBe(is);
       expect(tagIn(about as Manifest)).toBe(tag);
-      expect(Object.keys(platforms).sort()).toEqual(['linux-x86_64-appimage', 'linux-x86_64-deb', 'linux-x86_64-rpm', 'windows-x86_64-nsis']);
+      expect(Object.keys(platforms).sort()).toEqual(['darwin-aarch64-app', 'darwin-x86_64-app', 'linux-x86_64-appimage', 'linux-x86_64-deb', 'linux-x86_64-rpm', 'windows-x86_64-nsis']);
       // Each kind gets its own.
       const base = `${REPO}/releases/download/${tag}/${name}`;
       expect(platforms['windows-x86_64-nsis'].url).toBe(`${base}-Windows.exe`);
       expect(platforms['linux-x86_64-appimage'].url).toBe(`${base}-Linux.AppImage`);
       expect(platforms['linux-x86_64-deb'].url).toBe(`${base}-Linux.deb`);
       expect(platforms['linux-x86_64-rpm'].url).toBe(`${base}-Linux.rpm`);
+      for (const processor of ['aarch64', 'x86_64']) expect(platforms[`darwin-${processor}-app`].url).toBe(`${base}-Mac.app.tar.gz`);
       for (const { signature } of Object.values(platforms)) expect(signature).not.toBe('');
     }
   });

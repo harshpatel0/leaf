@@ -67,4 +67,6 @@ Python tooling (`tools/assistant-model/`) runs in a gitignored `.venv`, not the 
 
 **Leaf Installer (`desktop/installer/`).** A separate app that downloads the newest Leaf and installs it over adb. `docs/LEAF_INSTALLER.md`. The one for Android (`tools/android-installer/`) has Leaf's package name and key, and Leaf installs over it: one Java file, built without Gradle.
 
+**Leaf Runtime (`desktop/runtime/`).** Where card makers try their cards: a Tauri window around the website's Leaf (`site/leaf/`) with their server, card pack or XML on it. A pack's code runs in QuickJS in Rust, never in the window. `docs/LEAF_RUNTIME.md`.
+
 **Other conventions.** Path alias `@/` maps to `src/`. External services stay polite: no redundant requests (public transport is TransTrack's to ask about, never Leaf's). UI copy is plain, friendly, Australian spelling.

@@ -7,47 +7,18 @@ import '../../desktop/ui/styles';
 import './phone/browser';
 
 import { registerRootComponent } from 'expo';
-import { Image } from 'expo-image';
-import { useEffect, useRef } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { KeyboardProvider } from 'react-native-keyboard-controller';
-import { SafeAreaInsetsContext, SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { AssistantSheet } from '@/assistant/AssistantSheet';
-import { AppActionsSheet } from '@/components/AppActionsSheet';
-import { BottomBar } from '@/components/BottomBar';
-import { MessagesPane } from '@/components/MessagesPane';
-import { Pager } from '@/components/Pager';
-import { DrawerPage } from '@/components/pages/DrawerPage';
-import { RootPage } from '@/components/pages/RootPage';
-import { TilesPage } from '@/components/pages/TilesPage';
-import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
-import { isLightTheme, THEME_SHOWS_WALLPAPER } from '@/consts/colors';
-import { PageId } from '@/consts/pages';
-import { BlurTargetContext } from '@/context/BlurTargetContext';
-import { useAppSheetStore } from '@/data/appSheetStore';
+import { isLightTheme } from '@/consts/colors';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
-import { startLiveSync } from '@/data/liveStore';
-import { startUsageSync } from '@/data/usageStore';
 import { useUiStore } from '@/data/uiStore';
-import { startDragResetSync } from '@/drag/dragActions';
-import { DragLayer } from '@/drag/DragLayer';
-import { useColors } from '@/hooks/useColors';
-import { startNotificationBadgeSync } from '@/hooks/usePackagesWithNotifications';
-import { CardsSheet } from '@/root/CardsSheet';
-import { RestoreArchiveSheet } from '@/root/RestoreArchiveSheet';
-import { PortalHost } from '@/ui/Portal';
 
 import { Bento } from './Bento';
+import { Leaf } from './Leaf';
 import { drawFor } from './made/apps';
 import { switchOn } from './made/cards';
 import { setFor } from './made/film';
 import { layOut } from './made/rest';
-import { startFeed } from './phone/feed';
-import { BOTTOM, Screens, TOP } from './phone/Screens';
-import { TourSearch } from './phone/Search';
-import { tour } from './phone/tour';
+import { BOTTOM, TOP } from './phone/Screens';
 
 // The website's own copies.
 const wall = new URL('../media/wall.jpg', location.href).href;
@@ -72,55 +43,6 @@ void useInstalledAppsStore.getState().refresh();
 // The apps' icons are white lines, or dark ones on a light theme.
 useUiStore.subscribe(({ theme, accentTone }) => void (drawFor(isLightTheme(theme, accentTone)) && useInstalledAppsStore.getState().refresh()));
 
-function Leaf() {
-  const colors = useColors();
-  const pictured = THEME_SHOWS_WALLPAPER[useUiStore((state) => state.theme)];
-  const behind = useRef<View>(null);
-  const app = useAppSheetStore((state) => state.app);
-  const closeApp = useAppSheetStore((state) => state.close);
-  const size = useWindowDimensions();
-  useEffect(() => {
-    startNotificationBadgeSync();
-    startLiveSync();
-    startDragResetSync();
-    const stop = startUsageSync();
-    void startFeed();
-    Object.assign(window, { leaf: tour });
-    if (window.parent !== window) window.parent.postMessage('leaf', location.origin);
-    return stop;
-  }, []);
-  return (
-    <GestureHandlerRootView style={{ width: size.width, height: size.height, overflow: 'hidden' }}>
-      <KeyboardProvider>
-        <SafeAreaProvider>
-          <SafeAreaInsetsContext.Provider value={INSETS}>
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: pictured ? colors.backgroundSolid : colors.background }]}>
-              {pictured ? (
-                <View ref={behind} style={StyleSheet.absoluteFill}>
-                  <Image source={{ uri: wall }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                  <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
-                </View>
-              ) : null}
-              <BlurTargetContext.Provider value={pictured ? behind : null}>
-                <Pager pages={{ [PageId.Root]: <RootPage />, [PageId.Tiles]: <TilesPage />, [PageId.Drawer]: <DrawerPage /> }} />
-                <StickyPinnedStrip />
-                <BottomBar />
-                <TourSearch />
-                <AppActionsSheet app={app} onClose={closeApp} />
-                <CardsSheet />
-                <RestoreArchiveSheet />
-                <MessagesPane />
-                <AssistantSheet />
-                <PortalHost />
-                <DragLayer />
-                <Screens frame={!whole} />
-              </BlurTargetContext.Provider>
-            </View>
-          </SafeAreaInsetsContext.Provider>
-        </SafeAreaProvider>
-      </KeyboardProvider>
-    </GestureHandlerRootView>
-  );
-}
+const Site = () => <Leaf wall={wall} insets={INSETS} frame={!whole} />;
 
-registerRootComponent(cards ? Bento : Leaf);
+registerRootComponent(cards ? Bento : Site);

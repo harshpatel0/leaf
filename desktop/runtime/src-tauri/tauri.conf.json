@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Leaf Runtime",
+  "version": "../../../package.json",
+  "identifier": "com.harshpatel.leafruntime",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeDevCommand": "bun run build:ui",
+    "beforeBuildCommand": "bun run build:ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Leaf Runtime for CardKit Developers",
+        "width": 1240,
+        "height": 860,
+        "minWidth": 940,
+        "minHeight": 600,
+        "center": true,
+        "decorations": false,
+        "shadow": true,
+        "backgroundColor": "#0A0A0A"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Harsh Patel",
+    "homepage": "https://harshpatel0.github.io/leaf",
+    "license": "GPL-3.0-only",
+    "category": "DeveloperTool",
+    "shortDescription": "Try your Leaf cards on your computer",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVEQjU2MkVERjA4RDIwNTMKUldSVElJM3c3V0sxWFlRWTREMklVSG4yOWI0aGdCMU9hdklWeTdOaUF0NUg2VTRqa2krU2tRWkIK",
+      "endpoints": ["https://github.com/harshpatel0/leaf/releases/latest/download/leaf-runtime.json"],
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

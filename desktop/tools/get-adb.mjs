@@ -27,35 +27,45 @@ const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest(
 const system = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform];
 const platform = { darwin: 'macos' }[process.env.TAURI_ENV_PLATFORM] ?? process.env.TAURI_ENV_PLATFORM ?? system;
 const arch = process.env.TAURI_ENV_ARCH ?? { x64: 'x86_64', arm64: 'aarch64' }[process.arch];
-const what = FROM[`${platform}-${arch}`];
-if (!what) {
+// A Mac's app for both processors takes an adb with both in it, made from the two.
+const wanted = platform === 'macos' && arch === 'universal' ? ['aarch64', 'x86_64'] : [arch];
+if (!FROM[`${platform}-${wanted[0]}`]) {
   console.warn(`scrcpy has no adb for ${platform} on ${arch}, so this LeafDesk won't show the phone's screen.`);
   process.exit();
 }
 
-const folder = path.join(here, '.kept', `${VERSION}-${what.name}`);
-const archive = `${folder}.${what.kind}`;
-if (!existsSync(archive) || sha256(archive) !== what.sha256) {
-  const address = `https://github.com/Genymobile/scrcpy/releases/download/v${VERSION}/scrcpy-${what.name}-v${VERSION}.${what.kind}`;
-  console.log(`Getting ${address}`);
-  const answer = await fetch(address);
-  if (!answer.ok) throw new Error(`${address}: ${answer.status}`);
-  const bytes = Buffer.from(await answer.arrayBuffer());
-  if (createHash('sha256').update(bytes).digest('hex') !== what.sha256) throw new Error(`${address} isn't what it should be`);
-  mkdirSync(path.dirname(archive), { recursive: true });
-  writeFileSync(archive, bytes);
+/** One of scrcpy's downloads, checked, and unpacked in a folder that's thrown away after. */
+async function unpack(what) {
+  const folder = path.join(here, '.kept', `${VERSION}-${what.name}`);
+  const archive = `${folder}.${what.kind}`;
+  if (!existsSync(archive) || sha256(archive) !== what.sha256) {
+    const address = `https://github.com/Genymobile/scrcpy/releases/download/v${VERSION}/scrcpy-${what.name}-v${VERSION}.${what.kind}`;
+    console.log(`Getting ${address}`);
+    const answer = await fetch(address);
+    if (!answer.ok) throw new Error(`${address}: ${answer.status}`);
+    const bytes = Buffer.from(await answer.arrayBuffer());
+    if (createHash('sha256').update(bytes).digest('hex') !== what.sha256) throw new Error(`${address} isn't what it should be`);
+    mkdirSync(path.dirname(archive), { recursive: true });
+    writeFileSync(archive, bytes);
+  }
+
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  // Windows' own tar reads zips too. Git's, which a shell may find first, doesn't, and takes D: for another computer.
+  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+  if (what.kind === 'zip' && process.platform !== 'win32') execFileSync('unzip', ['-q', archive, '-d', folder]);
+  else execFileSync(tar, ['-xf', archive, '-C', folder]);
+  const inside = path.join(folder, `scrcpy-${what.name}-v${VERSION}`);
+
+  if (sha256(path.join(inside, 'scrcpy-server')) !== SERVER) throw new Error('scrcpy’s server isn’t what it should be');
+  return { folder, inside, files: what.files };
 }
 
-rmSync(folder, { recursive: true, force: true });
-mkdirSync(folder, { recursive: true });
-// Windows' own tar reads zips too. Git's, which a shell may find first, doesn't, and takes D: for another computer.
-const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
-if (what.kind === 'zip' && process.platform !== 'win32') execFileSync('unzip', ['-q', archive, '-d', folder]);
-else execFileSync(tar, ['-xf', archive, '-C', folder]);
-const inside = path.join(folder, `scrcpy-${what.name}-v${VERSION}`);
-
-if (sha256(path.join(inside, 'scrcpy-server')) !== SERVER) throw new Error('scrcpy’s server isn’t what it should be');
+const got = [];
+for (const one of wanted) got.push(await unpack(FROM[`${platform}-${one}`]));
+const [{ inside, files }] = got;
 for (const old of readdirSync(to)) if (old !== 'NOTICE.txt') rmSync(path.join(to, old));
-for (const file of [...what.files, 'scrcpy-server']) copyFileSync(path.join(inside, file), path.join(to, file));
-if (what.files.includes('adb')) chmodSync(path.join(to, 'adb'), 0o755);
-rmSync(folder, { recursive: true });
+for (const file of [...files, 'scrcpy-server']) copyFileSync(path.join(inside, file), path.join(to, file));
+if (got.length > 1) execFileSync('lipo', ['-create', ...got.map((one) => path.join(one.inside, 'adb')), '-output', path.join(to, 'adb')]);
+if (files.includes('adb')) chmodSync(path.join(to, 'adb'), 0o755);
+for (const { folder } of got) rmSync(folder, { recursive: true });

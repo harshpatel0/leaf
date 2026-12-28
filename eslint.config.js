@@ -5,7 +5,7 @@ const expoConfig = require("eslint-config-expo/flat");
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ["dist/*"],
+    ignores: ["dist/*", "**/dist/**"],
   },
   {
     // react-hooks/immutability can't see that reanimated compiles .onStart/.onUpdate/etc

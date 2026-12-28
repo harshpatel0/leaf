@@ -28,17 +28,17 @@ const GO: Record<string, Partial<Record<Device, string>>> = {
   // Linux has a few kinds, and a browser can't tell which you'd want.
   leafdesk: { windows: 'LeafDesk-Windows.exe' },
   installer: { android: 'Leaf-Installer-Android.apk', windows: 'Leaf-Installer-Windows.exe' },
+  runtime: { windows: 'Leaf-Runtime-Windows.exe', mac: 'Leaf-Runtime-Mac.dmg' },
 };
 const going = document.querySelector<HTMLElement>('[data-go]');
 if (going) {
   const file = GO[going.dataset.go!]?.[here];
-  const part = { leaf: '#leaf', installer: '#installer', leafdesk: here === 'linux' ? '#linux' : '' }[going.dataset.go!] ?? '';
+  const part = { leaf: '#leaf', installer: '#installer', leafdesk: here === 'linux' ? '#linux' : '', runtime: '#runtime' }[going.dataset.go!] ?? '';
   location.replace(file ? (file.startsWith('LeafDesk') ? `${DESK}/${file}` : LATEST + file) : `${base}download/${part}`);
 }
 
 const CANNOT: Partial<Record<Device, string>> = {
   ios: 'Leaf is only for Android.',
-  mac: 'There’s no LeafDesk or Leaf Installer for Mac yet.',
   arm: 'There’s no LeafDesk or Leaf Installer for ARM computers on Linux yet.',
 };
 const list = document.querySelector('.downloads');
@@ -49,8 +49,10 @@ if (list) {
   if (mine) leaf.after(mine);
   for (const link of list.querySelectorAll(`[data-for="${here}"]`)) link.classList.add('main');
   const cannot = document.getElementById('cannot')!;
-  cannot.textContent = CANNOT[here] ?? '';
-  cannot.hidden = !CANNOT[here];
+  // Until there's a release with them.
+  const why = here === 'mac' && !document.querySelector('[data-for="mac"]') ? 'There’s no LeafDesk or Leaf Installer for Mac yet.' : CANNOT[here];
+  cannot.textContent = why ?? '';
+  cannot.hidden = !why;
 }
 
 for (const code of document.querySelectorAll<HTMLElement>('[data-copy]')) {
