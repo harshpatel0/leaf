@@ -1,7 +1,7 @@
 #!/bin/bash
 # Moves what `tauri build` made into one folder, under the names a release has.
 #   tools/release/collect.sh <LeafDesk | "Leaf Installer"> <folder>
-# Do it for one app before building the other: Tauri clears the AppImage folder each time.
+# If you build both in one place, do it after each: Tauri clears the AppImage folder every time.
 set -euo pipefail
 app=$1; mkdir -p "$2"; out=$(realpath "$2"); name=${app// /-}
 cd "$(dirname "$0")/../../desktop/target/release/bundle"

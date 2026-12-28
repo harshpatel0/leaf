@@ -29,7 +29,7 @@ Run typecheck and lint before declaring work done, and the tests too after chang
 
 **Builds:** `README.md` says how. Only build when asked.
 
-**Releases:** add an entry to `CHANGELOG` in `src/consts/changelog.ts` (newest first; kinds new/improved/fixed/removed; one entry reads as one release, compared with the last one people had, so rewrite the lines of a version that isn't out yet and leave out bugs only it had) before bumping `version` in both `app.json` and `package.json`. LeafDesk has its own version and list (`desktop/ui/changelog.ts`). A `v*` tag builds a draft on GitHub: `docs/RELEASING.md`.
+**Releases:** add an entry to `CHANGELOG` in `src/consts/changelog.ts` (newest first; kinds new/improved/fixed/removed; one entry reads as one release, compared with the last one people had, so rewrite the lines of a version that isn't out yet and leave out bugs only it had) before bumping `version` in both `app.json` and `package.json`. LeafDesk has its own version and list (`desktop/ui/changelog.ts`). They're released separately: a `v*` tag builds a draft of Leaf on GitHub, and `leafdesk-v*` one of LeafDesk. `docs/RELEASING.md`.
 
 Python tooling (`tools/assistant-model/`) runs in a gitignored `.venv`, not the global Python.
 
@@ -53,7 +53,7 @@ Python tooling (`tools/assistant-model/`) runs in a gitignored `.venv`, not the 
 
 **App cards.** The same cards from other apps on the phone (`src/external/apps.ts`, `modules/appcards-module`), each app off until it's trusted. An app is a `CardServer` with `app` set and an `app://` address, so everything after `ask.ts` treats both alike. `tools/app-cards/` is an example app. `docs/MAKING_CARDS.md` is the guide for people making cards: keep it right when the format changes, along with the kits in `tools/card-kits/` (`python/` is the `leafcards` package) and `src/external/iconList.ts`. `tools/card-kits/README.md` covers the kits, the example servers and trying them on a phone. `bun tools/check-cards.ts <address or file>` says what Leaf would ignore in a card.
 
-**Updates (`src/updates/` with `SelfUpdate.kt`, and `desktop/updates` for LeafDesk and Leaf Installer).** Each reads a small file on the latest GitHub release. Leaf only brings one up in At a Glance, never by opening anything. File names there never change, as the apps and the website link to them (`src/consts/links.ts`, `tools/release/release.ts`).
+**Updates (`src/updates/` with `SelfUpdate.kt`, and `desktop/updates` for LeafDesk and Leaf Installer).** Each reads a small file on the latest GitHub release, which is always a Leaf. Leaf only brings one up in At a Glance, never by opening anything. File names there never change, as the apps and the website link to them (`src/consts/links.ts`, `tools/release/release.ts`).
 
 **Website (`site/`).** Plain pages on GitHub Pages, made by `site/build.ts`. The Linux repos are there too. `site/README.md`.
 

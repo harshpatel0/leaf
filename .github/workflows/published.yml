@@ -1,0 +1,88 @@
+# Once a release is out: the latest is always a Leaf, and leads to the newest LeafDesk. Then the website, and the Linux repos.
+# docs/RELEASING.md says why. Running it again by hand, from a release's tag, does no harm.
+name: Published
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: published
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  latest:
+    name: The latest, and the newest LeafDesk
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+      - run: bun tools/release/run.ts published
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The buttons on it, without waiting for anyone.
+  website:
+    name: Website
+    needs: latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/site.yml
+
+  # Both apps are in the same repos, so they're made from whatever is out now. It needs the packages key, and so someone's yes.
+  repos:
+    name: Linux repos
+    needs: latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+      - run: sudo apt-get update && sudo apt-get install -y rpm createrepo-c apt-utils dpkg-dev
+      - run: bun tools/release/run.ts packages packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - env:
+          LEAF_PACKAGES_KEY: ${{ secrets.LEAF_PACKAGES_KEY }}
+        run: |
+          [ -n "$LEAF_PACKAGES_KEY" ] || { echo "::error::LEAF_PACKAGES_KEY isn't in the release environment"; exit 1; }
+          tools/release/repos.sh packages repos
+          tar -cf Linux-Repos.tar -C repos apt rpm
+      - run: gh release upload "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" Linux-Repos.tar --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  website-again:
+    name: Website, with the Linux repos
+    needs: [website, repos]
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/site.yml

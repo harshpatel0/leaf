@@ -30,7 +30,7 @@ It has to work without its scripts, with reduced motion, and on a phone. Keep th
 
 ## Addresses to link to
 
-They always lead to the latest release, for the device that opens them.
+They always lead to the newest release, for the device that opens them.
 
 | | Leads to |
 |---|---|
@@ -41,4 +41,4 @@ They always lead to the latest release, for the device that opens them.
 
 A browser can't tell which kind of Linux you have, so that's left to you. Macs, iPhones and ARM computers are told there's nothing for them yet.
 
-GitHub Pages can't send a real redirect, so these pages do it in the browser. Something that isn't a browser should use GitHub's own address, such as `https://github.com/harshpatel0/leaf/releases/latest/download/Leaf.apk`.
+GitHub Pages can't send a real redirect, so these pages do it in the browser. Something that isn't a browser should use GitHub's own address, such as `https://github.com/harshpatel0/leaf/releases/latest/download/Leaf.apk`. That only works for Leaf and Leaf Installer, as LeafDesk has releases of its own: `site.yml` tells `build.ts` which is newest, in `LEAFDESK_TAG`.

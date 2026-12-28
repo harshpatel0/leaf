@@ -1,13 +1,19 @@
-# Makes a release: Leaf, LeafDesk and Leaf Installer, put on a draft for a person to publish. docs/RELEASING.md says how to use it.
+# Makes a release of one app, put on a draft for a person to publish. docs/RELEASING.md says how to use it.
 #
-# It starts from a tag such as v2.0.1. Started by hand instead, it's a rehearsal: everything is built with keys nobody has to keep
+# It starts from a tag: v2.0.1 is Leaf, with Leaf Installer, and leafdesk-v0.3.1 is LeafDesk. Started by hand instead, it's a rehearsal: everything is built with keys nobody has to keep
 # secret, nothing is published, and the files are on the run's page for a few days.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'leafdesk-v*']
   workflow_dispatch:
+    inputs:
+      app:
+        description: What to rehearse
+        type: choice
+        options: [both, leaf, desk]
+        default: both
 
 permissions:
   contents: read
@@ -25,6 +31,9 @@ jobs:
     name: Versions agree
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      app: ${{ steps.which.outputs.app }}
+      desktop: ${{ steps.which.outputs.desktop }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,19 +42,34 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
-      - if: env.REAL == 'true'
+      - id: which
+        env:
+          ASKED: ${{ inputs.app }}
         run: |
-          bun tools/release/run.ts check "$GITHUB_REF_NAME"
-          git merge-base --is-ancestor HEAD origin/master || { echo "::error::This tag isn't on master"; exit 1; }
-      - if: env.REAL != 'true'
-        run: bun tools/release/run.ts check
+          if [ "$REAL" = true ]; then
+            app=$(bun tools/release/run.ts check "$GITHUB_REF_NAME")
+            git merge-base --is-ancestor HEAD origin/master || { echo "::error::This tag isn't on master"; exit 1; }
+          else
+            bun tools/release/run.ts check
+            app=$ASKED
+          fi
+          # Leaf Installer comes with Leaf.
+          case $app in
+            leaf) desktop='["Leaf Installer"]' ;;
+            desk) desktop='["LeafDesk"]' ;;
+            both) desktop='["LeafDesk","Leaf Installer"]' ;;
+            *) echo "::error::Which app?"; exit 1 ;;
+          esac
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
 
   checks:
     uses: ./.github/workflows/checks.yml
 
   leaf:
     name: Leaf
-    needs: [check, checks]
+    needs: check
+    if: needs.check.outputs.app != 'desk'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # Its secrets need someone's yes. A rehearsal has none.
@@ -113,6 +137,15 @@ jobs:
           about=$("$tools/aapt2" dump badging out/Leaf-Installer-Android.apk)
           grep -q "^package: name='com.harshpatel.leaf' versionCode='1' " <<< "$about"
           [ "$(grep -c '^uses-permission' <<< "$about")" = 2 ]
+      # Leaf Installer checks it. Android only checks updates, not the first Leaf on a phone.
+      - name: Sign Leaf for Leaf Installer
+        if: env.REAL == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.LEAFDESK_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::LEAFDESK_UPDATER_KEY isn't in the release environment"; exit 1; }
+          node_modules/.bin/tauri signer sign out/Leaf.apk > /dev/null
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: leaf
@@ -120,9 +153,10 @@ jobs:
           retention-days: 5
           if-no-files-found: error
 
+  # Beside Leaf, not after it, so they all wait for the same yes.
   desktop:
-    name: LeafDesk and Leaf Installer (${{ matrix.name }})
-    needs: leaf
+    name: ${{ matrix.app }} (${{ matrix.system }})
+    needs: check
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     environment: ${{ github.event_name == 'push' && 'release' || '' }}
@@ -130,10 +164,12 @@ jobs:
       # A rehearsal says all that's wrong at once.
       fail-fast: ${{ github.event_name == 'push' }}
       matrix:
+        app: ${{ fromJSON(needs.check.outputs.desktop) }}
+        system: [Windows, Linux]
         include:
-          - { name: Windows, os: windows-2025, desk: nsis }
+          - { system: Windows, os: windows-2025, bundles: nsis }
           # The oldest Ubuntu there is: what's built on it runs on that and anything newer.
-          - { name: Linux, os: ubuntu-22.04, desk: 'appimage,deb,rpm' }
+          - { system: Linux, os: ubuntu-22.04, bundles: 'appimage,deb,rpm' }
     defaults:
       run:
         shell: bash
@@ -143,7 +179,7 @@ jobs:
           persist-credentials: false
       - name: What Tauri needs on Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf file xdg-utils libfuse2 rpm createrepo-c apt-utils dpkg-dev
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf file xdg-utils libfuse2 rpm
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -153,13 +189,13 @@ jobs:
         with:
           node-version: 22
       - run: bun install --frozen-lockfile
-      - name: LeafDesk, for a rehearsal
+      - name: Build, for a rehearsal
         if: env.REAL != 'true'
-        working-directory: desktop
-        run: bunx tauri build --bundles ${{ matrix.desk }}
-      - name: LeafDesk, with signed updates
+        working-directory: ${{ matrix.app == 'LeafDesk' && 'desktop' || 'desktop/installer' }}
+        run: bunx tauri build --bundles ${{ matrix.bundles }}
+      - name: Build, with signed updates
         if: env.REAL == 'true'
-        working-directory: desktop
+        working-directory: ${{ matrix.app == 'LeafDesk' && 'desktop' || 'desktop/installer' }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.LEAFDESK_UPDATER_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
@@ -167,53 +203,20 @@ jobs:
         run: |
           [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "::error::LEAFDESK_UPDATER_KEY isn't in the release environment"; exit 1; }
           [ -n "$TAURI_SIGNING_RPM_KEY" ] || { echo "::error::LEAF_PACKAGES_KEY isn't in the release environment"; exit 1; }
-          bunx tauri build --bundles ${{ matrix.desk }} --config src-tauri/tauri.release.conf.json
-      - run: tools/release/collect.sh LeafDesk out
-      - name: Leaf Installer, for a rehearsal
-        if: env.REAL != 'true'
-        working-directory: desktop/installer
-        run: bunx tauri build --bundles ${{ matrix.desk }}
-      - name: Leaf Installer, with signed updates
-        if: env.REAL == 'true'
-        working-directory: desktop/installer
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.LEAFDESK_UPDATER_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-          TAURI_SIGNING_RPM_KEY: ${{ secrets.LEAF_PACKAGES_KEY }}
-        run: bunx tauri build --bundles ${{ matrix.desk }} --config src-tauri/tauri.release.conf.json
-      - run: tools/release/collect.sh "Leaf Installer" out
-      - name: The apt and dnf repos
-        if: env.REAL == 'true' && runner.os == 'Linux'
-        env:
-          LEAF_PACKAGES_KEY: ${{ secrets.LEAF_PACKAGES_KEY }}
-        run: |
-          tools/release/repos.sh out repos
-          tar -cf out/Linux-Repos.tar -C repos apt rpm
-      # Leaf Installer checks it. Android only checks updates, not the first Leaf on a phone.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: env.REAL == 'true' && runner.os == 'Linux'
-        with:
-          name: leaf
-          path: leaf-apk
-      - name: Sign Leaf for Leaf Installer
-        if: env.REAL == 'true' && runner.os == 'Linux'
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.LEAFDESK_UPDATER_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        run: |
-          (cd desktop && bunx tauri signer sign "$GITHUB_WORKSPACE/leaf-apk/Leaf.apk" > /dev/null)
-          mv leaf-apk/Leaf.apk.sig out/
+          bunx tauri build --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.conf.json
+      - run: tools/release/collect.sh "${{ matrix.app }}" out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-${{ matrix.name }}
+          name: ${{ matrix.app == 'LeafDesk' && 'leafdesk' || 'leaf-installer' }}-${{ matrix.system }}
           path: out/
           retention-days: 5
           if-no-files-found: error
 
   draft:
     name: Draft release
-    needs: [leaf, desktop]
-    if: github.event_name == 'push'
+    needs: [check, checks, leaf, desktop]
+    # A LeafDesk release skips Leaf, which would skip this too.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.checks.result == 'success' && needs.desktop.result == 'success' && github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -233,8 +236,15 @@ jobs:
           merge-multiple: true
       - run: bun tools/release/licences.ts release/LICENCES.txt
       - run: bun tools/release/run.ts finish release "$GITHUB_REF_NAME"
-      - run: bun tools/release/run.ts notes > notes.md
+      - run: bun tools/release/run.ts notes "$GITHUB_REF_NAME" > notes.md
+      # So neither is missing in the minute after it's out. published.yml brings them up to date.
+      - name: The newest LeafDesk and Linux repos, on a Leaf release
+        if: needs.check.outputs.app == 'leaf'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern leafdesk.json --pattern Linux-Repos.tar --dir release
       - name: Make the draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag --title "Leaf ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          APP: ${{ needs.check.outputs.app == 'desk' && 'LeafDesk' || 'Leaf' }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag --title "$APP ${GITHUB_REF_NAME##*v}" --notes-file notes.md

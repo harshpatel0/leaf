@@ -3,6 +3,8 @@
 const REPO = 'https://github.com/harshpatel0/leaf';
 const LATEST = `${REPO}/releases/latest/download/`;
 const base = document.body.dataset.base!;
+/** Where LeafDesk's downloads are (site/build.ts). */
+const DESK = document.body.dataset.desk!;
 
 type Device = 'android' | 'ios' | 'windows' | 'mac' | 'linux' | 'arm' | 'other';
 
@@ -31,7 +33,7 @@ const going = document.querySelector<HTMLElement>('[data-go]');
 if (going) {
   const file = GO[going.dataset.go!]?.[here];
   const part = { leaf: '#leaf', installer: '#installer', leafdesk: here === 'linux' ? '#linux' : '' }[going.dataset.go!] ?? '';
-  location.replace(file ? LATEST + file : `${base}download/${part}`);
+  location.replace(file ? (file.startsWith('LeafDesk') ? `${DESK}/${file}` : LATEST + file) : `${base}download/${part}`);
 }
 
 const CANNOT: Partial<Record<Device, string>> = {
@@ -61,8 +63,23 @@ for (const code of document.querySelectorAll<HTMLElement>('[data-copy]')) {
   code.after(button);
 }
 
+interface Out {
+  tag_name: string;
+  assets: { name: string; size: number }[];
+}
+
+const ask = (which: string) => fetch(`${REPO.replace('github.com', 'api.github.com/repos')}/releases/${which}`, { headers: { accept: 'application/vnd.github+json' } });
+
+/** Adds how big each download is, for the ones on this release. */
+function sizes({ assets }: Out): void {
+  for (const link of document.querySelectorAll<HTMLElement>('.buttons [data-file]')) {
+    const file = assets.find((asset) => asset.name === link.dataset.file);
+    if (file && !link.querySelector('.size')) link.append(Object.assign(document.createElement('span'), { className: 'size', textContent: file.size < 1e6 ? `${Math.ceil(file.size / 1e3)} KB` : `${Math.round(file.size / 1e6)} MB` }));
+  }
+}
+
 async function newest(): Promise<void> {
-  const answer = await fetch(`${REPO.replace('github.com', 'api.github.com/repos')}/releases/latest`, { headers: { accept: 'application/vnd.github+json' } });
+  const answer = await ask('latest');
   if (answer.status === 404) {
     // Nothing is out yet, so these would lead nowhere.
     for (const link of document.querySelectorAll('[data-file]')) {
@@ -74,11 +91,14 @@ async function newest(): Promise<void> {
     return;
   }
   if (!answer.ok) return;
-  const { tag_name: tag, assets } = (await answer.json()) as { tag_name: string; assets: { name: string; size: number }[] };
-  for (const place of document.querySelectorAll('[data-version]')) place.textContent = `Version ${tag.replace(/^v/, '')}`;
-  for (const link of document.querySelectorAll<HTMLElement>('.buttons [data-file]')) {
-    const file = assets.find((asset) => asset.name === link.dataset.file);
-    if (file) link.append(Object.assign(document.createElement('span'), { className: 'size', textContent: file.size < 1e6 ? `${Math.ceil(file.size / 1e3)} KB` : `${Math.round(file.size / 1e6)} MB` }));
+  const latest = (await answer.json()) as Out;
+  for (const place of document.querySelectorAll('[data-version]')) place.textContent = `Version ${latest.tag_name.replace(/^v/, '')}`;
+  sizes(latest);
+  // LeafDesk's are on a release of its own.
+  const tag = DESK.split('/').pop()!;
+  if (tag !== 'download' && tag !== latest.tag_name && document.querySelector('.buttons [data-file^="LeafDesk"]')) {
+    const its = await ask(`tags/${tag}`);
+    if (its.ok) sizes((await its.json()) as Out);
   }
 }
 // Without an answer the links still work, as GitHub sends them on to the latest.

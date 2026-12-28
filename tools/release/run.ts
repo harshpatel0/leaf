@@ -1,7 +1,9 @@
 /**
- * bun tools/release/run.ts check [tag]        every version agrees, and the tag is this Leaf's
- * bun tools/release/run.ts notes              what to write on the release
- * bun tools/release/run.ts finish <folder> <tag>   adds leaf.json, leafdesk.json, leaf-installer.json and SHA256SUMS.txt to the finished files
+ * bun tools/release/run.ts check [tag]        every version agrees, and the tag is for the Leaf or LeafDesk that's here. Says which: leaf or desk
+ * bun tools/release/run.ts notes <tag>        what to write on the release
+ * bun tools/release/run.ts finish <folder> <tag>   adds what the apps read to find it, and SHA256SUMS.txt, to the finished files
+ * bun tools/release/run.ts published          once one is out: the latest is a Leaf, and leads to the newest LeafDesk (uses gh)
+ * bun tools/release/run.ts packages <folder>  gets the newest .deb and .rpm of each app, for the Linux repos (uses gh)
  */
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,26 +11,33 @@ import { join } from 'node:path';
 import { DESK_CHANGELOG } from '../../desktop/ui/changelog';
 import { CHANGELOG } from '../../src/consts/changelog';
 
-import { ABOUT_LEAF, checkTag, FILES, manifests, notes, sums, versions } from './release';
+import { packages, settle } from './published';
+import { ABOUT_LEAF, checkTag, IN, manifests, notes, sums, versions } from './release';
 
 const [what, ...args] = process.argv.slice(2);
 const now = versions();
 
 if (what === 'check') {
-  if (args[0]) checkTag(args[0], now);
-  console.log(`Leaf ${now.leaf}, LeafDesk ${now.desk}`);
-} else if (what === 'notes') {
-  console.log(notes(CHANGELOG[0], DESK_CHANGELOG[0], now));
+  console.error(`Leaf ${now.leaf}, LeafDesk ${now.desk}`);
+  if (args[0]) console.log(checkTag(args[0], now));
+} else if (what === 'notes' && args.length === 1) {
+  const app = checkTag(args[0], now);
+  console.log(notes(app, app === 'leaf' ? CHANGELOG[0] : DESK_CHANGELOG[0], now));
 } else if (what === 'finish' && args.length === 2) {
   const [folder, tag] = args;
-  checkTag(tag, now);
-  const made = manifests(folder, tag, now);
+  const app = checkTag(tag, now);
+  const made = manifests(app, folder, tag, now);
   for (const [name, json] of Object.entries(made)) writeFileSync(join(folder, name), `${JSON.stringify(json, null, 2)}\n`);
-  rmSync(join(folder, ABOUT_LEAF));
-  // They're in leafdesk.json and leaf-installer.json.
-  for (const name of Object.values(FILES)) rmSync(join(folder, `${name}.sig`), { force: true });
-  writeFileSync(join(folder, 'SHA256SUMS.txt'), sums(folder, [...Object.values(FILES), ...Object.keys(made)]));
+  rmSync(join(folder, ABOUT_LEAF), { force: true });
+  // They're in the files just written.
+  for (const name of IN[app]) rmSync(join(folder, `${name}.sig`), { force: true });
+  // Not leafdesk.json, as the one on a Leaf release changes.
+  writeFileSync(join(folder, 'SHA256SUMS.txt'), sums(folder, [...IN[app], ...Object.keys(made).filter((name) => app === 'leaf' || name !== 'leafdesk.json')]));
+} else if (what === 'published') {
+  await settle();
+} else if (what === 'packages' && args.length === 1) {
+  await packages(args[0]);
 } else {
-  console.error('check [tag], notes, or finish <folder> <tag>');
+  console.error('check [tag], notes <tag>, finish <folder> <tag>, published, or packages <folder>');
   process.exit(1);
 }

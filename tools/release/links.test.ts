@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { NEWEST_LEAF, REPO, SITE } from '../../src/consts/links';
 
-import { FILES, ROOT } from './release';
+import { ABOUT_DESK, ABOUT_INSTALLER, IN, ROOT } from './release';
 
 const [owner, name] = REPO.replace('https://github.com/', '').split('/');
 const LOOKED_IN = ['*.md', 'docs/*.md', 'site/**/*.html', 'site/**/*.js', 'site/**/*.ts', 'src/consts/*.ts', '.github/**/*.yml', '.github/**/*.md'];
@@ -26,8 +26,8 @@ test('Leaf Installer looks for Leaf there too', () => {
   expect(rust).toContain(`FROM: &str = "${REPO}/releases/download/"`);
 });
 
-test('downloads anywhere in the repo have a name that a release has', () => {
-  const names = new Set<string>([...Object.values(FILES), 'leaf.json', 'leafdesk.json', 'leaf-installer.json', 'SHA256SUMS.txt']);
+test('downloads anywhere in the repo have a name that the latest release has, which is always a Leaf', () => {
+  const names = new Set<string>([...IN.leaf, 'leaf.json', ABOUT_DESK, ABOUT_INSTALLER, 'SHA256SUMS.txt']);
   expect(places.length).toBeGreaterThan(10);
   for (const path of places) for (const [, file] of read(path).matchAll(/releases\/latest\/download\/([\w.-]+)/g)) expect([path, names.has(file)]).toEqual([path, true]);
 });

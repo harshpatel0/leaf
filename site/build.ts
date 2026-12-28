@@ -17,6 +17,8 @@ const to = process.argv.indexOf('--out');
 const OUT = to > 0 ? process.argv[to + 1] : join(HERE, 'dist');
 /** The folder it's in on github.io. Links are made from it, so the 404 page works at any address. */
 const BASE = `${new URL(SITE).pathname}/`;
+/** Where LeafDesk's downloads are. It has releases of its own, and GitHub's "latest" is always a Leaf, so site.yml says which. */
+const DESK = `${REPO}/releases/${process.env.LEAFDESK_TAG ? `download/${process.env.LEAFDESK_TAG}` : 'latest/download'}`;
 
 interface Page {
   /** Its folder, '' for the first page. */
@@ -107,7 +109,7 @@ export async function build(): Promise<void> {
   rmSync(OUT, { recursive: true, force: true });
   const layout = page('layout');
   for (const { at, title, about, body } of PAGES) {
-    const values: Record<string, string> = { title: title === 'Leaf' ? 'Leaf, a calm home screen for Android' : `${title}${title.includes('Leaf') ? '' : ' | Leaf'}`, about, address: `${SITE}/${at && at !== '404' ? `${at}/` : ''}`, base: BASE, repo: REPO, site: SITE, robots: at === '404' || body.includes('data-go') ? 'noindex' : 'index' };
+    const values: Record<string, string> = { title: title === 'Leaf' ? 'Leaf, a calm home screen for Android' : `${title}${title.includes('Leaf') ? '' : ' | Leaf'}`, about, address: `${SITE}/${at && at !== '404' ? `${at}/` : ''}`, base: BASE, repo: REPO, desk: DESK, site: SITE, robots: at === '404' || body.includes('data-go') ? 'noindex' : 'index' };
     const html = layout.replace('{{body}}', () => body).replace(/\{\{icon:([\w-]+)\}\}/g, (_, name: string) => icon(name)).replace(/\{\{(\w+)\}\}/g, (_, name: string) => {
       if (!(name in values)) throw new Error(`{{${name}}} in ${at || 'home'}`);
       return values[name];

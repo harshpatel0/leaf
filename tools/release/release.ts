@@ -11,22 +11,31 @@ export const ROOT = join(import.meta.dir, '../..');
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 /** What people download. The names never change, as links to the latest ones are made from them (site/, src/consts/links.ts). */
-export const FILES = {
+const LEAF_FILES = {
   leaf: 'Leaf.apk',
   /** Goes on first, and Leaf over it (tools/android-installer). */
   installerAndroid: 'Leaf-Installer-Android.apk',
-  deskWindows: 'LeafDesk-Windows.exe',
-  deskAppImage: 'LeafDesk-Linux.AppImage',
-  deskDeb: 'LeafDesk-Linux.deb',
-  deskRpm: 'LeafDesk-Linux.rpm',
   installerWindows: 'Leaf-Installer-Windows.exe',
   installerAppImage: 'Leaf-Installer-Linux.AppImage',
   installerDeb: 'Leaf-Installer-Linux.deb',
   installerRpm: 'Leaf-Installer-Linux.rpm',
-  /** The apt and dnf repos (repos.sh), which the website unpacks. */
-  repos: 'Linux-Repos.tar',
   licences: 'LICENCES.txt',
 } as const;
+const DESK_FILES = {
+  deskWindows: 'LeafDesk-Windows.exe',
+  deskAppImage: 'LeafDesk-Linux.AppImage',
+  deskDeb: 'LeafDesk-Linux.deb',
+  deskRpm: 'LeafDesk-Linux.rpm',
+  licences: 'LICENCES.txt',
+} as const;
+export const FILES = { ...LEAF_FILES, ...DESK_FILES } as const;
+
+/** The apt and dnf repos (repos.sh), which the website unpacks. Both apps are in them, so they're made once a release is out, and go on the latest Leaf. */
+export const LINUX_REPOS = 'Linux-Repos.tar';
+
+/** Each app has releases of its own. Leaf Installer comes with Leaf. */
+export type App = 'leaf' | 'desk';
+export const IN: Record<App, string[]> = { leaf: Object.values(LEAF_FILES), desk: Object.values(DESK_FILES) };
 
 /**
  * What Tauri's updater calls each LeafDesk and Leaf Installer: the system, the processor and the kind of package. Every one is given its own kind, so nothing
@@ -71,9 +80,21 @@ export function versions(): Versions {
   return { leaf: agreed(leaf), desk: agreed(desk) };
 }
 
-/** Throws when `tag` isn't this Leaf's. */
-export function checkTag(tag: string, { leaf }: Versions): void {
-  if (tag !== `v${leaf}`) throw new Error(`The tag is ${tag}, but this is Leaf ${leaf}, whose tag is v${leaf}`);
+/** The first public release had both in it. */
+const TOGETHER = { tag: 'v2.0.0', desk: '0.3.0' };
+
+const PREFIX: Record<App, string> = { leaf: 'v', desk: 'leafdesk-v' };
+const NAMES: Record<App, string> = { leaf: 'Leaf', desk: 'LeafDesk' };
+
+/** The release a version is in. */
+export const tagOf = (app: App, version: string): string => (app === 'desk' && version === TOGETHER.desk ? TOGETHER.tag : `${PREFIX[app]}${version}`);
+
+/** Which app a tag is for. Throws when it isn't the version that's here. */
+export function checkTag(tag: string, now: Versions): App {
+  const app = (Object.keys(PREFIX) as App[]).find((app) => new RegExp(`^${PREFIX[app]}\\d`).test(tag));
+  if (!app) throw new Error(`${tag} isn't a release's tag: v${now.leaf} is Leaf's, and leafdesk-v${now.desk} is LeafDesk's`);
+  if (tag !== `${PREFIX[app]}${now[app]}`) throw new Error(`The tag is ${tag}, but this is ${NAMES[app]} ${now[app]}, whose tag is ${PREFIX[app]}${now[app]}`);
+  return app;
 }
 
 const HEADINGS: Record<ChangeKind, string> = { new: 'New', improved: 'Better', fixed: 'Fixed', removed: 'Gone' };
@@ -84,24 +105,27 @@ const changesIn = (release: Release): string =>
     return changes.length ? [`### ${HEADINGS[kind]}\n\n${changes.map(({ text }) => `- ${text}`).join('\n')}`] : [];
   }).join('\n\n');
 
-/** What's written on the release, from both changelogs. */
-export function notes(release: Release, deskRelease: Release, { leaf, desk }: Versions): string {
-  return `Leaf ${leaf} and LeafDesk ${desk}. They’re made to go together, so update both.
-
-| | |
+const WHICH: Record<App, string> = {
+  leaf: `| | |
 |---|---|
-| **Leaf** | Leaf Installer: \`${FILES.installerAndroid}\` on your phone, or \`${FILES.installerWindows}\`, \`${FILES.installerDeb}\`, \`${FILES.installerRpm}\` or \`${FILES.installerAppImage}\` on a computer |
-| **Leaf**, by hand | \`${FILES.leaf}\`, which most phones block |
-| **LeafDesk**, for Windows | \`${FILES.deskWindows}\` |
-| **LeafDesk**, for Linux | \`${FILES.deskDeb}\` for Debian and Ubuntu, \`${FILES.deskRpm}\` for Fedora, or \`${FILES.deskAppImage}\` |
+| **On your phone** | \`${FILES.installerAndroid}\`, which puts Leaf on for you |
+| **From Windows** | \`${FILES.installerWindows}\` |
+| **From Linux** | \`${FILES.installerDeb}\` for Debian and Ubuntu, \`${FILES.installerRpm}\` for Fedora, or \`${FILES.installerAppImage}\` |
+| **By hand** | \`${FILES.leaf}\`, which most phones block |`,
+  desk: `| | |
+|---|---|
+| **Windows** | \`${FILES.deskWindows}\` |
+| **Linux** | \`${FILES.deskDeb}\` for Debian and Ubuntu, \`${FILES.deskRpm}\` for Fedora, or \`${FILES.deskAppImage}\` |`,
+};
 
-## Leaf ${leaf}
+/** What's written on an app's release, from its changelog, with a link to the other app that goes with it. */
+export function notes(app: App, release: Release, now: Versions): string {
+  const other = app === 'leaf' ? 'desk' : 'leaf';
+  return `Goes with [${NAMES[other]} ${now[other]}](${REPO}/releases/tag/${tagOf(other, now[other])}).
+
+${WHICH[app]}
 
 ${changesIn(release)}
-
-## LeafDesk ${desk}
-
-${changesIn(deskRelease)}
 `;
 }
 
@@ -132,11 +156,29 @@ export const updaterKey = (): string => JSON.parse(read('desktop/src-tauri/tauri
 /** What the build noted about the APK, beside it. */
 export const ABOUT_LEAF = 'Leaf.apk.json';
 
-/** What Leaf (src/updates/release.ts) and Leaf Installer (leaf.rs) read, and what LeafDesk's updater does. Throws when anything's missing or signed with another key. */
-export function manifests(folder: string, tag: string, { leaf, desk }: Versions, pubkey = updaterKey(), now = new Date()) {
+/** What Tauri's updater reads. */
+export interface Manifest {
+  version: string;
+  pub_date: string;
+  platforms: Record<string, { url: string; signature: string }>;
+}
+/** Every LeafDesk looks for this one on the latest release, which is always a Leaf. So the newest is on there too, leading to LeafDesk's own release. */
+export const ABOUT_DESK = 'leafdesk.json';
+export const ABOUT_INSTALLER = 'leaf-installer.json';
+
+/** The release a manifest's files are in. */
+export const tagIn = ({ platforms }: Manifest): string => {
+  const tags = new Set(Object.values(platforms).map(({ url }) => (url.startsWith(`${REPO}/releases/download/`) ? url.slice(REPO.length).split('/')[3] : '')));
+  const [tag] = tags;
+  if (tags.size !== 1 || !tag) throw new Error('Its files should all be in one release of this repo');
+  return tag;
+};
+
+/** What Leaf (src/updates/release.ts) and Leaf Installer (leaf.rs) read, or what LeafDesk's updater does. Throws when anything's missing or signed with another key. */
+export function manifests(app: App, folder: string, tag: string, now: Versions, pubkey = updaterKey(), date = new Date()): Record<string, Manifest | Record<string, unknown>> {
   const at = (name: string) => join(folder, name);
   const url = (name: string) => `${REPO}/releases/download/${tag}/${name}`;
-  for (const name of Object.values(FILES)) if (!existsSync(at(name))) throw new Error(`${name} is missing`);
+  for (const name of IN[app]) if (!existsSync(at(name))) throw new Error(`${name} is missing`);
 
   const signature = (name: string) => {
     const sig = `${at(name)}.sig`;
@@ -145,18 +187,19 @@ export function manifests(folder: string, tag: string, { leaf, desk }: Versions,
     if (!isSigned(readFileSync(at(name)), said, pubkey)) throw new Error(`${name} isn't signed with the key in tauri.conf.json, so it would be turned down`);
     return said;
   };
-  const update = (version: string, files: Record<string, string>) => ({
+  const update = (version: string, files: Record<string, string>): Manifest => ({
     version,
-    pub_date: now.toISOString(),
+    pub_date: date.toISOString(),
     platforms: Object.fromEntries(Object.entries(files).map(([platform, name]) => [platform, { url: url(name), signature: signature(name) }])),
   });
+  if (app === 'desk') return { [ABOUT_DESK]: update(now.desk, DESK) };
+
   const { minAndroid } = JSON.parse(readFileSync(at(ABOUT_LEAF), 'utf8'));
   if (!Number.isInteger(minAndroid)) throw new Error(`${ABOUT_LEAF} doesn't say which Android it needs`);
   return {
-    'leaf.json': { version: leaf, minAndroid, size: statSync(at(FILES.leaf)).size, url: url(FILES.leaf), signature: signature(FILES.leaf) },
-    'leafdesk.json': update(desk, DESK),
+    'leaf.json': { version: now.leaf, minAndroid, size: statSync(at(FILES.leaf)).size, url: url(FILES.leaf), signature: signature(FILES.leaf) },
     // Its version is Leaf's.
-    'leaf-installer.json': update(leaf, INSTALLER),
+    [ABOUT_INSTALLER]: update(now.leaf, INSTALLER),
   };
 }
 

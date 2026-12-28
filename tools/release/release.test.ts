@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { REPO } from '../../src/consts/links';
 import { isNewer, readRelease } from '../../src/updates/release';
 
-import { ABOUT_LEAF, checkTag, FILES, isSigned, manifests, notes, ROOT, updaterKey, versions } from './release';
+import { newest } from './published';
+import { ABOUT_DESK, ABOUT_INSTALLER, ABOUT_LEAF, checkTag, FILES, isSigned, type Manifest, manifests, notes, ROOT, tagIn, tagOf, updaterKey, versions } from './release';
 
 const { versionCode } = require('../../plugins/withVersionCode');
 
@@ -51,8 +52,9 @@ describe('versions', () => {
     const { leaf, desk } = versions();
     expect(leaf).toMatch(/^\d+\.\d+\.\d+$/);
     expect(desk).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(() => checkTag(`v${leaf}`, { leaf, desk })).not.toThrow();
-    expect(() => checkTag('v0.0.1', { leaf, desk })).toThrow();
+    expect(checkTag(`v${leaf}`, { leaf, desk })).toBe('leaf');
+    expect(checkTag(`leafdesk-v${desk}`, { leaf, desk })).toBe('desk');
+    for (const wrong of ['v0.0.1', 'leafdesk-v0.0.1', `v${desk}`, `leafdesk-v${leaf}`, `desk-v${desk}`, `leafdesk-${desk}`, 'v', '']) expect(() => checkTag(wrong, { leaf, desk })).toThrow();
   });
 
   test('Android’s number goes up with every version', () => {
@@ -115,14 +117,18 @@ describe('a finished release', () => {
   const now = { leaf: '2.0.1', desk: '0.3.1' };
 
   test('tells each app where to get its own', () => {
-    const made = manifests(finished(key), 'v2.0.1', now, key.pubkey);
-    expect(readRelease(made['leaf.json'])).toEqual({ version: '2.0.1', minAndroid: 24, size: `this is ${FILES.leaf}`.length, url: `${REPO}/releases/download/v2.0.1/Leaf.apk` });
-    for (const [file, is, name] of [['leafdesk.json', '0.3.1', 'LeafDesk'], ['leaf-installer.json', '2.0.1', 'Leaf-Installer']] as const) {
-      const { version, platforms } = made[file];
+    const folder = finished(key);
+    const [leaf, desk] = [manifests('leaf', folder, 'v2.0.1', now, key.pubkey), manifests('desk', folder, 'leafdesk-v0.3.1', now, key.pubkey)];
+    expect(Object.keys(leaf)).toEqual(['leaf.json', ABOUT_INSTALLER]);
+    expect(Object.keys(desk)).toEqual([ABOUT_DESK]);
+    expect(readRelease(leaf['leaf.json'])).toEqual({ version: '2.0.1', minAndroid: 24, size: `this is ${FILES.leaf}`.length, url: `${REPO}/releases/download/v2.0.1/Leaf.apk` });
+    for (const [about, is, tag, name] of [[desk[ABOUT_DESK], '0.3.1', 'leafdesk-v0.3.1', 'LeafDesk'], [leaf[ABOUT_INSTALLER], '2.0.1', 'v2.0.1', 'Leaf-Installer']] as const) {
+      const { version, platforms } = about as Manifest;
       expect(version).toBe(is);
+      expect(tagIn(about as Manifest)).toBe(tag);
       expect(Object.keys(platforms).sort()).toEqual(['linux-x86_64-appimage', 'linux-x86_64-deb', 'linux-x86_64-rpm', 'windows-x86_64-nsis']);
       // Each kind gets its own.
-      const base = `${REPO}/releases/download/v2.0.1/${name}`;
+      const base = `${REPO}/releases/download/${tag}/${name}`;
       expect(platforms['windows-x86_64-nsis'].url).toBe(`${base}-Windows.exe`);
       expect(platforms['linux-x86_64-appimage'].url).toBe(`${base}-Linux.AppImage`);
       expect(platforms['linux-x86_64-deb'].url).toBe(`${base}-Linux.deb`);
@@ -135,7 +141,8 @@ describe('a finished release', () => {
     const attempt = (change: (folder: string) => void, pubkey = key.pubkey) => () => {
       const folder = finished(key);
       change(folder);
-      manifests(folder, 'v2.0.1', now, pubkey);
+      manifests('leaf', folder, 'v2.0.1', now, pubkey);
+      manifests('desk', folder, 'leafdesk-v0.3.1', now, pubkey);
     };
     expect(attempt(() => {})).not.toThrow();
     expect(attempt((folder) => rmSync(join(folder, FILES.leaf)))).toThrow('missing');
@@ -150,11 +157,52 @@ describe('a finished release', () => {
     for (const wrong of ['', 'nonsense', packed(['a', 'b', 'c', 'd'])]) expect(isSigned(Buffer.from('x'), wrong, key.pubkey)).toBe(false);
   });
 
-  test('says what changed', () => {
-    const said = notes({ version: '2.0.1', date: '2027-01-01', changes: [{ kind: 'fixed', text: 'A thing.' }, { kind: 'new', text: 'Another.' }] }, { version: '0.3.1', date: '2027-01-01', changes: [{ kind: 'improved', text: 'Desk.' }] }, now);
-    expect(said).toContain('Leaf 2.0.1 and LeafDesk 0.3.1');
+  test('needs only its own files', () => {
+    const folder = finished(key);
+    for (const name of [FILES.deskDeb, FILES.deskWindows]) rmSync(join(folder, name));
+    expect(() => manifests('leaf', folder, 'v2.0.1', now, key.pubkey)).not.toThrow();
+    expect(() => manifests('desk', folder, 'leafdesk-v0.3.1', now, key.pubkey)).toThrow('missing');
+  });
+
+  test('says what changed, and which of the other it goes with', () => {
+    const said = notes('leaf', { version: '2.0.1', date: '2027-01-01', changes: [{ kind: 'fixed', text: 'A thing.' }, { kind: 'new', text: 'Another.' }] }, now);
+    expect(said).toContain(`[LeafDesk 0.3.1](${REPO}/releases/tag/leafdesk-v0.3.1)`);
     expect(said.indexOf('### New')).toBeLessThan(said.indexOf('### Fixed'));
-    expect(said.indexOf('## LeafDesk 0.3.1')).toBeLessThan(said.indexOf('Desk.'));
     expect(said).not.toContain('### Gone');
+    expect(said).not.toContain(FILES.deskWindows);
+    const desk = notes('desk', { version: '0.3.1', date: '2027-01-01', changes: [{ kind: 'improved', text: 'Desk.' }] }, now);
+    expect(desk).toContain(`[Leaf 2.0.1](${REPO}/releases/tag/v2.0.1)`);
+    expect(desk).toContain(FILES.deskWindows);
+    expect(desk).not.toContain(FILES.leaf);
+  });
+
+  test('the first one had both', () => {
+    expect(tagOf('desk', '0.3.0')).toBe('v2.0.0');
+    expect(tagOf('desk', '0.3.1')).toBe('leafdesk-v0.3.1');
+    expect(tagOf('leaf', '2.0.0')).toBe('v2.0.0');
+  });
+});
+
+describe('once it’s out', () => {
+  const first = { tag: 'v2.0.0', files: [FILES.leaf, FILES.deskWindows, ABOUT_DESK] };
+  // The one on a Leaf release leads elsewhere.
+  const leaf = { tag: 'v2.0.1', files: [FILES.leaf, ABOUT_DESK] };
+  const desk = (version: string) => ({ tag: `leafdesk-v${version}`, files: [FILES.deskWindows, ABOUT_DESK] });
+
+  test('finds the newest of each, in whatever order they came out', () => {
+    expect(newest([first])).toEqual({ leaf: 'v2.0.0', desk: 'v2.0.0' });
+    expect(newest([leaf, first])).toEqual({ leaf: 'v2.0.1', desk: 'v2.0.0' });
+    expect(newest([desk('0.3.1'), first])).toEqual({ leaf: 'v2.0.0', desk: 'leafdesk-v0.3.1' });
+    expect(newest([desk('0.3.9'), leaf, desk('0.3.10'), first])).toEqual({ leaf: 'v2.0.1', desk: 'leafdesk-v0.3.10' });
+  });
+
+  test('stops at anything odd', () => {
+    expect(() => newest([])).toThrow();
+    expect(() => newest([desk('0.3.1')])).toThrow('No Leaf');
+    expect(() => newest([first, { tag: 'leafdesk-v0.3.1', files: [FILES.deskWindows] }])).toThrow(ABOUT_DESK);
+    const at = (...tags: string[]) => ({ version: '1.0.0', pub_date: '', platforms: Object.fromEntries(tags.map((tag, i) => [String(i), { url: `${REPO}/releases/download/${tag}/a`, signature: '' }])) });
+    expect(tagIn(at('v1', 'v1'))).toBe('v1');
+    expect(() => tagIn(at('v1', 'v2'))).toThrow();
+    expect(() => tagIn({ ...at(), platforms: { a: { url: 'https://example.com/releases/download/v1/a', signature: '' } } })).toThrow();
   });
 });

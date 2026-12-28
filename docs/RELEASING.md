@@ -1,15 +1,24 @@
 # Making a release
 
-One tag makes everything: Leaf, LeafDesk and Leaf Installer, always from the same commit, as both ends of the connection have to match. GitHub Actions builds it (`.github/workflows/release.yml`) and leaves a draft. Nobody gets it until a person publishes that.
+Leaf and LeafDesk are in one repo, with releases of their own. Release only the one that changed. GitHub Actions builds it (`.github/workflows/release.yml`) and leaves a draft. Nobody gets it until a person publishes that.
+
+| Tag | Makes |
+|---|---|
+| `v2.0.1` | Leaf 2.0.1, and Leaf Installer, which has Leaf's version |
+| `leafdesk-v0.3.1` | LeafDesk 0.3.1 |
+
+2.0.0, the first, has both in it.
+
+**If you change what the two say to each other, release both,** LeafDesk first. Until people have both, one side is older.
 
 ## Steps
 
-1. **Raise the versions.**
-   - Leaf: `app.json` and `package.json`. It goes up every time, even if only LeafDesk changed, as the tag is Leaf's version.
-   - LeafDesk, if it changed: `desktop/package.json`, `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml` and `desktop/Cargo.lock`.
-2. **Say what's new**, in `src/consts/changelog.ts` and `desktop/ui/changelog.ts`. The release's notes are made from both.
-3. **Check it:** `bun tools/release/run.ts check v2.0.1`, and `bun tools/release/run.ts notes` to read the notes.
-4. **Rehearse**, if the workflow, a dependency or anything native changed: Actions → Release → Run workflow. It builds everything with a debug key and no secrets, and publishes nothing. The files are on the run's page for five days. Don't put that APK on a phone with a real Leaf: Android won't allow it.
+1. **Raise its version.**
+   - Leaf: `app.json` and `package.json`.
+   - LeafDesk: `desktop/package.json`, `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml` and `desktop/Cargo.lock`.
+2. **Say what's new**, in `src/consts/changelog.ts` or `desktop/ui/changelog.ts`. The release's notes are made from it, with a link to the other app that goes with it. That's whichever version is in the repo, so don't raise the other's until you're releasing it.
+3. **Check it:** `bun tools/release/run.ts check v2.0.1`, and `bun tools/release/run.ts notes v2.0.1` to read the notes.
+4. **Rehearse**, if the workflow, a dependency or anything native changed: Actions → Release → Run workflow. It builds one or both with a debug key and no secrets, and publishes nothing. The files are on the run's page for five days. Don't put that APK on a phone with a real Leaf: Android won't allow it.
 5. **Tag it on `master`**, and push the tag:
 
    ```bash
@@ -17,26 +26,41 @@ One tag makes everything: Leaf, LeafDesk and Leaf Installer, always from the sam
    git push origin v2.0.1
    ```
 
-6. **Approve it.** Jobs that use the keys wait for a yes on the run's page.
-7. **Try the draft's files** on a phone and a computer, over the version before. Then publish it as the latest release. Leaf and LeafDesk notice within a day.
+6. **Approve it.** The jobs that use the keys start together, and wait for one yes on the run's page.
+7. **Try the draft's files** on a phone or a computer, over the version before. Then publish it.
+8. **Approve it once more**, under Actions → Published. That's for the Linux repos.
 
 If a build fails before anything's published, delete the draft and the tag, fix it and tag again. Once it's published, don't replace its files: make a new version.
 
 ## What's in a release
 
-These names never change, so `releases/latest/download/<name>` always works. The apps and the website count on it.
+These names never change. The apps and the website count on it.
 
-| File | |
+| On a Leaf release | |
 |---|---|
 | `Leaf.apk` | For 64-bit ARM phones |
 | `Leaf-Installer-Android.apk` | Goes on first, then Leaf over it ([why](../tools/android-installer/README.md)) |
-| `LeafDesk-Windows.exe`, `LeafDesk-Linux.AppImage`, `.deb` and `.rpm` | |
 | `Leaf-Installer-Windows.exe`, `Leaf-Installer-Linux.AppImage`, `.deb` and `.rpm` | Like the Android one, they download `Leaf.apk` from the latest release |
+| `leaf.json`, `leaf-installer.json`, `leafdesk.json` | What each app reads to find an update |
 | `Linux-Repos.tar` | The apt and dnf repos, which the website unpacks |
-| `leaf.json`, `leafdesk.json`, `leaf-installer.json` | What each app reads to find an update |
-| `SHA256SUMS.txt`, `LICENCES.txt` | |
 
-A release marked as a pre-release isn't "latest", so nobody is offered it.
+| On a LeafDesk release | |
+|---|---|
+| `LeafDesk-Windows.exe`, `LeafDesk-Linux.AppImage`, `.deb` and `.rpm` | |
+| `leafdesk.json` | |
+
+Both have `SHA256SUMS.txt` and `LICENCES.txt`.
+
+### Once it's published
+
+GitHub has one "latest" release for the whole repo, and every app looks there. So **the latest is always a Leaf**, and `releases/latest/download/<name>` works for what's on a Leaf release. `published.yml` sees to the rest:
+
+- If GitHub made a LeafDesk the latest, it's put back. You can untick "Set as the latest release" when you publish one, but it doesn't matter.
+- `leafdesk.json` on the latest Leaf is swapped for the newest LeafDesk's, which leads to LeafDesk's own release. That's the only file that changes on a release that's out, along with `Linux-Repos.tar`.
+- The website is made again, with links to both.
+- The Linux repos are made again from the newest of each, after your yes.
+
+A pre-release is left out of all this, so nobody is offered it.
 
 ## How each one updates
 
@@ -59,7 +83,7 @@ Leaf's Android version code comes from its version (2.0.1 is 20001, from `plugin
 
 ## The Linux repos
 
-`tools/release/repos.sh` makes an apt and a dnf repo out of the release's packages, and signs them. They go on the website at `/apt` and `/rpm`, so publishing a release runs **Website** again. Only the latest version is in them. The packages are `leaf-desk` and `leaf-installer`.
+`tools/release/repos.sh` makes an apt and a dnf repo out of the release's packages, and signs them. They go on the website at `/apt` and `/rpm`. Only the latest version is in them. The packages are `leaf-desk` and `leaf-installer`.
 
 The key's public half is `site/leaf-packages.asc`. Changing it means everyone has to add the repo again.
 
@@ -67,7 +91,7 @@ The key's public half is `site/leaf-packages.asc`. Changing it means everyone ha
 
 Once, in the repo's settings:
 
-1. **Environments → `release`:** a required reviewer, and only tags matching `v*`.
+1. **Environments → `release`:** a required reviewer, and only tags matching `v*` and `leafdesk-v*`.
 2. **Its secrets**, which only that environment has:
 
    | Secret | |
@@ -79,8 +103,8 @@ Once, in the repo's settings:
    | `LEAFDESK_UPDATER_KEY` | What's in LeafDesk's private updater key |
    | `LEAF_PACKAGES_KEY` | The private half of `site/leaf-packages.asc` |
 
-3. **Pages → Source:** GitHub Actions. Then **Environments → `github-pages`:** allow `v*` tags as well as `master`, or a release can't update the website.
-4. **Rules** for `master` and for `v*` tags, so only maintainers can make or move them.
+3. **Pages → Source:** GitHub Actions. Then **Environments → `github-pages`:** allow both kinds of tag as well as `master`, or a release can't update the website.
+4. **Rules** for `master` and for both kinds of tag, so only maintainers can make or move them.
 
 **Keep all three keys backed up somewhere else.** GitHub won't show a secret again. Without them:
 
