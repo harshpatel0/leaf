@@ -8,6 +8,7 @@ import { CardSwitches } from '@/components/settings/RemoteCardsSheet';
 import { useRootStore } from '@/data/rootStore';
 import { packUrl } from '@/external/address';
 import { loadActions, startAfresh } from '@/external/answers';
+import { forgetGlance } from '@/external/glance';
 import { MAKE_PACK_PROMPT, reviewPrompt } from '@/external/packPrompts';
 import { discardPack, packFiles, stageFile, stageText, tidyPacks, type Staged } from '@/external/packs';
 import { isHere, remoteData, thisPhone, useRemoteStore, type CardServer, type SourcePack } from '@/external/store';
@@ -56,6 +57,12 @@ const copy = async (text: string, said: string) => {
 };
 
 const copyForCheck = (name: string, files: Record<string, string>) => copy(reviewPrompt(name, files, `LEAF-${newId()}`), 'Copied. Paste it to your AI.');
+
+/** What its cards showed goes, everywhere, so they're asked again as things are now. */
+function forgetShown(serverId: string): void {
+  startAfresh(serverId);
+  for (const card of useRootStore.getState().cards) if (remoteData(card).server === serverId) forgetGlance(card.id);
+}
 
 /** What allowing each thing means, asked every time one is switched on. */
 function warn(name: string, what: 'allowed' | 'online', sites: string[], onYes: () => void): void {
@@ -115,8 +122,7 @@ function PackBlock({ server, pack }: { server: CardServer; pack: SourcePack }) {
     ]);
   const change = (allowed: { allowed?: boolean; online?: boolean }) => {
     useRemoteStore.getState().allowPack(server.id, allowed);
-    // What was shown before goes, and it's asked again as things are now.
-    startAfresh(server.id);
+    forgetShown(server.id);
     void loadActions(server.id);
   };
   const by = [pack.version, pack.author ? `by ${pack.author}` : null].filter(Boolean).join(', ');
@@ -248,7 +254,7 @@ function Found({ staged, onDone }: { staged: Staged; onDone: (added: boolean) =>
     if (same) {
       const old = same.pack!.folder;
       store.replacePack(same.id, packUrl(folder), pack, description);
-      startAfresh(same.id);
+      forgetShown(same.id);
       discardPack(old);
       id = same.id;
     } else id = store.addServer({ url: packUrl(folder), pack, on: description.cards.map((card) => card.kind), titles: {} }, description);

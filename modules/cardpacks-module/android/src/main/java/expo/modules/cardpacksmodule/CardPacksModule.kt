@@ -84,11 +84,10 @@ class CardPacksModule : Module() {
     val isolate = box.createIsolate(limits)
     try {
       val answer = isolate.evaluateJavaScriptAsync(script).get(RUN_MS, TimeUnit.MILLISECONDS)
-      require(answer.length <= maxChars) { "Its answer is too big." }
-      return answer
+      return answer.takeIf { it.length <= maxChars } ?: throw ExecutionException(IllegalStateException("Its answer is too big."))
     } finally {
       runCatching { isolate.close() }
-      idle = worker.schedule({ drop() }, IDLE_MS, TimeUnit.MILLISECONDS)
+      idle = worker.schedule(Runnable { drop() }, IDLE_MS, TimeUnit.MILLISECONDS)
     }
   }
 

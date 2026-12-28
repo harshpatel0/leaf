@@ -120,6 +120,7 @@
           "locationWhenInUsePermission": "Leaf shows traffic near you and on your drive."
         }
       ],
+      "./plugins/withCardPacks",
       "./plugins/withLauncherWindow",
       "./plugins/withHttp",
       "./plugins/withVersionCode",

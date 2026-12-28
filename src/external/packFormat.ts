@@ -128,6 +128,9 @@ export function readPack(names: string[], files: Record<string, string>): Pack {
     throw new FormatError(`${LIST_FILE}: ${e instanceof Error ? e.message : 'it couldn’t be read.'}`);
   }
   if (description.cards.length === 0) throw new FormatError(`${LIST_FILE} has no cards in it.`);
+  // Its file would be one of the pack's own.
+  const taken = description.cards.find((card) => `${card.kind}.xml` === LIST_FILE);
+  if (taken) throw new FormatError(`A card can’t be of the kind “${taken.kind}”.`);
   const code = names.includes(CODE_FILE);
   if (code && !meta.permissions.includes('code')) throw new FormatError(`It has ${CODE_FILE}, so ${META_FILE} has to say "permissions": ["code"].`);
   if (!code && meta.permissions.length > 0) throw new FormatError(`It asks for permissions but has no ${CODE_FILE} to use them.`);

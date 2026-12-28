@@ -41,6 +41,9 @@ export function discardPack(folder: string): void {
   if (dir.exists) dir.delete();
 }
 
+/** What the native side throws has its own wrapping around the reason. */
+const reason = (e: unknown, otherwise: string): string => (e instanceof Error ? e.message.replace(/^[\s\S]*?Caused by: (\S+Exception: )?/, '') : otherwise);
+
 /** Folders no pack has: left by Leaf being closed partway through adding one. */
 export function tidyPacks(): void {
   const dir = home();
@@ -57,7 +60,7 @@ async function stage(fill: (folder: string) => Promise<{ names: string[]; files:
     return { folder, files, ...readPack(names, files) };
   } catch (e) {
     discardPack(folder);
-    throw e;
+    throw new AskError(reason(e, 'That couldn’t be read.'));
   }
 }
 
@@ -125,8 +128,7 @@ async function runCode(pack: NonNullable<CardServer['pack']>, path: string, requ
   try {
     return await answerFromCode(code, path, request, pack, { run, fetchSite });
   } catch (e) {
-    // What the native side throws has its own wrapping around the reason.
-    throw new AskError(e instanceof Error ? e.message.replace(/^[\s\S]*?Caused by: (\S+: )?/, '') : 'Its code couldn’t be run.');
+    throw new AskError(reason(e, 'Its code couldn’t be run.'));
   }
 }
 

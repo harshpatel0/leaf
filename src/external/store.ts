@@ -185,7 +185,7 @@ export const isHere = (pack: SourcePack): boolean => pack.phone === thisPhone();
 export const isAllowed = (server: CardServer, remoteOn: boolean): boolean => (server.pack ? isHere(server.pack) : server.app ? isTrusted(server.app) : remoteOn);
 
 /** Where a card comes from, in a word: the app's name, the pack's, or the server's address. SourceName.tsx has the server's own name with it. */
-export const sourceName = (server: CardServer): string => server.app?.label ?? (server.pack ? (server.name ?? 'Card pack') : hostOf(server.url));
+export const sourceName = (server: CardServer): string => server.app?.label ?? (server.pack ? `${server.name} (card pack)` : hostOf(server.url));
 
 /** A card from outside Leaf: from a server (`remote`), an app (`app`) or a card pack (`pack`). */
 export const isExternal = (card: RootCard): boolean => card.type === 'remote' || card.type === 'app' || card.type === 'pack';
