@@ -70,6 +70,7 @@ describe('a zip', () => {
     expect(() => pack({ 'metadata.json': meta() })).toThrow('cards.xml');
     expect(() => readMetadata('{}')).toThrow('name');
   });
+  test('a card can’t take the list’s own file', () => expect(() => pack({ ...good, 'cards.xml': LIST.replace('kind="a"', 'kind="cards"') })).toThrow('kind'));
   test('turns away files it doesn’t know, and code anywhere else', () => {
     expect(() => pack(good, ['run.apk'])).toThrow('doesn’t take');
     expect(() => pack({ ...good, 'other.js': '1' })).toThrow('pack.js');
