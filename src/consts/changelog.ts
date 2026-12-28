@@ -24,6 +24,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '2.1.0',
+    date: '2026-12-29',
+    changes: [
+      { kind: 'new', text: 'Card packs: add cards from a file on your phone, with no server or app. Choose or paste one in Settings → Cards & data → Card packs.' },
+      { kind: 'new', text: 'A card pack can have code of its own, run in a sandbox. It’s off until you allow it, and using the internet is a second permission.' },
+    ],
+  },
+  {
     version: '2.0.0',
     date: '2026-12-27',
     changes: [
