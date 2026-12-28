@@ -106,6 +106,7 @@ export const CREDITS: { title: string; items: Credit[] }[] = [
       { title: 'React Native', by: 'Meta and contributors', url: 'https://reactnative.dev/', licence: MIT },
       { title: 'Expo', by: '650 Industries and contributors', url: 'https://expo.dev/', licence: MIT },
       { title: 'Reanimated, Gesture Handler and Screens', by: 'Software Mansion', url: 'https://swmansion.com/', licence: MIT },
+      { title: 'AndroidX JavaScriptEngine', by: 'The sandbox card packs’ code runs in, by the Android Open Source Project', url: 'https://developer.android.com/jetpack/androidx/releases/javascriptengine', licence: APACHE },
       { title: 'scrcpy', by: 'Your phone’s screen in LeafDesk, by Genymobile and Romain Vimont', url: 'https://github.com/Genymobile/scrcpy', licence: APACHE },
       { title: 'adb', by: 'How LeafDesk and Leaf Installer reach a phone, by the Android Open Source Project', url: 'https://developer.android.com/tools/adb', licence: APACHE },
       { title: 'Tauri', by: 'LeafDesk’s and Leaf Installer’s windows, by the Tauri contributors', url: 'https://tauri.app/', licence: MIT },

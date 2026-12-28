@@ -48,7 +48,7 @@ export function confirmRemoteHttp(): void {
 
 /** Settings → Cards & data → Remote cards: the servers you've added, which of their cards are on, and adding another. */
 export function RemoteCardsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const servers = useRemoteStore((state) => state.servers).filter((server) => !server.app);
+  const servers = useRemoteStore((state) => state.servers).filter((server) => !server.app && !server.pack);
   return (
     <Sheet visible={visible} onClose={onClose} title="Remote cards">
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">

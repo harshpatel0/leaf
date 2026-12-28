@@ -7,25 +7,26 @@ import { adoptState, contextOf, hasNews, stateOf, watchAnswers } from '@/externa
 import { AskError, relay } from '@/external/ask';
 import { LIMITS, settingValue, settingValues, type FieldValue } from '@/external/format';
 import { download } from '@/external/pictureFile';
-import { isAllowed, isExternal, isTrusted, remoteData, sourceOf, useRemoteStore, type CardServer, type RemoteCardData } from '@/external/store';
+import { isAllowed, isExternal, isHere, isTrusted, remoteData, sourceOf, useRemoteStore, type CardServer, type RemoteCardData } from '@/external/store';
 
 /** On the phone this is the phone itself, and on a computer it would be the computer. */
 const isThisDevice = (host: string) => host === 'localhost' || host.endsWith('.localhost') || host.startsWith('127.') || host === '[::1]';
 
-/** An access key never leaves the phone, and only the phone can reach its apps. Those are asked through it. */
-const isDirect = (server: CardServer) => !server.app && !server.keyId && !isThisDevice(new URL(server.url).hostname);
+/** An access key never leaves the phone, and only the phone can reach its apps and packs. Those are asked through it. */
+const isDirect = (server: CardServer) => !server.app && !server.pack && !server.keyId && !isThisDevice(new URL(server.url).hostname);
 
 function sourceFor(server: CardServer): DeskSource {
   // Only the kinds in use. What else a server offers is of no use there.
   const used = new Set(useRootStore.getState().cards.filter((card) => isExternal(card) && remoteData(card).server === server.id).map((card) => remoteData(card).kind));
   const direct = isDirect(server);
-  const { id, url, name, image, on, titles, newer, app } = server;
+  const { id, url, name, image, on, titles, newer, app, pack } = server;
   return {
     id, name, image, on, titles, newer,
     // It only has to say where the card is from, then.
-    url: direct || app ? url : new URL(url).origin,
+    url: direct || app || pack ? url : new URL(url).origin,
     cards: server.cards.filter((info) => used.has(info.kind)),
     app: app && { packageName: app.packageName, label: app.label, trusted: isTrusted(app) },
+    pack: pack && { here: isHere(pack) },
     direct,
     private: !!server.keyId,
   };

@@ -4,6 +4,8 @@ You're an AI, and someone wants a card for Leaf, an Android home screen. A card 
 
 Everything is here. This is CardKit 3.
 
+If they want a file to add to Leaf rather than a server or an app, that's a card pack: read [pack.md]({{site}}/cardkit/pack.md) instead.
+
 ## Ask first
 
 Only what they haven't said:

@@ -31,10 +31,12 @@ export interface DeskCard extends Omit<RootCard, 'type'> {
   mark?: string;
 }
 
-/** Where `kit` cards come from: a server, or an app on the phone. */
+/** Where `kit` cards come from: a server, or an app or a card pack on the phone. */
 export interface DeskSource extends Pick<CardServer, 'id' | 'url' | 'name' | 'image' | 'cards' | 'on' | 'titles' | 'newer'> {
   /** An app's name and package, and whether it's trusted. */
   app?: { packageName: string; label: string; trusted: boolean };
+  /** A card pack, and whether it's on the phone. */
+  pack?: { here: boolean };
   /** A server the computer may ask by itself. Anything else, and any server it can't reach, is asked through the phone. */
   direct: boolean;
   /** What its cards say isn't to be kept on disk. */

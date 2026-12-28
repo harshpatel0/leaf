@@ -1,0 +1,5 @@
+{
+  "name": "Sandbox probe",
+  "about": "Shows what a pack’s code can reach.",
+  "permissions": ["code"]
+}

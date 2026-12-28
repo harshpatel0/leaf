@@ -62,7 +62,7 @@ function forLeaf(card: DeskCard, before: RootCard | undefined): RootCard {
   const draft = drafts.get(card.id);
   return {
     ...own,
-    type: (by === 'kit' ? (card.type === 'app' ? 'app' : 'remote') : card.type) as RootCard['type'],
+    type: (by === 'kit' ? (card.type === 'app' || card.type === 'pack' ? card.type : 'remote') : card.type) as RootCard['type'],
     // Folding a card is this computer's own business.
     collapsed: before?.collapsed ?? card.collapsed,
     data: draft ? { ...card.data, ...draft.sent?.values, ...draft.values } : card.data,

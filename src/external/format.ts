@@ -1084,6 +1084,8 @@ export function parseCard(xml: string, kit = CARDKIT): CardAnswer {
   let pinned: CardAnswer['pinned'] = null;
   const pages: Record<string, CardAnswer> = {};
   const save = savedIn(root);
+  // Names a card that's a whole pack by itself (packFormat.ts).
+  raw(root, 'icon');
   for (const el of root.children) {
     const view = VIEWS.find((name) => name === el.name);
     if (view) look(el);

@@ -13,7 +13,7 @@ import { messageRemindersWidget } from '@/root/widgets/MessageRemindersWidget';
 import { mediaWidget } from '@/root/widgets/MediaWidget';
 import { newsWidget } from '@/root/widgets/NewsWidget';
 import { noWidget } from '@/root/widgets/NoWidget';
-import { appCardWidget, remoteWidget } from '@/root/widgets/RemoteWidget';
+import { appCardWidget, packCardWidget, remoteWidget } from '@/root/widgets/RemoteWidget';
 import { screenTimeWidget } from '@/root/widgets/ScreenTimeWidget';
 import { sportsWidget } from '@/root/widgets/SportsWidget';
 import { stocksWidget } from '@/root/widgets/StocksWidget';
@@ -64,6 +64,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
   websearch: webSearchWidget,
   remote: remoteWidget,
   app: appCardWidget,
+  pack: packCardWidget,
   android: androidWidget,
   messagereminders: messageRemindersWidget,
   pocket: pocketWidget,

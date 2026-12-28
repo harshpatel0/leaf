@@ -53,6 +53,7 @@ export type WidgetType =
   | 'remote'
   /** A card from another app on the phone, once it's trusted (docs/EXTERNAL_CARDS.md). */
   | 'app'
+  | 'pack'
   /** A real Android home-screen widget, hosted in a card. */
   | 'android'
   /** Messages queued from the conversations pane to answer later. Added on its own, gone when empty. */

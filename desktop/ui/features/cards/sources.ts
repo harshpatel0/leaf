@@ -14,11 +14,13 @@ import { act } from './sync';
 let heard: Pick<Extract<ToDesk, { t: 'sources' }>, 'list' | 'allowHttp'> = { list: [], allowHttp: false };
 
 /** As Leaf's own store has them, so its code for cards from outside Leaf works here as it is. */
-const forLeaf = ({ app, private: secret, direct: _direct, ...source }: DeskSource): CardServer => ({
+const forLeaf = ({ app, pack, private: secret, direct: _direct, ...source }: DeskSource): CardServer => ({
   ...source,
   app: app && { packageName: app.packageName, label: app.label, certificate: '', trustedOn: app.trusted ? thisPhone() : null },
   // Leaf keeps no answers from a server with a key. The key itself never comes here.
   keyId: secret ? 'on-phone' : null,
+  // Its files and its code stay on the phone: all that matters here is whether it's there.
+  pack: pack && { folder: '', phone: pack.here ? thisPhone() : '', code: false, allowed: false, sites: [], online: false, version: null, author: null, about: null },
   actions: {},
   // Asking what they offer is up to the phone.
   describedAt: Infinity,
