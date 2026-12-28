@@ -83,7 +83,7 @@ function bringCardKit(): void {
   const pointer = 'cardkit/AGENTS.md:Making a Leaf card? Read ' + `${SITE}/cardkit/ai.md first. These are its files.\n`;
   const { exitCode } = Bun.spawnSync(['git', 'archive', '--format=zip', `--add-virtual-file=${pointer}`, '--prefix=cardkit/', '-o', resolve(at, 'cardkit.zip'), 'HEAD', '--', ...CARD_FILES], { cwd: ROOT, stderr: 'inherit' });
   if (exitCode !== 0) throw new Error('CardKit’s zip didn’t build');
-  const values: Record<string, string> = { site: SITE, icons: iconList.map((name) => `\`${name}\``).join(' ') };
+  const values: Record<string, string> = { site: SITE, repo: REPO, icons: iconList.map((name) => `\`${name}\``).join(' ') };
   writeFileSync(join(at, 'ai.md'), readFileSync(join(HERE, 'cardkit/ai.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name]));
 }
 

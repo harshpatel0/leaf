@@ -15,11 +15,9 @@ Only what they haven't said:
 
 Then build it, check it, and tell them how to add it.
 
-## Get the files
+## Read what you need
 
-With a shell, download [cardkit.zip]({{site}}/cardkit/cardkit.zip): the kits, docs, checker, examples and starter. It needs [bun](https://bun.sh) for the checker.
-
-Without one, read what you need:
+All plain text:
 
 - [The guide]({{site}}/cardkit/files/docs/MAKING_CARDS.md), with an example of every part
 - [The reference]({{site}}/cardkit/files/docs/EXTERNAL_CARDS.md)
@@ -29,10 +27,10 @@ Without one, read what you need:
 
 ## Start from this
 
-Python, from the zip: `pip install ./tools/card-kits/python`
+Python: `pip install "leafcards @ git+{{repo}}#subdirectory=tools/card-kits/python"`
 
 ```python
-from leafcards import Cards, button, card, progress, row, text
+from leafcards import Cards, button, card, progress, row, stored_item, text
 
 GOAL = 8
 glasses = 0
@@ -57,6 +55,14 @@ def water(ask):
     )
 
 
+@water.stores
+def kept(ask):
+    global glasses
+    if "glasses" in ask.clear:  # erase it first
+        glasses = 0
+    return [stored_item("glasses", "Glasses of water", f"{glasses} today")] if glasses else []
+
+
 cards.run(port=18081)
 ```
 
@@ -74,7 +80,7 @@ In TypeScript, copy `leafcards.ts` beside your file. The guide and the kit's com
 
 ## Accounts, and more than one person
 
-Start from the [starter]({{site}}/cardkit/files/tools/card-kits/starter/README.md): `tools/card-kits/starter/` in the zip.
+Start from the [starter]({{site}}/cardkit/files/tools/card-kits/starter/README.md). Its files are beside it: [service]({{site}}/cardkit/files/tools/card-kits/starter/service.ts), [server]({{site}}/cardkit/files/tools/card-kits/starter/server.ts), [accounts]({{site}}/cardkit/files/tools/card-kits/starter/accounts.ts), [connect]({{site}}/cardkit/files/tools/card-kits/starter/connect.ts), [admin]({{site}}/cardkit/files/tools/card-kits/starter/admin.ts).
 
 - An **access key** for each person says who's asking: `ask.person`. They paste it into Leaf once.
 - Their **sign-in to the service** is kept on the server under that name. They give it on a web page the server hosts, or type it on the server.
@@ -84,7 +90,10 @@ Start from the [starter]({{site}}/cardkit/files/tools/card-kits/starter/README.m
 
 ## Check it
 
+The checker reads cards as Leaf does. It needs the repo and [bun](https://bun.sh):
+
 ```bash
+git clone --depth 1 {{repo}} && cd leaf
 bun tools/check-cards.ts http://localhost:18081
 LEAF_KEY=leaf1_sam_… bun tools/check-cards.ts http://localhost:18081
 ```
