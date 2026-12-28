@@ -4,9 +4,10 @@
  * --same-leaf keeps the Leaf it made last time (leaf/dist), which is most of the wait. --out <folder> puts it elsewhere.
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { REPO, SITE } from '../src/consts/links';
+import { iconList } from '../src/external/iconList';
 
 import { icons, sheet } from './icons';
 
@@ -59,6 +60,33 @@ const icon = (name: string): string => {
   return `<svg class="icon" aria-hidden="true"><use href="${BASE}icons.svg#${name}"/></svg>`;
 };
 
+/** What CardKit is made of, for people and AI agents to fetch. Folders as in the repo, so the docs' links work. */
+const CARD_FILES = [
+  'LICENSE',
+  'docs/MAKING_CARDS.md',
+  'docs/EXTERNAL_CARDS.md',
+  'docs/EXTERNAL_CARDS_CODE.md',
+  'tools/card-kits',
+  'tools/remote-cards',
+  'tools/app-cards',
+  'tools/check-cards.ts',
+  // What the checker and the News example read.
+  ...['address', 'format', 'iconList', 'phrases', 'xml'].map((name) => `src/external/${name}.ts`),
+  'src/root/widgets/news/feed.ts',
+];
+
+/** cardkit/ai.md, the files beside it, and the same files as one zip. The zip is what's committed, so nothing stray gets in. */
+function bringCardKit(): void {
+  const at = join(OUT, 'cardkit');
+  const tracked = Bun.spawnSync(['git', 'ls-files', '-z', '--', ...CARD_FILES], { cwd: ROOT }).stdout.toString().split('\0').filter(Boolean);
+  for (const file of tracked) cpSync(join(ROOT, file), join(at, 'files', file));
+  const pointer = 'cardkit/AGENTS.md:Making a Leaf card? Read ' + `${SITE}/cardkit/ai.md first. These are its files.\n`;
+  const { exitCode } = Bun.spawnSync(['git', 'archive', '--format=zip', `--add-virtual-file=${pointer}`, '--prefix=cardkit/', '-o', resolve(at, 'cardkit.zip'), 'HEAD', '--', ...CARD_FILES], { cwd: ROOT, stderr: 'inherit' });
+  if (exitCode !== 0) throw new Error('CardKit’s zip didn’t build');
+  const values: Record<string, string> = { site: SITE, icons: iconList.map((name) => `\`${name}\``).join(' ') };
+  writeFileSync(join(at, 'ai.md'), readFileSync(join(HERE, 'cardkit/ai.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name]));
+}
+
 /** Leaf for the phone in the page (leaf/), made by Expo as LeafDesk's window is. It has a page of its own, as React writes its styles into it. */
 function bringLeaf(): void {
   const made = join(HERE, 'leaf/dist');
@@ -100,6 +128,7 @@ export async function build(): Promise<void> {
   bring('site/leaf-packages.asc', 'leaf-packages.asc');
   for (const weight of ['400Regular', '500Medium', '600SemiBold', '700Bold', '800ExtraBold']) bring(`node_modules/@expo-google-fonts/jost/${weight}/Jost_${weight}.ttf`, `fonts/jost-${weight.slice(0, 3)}.ttf`);
   bring('node_modules/@expo-google-fonts/jost/LICENSE_FONT', 'fonts/LICENCE.txt');
+  bringCardKit();
   bringLeaf();
   // Its address, for things that ask.
   writeFileSync(join(OUT, 'sitemap.txt'), `${['', 'try/', 'cardkit/', 'download/', 'privacy/'].map((at) => `${SITE}/${at}`).join('\n')}\n`);

@@ -7,6 +7,7 @@ Everything for making and trying cards for Leaf. New to it? Start with [the guid
 | [`leafcards.ts`](leafcards.ts) | [TypeScript kit](#typescript), for servers |
 | [`python/`](python/README.md) | Python kit, for servers, with its own README |
 | [`LeafCards.kt`](LeafCards.kt) | [Kotlin kit](#kotlin), for Android apps |
+| [`starter/`](starter/README.md) | A card where each person signs in to a service as themselves |
 | [`../check-cards.ts`](../check-cards.ts) | [Checks a server](#checking-cards) the way Leaf reads it |
 | [`../remote-cards/server.ts`](../remote-cards/server.ts) | Example server: disk space, and a card with every part |
 | [`../remote-cards/news.ts`](../remote-cards/news.ts) | A full News card: pages, scrolling, and a list of your own feeds |

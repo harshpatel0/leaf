@@ -20,6 +20,7 @@ bun site/build.ts --same-leaf   # quicker, if nothing in leaf/ or src/ changed
 | `scripts/bento.ts` | The row of every card |
 | `scripts/turn.ts` | The change from page to page |
 | `scripts/cardkit.ts` | The card editor. It reads cards with Leaf's own parser, `src/external/format.ts` |
+| `cardkit/ai.md` | What an AI reads to make a card, at `/cardkit/ai.md`. The kits and docs go beside it, and in `cardkit.zip`, which is made from what's committed |
 | `leaf-packages.asc` | The key people's Linux checks our packages with |
 | `build.ts` | The list of pages. Clips come from `assets/showcase`, and the privacy page from `docs/PRIVACY.md` |
 

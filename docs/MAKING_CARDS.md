@@ -746,7 +746,7 @@ http://localhost:18081/water
 
 ### If an AI agent is making your card
 
-Give it this file and the kit for your language, and ask it to run the checker until it says "All good." These are the rules that matter most:
+Point it at [the page for AI agents](https://harshpatel0.github.io/leaf/cardkit/ai.md), or give it this file and the kit for your language, and ask it to run the checker until it says "All good." These are the rules that matter most:
 
 1. Use a kit. Never build the XML by joining strings.
 2. Use only the parts, names and icons listed here. There are no colours, sizes, HTML or scripts.

@@ -139,7 +139,7 @@ describe('the kits’ READMEs', () => {
 });
 
 test('links and files in the docs are there', async () => {
-  const docs = [GUIDE, REFERENCE, 'docs/EXTERNAL_CARDS_CODE.md', 'docs/LEAFDESK_PROTOCOL.md', 'docs/LEAFDESK_NOTES.md', 'docs/LEAF_INSTALLER.md', 'docs/README.md', 'docs/SHOWCASE.md', 'README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'THIRD_PARTY.md', KITS_README, PYTHON_README, 'tools/card-tests/README.md'];
+  const docs = [GUIDE, REFERENCE, 'docs/EXTERNAL_CARDS_CODE.md', 'docs/LEAFDESK_PROTOCOL.md', 'docs/LEAFDESK_NOTES.md', 'docs/LEAF_INSTALLER.md', 'docs/README.md', 'docs/SHOWCASE.md', 'README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'THIRD_PARTY.md', KITS_README, PYTHON_README, 'tools/card-tests/README.md', 'tools/card-kits/starter/README.md'];
   const without = (path: string) => read(path).replace(/```[\s\S]*?```/g, '');
   const headings = (path: string) => [...without(path).matchAll(/^#+ (.*)$/gm)].map(([, heading]) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, '').replace(/ /g, '-'));
   const broken: string[] = [];
