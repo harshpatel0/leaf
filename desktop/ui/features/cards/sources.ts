@@ -1,7 +1,7 @@
 import { useRootStore } from '@/data/rootStore';
 import { mmkvStorage } from '@/data/storage';
 import type { DeskCard, DeskKitExtra, DeskSource, ToDesk } from '@/desk/format';
-import { adoptState, answerFor, askFor, forgetAnswers, markOutdated, savedName, stateOf, watchAnswers } from '@/external/answers';
+import { adoptState, answerFor, askFor, forgetAnswers, markOutdated, savedName, startAfresh, stateOf, watchAnswers } from '@/external/answers';
 import { pageOf, placeOf } from '@/external/places';
 import { isExternal, sourceOf, thisPhone, useRemoteStore, type CardServer } from '@/external/store';
 
@@ -19,17 +19,23 @@ const forLeaf = ({ app, pack, private: secret, direct: _direct, ...source }: Des
   app: app && { packageName: app.packageName, label: app.label, certificate: '', trustedOn: app.trusted ? thisPhone() : null },
   // Leaf keeps no answers from a server with a key. The key itself never comes here.
   keyId: secret ? 'on-phone' : null,
-  // Its files and its code stay on the phone: all that matters here is whether it's there.
-  pack: pack && { folder: '', phone: pack.here ? thisPhone() : '', code: false, allowed: false, sites: [], online: false, version: null, author: null, about: null },
+  // Its files and its code stay on the phone, which runs it. What it may do is shown here as it is there.
+  pack: pack && { folder: '', phone: pack.here ? thisPhone() : '', code: pack.code, allowed: pack.allowed, sites: pack.sites, online: pack.online, version: null, author: null, about: null },
   actions: {},
   // Asking what they offer is up to the phone.
   describedAt: Infinity,
 });
 
+/** What each pack may do, by its id. */
+const allowedIn = (list: DeskSource[]) => new Map(list.flatMap(({ id, pack }) => (pack ? [[id, `${pack.allowed} ${pack.online}`] as const] : [])));
+
 export function hearSources(sources: typeof heard): void {
+  const before = allowedIn(heard.list);
   heard = sources;
   setDirect(sources.list.filter((source) => source.direct).map((source) => source.url));
   useRemoteStore.setState({ enabled: true, allowHttp: sources.allowHttp, servers: sources.list.map(forLeaf) });
+  // As on the phone: what a pack's cards showed goes when what it may do changes.
+  for (const [id, now] of allowedIn(sources.list)) if (before.has(id) && before.get(id) !== now) startAfresh(id);
 }
 
 /** The phone sent a kit card again: finds out whether it looks different now. */

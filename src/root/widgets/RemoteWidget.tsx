@@ -1,6 +1,6 @@
 import { AppWindow, ArrowLeft, Globe, Package, RefreshCw } from 'lucide-react-native';
 import { useEffect, useRef, type RefObject } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Dimensions, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PageId } from '@/consts/pages';
 import { usePinnedStore } from '@/data/pinnedStore';
@@ -14,7 +14,7 @@ import { CardParts } from '@/external/Parts';
 import { closedFull, goBack, openPage, pageOf, tookFull, usePlace } from '@/external/places';
 import { SettingFields, SwitchRow } from '@/external/SettingFields';
 import { SourceIcon, SourceName } from '@/external/SourceName';
-import { remoteData, sourceIn, sourceName, sourceOf, useRemoteStore, type CardServer, type RemoteCardData, type RemoteGap } from '@/external/store';
+import { remoteData, sourceIn, sourceName, sourceOf, useRemoteStore, type CardServer, type RemoteCardData, type RemoteGap, type SourcePack } from '@/external/store';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -327,6 +327,22 @@ function touchPinned(cardId: string): void {
   useUiStore.getState().setCurrentPage(PageId.Root);
 }
 
+const ON_COMPUTER = Platform.OS === 'web';
+
+/** In LeafDesk: what a pack may do, as set on the phone. Only the phone changes it, so a computer can't let code run. */
+function PackPermissions({ pack }: { pack: SourcePack }) {
+  const colors = useColors();
+  const fonts = useFontFamily();
+  const value = (on: boolean) => <Text style={[styles.buttonText, { color: colors.textMuted, fontFamily: fonts.medium }]}>{on ? 'On' : 'Off'}</Text>;
+  return (
+    <>
+      <SettingRow label="Run its code">{value(pack.allowed)}</SettingRow>
+      {pack.sites.length ? <SettingRow label="Use the internet">{value(pack.allowed && pack.online)}</SettingRow> : null}
+      <Text style={[styles.help, { color: colors.textFaint, fontFamily: fonts.regular }]}>Change this on your phone, in Settings → Cards & data → Card packs.</Text>
+    </>
+  );
+}
+
 function RemoteSettings({ card, update, onDone }: WidgetSettingsProps) {
   const colors = useColors();
   const fonts = useFontFamily();
@@ -354,6 +370,7 @@ function RemoteSettings({ card, update, onDone }: WidgetSettingsProps) {
       {info?.assistant && data.assistant !== false && phrases.length > 0 ? (
         <Text style={[styles.help, { color: colors.textFaint, fontFamily: fonts.regular }]}>{`Say ${phrases.map((phrase) => `“${phrase}”`).join(', ')}`}</Text>
       ) : null}
+      {ON_COMPUTER && server?.pack?.code ? <PackPermissions pack={server.pack} /> : null}
       {server ? (
         <SettingRow label="From">
           <SourceName server={server} style={[styles.buttonText, { color: colors.textMuted, fontFamily: fonts.medium }]} />
