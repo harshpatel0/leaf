@@ -160,9 +160,26 @@ pre { font: 15px/1.6 ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace; 
 .c-pin .c-row, .c-pin .c-column { display: flex; flex: 1; }
 .c-pin p { margin: 0; }
 .c-pin > .c-bar { width: 100%; height: 3px; }
-.table { overflow-x: auto; }
-.table table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 15px; text-align: left; }
-.table th, .table td { padding: 10px 14px 10px 0; vertical-align: top; border-bottom: 1px solid var(--edge); }
+.ways { width: 100%; min-width: 0; table-layout: fixed; border-collapse: separate; border-spacing: 0; background: var(--card); border-radius: 26px; padding: 8px 22px 12px; font-size: 16px; line-height: 1.35; text-align: left; }
+.ways th, .ways td { padding: 14px 14px 14px 0; vertical-align: top; }
+.ways thead td { width: 19%; }
+.ways thead th { font-size: 19px; font-weight: 800; padding-top: 16px; }
+.ways thead span { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 10px; border-radius: 14px; background: var(--inset); }
+.ways thead .icon { width: 22px; height: 22px; }
+.ways tbody th { color: var(--muted); font-weight: 600; }
+.ways tbody th, .ways tbody td { border-top: 1px solid var(--inset); }
+/* On a phone, one thing at a time, with the three answers under it. */
+@media (max-width: 640px) {
+  .ways, .ways tbody, .ways tr, .ways tbody th, .ways tbody td { display: block; }
+  .ways { width: auto; table-layout: auto; padding: 4px 20px 10px; }
+  .ways tbody td::before, .ways tbody td { min-width: 0; }
+  .ways thead { display: none; }
+  .ways tbody th { padding: 16px 0 4px; }
+  .ways tbody tr:first-child th { border-top: 0; }
+  .ways tbody td { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 12px; border: 0; padding: 4px 0; }
+  .ways tbody td::before { content: attr(data-way); font-weight: 600; }
+  .ways tbody tr { padding-bottom: 8px; }
+}
 code { font: 0.88em ui-monospace, Menlo, Consolas, monospace; }
 .card-top { display: flex; align-items: center; gap: 10px; font-size: 24px; }
 .card-top b { font-weight: 800; }
