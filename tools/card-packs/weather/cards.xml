@@ -1,0 +1,3 @@
+<cards version="3">
+  <card kind="weather" title="Perth now" icon="sun" half="true"/>
+</cards>

@@ -12,14 +12,31 @@
       <p id="problem" role="status"></p>
     </div>
     <div class="preview">
+      <div class="tabs views" role="group" aria-label="Where the card is"><button type="button" data-view="pinned">Pinned</button><button type="button" data-view="collapsed">Folded</button><button type="button" data-view="half">Half width</button><button type="button" data-view="expanded">Open</button><button type="button" data-view="fullscreen">Full screen</button><button type="button" data-view="glance">At a Glance</button></div>
       <div class="glass"><div class="card-top"><span id="card-icon"></span><b id="card-title"></b></div><div id="card"></div></div>
       <p id="told" role="status"></p>
     </div>
   </section>
 
   <section class="words">
+    <h2>Three ways to share one</h2>
+    <div class="table"><table>
+      <thead><tr><th></th><th>Server</th><th>Android app</th><th>Card pack</th></tr></thead>
+      <tbody>
+        <tr><th>You make</th><td>Something that answers over the web</td><td>A provider in your app</td><td>One XML file, or a zip</td></tr>
+        <tr><th>Runs</th><td>On your server</td><td>In your app</td><td>On the phone</td></tr>
+        <tr><th>They add</th><td>An address</td><td>By trusting the app</td><td>A file, or pasted XML</td></tr>
+        <tr><th>Code</th><td>Anything, never on the phone</td><td>Anything your app can do</td><td>JavaScript in a sandbox, if allowed</td></tr>
+        <tr><th>Internet</th><td>Yes</td><td>As your app allows</td><td>Only its listed sites, if allowed</td></tr>
+        <tr><th>Offline</th><td>Shows the last card</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th>New things</th><td>Asked again when seen</td><td>Can tell Leaf straight away</td><td>Asked again when seen</td></tr>
+      </tbody>
+    </table></div>
+    <p>All three get the same parts, views, pages, settings, At a Glance and Leaf Assistant.</p>
+    <p class="buttons"><a href="{{repo}}/blob/master/docs/CARD_PACKS.md">Card packs {{icon:arrow-up-right}}</a></p>
     <h2>Or ask your AI</h2>
 <pre data-copy>Read {{site}}/cardkit/ai.md and make me a Leaf card that…</pre>
+<pre data-copy>Read {{site}}/cardkit/pack.md and make me a Leaf card pack that…</pre>
     <p class="buttons"><a href="{{base}}cardkit/cardkit.zip" download>Everything as a zip {{icon:download}}</a></p>
     <h2>In your language</h2>
     <div class="tabs" role="group" aria-label="Kits"><button type="button" data-kit="python">Python</button><button type="button" data-kit="typescript">TypeScript</button><button type="button" data-kit="kotlin">Kotlin</button></div>

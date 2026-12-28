@@ -4,7 +4,7 @@ name: Website
 on:
   push:
     branches: [master]
-    paths: [site/**, assets/showcase/**, assets/app-icons/**, docs/PRIVACY.md, docs/MAKING_CARDS.md, "docs/EXTERNAL_CARDS*.md", tools/card-kits/**, tools/remote-cards/**, tools/app-cards/**, tools/check-cards.ts, src/**, modules/assistant-module/**, desktop/shims/**, desktop/metro.config.js, .github/workflows/site.yml]
+    paths: [site/**, assets/showcase/**, assets/app-icons/**, docs/PRIVACY.md, docs/MAKING_CARDS.md, "docs/EXTERNAL_CARDS*.md", tools/card-kits/**, tools/card-packs/**, docs/CARD_PACKS.md, tools/remote-cards/**, tools/app-cards/**, tools/check-cards.ts, src/**, modules/assistant-module/**, desktop/shims/**, desktop/metro.config.js, .github/workflows/site.yml]
   # From published.yml, as a release brings new links, and new packages for the apt and dnf repos.
   workflow_call:
   workflow_dispatch:

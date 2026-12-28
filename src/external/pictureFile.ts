@@ -1,7 +1,8 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { isAppUrl } from '@/external/address';
+import { isAppUrl, isPackUrl } from '@/external/address';
 import { askImage, copyPicture } from '@/external/ask';
+import { packPicture } from '@/external/packs';
 import { newId } from '@/utils/newId';
 
 /** Where a picture from a source is put so it can be shown (images.ts says why). LeafDesk has its own in its place. */
@@ -20,6 +21,8 @@ function openFolder(): Directory {
 /** Null when it can't be had. */
 export async function download(server: string, src: string): Promise<string | null> {
   try {
+    // Already a file of Leaf's own.
+    if (isPackUrl(server)) return packPicture(server, src);
     if (isAppUrl(server)) {
       const copy = new File(openFolder(), newId());
       return (await copyPicture(server, src, copy.uri)) ? copy.uri : null;

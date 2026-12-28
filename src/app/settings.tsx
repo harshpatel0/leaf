@@ -20,6 +20,7 @@ import {
   Clapperboard,
   LayoutGrid,
   Minimize2,
+  Package,
   Palette,
   Pin,
   Radio as RadioIcon,
@@ -80,6 +81,7 @@ import {
 import { HapticsSheet } from "@/components/settings/HapticsSheet";
 import { ConnectionLogSheet } from "@/components/settings/ConnectionLogSheet";
 import { AppCardsSheet } from "@/components/settings/AppCardsSheet";
+import { CardPacksSheet } from "@/components/settings/CardPacksSheet";
 import { confirmRemoteCards, confirmRemoteHttp, RemoteCardsSheet } from "@/components/settings/RemoteCardsSheet";
 import { SleepCardsSheet } from "@/components/settings/SleepCardsSheet";
 import { HiddenAppsSheet } from "@/components/settings/HiddenAppsSheet";
@@ -159,6 +161,7 @@ type SheetId =
   | "sleepCards"
   | "remoteCards"
   | "appCards"
+  | "cardPacks"
   | "connectionLog";
 
 /** "manage" is a sub-page of Cards & data, so it isn't in GROUPS (the list on the front). */
@@ -472,8 +475,9 @@ export default function SettingsScreen() {
   const disabledCards = useRootStore((state) => state.disabledWidgets.filter((type) => type !== "remote").length);
   const remoteOn = useRemoteStore((state) => state.enabled);
   const remoteHttp = useRemoteStore((state) => state.allowHttp);
-  const remoteServers = useRemoteStore((state) => state.servers.filter((server) => !server.app).length);
+  const remoteServers = useRemoteStore((state) => state.servers.filter((server) => !server.app && !server.pack).length);
   const deskPaired = useDeskStore((state) => state.computers.length > 0);
+  const cardPacks = useRemoteStore((state) => state.servers.filter((server) => server.pack).length);
   const cardApps = useRemoteStore((state) => state.servers.filter((server) => server.app && isTrusted(server.app)).length);
   const assistantOn = useAssistantStore((state) => state.enabled);
   const naasChosen = useAssistantStore((state) => state.naas);
@@ -1076,6 +1080,15 @@ export default function SettingsScreen() {
             keywords="app cards external other apps trust permission third party"
             value={cardApps === 0 ? "None" : `${cardApps} app${cardApps === 1 ? "" : "s"}`}
             onPress={() => setSheet("appCards")}
+          />
+          <Row
+            variant="nav"
+            icon={<Package size={18} color={colors.textMuted} />}
+            label="Card packs"
+            description="Cards from a file, kept on this phone"
+            keywords="card pack packs xml zip import file paste local code permissions ai"
+            value={cardPacks === 0 ? "None" : `${cardPacks} pack${cardPacks === 1 ? "" : "s"}`}
+            onPress={() => setSheet("cardPacks")}
           />
           {remoteOn ? (
             <Row
@@ -1704,6 +1717,7 @@ export default function SettingsScreen() {
       <CardDataSheet visible={sheet === "cardData"} onClose={closeSheet} />
       <AppCardsSheet visible={sheet === "appCards"} onClose={closeSheet} />
       <RemoteCardsSheet visible={sheet === "remoteCards"} onClose={closeSheet} />
+      <CardPacksSheet visible={sheet === "cardPacks"} onClose={closeSheet} />
     </SafeAreaView>
   );
 }

@@ -2,8 +2,10 @@ import { fetch } from 'expo/fetch';
 
 import { recordRequest, snapshotContext } from '@/data/requestLog';
 import { LIMITS } from '@/external/format';
-import { addressProblem, hostOf, imageUrl, isAppUrl, routeOf } from '@/external/address';
+import { addressProblem, hostOf, imageUrl, isAppUrl, isPackUrl, routeOf } from '@/external/address';
 import { keyFor } from '@/external/keys';
+import type { Fetch, Fetched } from '@/external/packFormat';
+import { askPack } from '@/external/packs';
 import { AskError, checkStatus, hello, type LeafRequest, type Route } from '@/external/question';
 import { KEY_HEADER, seal } from '@/external/seal';
 import { isTrusted, useRemoteStore, type SourceApp } from '@/external/store';
@@ -11,7 +13,7 @@ import { askApp, copyAppPicture, type AppAnswer } from '@/native/appCards';
 import { withTimeout } from '@/utils/withTimeout';
 
 /**
- * Carrying a question to a source: a server over the internet, or an app on the phone (at the end). Only ask.ts uses this.
+ * Carrying a question to a source: a server over the internet, an app on the phone (at the end), or a card pack (packs.ts). Only ask.ts uses this.
  * LeafDesk has its own in its place (desktop/shims/carry.ts).
  *
  * For servers: Expo's own fetch, by name and not the global one: these need its `redirect: 'manual'` (a
@@ -59,10 +61,12 @@ interface Guarded {
   tooBig: string;
   purpose: string;
   polled: boolean;
+  /** For a card pack's sites: its own headers, any answer is an answer, and the log says whose request it was. */
+  pack?: { headers: Record<string, string>; heard: (status: number) => void };
 }
 
 /** One request within the limits. Throws an AskError that says what happened. */
-async function guardedFetch({ url, method, body, keyId, accept, maxBytes, tooBig, purpose, polled }: Guarded): Promise<{ bytes: Uint8Array; type: string }> {
+async function guardedFetch({ url, method, body, keyId, accept, maxBytes, tooBig, purpose, polled, pack }: Guarded): Promise<{ bytes: Uint8Array; type: string }> {
   // The build allows http to anywhere, so this is what holds it to your own network, and to being switched on.
   const problem = addressProblem(new URL(url), useRemoteStore.getState().allowHttp);
   if (problem) throw new AskError(problem);
@@ -80,13 +84,15 @@ async function guardedFetch({ url, method, body, keyId, accept, maxBytes, tooBig
         const response = await fetch(url, {
           method,
           body,
-          headers: { Accept: accept, ...(keyId ? { 'Content-Type': SEALED_TYPE, [KEY_HEADER]: keyId } : body === undefined ? null : { 'Content-Type': 'application/json' }) },
+          headers: pack ? { Accept: accept, ...pack.headers } : { Accept: accept, ...(keyId ? { 'Content-Type': SEALED_TYPE, [KEY_HEADER]: keyId } : body === undefined ? null : { 'Content-Type': 'application/json' }) },
           credentials: 'omit',
           redirect: 'manual',
           signal: hangUp.signal,
         });
         status = response.status;
-        checkStatus(response, url, !!keyId);
+        // A redirect still isn't followed: the code just hears its number.
+        if (pack) pack.heard(response.status);
+        else checkStatus(response, url, !!keyId);
         return { bytes: await readBytes(response, maxBytes, tooBig), type: response.headers.get('content-type') ?? '' };
       } catch (e) {
         hangUp.abort();
@@ -109,8 +115,8 @@ async function guardedFetch({ url, method, body, keyId, accept, maxBytes, tooBig
       status,
       error,
       context,
-      description: 'A remote card you added, asked for by Leaf.',
-      tag: { card: 'remote', service: hostOf(url), purpose, invocation: polled ? 'polled' : 'manual' },
+      description: pack ? 'A card pack’s site, which you allowed, asked for by Leaf.' : 'A remote card you added, asked for by Leaf.',
+      tag: { card: pack ? 'pack' : 'remote', service: hostOf(url), purpose, invocation: polled ? 'polled' : 'manual' },
     });
   }
 }
@@ -131,6 +137,7 @@ const PURPOSE: Record<LeafRequest['ask'], string> = {
 
 /** Asks a source one thing at one of its addresses (none: its own). Gives the XML it answers with, unread. */
 export async function carry(source: string, route: Route | null, request: LeafRequest): Promise<string> {
+  if (isPackUrl(source)) return askPack(source, route, request, fetchForPack);
   if (isAppUrl(source)) return askTrustedApp(source, route?.filter(Boolean).join('/') ?? '', request);
   return new TextDecoder().decode(await askServer(source, route, request, LIMITS.answerBytes, 'The server’s answer is too big for a card.'));
 }
@@ -156,6 +163,17 @@ async function askServer(source: string, route: Route | null, request: LeafReque
     return await sealed.open(bytes);
   } catch {
     throw new AskError('The answer wasn’t made with your access key, so Leaf didn’t use it.');
+  }
+}
+
+/** One thing a pack's code asked for (packFormat.ts has already held it to https and the pack's sites). Never throws. */
+async function fetchForPack({ url, method, headers, body }: Fetch, most: number): Promise<Fetched> {
+  let status = 0;
+  try {
+    const { bytes } = await guardedFetch({ url, method, body, accept: '*/*', maxBytes: most, tooBig: 'That answer is too big for a pack.', purpose: 'Card pack', polled: true, pack: { headers, heard: (now) => (status = now) } });
+    return { url, status, body: new TextDecoder().decode(bytes) };
+  } catch (e) {
+    return { url, status: 0, body: '', error: e instanceof Error ? e.message : 'Couldn’t reach it.' };
   }
 }
 

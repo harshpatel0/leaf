@@ -1,0 +1,13 @@
+<card version="3" title="Bin day" icon="calendar" summary="Bins go out Sunday night">
+  <collapsed>
+    <text>Bins go out Sunday night</text>
+  </collapsed>
+  <expanded>
+    <text style="title">Bins go out Sunday night</text>
+    <list>
+      <item detail="Every week">General waste</item>
+      <item detail="Every second week">Recycling</item>
+    </list>
+    <button copy="Bins go out Sunday night.">Copy to send</button>
+  </expanded>
+</card>

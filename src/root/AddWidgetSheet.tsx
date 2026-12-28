@@ -75,7 +75,7 @@ function Choices({ onClose }: { onClose: () => void }) {
             name={title}
             sub={<SourceName server={server} prefix="From " style={[styles.sub, { color: colors.textFaint, fontFamily: fonts.regular }]} />}
             onPress={() => {
-              useRootStore.getState().addCard(server.app ? 'app' : 'remote', newExternalCard(server, info));
+              useRootStore.getState().addCard(server.pack ? 'pack' : server.app ? 'app' : 'remote', newExternalCard(server, info));
               onClose();
             }}
           />

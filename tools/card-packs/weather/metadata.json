@@ -1,0 +1,8 @@
+{
+  "name": "Perth now",
+  "version": "1.0",
+  "author": "Leaf",
+  "about": "The temperature in Perth, from Open-Meteo.",
+  "permissions": ["code", "internet"],
+  "sites": ["api.open-meteo.com"]
+}

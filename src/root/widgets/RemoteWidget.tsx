@@ -1,4 +1,4 @@
-import { AppWindow, ArrowLeft, Globe, RefreshCw } from 'lucide-react-native';
+import { AppWindow, ArrowLeft, Globe, Package, RefreshCw } from 'lucide-react-native';
 import { useEffect, useRef, type RefObject } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -46,6 +46,7 @@ const GAP_TEXT: Record<RemoteGap, string> = {
   off: 'This card is switched off in Settings → Cards & data.',
   newer: 'It’s made for a newer CardKit than this Leaf has.',
   untrusted: 'The app this card comes from is switched off in Settings → Cards & data → App cards.',
+  missing: 'This card’s pack isn’t on this phone. Add it again in Settings → Cards & data → Card packs.',
 };
 
 /** Asks for a card when it's due, for as long as it can be seen (`askable`). Its pin and its copies share one answer. */
@@ -119,7 +120,7 @@ function RemoteBody({ card, expanded, fullscreen, narrow, header, openSettings, 
             </SmallButton>
           </View>
         ) : null}
-        {gap === 'newer' || gap === 'off' || gap === 'http' || gap === 'untrusted' ? null : (
+        {gap === 'newer' || gap === 'off' || gap === 'http' || gap === 'untrusted' || gap === 'missing' ? null : (
           <View style={styles.start}>
             <SmallButton onPress={() => retireRemote(card)}>
               <Text style={[styles.buttonText, { color: colors.text, fontFamily: fonts.medium }]}>Remove this card</Text>
@@ -362,11 +363,11 @@ function RemoteSettings({ card, update, onDone }: WidgetSettingsProps) {
   );
 }
 
-const WIDGET_NAME = { remote: 'Remote card', app: 'App card' };
+const WIDGET_NAME = { remote: 'Remote card', app: 'App card', pack: 'Pack card' };
 
 function ownTitle(card: RootCard): string {
   const { server, info } = sourceOf(card);
-  return (info && server?.titles[info.kind]) || answerFor(card.id).answer?.title || info?.title || WIDGET_NAME[card.type === 'app' ? 'app' : 'remote'];
+  return (info && server?.titles[info.kind]) || answerFor(card.id).answer?.title || info?.title || WIDGET_NAME[card.type === 'app' || card.type === 'pack' ? card.type : 'remote'];
 }
 
 /** `cardTitle` without the registry, which imports this file. */
@@ -399,6 +400,9 @@ export const remoteWidget: WidgetDefinition = {
 
 /** The same card, from another app on the phone. A kind of its own, so either can be switched off without the other. */
 export const appCardWidget: WidgetDefinition = { ...remoteWidget, type: 'app', name: WIDGET_NAME.app, Icon: AppWindow };
+
+/** The same card again, from a card pack. */
+export const packCardWidget: WidgetDefinition = { ...remoteWidget, type: 'pack', name: WIDGET_NAME.pack, Icon: Package };
 
 const styles = StyleSheet.create({
   gap: { gap: 12 },

@@ -94,6 +94,10 @@ export function imageUrl(server: string, src: string): string | null {
 export const appUrl = (packageName: string) => `app://${packageName}`;
 export const isAppUrl = (url: string) => url.startsWith('app://');
 
+/** A card pack as a source of cards (packs.ts). */
+export const packUrl = (folder: string) => `pack://${folder}`;
+export const isPackUrl = (url: string) => url.startsWith('pack://');
+
 export const isHttp = (url: string) => /^http:/i.test(url);
 
 /** The server's name as it's always shown on its cards, port included when it's an unusual one. */

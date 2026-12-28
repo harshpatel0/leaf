@@ -229,7 +229,7 @@ const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) =>
     done.arranged.push(asked);
     const card = 'card' in asked ? cards.get(asked.card) : undefined;
     if (asked.do === 'add') {
-      cards.set(asked.card, { id: asked.card, type: asked.type, title: asked.type, summary: '', by: asked.type === 'app' || asked.type === 'remote' ? 'kit' : 'data', collapsed: false, updatedAt: Date.now(), data: asked.data });
+      cards.set(asked.card, { id: asked.card, type: asked.type, title: asked.type, summary: '', by: asked.type === 'app' || asked.type === 'pack' || asked.type === 'remote' ? 'kit' : 'data', collapsed: false, updatedAt: Date.now(), data: asked.data });
       order = [...order, asked.card];
     } else if (asked.do === 'archive') {
       cards.delete(asked.card);

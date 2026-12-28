@@ -68,6 +68,8 @@ const CARD_FILES = [
   'docs/MAKING_CARDS.md',
   'docs/EXTERNAL_CARDS.md',
   'docs/EXTERNAL_CARDS_CODE.md',
+  'docs/CARD_PACKS.md',
+  'tools/card-packs',
   'tools/card-kits',
   'tools/remote-cards',
   'tools/app-cards',
@@ -86,7 +88,8 @@ function bringCardKit(): void {
   const { exitCode } = Bun.spawnSync(['git', 'archive', '--format=zip', `--add-virtual-file=${pointer}`, '--prefix=cardkit/', '-o', resolve(at, 'cardkit.zip'), 'HEAD', '--', ...CARD_FILES], { cwd: ROOT, stderr: 'inherit' });
   if (exitCode !== 0) throw new Error('CardKit’s zip didn’t build');
   const values: Record<string, string> = { site: SITE, repo: REPO, icons: iconList.map((name) => `\`${name}\``).join(' ') };
-  writeFileSync(join(at, 'ai.md'), readFileSync(join(HERE, 'cardkit/ai.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name]));
+  // ai.md makes a card on a server or in an app; pack.md makes a card pack. Leaf's own prompt points at the second.
+  for (const page of ['ai.md', 'pack.md']) writeFileSync(join(at, page), readFileSync(join(HERE, 'cardkit', page), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name]));
 }
 
 /** Leaf for the phone in the page (leaf/), made by Expo as LeafDesk's window is. It has a page of its own, as React writes its styles into it. */

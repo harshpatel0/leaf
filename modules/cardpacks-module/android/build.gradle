@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.cardpacksmodule'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.cardpacksmodule"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // The sandbox card packs' code runs in.
+  implementation "androidx.javascriptengine:javascriptengine:1.1.1"
+}

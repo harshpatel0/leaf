@@ -13,6 +13,7 @@ const simple: DeskCardKind = {};
  */
 const KINDS: Record<string, DeskCardKind | undefined> = {
   app: external,
+  pack: external,
   calendar: simple,
   calculator: simple,
   converter: simple,

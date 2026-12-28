@@ -1,5 +1,5 @@
 /** A card you can write and use on the page. Leaf's own parser reads it, so it's turned down here for what Leaf would turn it down for. */
-import { parseCard, viewOf, withNotes, type ListItem, type Part, type Tap, type ViewName } from '../../src/external/format';
+import { parseCard, parseGlance, viewOf, withNotes, type ListItem, type Part, type Tap, type ViewName } from '../../src/external/format';
 
 const $ = <T extends HTMLElement = HTMLElement>(what: string) => document.querySelector<T>(what)!;
 const base = document.body.dataset.base!;
@@ -16,37 +16,80 @@ interface Example {
   icon: string;
   state: State;
   draw(state: any): string;
+  /** What it puts in At a Glance. */
+  glance(state: any): string;
   /** What its server would do about a tap. */
   tap(state: any, action: string, value: unknown, inputs: Record<string, string>): void;
 }
 
 const safe = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
+const glance = (...items: string[]) => `<ataglance version="1">${items.map((item) => `\n  ${item}`).join('')}\n</ataglance>`;
+
 const EXAMPLES: Record<string, Example> = {
   water: {
     title: 'Water',
     icon: 'droplet',
     state: { glasses: 3 },
-    draw: ({ glasses }) => `<card version="1">
-  <text style="big">${glasses} of 8 glasses</text>
-  <progress value="${glasses / 8}"/>
-  <row>
+    draw: ({ glasses }) => `<card version="1" summary="${glasses} of 8 glasses">
+  <pinned>
+    <text>${glasses} of 8</text>
+    <button icon="plus" action="drink">Add</button>
+    <progress value="${glasses / 8}"/>
+  </pinned>
+  <half>
+    <text style="big">${glasses}/8</text>
+  </half>
+  <collapsed>
+    <row align="spread">
+      <text>${glasses} of 8 glasses</text>
+      <button icon="plus" action="drink">Add</button>
+    </row>
+  </collapsed>
+  <expanded>
+    <text style="big">${glasses} of 8 glasses</text>
+    <progress value="${glasses / 8}"/>
+    <row>
+      <button icon="plus" kind="main" action="drink">Add a glass</button>
+      <button action="reset">Reset</button>
+    </row>
+  </expanded>
+  <fullscreen>
+    <ring value="${glasses / 8}" label="glasses">${glasses}/8</ring>
     <button icon="plus" kind="main" action="drink">Add a glass</button>
-    <button action="reset">Reset</button>
-  </row>
+    <chart type="bars" values="6,8,5,7,8,4,${glasses}" labels="M,T,W,T,F,S,S"/>
+  </fullscreen>
 </card>`,
+    glance: ({ glasses }) =>
+      glasses >= 8 ? glance() : glance(`<item id="water" icon="droplet" title="Time for water" button="Add" action="drink">${glasses} of 8 today</item>`),
     tap: (state, action) => (state.glasses = action === 'drink' ? Math.min(8, state.glasses + 1) : 0),
   },
   list: {
     title: 'Shopping',
     icon: 'shopping-cart',
     state: { things: { Bread: true, Mangoes: false, Milk: false } },
-    draw: ({ things }) => `<card version="1">
-  <list>
-${Object.entries(things).map(([name, done]) => `    <item checked="${done}" action="tick" value="${safe(name)}">${safe(name)}</item>`).join('\n')}
-  </list>
-  <input id="new" placeholder="Something else" action="add"/>
-</card>`,
+    draw: ({ things }) => {
+      const left = Object.values(things).filter((done) => !done).length;
+      return `<card version="1" summary="${left} to get">
+  <half>
+    <text style="big">${left}</text>
+    <text tone="muted">to get</text>
+  </half>
+  <collapsed>
+    <text>${left} to get</text>
+  </collapsed>
+  <expanded>
+    <list>
+${Object.entries(things).map(([name, done]) => `      <item checked="${done}" action="tick" value="${safe(name)}">${safe(name)}</item>`).join('\n')}
+    </list>
+    <input id="new" placeholder="Something else" action="add"/>
+  </expanded>
+</card>`;
+    },
+    glance: ({ things }) => {
+      const left = Object.keys(things).filter((name) => !things[name]);
+      return left.length ? glance(`<item id="list" icon="shopping-cart" title="${left.length} to get">${safe(left.join(', '))}</item>`) : glance();
+    },
     tap: (state, action, value, inputs) => {
       if (action === 'tick') state.things[String(value)] = !state.things[String(value)];
       const added = inputs.new?.trim();
@@ -57,16 +100,27 @@ ${Object.entries(things).map(([name, done]) => `    <item checked="${done}" acti
     title: 'Home',
     icon: 'house',
     state: { lights: true, heat: 22 },
-    draw: ({ lights, heat }) => `<card version="1">
-  <grid columns="2">
-    <stat label="Inside" value="${heat}°" icon="thermometer"/>
-    <stat label="Solar" value="3.2 kW" icon="sun" tone="good"/>
-  </grid>
-  <chart type="bars" values="2,5,9,12,10,6,3"/>
-  <switch on="${lights}" action="lights">Lights</switch>
-  <stepper value="${heat}" min="16" max="28" unit="°" action="heat">Heater</stepper>
+    draw: ({ lights, heat }) => `<card version="1" summary="${heat}° inside">
+  <pinned>
+    <text>${heat}°</text>
+    <button icon="lightbulb" action="lights" value="${!lights}">Lights</button>
+  </pinned>
+  <half>
+    <text style="big">${heat}°</text>
+  </half>
+  <expanded>
+    <grid columns="2">
+      <stat label="Inside" value="${heat}°" icon="thermometer"/>
+      <stat label="Solar" value="3.2 kW" icon="sun" tone="good"/>
+    </grid>
+    <chart type="bars" values="2,5,9,12,10,6,3"/>
+    <switch on="${lights}" action="lights">Lights</switch>
+    <stepper value="${heat}" min="16" max="28" unit="°" action="heat">Heater</stepper>
+  </expanded>
 </card>`,
-    tap: (state, action, value) => (state[action] = value),
+    glance: ({ lights }) => (lights ? glance('<item id="lights" icon="lightbulb" title="Lights are on" button="Turn off" action="lights">Lounge</item>') : glance()),
+    // The pin sends what it wants; the switch and At a Glance just flip it.
+    tap: (state, action, value) => (state[action] = action === 'lights' && typeof value !== 'boolean' ? (value === null ? !state.lights : value === 'true') : value),
   },
 };
 
@@ -98,7 +152,7 @@ function tapped(tap: Tap, value: unknown = tap.value): void {
   told.replaceChildren(yours ? 'Leaf tells your server ' : 'Leaf told the server ', el('code', '', JSON.stringify(say)));
   if (yours) return;
   example.tap(state, tap.action, value, inputs);
-  code.value = example.draw(state);
+  written = write();
   draw();
 }
 const press = (tap: Tap | null, made: HTMLElement) => {
@@ -232,15 +286,45 @@ function make(p: Part): HTMLElement {
   }
 }
 
-let view: ViewName = 'expanded';
+/** The ways a card can be seen. At a Glance is asked for separately, so it has XML of its own. */
+type Shown = ViewName | 'pinned' | 'glance';
+let view: Shown = 'expanded';
+/** What's in the editor for each, the card's views all being one answer. */
+let written = { card: '', glance: '' };
+const write = () => ({ card: example.draw(state), glance: example.glance(state) });
+const which = () => (view === 'glance' ? 'glance' : 'card');
+
+/** One row: the icon, the title, then the card's small parts or its summary. */
+function pin(answer: ReturnType<typeof parseCard>): HTMLElement {
+  const parts = answer.pinned?.row ? part(answer.pinned.row) : el('span', 'c-text small', answer.summary ?? '');
+  const made = el('div', 'c-pin', picture(example.icon), el('b', '', title.textContent ?? ''), parts);
+  if (answer.pinned && answer.pinned.fraction !== null) made.append(bar(answer.pinned.fraction));
+  return made;
+}
+
+function glanceRows(): HTMLElement[] {
+  const { value: answer, notes } = withNotes(() => parseGlance(code.value));
+  $('#problem').textContent = notes.map(({ line, text }) => `Line ${line}: ${text}`).join('\n');
+  if (answer.items.length === 0) return [el('p', 'c-text', 'Nothing to glance at, so it isn’t there')];
+  return answer.items.map((item) =>
+    el('div', 'c-item', picture(item.icon ?? example.icon), el('span', 'c-words', el('span', '', item.title), ...(item.text ? [el('small', '', item.text)] : [])), ...(item.button ? [button('c-button', item.button.tap, item.button.label)] : [])),
+  );
+}
+
 function draw(): void {
   const problem = $('#problem');
+  code.value = written[which()];
+  card.dataset.view = view;
+  $('.card-top').hidden = view === 'pinned' || view === 'glance';
   try {
+    title.textContent = example.title;
+    if (view === 'glance') return card.replaceChildren(...glanceRows());
     const { value: answer, notes } = withNotes(() => parseCard(code.value));
-    const looks = viewOf(answer, view);
     title.textContent = answer.title ?? example.title;
-    card.replaceChildren(...(looks ? [part(looks)] : [el('p', 'c-text', answer.message ?? answer.summary ?? 'Nothing to show yet')]));
     problem.textContent = notes.map(({ line, text }) => `Line ${line}: ${text}`).join('\n');
+    if (view === 'pinned') return card.replaceChildren(pin(answer));
+    const looks = viewOf(answer, view);
+    card.replaceChildren(...(looks ? [part(looks)] : [el('p', 'c-text', answer.message ?? answer.summary ?? 'Nothing to show yet')]));
   } catch (e) {
     problem.textContent = e instanceof Error ? e.message : String(e);
   }
@@ -254,14 +338,26 @@ function show(name: string): void {
   told.textContent = '';
   icon.replaceChildren(picture(example.icon));
   for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.example === name));
-  code.value = example.draw(state);
+  written = write();
   draw();
 }
 for (const tab of tabs) tab.addEventListener('click', () => show(tab.dataset.example!));
+
+const views = [...document.querySelectorAll<HTMLElement>('[data-view]')].filter((tab) => tab !== card);
+function look(next: Shown): void {
+  view = next;
+  for (const tab of views) tab.setAttribute('aria-pressed', String(tab.dataset.view === next));
+  draw();
+}
+for (const tab of views) tab.addEventListener('click', () => look(tab.dataset.view as Shown));
 code.addEventListener('input', () => {
   yours = true;
+  const { selectionStart, selectionEnd } = code;
+  written[which()] = code.value;
   draw();
+  code.setSelectionRange(selectionStart, selectionEnd);
 });
+for (const tab of views) tab.setAttribute('aria-pressed', String(tab.dataset.view === view));
 show('water');
 
 const kits = [...document.querySelectorAll<HTMLElement>('[data-kit]')];

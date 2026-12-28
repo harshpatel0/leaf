@@ -23,7 +23,7 @@ function isKnown({ server: id, kind }: Record<string, unknown>): boolean {
 }
 
 function add({ card: id, type, data }: Extract<DeskArrange, { do: 'add' }>): Refusal | ArchiveSet[] | null {
-  const external = type === 'remote' || type === 'app';
+  const external = type === 'remote' || type === 'app' || type === 'pack';
   if (!Object.hasOwn(WIDGETS, type) || !kindOf(type) || typeof data !== 'object' || data === null || Array.isArray(data) || !ID.test(id)) return no('Add that card on your phone');
   if (external ? !isKnown(data) : WIDGETS[type as WidgetType].hiddenFromPicker || !isWidgetEnabled(type as WidgetType)) return no('That card is switched off on your phone');
   const store = useRootStore.getState();

@@ -40,6 +40,7 @@ const storage = { getItem: (name: string) => saved.get(name) ?? null, setItem: (
 mock.module('@/data/storage', () => ({ mmkvStorage: storage, persistStorage: () => ({ getItem: () => null, setItem() {}, removeItem() {} }) }));
 mock.module('@/data/rootStore', () => ({ useRootStore: { getState: () => root } }));
 mock.module('@/ui/toast', () => ({ toast: (text: string) => toasts.push(text) }));
+mock.module('@/native/cardPacks', () => ({ canRunPackCode: () => false, runPackScript: async () => '', unzipPack: async () => [] }));
 mock.module('@/external/keys', () => ({ saveKey() {}, tryKey() {} }));
 /** Pictures that can't be had right now. */
 export const missing = new Set<string>();

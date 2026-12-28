@@ -47,6 +47,9 @@
       ],
       "appcards-module": [
         "./modules/appcards-module"
+      ],
+      "cardpacks-module": [
+        "./modules/cardpacks-module"
       ]
     }
   },

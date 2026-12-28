@@ -31,6 +31,8 @@ Cards ask outside services for what they show, and each service sees your intern
 | Backgrounds | Unsplash | What you search for |
 | The No card | naas.isalman.dev | Nothing |
 
+A card pack is a file you add, and works on your phone. If you let its code use the internet, it can send what you type or set on its cards to the sites it lists, and to no others.
+
 These have privacy policies of their own. Keys you add go only to the service they're for, and to a paired computer if you let it use them. Cards from servers and other apps are off until you add them, and their makers see what those cards send.
 
 Settings → Backup & advanced → Connection log shows what Leaf has asked for. It stays on your phone, and is off until you want it.

@@ -45,6 +45,7 @@ export const TOPICS: Record<WidgetType, Topic> = {
   dictionary: { words: ['dictionary', 'define', 'definition', 'translate', 'vocabulary', 'swahili'], aliases: ['dict'] },
   remote: { words: [], aliases: [] },
   app: { words: [], aliases: [] },
+  pack: { words: [], aliases: [] },
   android: { words: ['android widget'], aliases: ['widget'] },
   pocket: { words: ['pocket'], aliases: ['pocket'] },
   messagereminders: { words: ['queued message', 'reply later'], aliases: ['reply later'] },

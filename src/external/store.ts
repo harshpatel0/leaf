@@ -18,12 +18,31 @@ export interface SourceApp {
   trustedOn: string | null;
 }
 
-/** A source of cards you've added: a server, or an app (`app`). */
+/** For a source that's a card pack (packs.ts). */
+export interface SourcePack {
+  /** Where its files are. */
+  folder: string;
+  /** The phone it was added on: a backup brings the entry, not the files. */
+  phone: string;
+  /** It has code. */
+  code: boolean;
+  /** You've said its code may run. */
+  allowed: boolean;
+  /** The sites its code asks to have fetched from, and whether you've said it may. */
+  sites: string[];
+  online: boolean;
+  version: string | null;
+  author: string | null;
+  about: string | null;
+}
+
+/** A source of cards you've added: a server, an app (`app`), or a card pack (`pack`). */
 export interface CardServer {
   id: string;
   /** An app's is `app://` and its package. */
   url: string;
   app?: SourceApp;
+  pack?: SourcePack;
   /** Whose access key Leaf has for it (seal.ts). The key itself is kept in keys.ts. */
   keyId?: string | null;
   /** What it calls itself. */
@@ -68,7 +87,10 @@ interface RemoteState {
   servers: CardServer[];
   setEnabled: (enabled: boolean) => void;
   setAllowHttp: (allowHttp: boolean) => void;
-  addServer: (server: Pick<CardServer, 'url' | 'on' | 'titles' | 'app'>, description: Description) => string;
+  addServer: (server: Pick<CardServer, 'url' | 'on' | 'titles' | 'app' | 'pack'>, description: Description) => string;
+  /** A newer copy of a pack in place of the one there: its cards on Root stay. */
+  replacePack: (id: string, url: string, pack: SourcePack, description: Description) => void;
+  allowPack: (id: string, allowed: Partial<Pick<SourcePack, 'allowed' | 'online'>>) => void;
   setApp: (id: string, app: Partial<SourceApp>) => void;
   setKeyId: (id: string, keyId: string | null) => void;
   /** What it offers now; kinds that are gone stay switched on, in case they come back. */
@@ -102,7 +124,11 @@ export const useRemoteStore = create<RemoteState>()(
         set((state) => ({ servers: [...state.servers, { ...server, ...description, id, actions: {}, describedAt: Date.now() }] }));
         return id;
       },
-      redescribe: (id, description) => set((state) => ({ servers: patch(state.servers, id, () => ({ ...description, describedAt: Date.now() })) })),
+      // A pack's name is in its metadata.json, not in its list of cards.
+      redescribe: (id, description) => set((state) => ({ servers: patch(state.servers, id, (server) => ({ ...description, name: server.pack ? server.name : description.name, describedAt: Date.now() })) })),
+      replacePack: (id, url, pack, description) =>
+        set((state) => ({ servers: patch(state.servers, id, (server) => ({ ...description, url, pack, actions: {}, describedAt: Date.now(), on: description.cards.map((info) => info.kind).filter((kind) => server.on.includes(kind) || !server.cards.some((old) => old.kind === kind)) })) })),
+      allowPack: (id, allowed) => set((state) => ({ servers: patch(state.servers, id, (server) => (server.pack ? { pack: { ...server.pack, ...allowed } } : {})) })),
       setActions: (id, kind, actions) => set((state) => ({ servers: patch(state.servers, id, (server) => ({ actions: { ...server.actions, [kind]: actions } })) })),
       setApp: (id, app) => set((state) => ({ servers: patch(state.servers, id, (server) => (server.app ? { app: { ...server.app, ...app } } : {})) })),
       setKeyId: (id, keyId) => set((state) => ({ servers: patch(state.servers, id, () => ({ keyId })) })),
@@ -129,7 +155,7 @@ export const useRemoteStore = create<RemoteState>()(
 );
 
 /** Why a remote card can't be asked for, whatever its server says. */
-export type RemoteGap = 'no-server' | 'no-kind' | 'off' | 'http' | 'untrusted' | 'newer';
+export type RemoteGap = 'no-server' | 'no-kind' | 'off' | 'http' | 'untrusted' | 'missing' | 'newer';
 
 export interface RemoteSource {
   server: CardServer | null;
@@ -152,14 +178,17 @@ export function thisPhone(): string {
 
 export const isTrusted = (app: SourceApp): boolean => app.trustedOn !== null && app.trustedOn === thisPhone();
 
-/** Whether a source may be asked at all: apps you trust, and servers while Remote cards is on. */
-export const isAllowed = (server: CardServer, remoteOn: boolean): boolean => (server.app ? isTrusted(server.app) : remoteOn);
+/** A pack's files are only on the phone it was added on. */
+export const isHere = (pack: SourcePack): boolean => pack.phone === thisPhone();
 
-/** Where a card comes from, in a word: the app's name, or the server's address. SourceName.tsx has the server's own name with it. */
-export const sourceName = (server: CardServer): string => server.app?.label ?? hostOf(server.url);
+/** Whether a source may be asked at all: apps you trust, packs added here, and servers while Remote cards is on. */
+export const isAllowed = (server: CardServer, remoteOn: boolean): boolean => (server.pack ? isHere(server.pack) : server.app ? isTrusted(server.app) : remoteOn);
 
-/** A card from outside Leaf: from a server (`remote`) or an app (`app`). */
-export const isExternal = (card: RootCard): boolean => card.type === 'remote' || card.type === 'app';
+/** Where a card comes from, in a word: the app's name, the pack's, or the server's address. SourceName.tsx has the server's own name with it. */
+export const sourceName = (server: CardServer): string => server.app?.label ?? (server.pack ? (server.name ?? 'Card pack') : hostOf(server.url));
+
+/** A card from outside Leaf: from a server (`remote`), an app (`app`) or a card pack (`pack`). */
+export const isExternal = (card: RootCard): boolean => card.type === 'remote' || card.type === 'app' || card.type === 'pack';
 
 /** Made for a newer CardKit than this Leaf has, and you haven't said to use it anyway. A Leaf that's newer than the card is fine. */
 export const isTooNew = (server: CardServer, info: CardInfo): boolean => (info.kit ?? 1) > Math.max(CARDKIT, server.newer?.[info.kind] ?? 0);
@@ -173,7 +202,7 @@ export function kitFor(url: string, kind: string): number {
 export function sourceIn({ servers, allowHttp }: Pick<RemoteState, 'servers' | 'allowHttp'>, data: RemoteCardData): RemoteSource {
   const server = servers.find((s) => s.id === data.server) ?? null;
   const info = server?.cards.find((c) => c.kind === data.kind) ?? null;
-  const gap = !server ? 'no-server' : server.app && !isTrusted(server.app) ? 'untrusted' : !info ? 'no-kind' : !server.on.includes(info.kind) ? 'off' : isHttp(server.url) && !allowHttp ? 'http' : isTooNew(server, info) ? 'newer' : null;
+  const gap = !server ? 'no-server' : server.app && !isTrusted(server.app) ? 'untrusted' : server.pack && !isHere(server.pack) ? 'missing' : !info ? 'no-kind' : !server.on.includes(info.kind) ? 'off' : isHttp(server.url) && !allowHttp ? 'http' : isTooNew(server, info) ? 'newer' : null;
   return { server, info, gap };
 }
 

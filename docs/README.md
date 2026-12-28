@@ -13,6 +13,7 @@ Start here. `CLAUDE.md` in the root has the commands and the architecture of the
 | [PRIVACY.md](PRIVACY.md) | Adding anything that asks an outside service, or keeps something new. It's also a page on the website |
 | [../site/README.md](../site/README.md) | Changing the website |
 | [EXTERNAL_CARDS_CODE.md](EXTERNAL_CARDS_CODE.md) | Changing `src/external/` |
+| [CARD_PACKS.md](CARD_PACKS.md) | Making a card pack, or changing what one can do |
 | [EXTERNAL_CARDS.md](EXTERNAL_CARDS.md), [MAKING_CARDS.md](MAKING_CARDS.md) | The card format, and the guide for people making cards |
 
 ## The three apps
