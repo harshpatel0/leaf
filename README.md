@@ -73,6 +73,6 @@ Leaf, LeafDesk and Leaf Installer are open source, under [version 3 of the GPL](
 
 [A few terms are added](ADDITIONAL_TERMS.md): keep the credit, and give a changed version its own name and icon.
 
-The licence lets you sell copies. Please don't, unless you've made something of your own out of it. That's a request, not a condition.
+The licence lets you sell copies. Please don't, unless you've made something of your own out of it. Though I can't really control what you do.
 
 The card kits and example cards are under the [MIT licence](tools/card-kits/LICENSE), so your cards are yours to do anything with. Photos, fonts, icons and a few other things have licences of their own, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
