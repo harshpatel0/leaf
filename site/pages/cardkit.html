@@ -20,18 +20,18 @@
 
   <section class="words">
     <h2>Three ways to share one</h2>
-    <div class="table"><table>
-      <thead><tr><th></th><th>Server</th><th>Android app</th><th>Card pack</th></tr></thead>
+    <table class="ways">
+      <thead><tr><td></td><th scope="col"><span>{{icon:server}}</span>Server</th><th scope="col"><span>{{icon:smartphone}}</span>Android app</th><th scope="col"><span>{{icon:package}}</span>Card pack</th></tr></thead>
       <tbody>
-        <tr><th>You make</th><td>Something that answers over the web</td><td>A provider in your app</td><td>One XML file, or a zip</td></tr>
-        <tr><th>Runs</th><td>On your server</td><td>In your app</td><td>On the phone</td></tr>
-        <tr><th>They add</th><td>An address</td><td>By trusting the app</td><td>A file, or pasted XML</td></tr>
-        <tr><th>Code</th><td>Anything, never on the phone</td><td>Anything your app can do</td><td>JavaScript in a sandbox, if allowed</td></tr>
-        <tr><th>Internet</th><td>Yes</td><td>As your app allows</td><td>Only its listed sites, if allowed</td></tr>
-        <tr><th>Offline</th><td>Shows the last card</td><td>Yes</td><td>Yes</td></tr>
-        <tr><th>New things</th><td>Asked again when seen</td><td>Can tell Leaf straight away</td><td>Asked again when seen</td></tr>
+        <tr><th scope="row">You make</th><td data-way="Server">Something that answers over the web</td><td data-way="Android app">A provider in your app</td><td data-way="Card pack">One XML file, or a zip</td></tr>
+        <tr><th scope="row">Runs</th><td data-way="Server">On your server</td><td data-way="Android app">In your app</td><td data-way="Card pack">On the phone</td></tr>
+        <tr><th scope="row">They add</th><td data-way="Server">An address</td><td data-way="Android app">By trusting the app</td><td data-way="Card pack">A file, or pasted XML</td></tr>
+        <tr><th scope="row">Code</th><td data-way="Server">Anything, never on the phone</td><td data-way="Android app">Anything your app can do</td><td data-way="Card pack">JavaScript in a sandbox, if allowed</td></tr>
+        <tr><th scope="row">Internet</th><td data-way="Server">Yes</td><td data-way="Android app">As your app allows</td><td data-way="Card pack">Only its listed sites, if allowed</td></tr>
+        <tr><th scope="row">Offline</th><td data-way="Server">Shows the last card</td><td data-way="Android app">Yes</td><td data-way="Card pack">Yes</td></tr>
+        <tr><th scope="row">New things</th><td data-way="Server">Asked again when seen</td><td data-way="Android app">Can tell Leaf straight away</td><td data-way="Card pack">Asked again when seen</td></tr>
       </tbody>
-    </table></div>
+    </table>
     <p>All three get the same parts, views, pages, settings, At a Glance and Leaf Assistant.</p>
     <p class="buttons"><a href="{{repo}}/blob/master/docs/CARD_PACKS.md">Card packs {{icon:arrow-up-right}}</a></p>
     <h2>Or ask your AI</h2>
