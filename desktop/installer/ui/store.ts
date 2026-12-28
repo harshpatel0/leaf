@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import type { NewVersion } from '../../ui/link/host';
+import type { NewVersion, UpdateChoices } from '../../ui/link/host';
 
 import { host, type Phone, type Progress } from './host';
 
@@ -24,6 +24,8 @@ interface Installer {
   /** The one you picked, by its serial number, when there are several. */
   chosen: string | null;
   doing: Doing;
+  /** Null until the Rust side has said. */
+  choices: UpdateChoices | null;
   /** A newer Leaf Installer. */
   update: NewVersion | null;
   /** How much of it has downloaded, out of 100. Null: it isn't. */
@@ -32,7 +34,7 @@ interface Installer {
   updateWhy: string | null;
 }
 
-export const useInstaller = create<Installer>(() => ({ newest: null, offline: null, phones: [], trouble: null, chosen: null, doing: { now: 'looking' }, update: null, getting: null, updateWhy: null }));
+export const useInstaller = create<Installer>(() => ({ newest: null, offline: null, phones: [], trouble: null, chosen: null, doing: { now: 'looking' }, choices: null, update: null, getting: null, updateWhy: null }));
 const { setState: set, getState: get } = useInstaller;
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -54,6 +56,7 @@ export function watch(): () => void {
   };
   void ask();
   void look();
+  void host.updateChoices().then((choices) => set({ choices }), () => {});
   // Nobody asked, so a failure isn't mentioned.
   host.lookForUpdate().then((update) => set({ update }), () => {});
   return () => {

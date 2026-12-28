@@ -23,6 +23,7 @@ export const sample: Host = {
     for (const phone of now.phones) if (phone.serial === serial) phone.leaf = { version: '2.0.0' };
   },
   open: () => Promise.resolve(void now.opened++),
+  updateChoices: () => Promise.resolve({ on: true, from: null }),
   lookForUpdate: () => new Promise((done) => setTimeout(() => done(now.update), 1000)),
   async update(percent) {
     for (let step = 0; step <= 100; step++) {

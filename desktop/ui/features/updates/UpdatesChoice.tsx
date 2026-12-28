@@ -11,17 +11,25 @@ import { look, update, useUpdates } from '.';
 /** In LeafDesk's settings. */
 export function UpdatesChoice() {
   const on = usePrefs((state) => state.updates);
-  const { state, found, percent, why } = useUpdates();
+  const { choices, state, found, percent, why } = useUpdates();
+  if (choices && !choices.on)
+    return (
+      <View style={styles.all}>
+        <Title>Updates</Title>
+        <Faint>This build has Leaf updates disabled.</Faint>
+      </View>
+    );
   return (
     <View style={styles.all}>
       <Title>Updates</Title>
       <Row
         variant="toggle"
         label="Look for updates"
-        description="Once a day, from Leaf’s page on GitHub. Nothing is installed until you say so"
+        description={`Once a day, from ${choices?.from ? 'the address below' : 'Leaf’s page on GitHub'}. Nothing is installed until you say so`}
         value={on}
         onValueChange={(updates) => usePrefs.setState({ updates })}
       />
+      {choices?.from ? <Faint>{`Updates come from ${choices.from}, not from Leaf.`}</Faint> : null}
       {state === 'getting' ? (
         <Faint>{`Getting LeafDesk ${found?.version ?? ''}, ${percent}%. It opens again when it’s done.`}</Faint>
       ) : (

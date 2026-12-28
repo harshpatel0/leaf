@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import { StyleSheet, Text, View } from 'react-native';
 import { create } from 'zustand';
 
+import { LEAF_UPDATE_URL, LEAF_UPDATES } from '../../updates';
 import { REPO, DOWNLOAD_PAGE } from '@/consts/links';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
@@ -61,10 +62,20 @@ export function UpdateSheet() {
     void Linking.openURL(url);
   };
 
+  if (!LEAF_UPDATES)
+    return (
+      <Sheet visible={open} onClose={() => setOpen(false)} title="Updates">
+        <View style={styles.body}>
+          <Text style={[styles.intro, { color: colors.textMuted, fontFamily: fonts.regular }]}>{`This build has Leaf updates disabled. You have Leaf ${thisVersion}.`}</Text>
+        </View>
+      </Sheet>
+    );
+
   return (
     <Sheet visible={open} onClose={() => setOpen(false)} title={update ? `Leaf ${update.version} is out` : 'Updates'}>
       <View style={styles.body}>
         <Text style={[styles.intro, { color: colors.textMuted, fontFamily: fonts.regular }]}>{now}</Text>
+        {LEAF_UPDATE_URL ? <Text style={[styles.intro, { color: colors.text, fontFamily: fonts.medium }]}>{`Updates come from ${LEAF_UPDATE_URL}, not from Leaf.`}</Text> : null}
         <PressableSurface material="accent" radius={26} style={styles.primary} onPress={press} disabled={looking || getting !== null || step === 'waiting'} accessibilityRole="button">
           <Text style={[styles.primaryLabel, { color: colors.accentInk, fontFamily: fonts.bold }]}>{update ? buttonFor(getting, step) : 'Look for updates'}</Text>
         </PressableSurface>

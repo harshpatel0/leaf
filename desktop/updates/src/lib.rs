@@ -14,6 +14,37 @@ const WAIT: Duration = Duration::from_secs(20);
 /// The end of the fingerprint of site/leaf-packages.asc, which tools/release/release.test.ts checks.
 const PACKAGES_KEY: &str = "a1fb2c24";
 
+/// updates.ts in the main folder, as it was when this was built.
+const CHOICES: &str = include_str!("../../../updates.ts");
+
+fn choice(name: &str) -> &'static str {
+    let start = format!("export const {name} =");
+    let value = CHOICES.lines().find_map(|line| line.strip_prefix(&start)).unwrap_or_default();
+    value.split(';').next().unwrap_or_default().trim().trim_matches(['\'', '"'])
+}
+
+/// Whether this build updates itself at all.
+pub fn on() -> bool {
+    choice("LEAF_UPDATES") == "true"
+}
+
+/// The folder someone's own build updates from. None: Leaf's releases.
+pub fn own_folder() -> Option<&'static str> {
+    Some(choice("LEAF_UPDATE_URL").trim_end_matches('/')).filter(|folder| !folder.is_empty())
+}
+
+/// `UpdateChoices` in ui/link/host.ts.
+#[derive(Serialize)]
+pub struct Choices {
+    on: bool,
+    /// Someone's own folder of releases. None: Leaf's.
+    from: Option<&'static str>,
+}
+
+pub fn choices() -> Choices {
+    Choices { on: on(), from: own_folder() }
+}
+
 /// The one that was found last.
 #[derive(Default)]
 pub struct Found(Mutex<Option<Update>>);
@@ -36,15 +67,22 @@ async fn takes_ours() -> bool {
     matches!(keys, Ok(Ok(said)) if String::from_utf8_lossy(&said.stdout).contains(PACKAGES_KEY))
 }
 
-/// None: this is the newest.
+/// None: this is the newest, or updates are off. `about` is this app's file in a release.
 ///
 /// A release has one file for each system, processor and kind of package, and the updater only takes the one that matches how this
 /// app was installed. A newer one may not have any for here, such as on a processor nothing is built for, or if you built it yourself.
-pub async fn look(app: &AppHandle, found: &Found) -> Result<Option<NewVersion>, String> {
+pub async fn look(app: &AppHandle, found: &Found, about: &str) -> Result<Option<NewVersion>, String> {
+    if !on() {
+        return Ok(None);
+    }
     let newest = Arc::new(Mutex::new(None));
     let seen = newest.clone();
-    let updater = app
-        .updater_builder()
+    let mut builder = app.updater_builder();
+    if let Some(folder) = own_folder() {
+        let address = format!("{folder}/{about}").parse().map_err(|_| "LEAF_UPDATE_URL in updates.ts isn’t an address")?;
+        builder = builder.endpoints(vec![address]).map_err(|e| e.to_string())?;
+    }
+    let updater = builder
         .version_comparator(move |current, release| {
             let newer = release.version > current;
             if newer {
@@ -103,5 +141,16 @@ impl Ready {
     pub fn install(self, app: &AppHandle) -> Result<(), String> {
         self.update.install(self.bytes).map_err(|_| "The update couldn’t be installed. Try again, or get it from Leaf’s website")?;
         app.restart();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_both_choices() {
+        assert!(["true", "false"].contains(&choice("LEAF_UPDATES")));
+        assert!(CHOICES.lines().any(|line| line.starts_with("export const LEAF_UPDATE_URL = ")));
     }
 }

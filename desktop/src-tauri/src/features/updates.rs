@@ -1,6 +1,6 @@
 //! Newer LeafDesks (desktop/updates).
 
-use leafdesk_updates::{download, look, Found, NewVersion};
+use leafdesk_updates::{choices, download, look, Choices, Found, NewVersion};
 use serde_json::json;
 use tauri::{AppHandle, Manager, State};
 
@@ -11,10 +11,15 @@ pub fn set_up(app: &AppHandle) {
     app.manage(Found::default());
 }
 
+#[tauri::command]
+pub fn update_choices() -> Choices {
+    choices()
+}
+
 /// None: this is the newest.
 #[tauri::command]
 pub async fn look_for_update(app: AppHandle, found: State<'_, Found>) -> Result<Option<NewVersion>, String> {
-    look(&app, &found).await
+    look(&app, &found, "leafdesk.json").await
 }
 
 /// Downloads the one that was found, puts it in place and starts it. How far along it is comes as `update` events.

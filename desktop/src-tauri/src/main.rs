@@ -110,6 +110,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             screen::screen_locked,
             screen::unlock_screen,
             screen::forget_pin,
+            updates::update_choices,
             updates::look_for_update,
             updates::update,
             tray::hide_tray,

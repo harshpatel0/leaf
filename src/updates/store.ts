@@ -5,12 +5,15 @@ import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+import { LEAF_UPDATE_URL, LEAF_UPDATES } from '../../updates';
 import { NEWEST_LEAF } from '@/consts/links';
 import { persistStorage } from '@/data/storage';
 import { useUiStore } from '@/data/uiStore';
 import { canUpdateQuietly, installUpdateNow, installUpdateWhenAway, mayInstallUpdates, onUpdateSaid, stageUpdate, type UpdateSaid } from '@/native/apps';
 import type { UpdateStep } from '@/updates/glance';
-import { isNewer, readRelease, type LeafRelease } from '@/updates/release';
+import { isNewer, ownPlace, readRelease, type LeafRelease } from '@/updates/release';
+
+const own = LEAF_UPDATE_URL ? ownPlace(LEAF_UPDATE_URL) : null;
 
 const DAY_MS = 24 * 3600_000;
 /** After one that failed. */
@@ -50,7 +53,7 @@ const set = useUpdateStore.setState;
 export const thisVersion = Application.nativeApplicationVersion ?? '0.0.0';
 
 /** A Leaf newer than this one that this phone can run, if there is one. */
-export const updateFor = ({ newest }: Pick<UpdateState, 'newest'>): LeafRelease | null => (newest && isNewer(newest.version, thisVersion) && runsHere(newest) ? newest : null);
+export const updateFor = ({ newest }: Pick<UpdateState, 'newest'>): LeafRelease | null => (LEAF_UPDATES && newest && isNewer(newest.version, thisVersion) && runsHere(newest) ? newest : null);
 
 const runsHere = ({ minAndroid }: LeafRelease) => Number(Platform.Version) >= minAndroid;
 
@@ -59,13 +62,13 @@ const wordsFor = (newest: LeafRelease) =>
 
 /** Asks GitHub for the newest Leaf. `quietly`: nobody asked, so a failure isn't mentioned. */
 export async function lookForUpdate(quietly = false): Promise<void> {
-  if (useUpdateStore.getState().looking) return;
+  if (!LEAF_UPDATES || useUpdateStore.getState().looking) return;
   set({ looking: true, said: null });
   const stop = new AbortController();
   const late = setTimeout(() => stop.abort(), WAIT_MS);
   try {
-    const answer = await fetch(NEWEST_LEAF, { signal: stop.signal, cache: 'no-store' });
-    const newest = answer.ok ? readRelease(await answer.json()) : null;
+    const answer = await fetch(own?.newest ?? NEWEST_LEAF, { signal: stop.signal, cache: 'no-store' });
+    const newest = answer.ok ? readRelease(await answer.json(), own?.from) : null;
     if (!newest) throw new Error();
     // One waiting to go in is no longer the newest.
     if (newest.version !== useUpdateStore.getState().newest?.version) set({ step: null, wanted: null });
