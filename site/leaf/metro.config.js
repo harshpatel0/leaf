@@ -5,7 +5,6 @@ require('./phrases');
 require('./icons');
 const { configFor } = require('../../desktop/metro.config');
 
-const config = configFor(__dirname);
 const shims = path.join(__dirname, 'shims');
 const file = (filePath) => ({ type: 'sourceFile', filePath });
 const mine = new Map(fs.readdirSync(shims).map((name) => [name.replace(/\.tsx?$/, ''), path.join(shims, name)]));
@@ -18,15 +17,23 @@ const REAL = { '@/ui/Sheet': '../../src/ui/Sheet.tsx' };
 /** What babel.config.js makes of an imported icon. */
 const ICONS = { lucide: path.join(__dirname, '../../node_modules/lucide-react-native/dist/esm'), phosphor: path.join(__dirname, '../../node_modules/phosphor-react-native/lib/module/icons') };
 
-const { resolveRequest } = config.resolver;
-config.resolver.resolveRequest = (context, name, platform) => {
-  const own = mine.get(OWN[name] ?? (name.endsWith('-module') ? name : ''));
-  if (own) return file(own);
-  const [, set, icon] = /^one-icon\/(\w+)\/(.+)$/.exec(name) ?? [];
-  if (icon) return file(path.join(ICONS[set], icon));
-  if (REAL[name]) return file(path.join(__dirname, REAL[name]));
-  if (name === 'expo-image') return context.resolveRequest(context, name, platform);
-  if (/\/link\/link$/.test(name)) return file(mine.get('link'));
-  return resolveRequest(context, name, platform);
-};
-module.exports = config;
+/** For the website's phone, and for Leaf Runtime's (desktop/runtime/phone), whose folder and own stand-ins are given. */
+function leafFor(folder, extra = {}) {
+  const config = configFor(folder);
+  const { resolveRequest } = config.resolver;
+  config.resolver.resolveRequest = (context, name, platform) => {
+    if (extra[name]) return file(extra[name]);
+    const own = mine.get(OWN[name] ?? (name.endsWith('-module') ? name : ''));
+    if (own) return file(own);
+    const [, set, icon] = /^one-icon\/(\w+)\/(.+)$/.exec(name) ?? [];
+    if (icon) return file(path.join(ICONS[set], icon));
+    if (REAL[name]) return file(path.join(__dirname, REAL[name]));
+    if (name === 'expo-image') return context.resolveRequest(context, name, platform);
+    if (/\/link\/link$/.test(name)) return file(mine.get('link'));
+    return resolveRequest(context, name, platform);
+  };
+  return config;
+}
+
+module.exports = leafFor(__dirname);
+module.exports.leafFor = leafFor;

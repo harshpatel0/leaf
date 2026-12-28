@@ -27,6 +27,7 @@ Leaf and LeafDesk tell you when there's a newer version, and can install it. Wha
 | **Leaf** | The launcher: drawers and pinned apps (Tiles), cards (Root), every app (Drawer), At a Glance, Digital Wellbeing, and Leaf Assistant, which runs on your phone |
 | **LeafDesk** (`desktop/`) | Leaf on Windows or Linux: cards, notifications, photos, files, the clipboard and your phone's screen |
 | **Leaf Installer** (`tools/android-installer/`, `desktop/installer/`) | Puts Leaf on a phone, from the phone or from a computer |
+| **Leaf Runtime** (`desktop/runtime/`) | [Tries your cards](docs/LEAF_RUNTIME.md) on a computer |
 | **Card kits** (`tools/card-kits/`) | Make your own cards from a server or an Android app. Start with [the guide](docs/MAKING_CARDS.md) |
 
 They're in one repo because they share their code: LeafDesk draws Leaf's own cards, and both ends of the connection have to match.
@@ -65,7 +66,7 @@ bun run build:app    # an installer
 
 ## Updates in your own build
 
-Set `LEAF_UPDATES` to `false` in [updates.ts](updates.ts) before you build, or your Leaf, LeafDesk and Leaf Installer will look for releases from here, and LeafDesk may put one over yours. To update from releases of your own, set `LEAF_UPDATE_URL` there instead.
+Set `LEAF_UPDATES` to `false` in [updates.ts](updates.ts) before you build, or your Leaf, LeafDesk, Leaf Installer and Leaf Runtime will look for releases from here, and LeafDesk may put one over yours. To update from releases of your own, set `LEAF_UPDATE_URL` there instead.
 
 ## Finding your way around
 
@@ -73,7 +74,7 @@ Set `LEAF_UPDATES` to `false` in [updates.ts](updates.ts) before you build, or y
 
 ## Licence
 
-Leaf, LeafDesk and Leaf Installer are open source, under [version 3 of the GPL](LICENSE). Use them, change them and share them. If you share your own version, its source has to come with it, under the same licence.
+Leaf, LeafDesk, Leaf Installer and Leaf Runtime are open source, under [version 3 of the GPL](LICENSE). Use them, change them and share them. If you share your own version, its source has to come with it, under the same licence.
 
 [A few terms are added](ADDITIONAL_TERMS.md): keep the credit, and give a changed version its own name and icon.
 

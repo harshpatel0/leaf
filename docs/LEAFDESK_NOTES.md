@@ -41,7 +41,7 @@ LeafDesk and Leaf should come from the same commit: an older Leaf works, but has
 
 ## Limits
 
-- It's new, and much of it has been tried on few phones and computers. Windows is the main one, Linux works for most of it, and macOS has never been built or run.
+- It's new, and much of it has been tried on few phones and computers. Windows is the main one, Linux works for most of it, and macOS is built for releases but has never been run.
 - WiFi Direct from Windows is new, and has only been tried between one computer and one phone. Both ends keep the WiFi they're on: joining as an ordinary network was tried, and dropped.
 - The encryption uses Noise, but nobody independent has reviewed it. Don't promise more than that.
 

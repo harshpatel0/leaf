@@ -19,6 +19,15 @@ const LEAF_FILES = {
   installerAppImage: 'Leaf-Installer-Linux.AppImage',
   installerDeb: 'Leaf-Installer-Linux.deb',
   installerRpm: 'Leaf-Installer-Linux.rpm',
+  installerMac: 'Leaf-Installer-Mac.dmg',
+  /** What a Mac updates itself from. */
+  installerMacUpdate: 'Leaf-Installer-Mac.app.tar.gz',
+  runtimeWindows: 'Leaf-Runtime-Windows.exe',
+  runtimeAppImage: 'Leaf-Runtime-Linux.AppImage',
+  runtimeDeb: 'Leaf-Runtime-Linux.deb',
+  runtimeRpm: 'Leaf-Runtime-Linux.rpm',
+  runtimeMac: 'Leaf-Runtime-Mac.dmg',
+  runtimeMacUpdate: 'Leaf-Runtime-Mac.app.tar.gz',
   licences: 'LICENCES.txt',
 } as const;
 const DESK_FILES = {
@@ -26,6 +35,8 @@ const DESK_FILES = {
   deskAppImage: 'LeafDesk-Linux.AppImage',
   deskDeb: 'LeafDesk-Linux.deb',
   deskRpm: 'LeafDesk-Linux.rpm',
+  deskMac: 'LeafDesk-Mac.dmg',
+  deskMacUpdate: 'LeafDesk-Mac.app.tar.gz',
   licences: 'LICENCES.txt',
 } as const;
 export const FILES = { ...LEAF_FILES, ...DESK_FILES } as const;
@@ -33,16 +44,25 @@ export const FILES = { ...LEAF_FILES, ...DESK_FILES } as const;
 /** The apt and dnf repos (repos.sh), which the website unpacks. Both apps are in them, so they're made once a release is out, and go on the latest Leaf. */
 export const LINUX_REPOS = 'Linux-Repos.tar';
 
-/** Each app has releases of its own. Leaf Installer comes with Leaf. */
+/** Each app has releases of its own. Leaf Installer and Leaf Runtime come with Leaf. */
 export type App = 'leaf' | 'desk';
 export const IN: Record<App, string[]> = { leaf: Object.values(LEAF_FILES), desk: Object.values(DESK_FILES) };
 
 /**
- * What Tauri's updater calls each LeafDesk and Leaf Installer: the system, the processor and the kind of package. Every one is given its own kind, so nothing
- * is listed without it (`linux-x86_64`), which would be offered to any other kind.
+ * What Tauri's updater calls each desktop app: the system, the processor and the kind of package. Every one is given its own kind, so nothing
+ * is listed without it (`linux-x86_64`), which would be offered to any other kind. A Mac's one file has both processors in it.
  */
-const DESK = { 'windows-x86_64-nsis': FILES.deskWindows, 'linux-x86_64-appimage': FILES.deskAppImage, 'linux-x86_64-deb': FILES.deskDeb, 'linux-x86_64-rpm': FILES.deskRpm };
-const INSTALLER = { 'windows-x86_64-nsis': FILES.installerWindows, 'linux-x86_64-appimage': FILES.installerAppImage, 'linux-x86_64-deb': FILES.installerDeb, 'linux-x86_64-rpm': FILES.installerRpm };
+const platforms = (windows: string, appImage: string, deb: string, rpm: string, mac: string) => ({
+  'windows-x86_64-nsis': windows,
+  'linux-x86_64-appimage': appImage,
+  'linux-x86_64-deb': deb,
+  'linux-x86_64-rpm': rpm,
+  'darwin-aarch64-app': mac,
+  'darwin-x86_64-app': mac,
+});
+const DESK = platforms(FILES.deskWindows, FILES.deskAppImage, FILES.deskDeb, FILES.deskRpm, FILES.deskMacUpdate);
+const INSTALLER = platforms(FILES.installerWindows, FILES.installerAppImage, FILES.installerDeb, FILES.installerRpm, FILES.installerMacUpdate);
+const RUNTIME = platforms(FILES.runtimeWindows, FILES.runtimeAppImage, FILES.runtimeDeb, FILES.runtimeRpm, FILES.runtimeMacUpdate);
 
 export interface Versions {
   leaf: string;
@@ -111,11 +131,15 @@ const WHICH: Record<App, string> = {
 | **On your phone** | \`${FILES.installerAndroid}\`, which puts Leaf on for you |
 | **From Windows** | \`${FILES.installerWindows}\` |
 | **From Linux** | \`${FILES.installerDeb}\` for Debian and Ubuntu, \`${FILES.installerRpm}\` for Fedora, or \`${FILES.installerAppImage}\` |
-| **By hand** | \`${FILES.leaf}\`, which most phones block |`,
+| **From a Mac** | \`${FILES.installerMac}\` |
+| **By hand** | \`${FILES.leaf}\`, which most phones block |
+
+Making cards? Leaf Runtime tries them on your computer: \`${FILES.runtimeWindows}\`, \`${FILES.runtimeMac}\`, \`${FILES.runtimeDeb}\`, \`${FILES.runtimeRpm}\` or \`${FILES.runtimeAppImage}\`.`,
   desk: `| | |
 |---|---|
 | **Windows** | \`${FILES.deskWindows}\` |
-| **Linux** | \`${FILES.deskDeb}\` for Debian and Ubuntu, \`${FILES.deskRpm}\` for Fedora, or \`${FILES.deskAppImage}\` |`,
+| **Linux** | \`${FILES.deskDeb}\` for Debian and Ubuntu, \`${FILES.deskRpm}\` for Fedora, or \`${FILES.deskAppImage}\` |
+| **Mac** | \`${FILES.deskMac}\` |`,
 };
 
 /** What's written on an app's release, from its changelog, with a link to the other app that goes with it. */
@@ -165,6 +189,7 @@ export interface Manifest {
 /** Every LeafDesk looks for this one on the latest release, which is always a Leaf. So the newest is on there too, leading to LeafDesk's own release. */
 export const ABOUT_DESK = 'leafdesk.json';
 export const ABOUT_INSTALLER = 'leaf-installer.json';
+export const ABOUT_RUNTIME = 'leaf-runtime.json';
 
 /** The release a manifest's files are in. */
 export const tagIn = ({ platforms }: Manifest): string => {
@@ -174,7 +199,7 @@ export const tagIn = ({ platforms }: Manifest): string => {
   return tag;
 };
 
-/** What Leaf (src/updates/release.ts) and Leaf Installer (leaf.rs) read, or what LeafDesk's updater does. Throws when anything's missing or signed with another key. */
+/** What Leaf (src/updates/release.ts) and Leaf Installer (leaf.rs) read, and what each desktop app's updater does. Throws when anything's missing or signed with another key. */
 export function manifests(app: App, folder: string, tag: string, now: Versions, pubkey = updaterKey(), date = new Date()): Record<string, Manifest | Record<string, unknown>> {
   const at = (name: string) => join(folder, name);
   const url = (name: string) => `${REPO}/releases/download/${tag}/${name}`;
@@ -200,6 +225,7 @@ export function manifests(app: App, folder: string, tag: string, now: Versions, 
     'leaf.json': { version: now.leaf, minAndroid, size: statSync(at(FILES.leaf)).size, url: url(FILES.leaf), signature: signature(FILES.leaf) },
     // Its version is Leaf's.
     [ABOUT_INSTALLER]: update(now.leaf, INSTALLER),
+    [ABOUT_RUNTIME]: update(now.leaf, RUNTIME),
   };
 }
 

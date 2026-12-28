@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "Leaf Runtime's phone",
+    "slug": "leaf-runtime-phone",
+    "platforms": ["web"],
+    "userInterfaceStyle": "automatic",
+    "web": { "bundler": "metro", "output": "single" }
+  }
+}

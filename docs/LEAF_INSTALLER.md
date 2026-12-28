@@ -62,6 +62,6 @@ Not checked:
 - **Windows, and any real phone**
 - WiFi debugging from this window (the same code works in LeafDesk)
 - the words for refusals other than a different key. They're from Android's names for them
-- macOS
+- **a Mac.** It's built for releases, and has never been run on one
 
 It isn't signed for Windows, so SmartScreen may warn about it.

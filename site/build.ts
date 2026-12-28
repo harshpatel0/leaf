@@ -20,6 +20,12 @@ const BASE = `${new URL(SITE).pathname}/`;
 /** Where LeafDesk's downloads are. It has releases of its own, and GitHub's "latest" is always a Leaf, so site.yml says which. */
 const DESK = `${REPO}/releases/${process.env.LEAFDESK_TAG ? `download/${process.env.LEAFDESK_TAG}` : 'latest/download'}`;
 
+/** What's on the releases now (site.yml says). A button is only there once its file is. */
+const OUT_NOW = `${process.env.ON_LEAF ?? ''},${process.env.ON_DESK ?? ''}`.split(',');
+const out = (file: string) => OUT_NOW.includes(file);
+/** The parts of a page between <!-- if:File --> and <!-- end --> stay when that file is out. */
+const only = (html: string) => html.replace(/<!-- if:([\w.-]+) -->([\s\S]*?)<!-- end -->/g, (_, file: string, part: string) => (out(file) ? part : ''));
+
 interface Page {
   /** Its folder, '' for the first page. */
   at: string;
@@ -47,12 +53,13 @@ const go = (what: string, name: string): Page => ({
 const PAGES: Page[] = [
   { at: '', title: 'Leaf', about: 'A calm home screen for Android, and LeafDesk for your computer.', body: page('home') },
   { at: 'try', title: 'Try Leaf', about: 'Leaf, in your browser.', body: page('try') },
-  { at: 'cardkit', title: 'CardKit', about: 'Make your own cards for Leaf.', body: page('cardkit') },
-  { at: 'download', title: 'Download', about: 'Leaf for Android, and LeafDesk for Windows and Linux.', body: page('download') },
+  { at: 'cardkit', title: 'CardKit', about: 'Make your own cards for Leaf.', body: only(page('cardkit')) },
+  { at: 'download', title: 'Download', about: 'Leaf for Android, and LeafDesk for Windows and Linux.', body: only(page('download')) },
   { at: 'download/by-hand', title: 'Install Leaf by hand', about: 'Put Leaf on your phone with Shizuku or adb.', body: page('by-hand') },
   go('leaf', 'Leaf'),
   go('leafdesk', 'LeafDesk'),
   go('installer', 'Leaf Installer'),
+  ...(out('Leaf-Runtime-Windows.exe') ? [go('runtime', 'Leaf Runtime')] : []),
   { at: 'privacy', title: 'Privacy', about: 'What Leaf keeps, and what it asks for.', body: `<main class="words">${words(readFileSync(join(ROOT, 'docs/PRIVACY.md'), 'utf8'))}</main>` },
   { at: '404', title: 'Nothing here', about: 'There’s no page here.', body: `<main class="words"><h1>Nothing here</h1><p>That page has moved, or never was. <a href="{{base}}">Go to the first page</a>.</p></main>` },
 ];

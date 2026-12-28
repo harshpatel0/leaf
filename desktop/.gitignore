@@ -4,3 +4,4 @@ node_modules/
 .expo/
 src-tauri/gen/
 installer/src-tauri/gen/
+runtime/src-tauri/gen/

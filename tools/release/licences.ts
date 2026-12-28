@@ -1,5 +1,5 @@
 /**
- * bun tools/release/licences.ts <file>: the licences of everything that ends up inside Leaf, LeafDesk and Leaf Installer. Most ask for theirs
+ * bun tools/release/licences.ts <file>: the licences of everything that ends up inside Leaf, LeafDesk, Leaf Installer and Leaf Runtime. Most ask for theirs
  * to come along. Needs `bun install` to have run, and cargo.
  */
 import { execFileSync } from 'node:child_process';
@@ -47,13 +47,13 @@ function fromNpm(): Package[] {
       if (found) visit(found, false);
     }
   };
-  for (const app of ['', 'desktop', 'desktop/installer']) visit(join(ROOT, app), true);
+  for (const app of ['', 'desktop', 'desktop/installer', 'desktop/runtime']) visit(join(ROOT, app), true);
   return [...seen.values()];
 }
 
 function fromCargo(): Package[] {
   const all = new Map<string, Package>();
-  for (const target of ['x86_64-pc-windows-msvc', 'x86_64-unknown-linux-gnu']) {
+  for (const target of ['x86_64-pc-windows-msvc', 'x86_64-unknown-linux-gnu', 'aarch64-apple-darwin', 'x86_64-apple-darwin']) {
     const said = execFileSync('cargo', ['metadata', '--format-version', '1', '--locked', '--filter-platform', target], { cwd: join(ROOT, 'desktop'), encoding: 'utf8', maxBuffer: 1 << 28 });
     const { packages, resolve } = JSON.parse(said);
     const used = new Set(resolve.nodes.map((node: { id: string }) => node.id));
@@ -81,8 +81,8 @@ export function licences(): string {
   const apache = cargo.flatMap(({ texts }) => texts).find((text) => /Apache License\s+Version 2\.0/.test(text) && text.includes('END OF TERMS AND CONDITIONS'));
   if (!apache) throw new Error('No crate has the Apache licence in it any more');
   return [
-    'What Leaf, LeafDesk and Leaf Installer are made with, and its licences. THIRD_PARTY.md in the source has the photos, icons and services.',
-    `${RULE}\nLeaf, LeafDesk and Leaf Installer\n${RULE}\n\n${file('ADDITIONAL_TERMS.md')}\n\n\n${file('LICENSE')}`,
+    'What Leaf, LeafDesk, Leaf Installer and Leaf Runtime are made with, and its licences. THIRD_PARTY.md in the source has the photos, icons and services.',
+    `${RULE}\nLeaf, LeafDesk, Leaf Installer and Leaf Runtime\n${RULE}\n\n${file('ADDITIONAL_TERMS.md')}\n\n\n${file('LICENSE')}`,
     `${RULE}\nadb and scrcpy's server\n${RULE}\n\n${file('desktop/src-tauri/tools/NOTICE.txt')}`,
     `${RULE}\nGlacial Indifference\n${RULE}\n\n${file('assets/fonts/GlacialIndifference-LICENSE.txt')}`,
     `${RULE}\nAndroidX, Kotlin, Hermes and the other Android libraries, and Leaf Assistant's model\n${RULE}\n\nThey come from Maven, most of them under the Apache licence. The model was made with all-MiniLM-L6-v2, under the same one.\nHermes is under the MIT licence, © Meta Platforms, Inc. and affiliates.\n\n${apache}`,
