@@ -4,7 +4,7 @@ Leaf and LeafDesk are in one repo, with releases of their own. Release only the 
 
 | Tag | Makes |
 |---|---|
-| `v2.0.1` | Leaf 2.0.1, and Leaf Installer, which has Leaf's version |
+| `v2.0.1` | Leaf 2.0.1, and Leaf Installer and Leaf Runtime, which have Leaf's version |
 | `leafdesk-v0.3.1` | LeafDesk 0.3.1 |
 
 2.0.0, the first, has both in it.
@@ -41,12 +41,15 @@ These names never change. The apps and the website count on it.
 | `Leaf.apk` | For 64-bit ARM phones |
 | `Leaf-Installer-Android.apk` | Goes on first, then Leaf over it ([why](../tools/android-installer/README.md)) |
 | `Leaf-Installer-Windows.exe`, `Leaf-Installer-Linux.AppImage`, `.deb` and `.rpm` | Like the Android one, they download `Leaf.apk` from the latest release |
-| `leaf.json`, `leaf-installer.json`, `leafdesk.json` | What each app reads to find an update |
+| `Leaf-Installer-Mac.dmg` and `.app.tar.gz` | The `.app.tar.gz` is what it updates from |
+| `Leaf-Runtime-Windows.exe`, `-Linux.AppImage`, `.deb`, `.rpm`, `-Mac.dmg` and `.app.tar.gz` | [Leaf Runtime](LEAF_RUNTIME.md) |
+| `leaf.json`, `leaf-installer.json`, `leaf-runtime.json`, `leafdesk.json` | What each app reads to find an update |
 | `Linux-Repos.tar` | The apt and dnf repos, which the website unpacks |
 
 | On a LeafDesk release | |
 |---|---|
 | `LeafDesk-Windows.exe`, `LeafDesk-Linux.AppImage`, `.deb` and `.rpm` | |
+| `LeafDesk-Mac.dmg` and `.app.tar.gz` | |
 | `leafdesk.json` | |
 
 Both have `SHA256SUMS.txt` and `LICENCES.txt`.
@@ -62,28 +65,33 @@ GitHub has one "latest" release for the whole repo, and every app looks there. S
 
 A pre-release is left out of all this, so nobody is offered it.
 
+## Macs
+
+Each app is built once for both processors. They're signed ad hoc, not with an Apple Developer ID, and aren't notarised, so a Mac stops one the first time until it's allowed under System Settings → Privacy & Security → Open Anyway. LeafDesk also asks for its keychain again after an update. **None has been run on a Mac yet.** Try the draft's files on one before publishing.
+
 ## How each one updates
 
-Leaf and LeafDesk look once a day while they're open, and can be told not to. Leaf Installer looks when it opens. None of them installs anything without being asked.
+Leaf and LeafDesk look once a day while they're open, and can be told not to. Leaf Installer and Leaf Runtime look when they open. None of them installs anything without being asked.
 
 | | |
 |---|---|
 | **Leaf, Android 12 and up** | Says so in At a Glance and nowhere else. Once you tap Update it downloads, then goes in while you're in another app, without Android asking. The first time, you have to let Leaf install apps in Android's settings. If Android still wants to ask, At a Glance says to finish it |
 | **Leaf, before Android 12** | The same, but you tap Finish and Android asks |
 | **LeafDesk and Leaf Installer, Windows** | Downloads the installer, checks its signature, runs it and opens again |
+| **Any of them, Mac** | Replaces itself, after the same check |
 | **Both, AppImage** | Replaces itself, after the same check |
 | **Both, .deb** | Installs the new .deb after the same check. Linux asks for your password |
 | **Both, .rpm** | The same, if Leaf's repo was added. Fedora refuses a package whose key it doesn't know, so otherwise it opens the website |
 | **Both, anything else** | Says there's a newer one and opens the website |
 | **From the apt or dnf repo** | With the rest of the system too |
 
-Android only takes a Leaf signed with the same key, and a phone too old for it isn't offered it. On computers each kind is only offered its own kind of file: `leafdesk.json` and `leaf-installer.json` have an entry for each. The code for both is `desktop/updates`.
+Android only takes a Leaf signed with the same key, and a phone too old for it isn't offered it. On computers each kind is only offered its own kind of file: `leafdesk.json`, `leaf-installer.json` and `leaf-runtime.json` have an entry for each. The code for both is `desktop/updates`.
 
 Leaf's Android version code comes from its version (2.0.1 is 20001, from `plugins/withVersionCode.js`), so it has to go up for Android to take it. Minor and patch numbers stop at 99.
 
 ## The Linux repos
 
-`tools/release/repos.sh` makes an apt and a dnf repo out of the release's packages, and signs them. They go on the website at `/apt` and `/rpm`. Only the latest version is in them. The packages are `leaf-desk` and `leaf-installer`.
+`tools/release/repos.sh` makes an apt and a dnf repo out of the release's packages, and signs them. They go on the website at `/apt` and `/rpm`. Only the latest version is in them. The packages are `leaf-desk`, `leaf-installer` and `leaf-runtime`.
 
 The key's public half is `site/leaf-packages.asc`. Changing it means everyone has to add the repo again.
 

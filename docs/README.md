@@ -9,6 +9,7 @@ Start here. `CLAUDE.md` in the root has the commands and the architecture of the
 | [LEAFDESK_NOTES.md](LEAFDESK_NOTES.md) | Touching LeafDesk: decisions and why, what isn't built, traps |
 | [LEAFDESK_PROTOCOL.md](LEAFDESK_PROTOCOL.md) | Changing how the phone and the computer talk, or adding a LeafDesk feature |
 | [LEAF_INSTALLER.md](LEAF_INSTALLER.md) | Changing or building the app that puts Leaf on a phone |
+| [LEAF_RUNTIME.md](LEAF_RUNTIME.md) | Changing the app card makers try their cards in |
 | [RELEASING.md](RELEASING.md) | Making a release, or changing how Leaf and LeafDesk update |
 | [PRIVACY.md](PRIVACY.md) | Adding anything that asks an outside service, or keeps something new. It's also a page on the website |
 | [../site/README.md](../site/README.md) | Changing the website |
@@ -16,15 +17,16 @@ Start here. `CLAUDE.md` in the root has the commands and the architecture of the
 | [CARD_PACKS.md](CARD_PACKS.md) | Making a card pack, or changing what one can do |
 | [EXTERNAL_CARDS.md](EXTERNAL_CARDS.md), [MAKING_CARDS.md](MAKING_CARDS.md) | The card format, and the guide for people making cards |
 
-## The three apps
+## The apps
 
 | | What it is | Where | Version |
 |---|---|---|---|
 | **Leaf** | The Android launcher | `src/`, `modules/` | `app.json` and `package.json` |
 | **LeafDesk** | Leaf on a computer, connected to the phone | `desktop/` | Its own ([where](LEAFDESK_NOTES.md#before-a-release)) |
 | **Leaf Installer** | Puts Leaf on a phone from a computer, and nothing else. [The one for Android](../tools/android-installer/README.md) is separate | `desktop/installer/` | Leaf's, by itself |
+| **Leaf Runtime** | Where card makers [try their cards](LEAF_RUNTIME.md) | `desktop/runtime/` | Leaf's, by itself |
 
-LeafDesk and Leaf Installer draw with Leaf's own code: `desktop/ui` imports `src/` as `@/`, and phone-only libraries are answered from `desktop/shims/`. So a change in `src/ui`, `src/hooks` or a card can change all three.
+LeafDesk, Leaf Installer and Leaf Runtime draw with Leaf's own code: `desktop/ui` imports `src/` as `@/`, and phone-only libraries are answered from `desktop/shims/`. So a change in `src/ui`, `src/hooks` or a card can change all of them. Leaf Runtime also uses the website's Leaf (`site/leaf/`).
 
 ## What Leaf 2.0.0 was
 

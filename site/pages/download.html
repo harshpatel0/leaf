@@ -8,7 +8,7 @@
     <p>Android 7 or newer</p>
     <p>Most phones block Leaf as a download, because of the permissions it asks for. Leaf Installer gets around that.</p>
     <h3 id="installer">Leaf Installer</h3>
-    <p class="buttons"><a data-file="Leaf-Installer-Android.apk" data-for="android" href="{{repo}}/releases/latest/download/Leaf-Installer-Android.apk">Android</a><a data-file="Leaf-Installer-Windows.exe" data-for="windows" href="{{repo}}/releases/latest/download/Leaf-Installer-Windows.exe">Windows</a><a data-file="Leaf-Installer-Linux.AppImage" data-for="linux" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.AppImage">AppImage</a><a data-file="Leaf-Installer-Linux.deb" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.deb">.deb</a><a data-file="Leaf-Installer-Linux.rpm" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.rpm">.rpm</a></p>
+    <p class="buttons"><a data-file="Leaf-Installer-Android.apk" data-for="android" href="{{repo}}/releases/latest/download/Leaf-Installer-Android.apk">Android</a><a data-file="Leaf-Installer-Windows.exe" data-for="windows" href="{{repo}}/releases/latest/download/Leaf-Installer-Windows.exe">Windows</a><!-- if:Leaf-Installer-Mac.dmg --><a data-file="Leaf-Installer-Mac.dmg" data-for="mac" href="{{repo}}/releases/latest/download/Leaf-Installer-Mac.dmg">Mac</a><!-- end --><a data-file="Leaf-Installer-Linux.AppImage" data-for="linux" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.AppImage">AppImage</a><a data-file="Leaf-Installer-Linux.deb" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.deb">.deb</a><a data-file="Leaf-Installer-Linux.rpm" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.rpm">.rpm</a></p>
     <p>It’s nothing special: it gets Leaf from GitHub and installs it. From a computer, it uses adb. See for yourself: <a href="{{repo}}/tree/master/tools/android-installer">Android</a>, <a href="{{repo}}/tree/master/desktop/installer">Windows and Linux</a>.</p>
     <p class="small">Permission greyed out later? Open Leaf’s app info, tap ⋮, then Allow restricted settings.</p>
     <h3>By hand</h3>
@@ -36,6 +36,23 @@ sudo dnf install leaf-desk</pre></div>
     <h3>Or a file</h3>
     <p class="buttons"><a data-file="LeafDesk-Linux.AppImage" href="{{desk}}/LeafDesk-Linux.AppImage">AppImage</a><a data-file="LeafDesk-Linux.deb" href="{{desk}}/LeafDesk-Linux.deb">.deb</a><a data-file="LeafDesk-Linux.rpm" href="{{desk}}/LeafDesk-Linux.rpm">.rpm</a></p>
   </section>
+
+<!-- if:LeafDesk-Mac.dmg -->
+  <section class="card" id="mac">
+    <h2>LeafDesk for Mac</h2>
+    <p class="buttons"><a class="main" data-file="LeafDesk-Mac.dmg" href="{{desk}}/LeafDesk-Mac.dmg">Download</a></p>
+  </section>
+<!-- end -->
+<!-- if:Leaf-Runtime-Windows.exe -->
+  <section class="card" id="runtime">
+    <h2>Leaf Runtime</h2>
+    <p>For making cards: try yours on your computer.</p>
+    <p class="buttons"><a data-file="Leaf-Runtime-Windows.exe" data-for="windows" href="{{repo}}/releases/latest/download/Leaf-Runtime-Windows.exe">Windows</a><a data-file="Leaf-Runtime-Mac.dmg" data-for="mac" href="{{repo}}/releases/latest/download/Leaf-Runtime-Mac.dmg">Mac</a><a data-file="Leaf-Runtime-Linux.AppImage" data-for="linux" href="{{repo}}/releases/latest/download/Leaf-Runtime-Linux.AppImage">AppImage</a><a data-file="Leaf-Runtime-Linux.deb" href="{{repo}}/releases/latest/download/Leaf-Runtime-Linux.deb">.deb</a><a data-file="Leaf-Runtime-Linux.rpm" href="{{repo}}/releases/latest/download/Leaf-Runtime-Linux.rpm">.rpm</a></p>
+  </section>
+<!-- end -->
+<!-- if:Leaf-Installer-Mac.dmg -->
+  <p class="small">A Mac may stop these the first time. Open System Settings → Privacy &amp; Security, then choose Open Anyway.</p>
+<!-- end -->
 
   <p class="small"><a href="{{repo}}/releases">Older versions</a>, and checksums for <a href="{{repo}}/releases/latest/download/SHA256SUMS.txt">Leaf</a> and <a href="{{desk}}/SHA256SUMS.txt">LeafDesk</a></p>
 </main>

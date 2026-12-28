@@ -42,7 +42,9 @@ jobs:
       - run: node site/leaf/icons.js && node site/leaf/phrases.js
       - run: node_modules/.bin/tsc -p site/scripts
       - run: node_modules/.bin/tsc --noEmit -p site/leaf
-      - run: node_modules/.bin/eslint src desktop/ui desktop/installer/ui
+      - run: ../../node_modules/.bin/tsc --noEmit -p . && ../../node_modules/.bin/tsc -p phone
+        working-directory: desktop/runtime
+      - run: node_modules/.bin/eslint src desktop/ui desktop/installer/ui desktop/runtime/ui desktop/runtime/phone desktop/runtime/bridge.ts
       - name: Python, for its card kit
         run: |
           python3 -m venv tools/card-tests/.venv
@@ -53,13 +55,13 @@ jobs:
         run: bun site/build.ts
 
   desktop:
-    name: LeafDesk and Leaf Installer (${{ matrix.os }})
+    name: Desktop apps (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: [ubuntu-24.04, windows-2025, macos-15]
     defaults:
       run:
         shell: bash
@@ -80,12 +82,13 @@ jobs:
           node-version: 22
       - name: Stand-ins for what a real build puts there
         run: |
-          mkdir -p dist installer/dist
-          touch dist/index.html installer/dist/index.html
+          mkdir -p dist installer/dist runtime/dist
+          touch dist/index.html installer/dist/index.html runtime/dist/index.html
           node tools/get-adb.mjs
       - run: cargo test --locked
       - run: cargo test --locked -p leafdesk
       - run: cargo test --locked -p leaf-installer
+      - run: cargo test --locked -p leaf-runtime
 
   # Slow, so only when something that's in the APK but not in the JavaScript has changed.
   changed:

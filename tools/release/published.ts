@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { isNewer } from '../../src/updates/release';
 
-import { ABOUT_DESK, ABOUT_INSTALLER, FILES, isSigned, type Manifest, tagIn, updaterKey } from './release';
+import { ABOUT_DESK, ABOUT_INSTALLER, ABOUT_RUNTIME, FILES, isSigned, type Manifest, tagIn, updaterKey } from './release';
 
 /** A release that's out, and what's on it. */
 export interface Out {
@@ -75,6 +75,9 @@ export async function packages(to: string): Promise<void> {
       { tag: desk, about: ABOUT_DESK, deb: FILES.deskDeb, rpm: FILES.deskRpm },
       { tag: leaf, about: ABOUT_INSTALLER, deb: FILES.installerDeb, rpm: FILES.installerRpm },
     ];
+    // Leaf 2.0.0 came out before Leaf Runtime.
+    const onLeaf = gh('release', 'view', leaf, '--json', 'assets', '--jq', '.assets[].name').split('\n');
+    if (onLeaf.includes(ABOUT_RUNTIME)) kinds.push({ tag: leaf, about: ABOUT_RUNTIME, deb: FILES.runtimeDeb, rpm: FILES.runtimeRpm });
     for (const { tag, about, deb, rpm } of kinds) {
       get(tag, folder, about, deb, rpm);
       const { version, platforms } = read(folder, about);

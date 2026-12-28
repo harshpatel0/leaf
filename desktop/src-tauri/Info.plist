@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What a Mac shows when it asks. Tauri adds this to the app's own. -->
 <plist version="1.0">
 <dict>
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>LeafDesk uses Bluetooth to stay connected to your phone when it isn’t on the same WiFi.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>LeafDesk finds and reaches your phone on your network.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_leafdesk._tcp</string>
+    <string>_adb-tls-pairing._tcp</string>
+    <string>_adb-tls-connect._tcp</string>
+  </array>
 </dict>
 </plist>
