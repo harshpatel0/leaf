@@ -363,6 +363,7 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
     move({ name: 'From the computer.docx', size: 40_000, toPhone: true });
   },
   stop_file: () => {},
+  update_choices: () => ({ on: true, from: null }),
   look_for_update: () => {
     if (newer.fails) throw new Error('Couldn’t look for updates. Try again later');
     return newer.version ? { version: newer.version, able: newer.able } : null;

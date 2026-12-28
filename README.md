@@ -63,6 +63,10 @@ bun run build:app    # an installer
 
 [LEAF_INSTALLER.md](docs/LEAF_INSTALLER.md) covers Leaf Installer.
 
+## Updates in your own build
+
+Set `LEAF_UPDATES` to `false` in [updates.ts](updates.ts) before you build, or your Leaf, LeafDesk and Leaf Installer will look for releases from here, and LeafDesk may put one over yours. To update from releases of your own, set `LEAF_UPDATE_URL` there instead.
+
 ## Finding your way around
 
 [docs/README.md](docs/README.md) lists the docs, and `CLAUDE.md` describes how the code is laid out. Leaf was written with a lot of help from Claude, and that file is for it, but it's useful to people too. [CONTRIBUTING.md](CONTRIBUTING.md) is for making changes, and [RELEASING.md](docs/RELEASING.md) for putting them out.

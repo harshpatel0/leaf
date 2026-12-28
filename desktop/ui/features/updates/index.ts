@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { DOWNLOAD_PAGE } from '@/consts/links';
 
 import type { WindowFeature } from '../../link/feature';
-import { host, leads, type NewVersion } from '../../link/host';
+import { host, leads, type NewVersion, type UpdateChoices } from '../../link/host';
 import { usePrefs } from '../../link/prefs';
 
 import { UpdateToast } from './UpdateToast';
@@ -13,6 +13,8 @@ const FIRST_MS = 20_000;
 const OFTEN_MS = 24 * 3600_000;
 
 interface Updates {
+  /** Null until the Rust side has said. */
+  choices: UpdateChoices | null;
   state: 'idle' | 'looking' | 'newest' | 'found' | 'getting';
   found: NewVersion | null;
   percent: number;
@@ -22,7 +24,7 @@ interface Updates {
   later: boolean;
 }
 
-export const useUpdates = create<Updates>()(() => ({ state: 'idle', found: null, percent: 0, why: null, later: false }));
+export const useUpdates = create<Updates>()(() => ({ choices: null, state: 'idle', found: null, percent: 0, why: null, later: false }));
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -57,6 +59,7 @@ export async function update(): Promise<void> {
 export const updates: WindowFeature = {
   name: 'updates',
   start: () => {
+    void host.call('update_choices').then((choices) => useUpdates.setState({ choices }), () => {});
     if (!leads) return;
     const quietly = () => void (usePrefs.getState().updates && look(true));
     setTimeout(quietly, FIRST_MS);

@@ -117,6 +117,7 @@ import { useIconPackStore } from "@/data/iconPackStore";
 import { useDeskStore } from "@/desk/store";
 import { GLANCE_SOURCES } from "@/glance/sources";
 import { thisVersion, updateFor, useUpdateStore } from "@/updates/store";
+import { LEAF_UPDATES } from "../../updates";
 import { useUpdateSheet } from "@/updates/UpdateSheet";
 import { useUiStore, type FolderOpenStyle, type IconSource } from "@/data/uiStore";
 import { useColors } from "@/hooks/useColors";
@@ -1558,7 +1559,7 @@ export default function SettingsScreen() {
             variant="nav"
             icon={<Download size={18} color={colors.textMuted} />}
             label="Updates"
-            value={newLeaf ? `${newLeaf.version} is out` : thisVersion}
+            value={!LEAF_UPDATES ? "Updates disabled" : newLeaf ? `${newLeaf.version} is out` : thisVersion}
             keywords="update version upgrade newest latest download github check"
             onPress={() => useUpdateSheet.getState().setOpen(true)}
           />

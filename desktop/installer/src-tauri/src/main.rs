@@ -10,7 +10,7 @@ use std::{
 };
 
 use leafdesk_mirror::{has, install as put, pair_by_code, start, Adb, Found, Has, PairingCodes, State as PhoneState};
-use leafdesk_updates::{download, look, Found as FoundUpdate, NewVersion};
+use leafdesk_updates::{choices, download, look, Choices, Found as FoundUpdate, NewVersion};
 use serde::Serialize;
 use tauri::{ipc::Channel, path::BaseDirectory, AppHandle, Manager, State};
 
@@ -107,10 +107,16 @@ async fn open(installer: State<'_, Installer>, serial: String) -> Result<(), Str
     start(&installer.adb, &serial, LEAF).await
 }
 
+/// updates.ts, as this was built.
+#[tauri::command]
+fn update_choices() -> Choices {
+    choices()
+}
+
 /// A newer Leaf Installer. None: this is the newest.
 #[tauri::command]
 async fn look_for_update(app: AppHandle, found: State<'_, FoundUpdate>) -> Result<Option<NewVersion>, String> {
-    look(&app, &found).await
+    look(&app, &found, "leaf-installer.json").await
 }
 
 /// Puts it in this one's place and starts it. `percent` is how much has downloaded.
@@ -132,7 +138,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             app.manage(FoundUpdate::default());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![newest, phones, code, scanned, pair, install, open, look_for_update, update])
+        .invoke_handler(tauri::generate_handler![newest, phones, code, scanned, pair, install, open, update_choices, look_for_update, update])
         .build(tauri::generate_context!())?
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {

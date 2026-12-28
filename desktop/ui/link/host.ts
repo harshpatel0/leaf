@@ -142,6 +142,13 @@ export type ScreenInput =
 /** `Unlocked` in mirror/src/unlock.rs. */
 export type Unlocked = 'open' | 'openWithPin' | 'needsPin' | 'wrong';
 
+/** `Choices` in desktop/updates: updates.ts, as this was built. */
+export interface UpdateChoices {
+  on: boolean;
+  /** Someone's own folder of releases. Null: Leaf's. */
+  from: string | null;
+}
+
 /** `NewVersion` in src-tauri/src/features/updates.rs. */
 export interface NewVersion {
   version: string;
@@ -286,6 +293,7 @@ export interface Commands {
   save_note_pdf: (args: { name: string; page: string }) => string | null;
   stop_file: (args: { id: number }) => void;
   /** Asks GitHub for the newest LeafDesk. Null: this is it. */
+  update_choices: () => UpdateChoices;
   look_for_update: () => NewVersion | null;
   /** Downloads and installs the one that was found, then starts it. How far along it is comes as `update` events. */
   update: () => void;

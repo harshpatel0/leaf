@@ -72,7 +72,13 @@ fn places() -> (String, String) {
         let from = newest.trim_end_matches("leaf.json").to_string();
         return (newest, from);
     }
-    (NEWEST.into(), FROM.into())
+    leafdesk_updates::own_folder().map_or_else(|| (NEWEST.into(), FROM.into()), own_place)
+}
+
+/// The same as `ownPlace` in src/updates/release.ts.
+fn own_place(folder: &str) -> (String, String) {
+    let from = folder.strip_suffix("/latest/download").map_or_else(|| format!("{folder}/"), |repo| format!("{repo}/download/"));
+    (format!("{folder}/leaf.json"), from)
 }
 
 /// All of it, unless it's more than `most`. `came` hears how many bytes there are so far.
@@ -138,6 +144,14 @@ mod tests {
 
     fn newest(version: &str, size: u64, url: &str) -> Newest {
         Newest { version: version.into(), size, url: url.into(), signature: String::new() }
+    }
+
+    #[test]
+    fn finds_leaf_in_someone_elses_folder() {
+        let (at, from) = own_place("https://github.com/you/leaf/releases/latest/download");
+        assert_eq!(at, "https://github.com/you/leaf/releases/latest/download/leaf.json");
+        assert_eq!(from, "https://github.com/you/leaf/releases/download/");
+        assert_eq!(own_place("https://example.com/leaf").1, "https://example.com/leaf/");
     }
 
     #[test]
