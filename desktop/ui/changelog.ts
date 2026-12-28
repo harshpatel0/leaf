@@ -6,6 +6,13 @@ import type { Release } from '@/consts/changelog';
  */
 export const DESK_CHANGELOG: Release[] = [
   {
+    version: '0.3.1',
+    date: '2026-12-29',
+    changes: [
+      { kind: 'new', text: 'Cards from your phone’s card packs work here. Your phone runs them, and a card’s settings show what you’ve let its pack do. Needs Leaf 2.1.0.' },
+    ],
+  },
+  {
     version: '0.3.0',
     date: '2026-12-27',
     changes: [

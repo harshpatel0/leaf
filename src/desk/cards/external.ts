@@ -26,7 +26,7 @@ function sourceFor(server: CardServer): DeskSource {
     url: direct || app || pack ? url : new URL(url).origin,
     cards: server.cards.filter((info) => used.has(info.kind)),
     app: app && { packageName: app.packageName, label: app.label, trusted: isTrusted(app) },
-    pack: pack && { here: isHere(pack) },
+    pack: pack && { here: isHere(pack), code: pack.code, allowed: pack.allowed, sites: pack.sites, online: pack.online },
     direct,
     private: !!server.keyId,
   };

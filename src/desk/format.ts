@@ -5,7 +5,7 @@ import type { ArchiveSet, RootCard } from '@/data/rootStore';
 import type { FolderOpenStyle } from '@/data/uiStore';
 import type { Relayed } from '@/external/ask';
 import type { CardContext } from '@/external/format';
-import type { CardServer } from '@/external/store';
+import type { CardServer, SourcePack } from '@/external/store';
 import type { DeskPermission, DeskPhoneStatus } from '@/native/desk';
 import type { MediaCommand } from '@/native/notifications';
 
@@ -35,8 +35,8 @@ export interface DeskCard extends Omit<RootCard, 'type'> {
 export interface DeskSource extends Pick<CardServer, 'id' | 'url' | 'name' | 'image' | 'cards' | 'on' | 'titles' | 'newer'> {
   /** An app's name and package, and whether it's trusted. */
   app?: { packageName: string; label: string; trusted: boolean };
-  /** A card pack, and whether it's on the phone. */
-  pack?: { here: boolean };
+  /** A card pack, whether it's on the phone, and what you've let it do there. */
+  pack?: { here: boolean } & Pick<SourcePack, 'code' | 'allowed' | 'sites' | 'online'>;
   /** A server the computer may ask by itself. Anything else, and any server it can't reach, is asked through the phone. */
   direct: boolean;
   /** What its cards say isn't to be kept on disk. */
