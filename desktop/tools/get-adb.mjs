@@ -27,7 +27,8 @@ const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest(
 const system = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform];
 const platform = { darwin: 'macos' }[process.env.TAURI_ENV_PLATFORM] ?? process.env.TAURI_ENV_PLATFORM ?? system;
 const arch = process.env.TAURI_ENV_ARCH ?? { x64: 'x86_64', arm64: 'aarch64' }[process.arch];
-// A Mac's app for both processors takes an adb with both in it, made from the two.
+// A Mac's app for both processors needs an adb with both in it. 5.2's two Mac downloads carry the very same one, which already has. If a
+// later version's differ, they're joined.
 const wanted = platform === 'macos' && arch === 'universal' ? ['aarch64', 'x86_64'] : [arch];
 if (!FROM[`${platform}-${wanted[0]}`]) {
   console.warn(`scrcpy has no adb for ${platform} on ${arch}, so this LeafDesk won't show the phone's screen.`);
@@ -66,6 +67,7 @@ for (const one of wanted) got.push(await unpack(FROM[`${platform}-${one}`]));
 const [{ inside, files }] = got;
 for (const old of readdirSync(to)) if (old !== 'NOTICE.txt') rmSync(path.join(to, old));
 for (const file of [...files, 'scrcpy-server']) copyFileSync(path.join(inside, file), path.join(to, file));
-if (got.length > 1) execFileSync('lipo', ['-create', ...got.map((one) => path.join(one.inside, 'adb')), '-output', path.join(to, 'adb')]);
+const adbs = got.map((one) => path.join(one.inside, 'adb'));
+if (got.length > 1 && sha256(adbs[0]) !== sha256(adbs[1])) execFileSync('lipo', ['-create', ...adbs, '-output', path.join(to, 'adb')]);
 if (files.includes('adb')) chmodSync(path.join(to, 'adb'), 0o755);
 for (const { folder } of got) rmSync(folder, { recursive: true });
