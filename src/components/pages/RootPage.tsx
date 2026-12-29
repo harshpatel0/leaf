@@ -2,7 +2,7 @@ import { usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import Animated, { LinearTransition, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { Alert, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -115,6 +115,19 @@ export function RootPage() {
   // The feed is anchored to the bottom: open (and stay) scrolled to the newest
   // cards until the user scrolls up themselves.
   const userScrolled = useRef(false);
+  // A touchpad or a mouse (LeafDesk's tray) never drags, so there its wheel and its presses say you've taken over.
+  const [byMouse] = useState(
+    () =>
+      (Platform.OS === 'web' && {
+        onWheel: (e: { deltaX: number; deltaY: number }) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) userScrolled.current = true;
+        },
+        onPointerDown: () => {
+          userScrolled.current = true;
+        },
+      }) ||
+      {},
+  );
   const cardY = useRef(new Map<string, number>());
 
   // Bring a just-added (or chip-selected / pinned-strip-tapped) card into view.
@@ -157,6 +170,7 @@ export function RootPage() {
         enabled={keyboardIsMine}
         // Under the sticky pinned strip, cards clip at its edge instead of sliding beneath it.
         style={stripSpace ? { marginTop: insets.top + stripSpace } : undefined}
+        {...byMouse}
         onScrollBeginDrag={() => {
           userScrolled.current = true;
         }}
