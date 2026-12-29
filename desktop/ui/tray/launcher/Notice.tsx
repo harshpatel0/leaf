@@ -4,7 +4,6 @@ import { StyleSheet, View } from 'react-native';
 import { Surface } from '@/ui/Surface';
 
 import { chooseTray } from '../../features/tray/TrayChoice';
-import { host } from '../../link/host';
 import { usePrefs } from '../../link/prefs';
 import { Button } from '../../parts/Button';
 import { askingBox, Over } from '../../parts/Moving';
@@ -18,8 +17,7 @@ export function Notice() {
       <Surface material="sheet" radius={26} style={styles.box} aria-modal {...askingBox}>
         <Title>Your tray now runs Leaf</Title>
         <Faint>It’s Leaf Runtime: your phone’s launcher, with your cards, apps and look. Your apps are on its Drawer page, so their own tray icon is gone.</Faint>
-        <Faint>Swipe two fingers sideways to change page. Carry on past the bottom for your pinned tiles, or past the top for At a Glance.</Faint>
-        {host.windows ? <Faint>Three fingers up or down do the same from anywhere. First set three-finger swipes to Nothing in Windows’ Touchpad settings.</Faint> : null}
+        <Faint>Swipe two fingers sideways to change page, up over the bottom bar for your pinned tiles, and down over the top bar for At a Glance.</Faint>
         <Faint>Prefer a mouse? The classic tray suits it better. You can change this any time in LeafDesk’s settings.</Faint>
         <View style={styles.buttons}>
           <Button label="Use the classic tray" onPress={() => chooseTray(false)} />

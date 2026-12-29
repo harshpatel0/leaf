@@ -1,6 +1,6 @@
 //! Three-finger swipes, on Windows. A web page only ever sees a touchpad as a wheel, so where each finger is comes from the touchpad
-//! itself (raw input from precision touchpads). Windows still does its own three-finger gesture unless that's set to Nothing in its
-//! settings. It's only listened to while the tray's window is up.
+//! itself (raw input from precision touchpads). Windows does its own thing with three fingers unless that's set to Nothing in its settings,
+//! and can't be asked not to, so they're only used when it is. It's only listened to while the tray's window is up.
 
 use std::{mem::size_of, sync::OnceLock, thread};
 
@@ -14,7 +14,10 @@ use windows::{
             PHIDP_PREPARSED_DATA,
         },
         Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM},
-        System::LibraryLoader::GetModuleHandleW,
+        System::{
+            LibraryLoader::GetModuleHandleW,
+            Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD},
+        },
         UI::{
             Input::{
                 GetRawInputData, GetRawInputDeviceInfoW, RegisterRawInputDevices, HRAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RIDEV_INPUTSINK,
@@ -74,6 +77,15 @@ unsafe extern "system" fn heard(window: HWND, message: u32, wparam: WPARAM, lpar
         input(HRAWINPUT(lparam.0 as _));
     }
     DefWindowProcW(window, message, wparam, lparam)
+}
+
+/// Whether Windows leaves three-finger swipes alone. It isn't a documented setting, so anything but a plain 0 counts as no.
+fn free() -> bool {
+    let (mut value, mut size) = (u32::MAX, size_of::<u32>() as u32);
+    let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\PrecisionTouchPad");
+    // Safety: a number is read into a number, and `size` says how big it is.
+    let got = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, w!("ThreeFingerSlideEnabled"), RRF_RT_REG_DWORD, None, Some((&raw mut value).cast()), Some(&mut size)) };
+    got.is_ok() && value == 0
 }
 
 /// A frame of fingers can take more than one report: the first says how many there are.
@@ -197,6 +209,9 @@ unsafe fn read(app: &AppHandle, parsed: PHIDP_PREPARSED_DATA, fingers: &[Finger]
             Some(Way::Down) => "down",
             None => return,
         };
+        if !free() {
+            return;
+        }
         let _ = app.emit_to("tray", "desk", json!({ "event": "swipe", "way": way }));
     });
 }

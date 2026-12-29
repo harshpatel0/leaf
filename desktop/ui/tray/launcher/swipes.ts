@@ -1,6 +1,7 @@
 /**
- * A touchpad in Leaf. Two fingers sideways change page. Up and down scroll, as anywhere: once a page can't scroll further, carrying on
- * pulls (up for the pinned tiles, down for At a Glance). Three fingers pull from anywhere, where the system says (`swipe` events, features.ts).
+ * A touchpad in Leaf. Two fingers sideways change page. Up and down scroll, as anywhere. Where nothing scrolls, the bars, they pull:
+ * up over the bottom one for the pinned tiles, down over the top one for At a Glance and then Leaf Assistant. So does carrying on once
+ * a page can't scroll further. Three fingers pull from anywhere, where Windows isn't using them (`swipe` events, features.ts).
  */
 import { useEffect } from 'react';
 
@@ -9,8 +10,15 @@ import { useMessagesStore } from '@/data/messagesStore';
 import { useTrayAsk } from '@/data/pinnedStripStore';
 import { useUiStore } from '@/data/uiStore';
 
+import { useAssistant } from '../../features/assistant';
+import { usePrefs } from '../../link/prefs';
+
 const SIDEWAYS = 60;
 const PAST_END = 140;
+/** Over a bar there's nothing to scroll, so it takes less. */
+const ON_BAR = 40;
+/** And from the top one, this far for Leaf Assistant. */
+const FURTHER = 600;
 /** This long without the wheel turning, and the next turn is a new gesture: a touchpad keeps sending for a while after you let go. */
 const QUIET_MS = 220;
 
@@ -34,6 +42,11 @@ export function pull(way: 'up' | 'down'): void {
   }
 }
 
+/** Marks what a swipe up or down pulls from. */
+export const pullsFrom = (way: 'up' | 'down') => ({ dataSet: { pull: way } }) as object;
+
+const barAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>('[data-pull]')?.dataset.pull : undefined);
+
 /** Whether something between here and the window can still scroll that way. */
 function canScroll(from: EventTarget | null, x: number, y: number): boolean {
   for (let at = from instanceof Element ? from : null; at; at = at.parentElement) {
@@ -54,9 +67,10 @@ export function useSwipes(): void {
     let done = false;
     /** It began by scrolling the page, so reaching the end of it isn't a pull. */
     let scrolled = false;
+    let further = false;
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey) return;
-      if (event.timeStamp - last > QUIET_MS) [across, past, done, scrolled] = [0, 0, false, false];
+      if (event.timeStamp - last > QUIET_MS) [across, past, done, scrolled, further] = [0, 0, false, false, false];
       last = event.timeStamp;
       const { deltaX: x, deltaY: y } = event;
       if (Math.abs(x) > Math.abs(y) * 1.4) {
@@ -75,6 +89,28 @@ export function useSwipes(): void {
         return;
       }
       past += y;
+      const bar = barAt(event.target);
+      if (bar === 'up') {
+        if (done || Math.abs(past) < ON_BAR) return;
+        done = true;
+        if (past > 0) pull('up');
+        else useTrayAsk.setState({ want: false });
+        return;
+      }
+      if (bar === 'down') {
+        const { trayPull } = usePrefs.getState();
+        if (trayPull === 'off') return;
+        if (!done && past < -ON_BAR) {
+          done = true;
+          useMessagesStore.getState().setOpen(true);
+        }
+        if (trayPull === 'assistant' && !further && past < -FURTHER) {
+          further = true;
+          useMessagesStore.getState().setOpen(false);
+          useAssistant.setState({ open: true });
+        }
+        return;
+      }
       if (done || scrolled || Math.abs(past) < PAST_END) return;
       done = true;
       pull(past > 0 ? 'up' : 'down');

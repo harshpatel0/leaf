@@ -29,7 +29,7 @@ import { IN_LEAF } from './features';
 import { Header, HEADER } from './Header';
 import { Notice } from './Notice';
 import { Switcher, SWITCHER_ROOM } from './Switcher';
-import { useSwipes } from './swipes';
+import { pullsFrom, useSwipes } from './swipes';
 
 const INSETS = { top: HEADER, bottom: 0, left: 0, right: 0 };
 
@@ -74,8 +74,10 @@ function Pages({ name, here }: { name: string; here: boolean }) {
       <View style={[StyleSheet.absoluteFill, glancing && styles.unseen]} pointerEvents="box-none">
         <StickyPinnedStrip />
       </View>
-      <BottomBar room={SWITCHER_ROOM} />
-      <Switcher />
+      <View style={styles.bar} {...pullsFrom('up')}>
+        <BottomBar room={SWITCHER_ROOM} />
+        <Switcher />
+      </View>
       <CardsSheet />
       <RestoreArchiveSheet />
       <MessagesPane />
@@ -95,5 +97,7 @@ const styles = StyleSheet.create({
   all: { flex: 1, minHeight: 0, overflow: 'hidden' },
   problem: { padding: 12 },
   unseen: { opacity: 0 },
+  // No box of its own, so what's in it is placed and layered as before.
+  bar: { display: 'contents' },
   sheet: { paddingHorizontal: 14 },
 });

@@ -17,6 +17,8 @@ import { IconButton } from '../../parts/IconButton';
 import { elementOf, mouse } from '../../parts/mouse';
 import { TitleText } from '../../parts/TitleText';
 
+import { pullsFrom } from './swipes';
+
 export const HEADER = 44;
 /** Pulled this far, letting go opens At a Glance, and this far, Leaf Assistant. */
 const GLANCE_AT = 36;
@@ -37,7 +39,7 @@ export function Header({ name, here, onNotifications }: Props) {
   const [over, setOver] = useState(false);
   const { Status } = status;
   return (
-    <View style={styles.header} {...mouse({ onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false) })}>
+    <View style={styles.header} {...pullsFrom('down')} {...mouse({ onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false) })}>
       <View style={[styles.dot, { backgroundColor: here ? colors.accent : colors.danger }]} />
       <View style={styles.name}>
         <TitleText strong>{name}</TitleText>
