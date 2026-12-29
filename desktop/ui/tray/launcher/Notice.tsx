@@ -16,8 +16,8 @@ export function Notice() {
   return (
     <Over style={styles.over} scrim={<View style={[StyleSheet.absoluteFill, styles.scrim]} />}>
       <Surface material="sheet" radius={26} style={styles.box} aria-modal {...askingBox}>
-        <Title>Your tray is now Leaf</Title>
-        <Faint>It’s your phone’s launcher, with your cards, apps and look. Your apps are on its Drawer page, so their own tray icon is gone.</Faint>
+        <Title>Your tray now runs Leaf</Title>
+        <Faint>It’s Leaf Runtime: your phone’s launcher, with your cards, apps and look. Your apps are on its Drawer page, so their own tray icon is gone.</Faint>
         <Faint>Swipe two fingers sideways to change page. Carry on past the bottom for your pinned tiles, or past the top for At a Glance.</Faint>
         {host.windows ? <Faint>Three fingers up or down do the same from anywhere. First set three-finger swipes to Nothing in Windows’ Touchpad settings.</Faint> : null}
         <Faint>Prefer a mouse? The classic tray suits it better. You can change this any time in LeafDesk’s settings.</Faint>

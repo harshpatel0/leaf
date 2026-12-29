@@ -21,7 +21,7 @@ export function TrayChoice() {
   return (
     <View style={styles.all}>
       <Title>Tray window</Title>
-      <Row variant="toggle" label="Leaf in the tray" description="Your phone’s launcher, made for touchpads and touch screens. Off: the classic list, which suits a mouse" value={leaf} onValueChange={chooseTray} />
+      <Row variant="toggle" label="Leaf Runtime in the tray" description="Your phone’s launcher, made for touchpads and touch screens. Off: the classic list, which suits a mouse" value={leaf} onValueChange={chooseTray} />
       {leaf ? (
           <Choices
             title="Pulling down from the top"

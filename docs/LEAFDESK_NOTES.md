@@ -9,7 +9,7 @@ LeafDesk and Leaf should come from the same commit: an older Leaf works, but has
 - **Home:** pinned cards across the top, At a Glance, notifications you can reply to, cards you can use, add, archive and reorder, recent photos and files.
 - **Phone:** all your apps, each in a window of its own if you like, Phone view and Desktop view (scrcpy), with the PIN remembered if you want.
 - **Photos and Files:** albums, playing videos, deleting photos and finding duplicates, a file explorer with the usual file operations, and dragging in and out.
-- **The tray window:** your phone’s Leaf, or the classic list of pins, At a Glance, notifications and cards.
+- **The tray window:** Leaf Runtime, or the classic list of pins, At a Glance, notifications and cards.
 - **Phone apps in the tray** (with the classic tray): an icon of its own for a small Leaf with only your apps, each opening in its own window. On Windows it has a button in the taskbar too, which works when LeafDesk isn't running.
 - **What's playing** on the computer and the phone, on one Media card, with a pill for each source.
 - **The tour:** what LeafDesk does, on first run before pairing, and from LeafDesk settings (`desktop/ui/tour/`).
