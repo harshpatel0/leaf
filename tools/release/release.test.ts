@@ -8,7 +8,7 @@ import { REPO } from '../../src/consts/links';
 import { isNewer, readRelease } from '../../src/updates/release';
 
 import { newest } from './published';
-import { ABOUT_DESK, ABOUT_INSTALLER, ABOUT_LEAF, ABOUT_RUNTIME, checkTag, FILES, isSigned, type Manifest, manifests, notes, ROOT, tagIn, tagOf, updaterKey, versions } from './release';
+import { ABOUT_DESK, ABOUT_INSTALLER, ABOUT_LEAF, ABOUT_RUNTIME, checkTag, FILES, isSigned, type Manifest, manifests, notes, ROOT, tagIn, tagOf, updaterKey, versions, TOGETHER } from './release';
 import { numberOf, same } from './reuse';
 
 const { versionCode } = require('../../plugins/withVersionCode');
@@ -54,7 +54,8 @@ describe('versions', () => {
     const { leaf, desk } = versions();
     expect(leaf).toMatch(/^\d+\.\d+\.\d+$/);
     expect(desk).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(checkTag(`v${leaf}`, { leaf, desk })).toBe('leaf');
+    // LeafDesk may have moved on since the Leaf release it came with.
+    expect(checkTag(`v${leaf}`, { leaf, desk: TOGETHER[`v${leaf}`] ?? desk })).toBe('leaf');
     expect(checkTag('leafdesk-v0.3.2', { leaf, desk: '0.3.2' })).toBe('desk');
     // It comes with Leaf, so it has no release of its own.
     expect(() => checkTag('leafdesk-v0.3.1', { leaf: '2.1.0', desk: '0.3.1' })).toThrow('v2.1.0');
