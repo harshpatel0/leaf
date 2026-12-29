@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { isNewer } from '../../src/updates/release';
 
-import { ABOUT_DESK, ABOUT_INSTALLER, ABOUT_RUNTIME, FILES, isSigned, type Manifest, tagIn, updaterKey } from './release';
+import { ABOUT_DESK, ABOUT_INSTALLER, ABOUT_RUNTIME, FILES, isSigned, type Manifest, tagIn, TOGETHER, updaterKey } from './release';
 
 /** A release that's out, and what's on it. */
 export interface Out {
@@ -19,11 +19,13 @@ const DESK = /^leafdesk-v(\d+\.\d+\.\d+)$/;
 const newestOf = (all: Out[], kind: RegExp): Out | undefined =>
   all.filter(({ tag }) => kind.test(tag)).reduce<Out | undefined>((best, one) => (!best || isNewer(kind.exec(one.tag)![1], kind.exec(best.tag)![1]) ? one : best), undefined);
 
-/** The newest Leaf, and the release that says where the newest LeafDesk is: its own, or before it had any, the Leaf it came with. */
+/** The newest Leaf, and the release that says where the newest LeafDesk is: its own, or the Leaf it came with. */
 export function newest(all: Out[]): { leaf: string; desk: string } {
   const leaf = newestOf(all, LEAF);
   if (!leaf) throw new Error('No Leaf is out');
-  const desk = newestOf(all, DESK) ?? newestOf(all.filter(({ files }) => files.includes(FILES.deskWindows)), LEAF);
+  // By LeafDesk's own version, whether it's on a release of its own or came with a Leaf.
+  const version = ({ tag, files }: Out) => DESK.exec(tag)?.[1] ?? (files.includes(FILES.deskWindows) ? TOGETHER[tag] : undefined);
+  const desk = all.filter(version).reduce<Out | undefined>((best, one) => (!best || isNewer(version(one)!, version(best)!) ? one : best), undefined);
   if (!desk?.files.includes(ABOUT_DESK)) throw new Error(`${desk?.tag ?? 'No release'} has no ${ABOUT_DESK}`);
   return { leaf: leaf.tag, desk: desk.tag };
 }

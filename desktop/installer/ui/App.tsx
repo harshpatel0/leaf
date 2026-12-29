@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
   // A blur fades out at its edges, so they're kept out of sight.
   larger: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.15 }] },
   bar: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 20, paddingRight: 12, cursor: 'auto', userSelect: 'none' } as object,
-  mac: { paddingLeft: 84 },
+  mac: { paddingLeft: 92 },
   buttons: { flexDirection: 'row', gap: 2 },
   /** It stays put as what's under it changes. */
   head: { alignItems: 'center', gap: 14, paddingHorizontal: 24, paddingTop: 12, paddingBottom: 22 },

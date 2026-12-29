@@ -29,7 +29,7 @@ Run typecheck and lint before declaring work done, and the tests too after chang
 
 **Builds:** `README.md` says how. Only build when asked.
 
-**Releases:** add an entry to `CHANGELOG` in `src/consts/changelog.ts` (newest first; kinds new/improved/fixed/removed; one entry reads as one release, compared with the last one people had, so rewrite the lines of a version that isn't out yet and leave out bugs only it had) before bumping `version` in both `app.json` and `package.json`. LeafDesk has its own version and list (`desktop/ui/changelog.ts`). They're released separately: a `v*` tag builds a draft of Leaf on GitHub, and `leafdesk-v*` one of LeafDesk. `docs/RELEASING.md`.
+**Releases:** add an entry to `CHANGELOG` in `src/consts/changelog.ts` (newest first; kinds new/improved/fixed/removed; one entry reads as one release, compared with the last one people had, so rewrite the lines of a version that isn't out yet and leave out bugs only it had) before bumping `version` in both `app.json` and `package.json`. LeafDesk has its own version and list (`desktop/ui/changelog.ts`). They're released separately: a `v*` tag builds a draft of Leaf on GitHub, and `leafdesk-v*` one of LeafDesk, unless the `v*` tag is in `TOGETHER` (`tools/release/release.ts`), which builds both. `docs/RELEASING.md`.
 
 Python tooling (`tools/assistant-model/`) runs in a gitignored `.venv`, not the global Python.
 

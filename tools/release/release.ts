@@ -44,7 +44,7 @@ export const FILES = { ...LEAF_FILES, ...DESK_FILES } as const;
 /** The apt and dnf repos (repos.sh), which the website unpacks. Both apps are in them, so they're made once a release is out, and go on the latest Leaf. */
 export const LINUX_REPOS = 'Linux-Repos.tar';
 
-/** Each app has releases of its own. Leaf Installer and Leaf Runtime come with Leaf. */
+/** Each app has releases of its own, unless they're in TOGETHER. Leaf Installer and Leaf Runtime come with Leaf. */
 export type App = 'leaf' | 'desk';
 export const IN: Record<App, string[]> = { leaf: Object.values(LEAF_FILES), desk: Object.values(DESK_FILES) };
 
@@ -100,20 +100,28 @@ export function versions(): Versions {
   return { leaf: agreed(leaf), desk: agreed(desk) };
 }
 
-/** The first public release had both in it. */
-const TOGETHER = { tag: 'v2.0.0', desk: '0.3.0' };
+/** The Leaf releases that have LeafDesk in them too, as the two go together, and which LeafDesk. */
+export const TOGETHER: Record<string, string> = { 'v2.0.0': '0.3.0', 'v2.1.0': '0.3.1' };
 
 const PREFIX: Record<App, string> = { leaf: 'v', desk: 'leafdesk-v' };
 const NAMES: Record<App, string> = { leaf: 'Leaf', desk: 'LeafDesk' };
 
 /** The release a version is in. */
-export const tagOf = (app: App, version: string): string => (app === 'desk' && version === TOGETHER.desk ? TOGETHER.tag : `${PREFIX[app]}${version}`);
+export const tagOf = (app: App, version: string): string => (app === 'desk' && Object.keys(TOGETHER).find((tag) => TOGETHER[tag] === version)) || `${PREFIX[app]}${version}`;
+
+/** The apps a release has, by its tag and whose tag it is. */
+const appsIn = (app: App, tag: string): App[] => (app === 'leaf' && TOGETHER[tag] ? ['leaf', 'desk'] : [app]);
+
+/** Every file that's built for a release. */
+export const filesIn = (app: App, tag: string): string[] => [...new Set(appsIn(app, tag).flatMap((one) => IN[one]))];
 
 /** Which app a tag is for. Throws when it isn't the version that's here. */
 export function checkTag(tag: string, now: Versions): App {
   const app = (Object.keys(PREFIX) as App[]).find((app) => new RegExp(`^${PREFIX[app]}\\d`).test(tag));
   if (!app) throw new Error(`${tag} isn't a release's tag: v${now.leaf} is Leaf's, and leafdesk-v${now.desk} is LeafDesk's`);
   if (tag !== `${PREFIX[app]}${now[app]}`) throw new Error(`The tag is ${tag}, but this is ${NAMES[app]} ${now[app]}, whose tag is ${PREFIX[app]}${now[app]}`);
+  if (app === 'desk' && tagOf(app, now.desk) !== tag) throw new Error(`LeafDesk ${now.desk} comes with Leaf, so its tag is ${tagOf(app, now.desk)}`);
+  if (app === 'leaf' && TOGETHER[tag] && TOGETHER[tag] !== now.desk) throw new Error(`${tag} comes with LeafDesk ${TOGETHER[tag]}, but this is LeafDesk ${now.desk}`);
   return app;
 }
 
@@ -142,15 +150,15 @@ Making cards? Leaf Runtime tries them on your computer: \`${FILES.runtimeWindows
 | **Mac** | \`${FILES.deskMac}\` |`,
 };
 
-/** What's written on an app's release, from its changelog, with a link to the other app that goes with it. */
+/** What's written on an app's release, from its changelog, with a link to the other app that goes with it, or what's new in that too. */
 export function notes(app: App, release: Release, now: Versions): string {
   const other = app === 'leaf' ? 'desk' : 'leaf';
+  const tag = tagOf(app, release.version);
+  const about = (one: App, said: Release) => `${WHICH[one]}\n\n${changesIn(said)}\n`;
+  if (appsIn(app, tag).length > 1) return `## Leaf ${release.version}\n\n${about('leaf', release)}\n## LeafDesk ${now.desk}\n\n${about('desk', DESK_CHANGELOG[0])}`;
   return `Goes with [${NAMES[other]} ${now[other]}](${REPO}/releases/tag/${tagOf(other, now[other])}).
 
-${WHICH[app]}
-
-${changesIn(release)}
-`;
+${about(app, release)}`;
 }
 
 /** The base64 lines of a minisign file, which Tauri puts in base64 again. */
@@ -203,7 +211,7 @@ export const tagIn = ({ platforms }: Manifest): string => {
 export function manifests(app: App, folder: string, tag: string, now: Versions, pubkey = updaterKey(), date = new Date()): Record<string, Manifest | Record<string, unknown>> {
   const at = (name: string) => join(folder, name);
   const url = (name: string) => `${REPO}/releases/download/${tag}/${name}`;
-  for (const name of IN[app]) if (!existsSync(at(name))) throw new Error(`${name} is missing`);
+  for (const name of filesIn(app, tag)) if (!existsSync(at(name))) throw new Error(`${name} is missing`);
 
   const signature = (name: string) => {
     const sig = `${at(name)}.sig`;
@@ -217,7 +225,8 @@ export function manifests(app: App, folder: string, tag: string, now: Versions, 
     pub_date: date.toISOString(),
     platforms: Object.fromEntries(Object.entries(files).map(([platform, name]) => [platform, { url: url(name), signature: signature(name) }])),
   });
-  if (app === 'desk') return { [ABOUT_DESK]: update(now.desk, DESK) };
+  const desk = appsIn(app, tag).includes('desk') ? { [ABOUT_DESK]: update(now.desk, DESK) } : {};
+  if (app === 'desk') return desk;
 
   const { minAndroid } = JSON.parse(readFileSync(at(ABOUT_LEAF), 'utf8'));
   if (!Number.isInteger(minAndroid)) throw new Error(`${ABOUT_LEAF} doesn't say which Android it needs`);
@@ -226,6 +235,7 @@ export function manifests(app: App, folder: string, tag: string, now: Versions, 
     // Its version is Leaf's.
     [ABOUT_INSTALLER]: update(now.leaf, INSTALLER),
     [ABOUT_RUNTIME]: update(now.leaf, RUNTIME),
+    ...desk,
   };
 }
 

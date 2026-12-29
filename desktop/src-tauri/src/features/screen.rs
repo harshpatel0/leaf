@@ -332,7 +332,7 @@ pub async fn open_screen(app: AppHandle, screens: State<'_, Screens>, locks: Sta
     #[cfg(not(target_os = "macos"))]
     let window = window.decorations(false).shadow(true);
     #[cfg(target_os = "macos")]
-    let window = window.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    let window = window.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(20.0, 20.0));
     let window = match window.build() {
         Ok(window) => window,
         Err(why) => {

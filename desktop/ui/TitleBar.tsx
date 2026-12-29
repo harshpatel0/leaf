@@ -115,7 +115,7 @@ function PhoneName({ name, by, onPress }: { name: string; by: Phone['way']; onPr
 
 const styles = StyleSheet.create({
   bar: { height: TITLE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, cursor: 'auto', userSelect: 'none' } as object,
-  mac: { paddingLeft: 84 },
+  mac: { paddingLeft: 92 },
   side: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   end: { justifyContent: 'flex-end' },
   about: { paddingRight: 12, gap: 4 },
