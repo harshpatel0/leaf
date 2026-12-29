@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
-import type { SurfaceStyle, ThemeId } from '@/consts/colors';
+import { DEFAULT_ACCENT, type SurfaceStyle, type ThemeId } from '@/consts/colors';
+import { useUiStore } from '@/data/uiStore';
 
 import type { Look, Mounted, Phone, PhoneHost, Showing, View } from '../bridge';
 
@@ -55,6 +56,7 @@ interface State {
   showing: Showing;
   theme: ThemeId;
   style: SurfaceStyle;
+  accent: string;
   wall: string;
   compact: boolean;
   slim: boolean;
@@ -78,6 +80,7 @@ interface Saved {
   xml?: string;
   theme?: ThemeId;
   style?: SurfaceStyle;
+  accent?: string;
   compact?: boolean;
   slim?: boolean;
   wall?: string;
@@ -127,6 +130,7 @@ export const useRuntime = create<State>()(() => ({
   showing: { mode: 'card', view: 'open', kind: null },
   theme: saved.theme ?? 'dark',
   style: saved.style ?? 'glass',
+  accent: saved.accent ?? DEFAULT_ACCENT,
   compact: saved.compact ?? false,
   slim: saved.slim ?? false,
   wall: WALLS.some((one) => one.id === saved.wall) ? saved.wall! : 'jetty',
@@ -140,7 +144,7 @@ export const useRuntime = create<State>()(() => ({
   updateWhy: null,
 }));
 
-useRuntime.subscribe(({ from, xml, theme, style, wall, compact, slim }) => localStorage.setItem(SAVED, JSON.stringify({ from: from ?? undefined, xml, theme, style, wall, compact, slim } satisfies Saved)));
+useRuntime.subscribe(({ from, xml, theme, style, accent, wall, compact, slim }) => localStorage.setItem(SAVED, JSON.stringify({ from: from ?? undefined, xml, theme, style, accent, wall, compact, slim } satisfies Saved)));
 
 const set = useRuntime.setState;
 const get = useRuntime.getState;
@@ -162,8 +166,8 @@ function mounted(): Mounted | null {
 export const pictureOf = ({ wall, own }: Pick<State, 'wall' | 'own'>): string | null => (wall === 'own' ? own : (WALLS.find((one) => one.id === wall)?.url ?? null));
 
 const look = (): Look => {
-  const { theme, style, wall, own, compact, slim } = get();
-  return { theme, style, compact, slim, wall: pictureOf({ wall, own }) };
+  const { theme, style, accent, wall, own, compact, slim } = get();
+  return { theme, style, accent, compact, slim, wall: pictureOf({ wall, own }) };
 };
 
 let entry = 0;
@@ -216,10 +220,14 @@ export function show(change: Partial<Showing>): void {
   phone?.show(showing);
 }
 
-export function dress(change: Partial<Pick<State, 'theme' | 'style' | 'wall' | 'own' | 'compact' | 'slim'>>): void {
+export function dress(change: Partial<Pick<State, 'theme' | 'style' | 'accent' | 'wall' | 'own' | 'compact' | 'slim'>>): void {
   set(change);
   phone?.look(look());
 }
+
+// The window's own colours follow it, as they do the theme.
+useRuntime.subscribe(({ accent }) => useUiStore.getState().accent !== accent && useUiStore.setState({ accent }));
+useUiStore.setState({ accent: get().accent });
 
 export const ask = (words: string): void => phone?.ask(words);
 export const reset = (): void => phone?.reset();
