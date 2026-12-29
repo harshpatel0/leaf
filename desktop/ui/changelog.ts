@@ -12,18 +12,12 @@ export const DESK_CHANGELOG: Release[] = [
       { kind: 'new', text: 'The tray window now runs Leaf Runtime, your phone’s Leaf on your computer: Root, Tiles and Drawer, with your cards, apps and look. The classic list is still there in settings, and suits a mouse better.' },
       { kind: 'new', text: 'Swipe two fingers sideways in it to change page, up over its bottom bar for your pinned tiles, and down over its top bar for At a Glance, further for Leaf Assistant.' },
       { kind: 'new', text: 'If Windows’ three-finger swipes are set to Nothing, three fingers up or down do the same from anywhere in it.' },
+      { kind: 'new', text: 'Cards from your phone’s card packs work here. Your phone runs them, and a card’s settings show what you’ve let its pack do. Needs Leaf 2.1.0.' },
       { kind: 'new', text: 'Locks work on Macs, with Touch ID or your password, and on Linux, with your system’s password.' },
       { kind: 'improved', text: 'Your phone’s apps are on the tray’s Drawer page, so their own icon by the clock only shows with the classic tray.' },
       { kind: 'improved', text: 'Tiles, drawers and themes in the tray follow your phone. They’re arranged and chosen there, so the tray doesn’t offer to.' },
       { kind: 'improved', text: 'The window with your phone’s app or screen has one bar. Its controls are along the top, beside the window’s own buttons.' },
       { kind: 'improved', text: 'LeafDesk’s icons by the clock have nothing behind them, and take the colour of the bar they’re on.' },
-    ],
-  },
-  {
-    version: '0.3.1',
-    date: '2026-12-29',
-    changes: [
-      { kind: 'new', text: 'Cards from your phone’s card packs work here. Your phone runs them, and a card’s settings show what you’ve let its pack do. Needs Leaf 2.1.0.' },
     ],
   },
   {
