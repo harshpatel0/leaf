@@ -9,6 +9,7 @@ import { isNewer, readRelease } from '../../src/updates/release';
 
 import { newest } from './published';
 import { ABOUT_DESK, ABOUT_INSTALLER, ABOUT_LEAF, ABOUT_RUNTIME, checkTag, FILES, isSigned, type Manifest, manifests, notes, ROOT, tagIn, tagOf, updaterKey, versions } from './release';
+import { numberOf, same } from './reuse';
 
 const { versionCode } = require('../../plugins/withVersionCode');
 
@@ -191,6 +192,20 @@ describe('a finished release', () => {
     const said = notes('leaf', { version: '2.1.0', date: '2027-01-01', changes: [] }, { leaf: '2.1.0', desk: '0.3.1' });
     expect(said).toContain(FILES.deskWindows);
     expect(said).not.toContain('Goes with');
+  });
+
+  test('says a copied app is the version it was, and what each was made from', () => {
+    const made = manifests('leaf', finished(key), 'v2.0.1', now, key.pubkey, new Date(), { [ABOUT_INSTALLER]: { inputs: 'abc', version: '1.9.0' } });
+    expect(made[ABOUT_INSTALLER]).toMatchObject({ version: '1.9.0', inputs: 'abc' });
+    expect(made[ABOUT_RUNTIME]).toMatchObject({ version: '2.0.1' });
+    expect(tagIn(made[ABOUT_INSTALLER] as Manifest)).toBe('v2.0.1');
+  });
+
+  test('only copies one made from the same', () => {
+    expect(numberOf([['a', '1'], ['b', '2']])).toBe(numberOf([['b', '2'], ['a', '1']]));
+    expect(numberOf([['a', '1']])).not.toBe(numberOf([['a', '2']]));
+    expect(same({ inputs: 'abc' }, 'abc')).toBe(true);
+    for (const last of [null, {}, { inputs: '' }, { inputs: 'abd' }]) expect(same(last, 'abc')).toBe(false);
   });
 
   test('knows which release a LeafDesk is in', () => {

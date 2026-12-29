@@ -30,10 +30,12 @@ jobs:
   check:
     name: Versions agree
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     outputs:
       app: ${{ steps.which.outputs.app }}
-      desktop: ${{ steps.which.outputs.desktop }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+      keep: ${{ steps.plan.outputs.keep }}
+      inputs: ${{ steps.plan.outputs.inputs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,6 +64,17 @@ jobs:
           esac
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
+      # One that would come out as the last did isn't built again (tools/release/reuse.ts). A rehearsal builds them all.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      - name: Which desktop apps have changed
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPS: ${{ steps.which.outputs.desktop }}
+        run: bun tools/release/run.ts plan "$APPS" >> "$GITHUB_OUTPUT"
 
   checks:
     uses: ./.github/workflows/checks.yml
@@ -157,6 +170,7 @@ jobs:
   desktop:
     name: ${{ matrix.app }} (${{ matrix.system }})
     needs: check
+    if: needs.check.outputs.desktop != '[]'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     environment: ${{ github.event_name == 'push' && 'release' || '' }}
@@ -220,7 +234,7 @@ jobs:
     name: Draft release
     needs: [check, checks, leaf, desktop]
     # A LeafDesk release skips Leaf, which would skip this too.
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.checks.result == 'success' && needs.desktop.result == 'success' && github.event_name == 'push' }}
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.checks.result == 'success' && (needs.desktop.result == 'success' || needs.check.outputs.desktop == '[]') && github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -238,8 +252,16 @@ jobs:
         with:
           path: release
           merge-multiple: true
+      - name: The desktop apps that haven't changed
+        if: needs.check.outputs.keep != '[]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ needs.check.outputs.keep }}
+        run: bun tools/release/run.ts copy release "$KEEP"
       - run: bun tools/release/licences.ts release/LICENCES.txt
       - run: bun tools/release/run.ts finish release "$GITHUB_REF_NAME"
+        env:
+          INPUTS: ${{ needs.check.outputs.inputs }}
       - run: bun tools/release/run.ts notes "$GITHUB_REF_NAME" > notes.md
       # So neither is missing in the minute after it's out. published.yml brings them up to date.
       # Without the LeafDesk when it was built here.
