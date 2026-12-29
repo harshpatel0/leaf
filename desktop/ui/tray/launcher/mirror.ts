@@ -1,9 +1,10 @@
 /** Your phone's apps, drawers, pins and chats in Leaf's own stores, so its pages here are the ones on your phone. */
 import { DEFAULT_DRAWER_ICON, DRAWER_ICONS, type DrawerIconKey } from '@/consts/drawerIcons';
+import { useHiddenAppsStore } from '@/data/hiddenAppsStore';
 import { useInstalledAppsStore } from '@/data/installedAppsStore';
-import { usePinnedStore, type PinnedItem } from '@/data/pinnedStore';
+import { isShortcutKey, usePinnedStore, useShortcutRefsStore, type PinnedItem, type ShortcutRef } from '@/data/pinnedStore';
 import { useTilesStore } from '@/data/tilesStore';
-import type { DeskApps } from '@/desk/format';
+import type { DeskApp, DeskApps } from '@/desk/format';
 import type { NativeMessageNotification } from '@/native/notifications';
 
 import { changed, takenOver } from '../../../shims/phone';
@@ -17,22 +18,33 @@ import { iconAt } from '../../link/pictures';
 /** The store is being filled from here, so a change in it isn't yours. */
 let drawing = false;
 
+/** A shortcut as its tile wants it, from what the phone calls it: `sc:<package>/<id>`. */
+function refOf({ app, name, icon }: DeskApp): [string, ShortcutRef] {
+  const slash = app.indexOf('/');
+  return [app, { packageName: app.slice(3, slash), shortcutId: app.slice(slash + 1), label: name, iconUri: iconAt(icon) ?? null }];
+}
+
 function draw(has: DeskApps | null): void {
   drawing = true;
-  const apps = has ? [...has.apps, ...(has.tucked ?? [])] : [];
+  // What only Tiles has: shortcuts, which Leaf draws and opens otherwise than apps, and apps you've hidden.
+  const tucked = has?.tucked ?? [];
+  const shortcuts = Object.fromEntries(tucked.filter(({ app }) => isShortcutKey(app)).map(refOf));
+  const hidden = tucked.filter(({ app }) => !isShortcutKey(app));
+  useShortcutRefsStore.setState({ refs: shortcuts });
+  useHiddenAppsStore.setState({ hiddenAppPackages: hidden.map(({ app }) => app) });
+  // A hidden one is still among the apps, or its tile would be empty. The hiding keeps it off the list.
+  const installed = [...(has?.apps ?? []), ...hidden];
   useInstalledAppsStore.setState({
-    apps: (has?.apps ?? []).map(({ app, name, icon }) => ({ packageName: app, activityName: null, label: name, iconUri: iconAt(icon) ?? null })),
+    apps: installed.map(({ app, name, icon }) => ({ packageName: app, activityName: null, label: name, iconUri: iconAt(icon) ?? null })),
     hasLoaded: has !== null,
     error: null,
   });
-  // Those only Tiles has (hidden from the list, shortcuts) are apps to Leaf's store too, or their tiles would be empty.
-  const tucked = (has?.tucked ?? []).map(({ app, name, icon }) => ({ packageName: app, activityName: null, label: name, iconUri: iconAt(icon) ?? null }));
-  const known = new Set(apps.map(({ app }) => app));
+  const known = new Set(installed.map(({ app }) => app));
   const shelf: PinnedItem[] = (has?.pinned ?? []).flatMap((item): PinnedItem[] => {
     if (typeof item !== 'string') return [{ id: item.folder, kind: 'folder', name: item.name, packageNames: item.apps }];
+    if (Object.hasOwn(shortcuts, item)) return [{ id: item, kind: 'shortcut', ...shortcuts[item] }];
     return known.has(item) ? [{ id: item, kind: 'app', packageName: item }] : [];
   });
-  if (tucked.length) useInstalledAppsStore.setState(({ apps: listed }) => ({ apps: [...listed, ...tucked] }));
   usePinnedStore.setState(({ items }) => ({ items: [...shelf, ...items.filter((item) => item.kind === 'card')] }));
   useTilesStore.setState({
     drawers: (has?.drawers ?? []).map(({ id, name, icon, apps: inside }) => ({ id, name, iconKey: Object.hasOwn(DRAWER_ICONS, icon) ? (icon as DrawerIconKey) : DEFAULT_DRAWER_ICON, packageNames: inside })),
