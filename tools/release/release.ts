@@ -192,6 +192,8 @@ export const ABOUT_LEAF = 'Leaf.apk.json';
 export interface Manifest {
   version: string;
   pub_date: string;
+  /** What it was made from (reuse.ts). Tauri's updater leaves it be. */
+  inputs?: string;
   platforms: Record<string, { url: string; signature: string }>;
 }
 /** Every LeafDesk looks for this one on the latest release, which is always a Leaf. So the newest is on there too, leading to LeafDesk's own release. */
@@ -208,7 +210,7 @@ export const tagIn = ({ platforms }: Manifest): string => {
 };
 
 /** What Leaf (src/updates/release.ts) and Leaf Installer (leaf.rs) read, and what each desktop app's updater does. Throws when anything's missing or signed with another key. */
-export function manifests(app: App, folder: string, tag: string, now: Versions, pubkey = updaterKey(), date = new Date()): Record<string, Manifest | Record<string, unknown>> {
+export function manifests(app: App, folder: string, tag: string, now: Versions, pubkey = updaterKey(), date = new Date(), built: Partial<Record<string, { inputs?: string; version?: string }>> = {}): Record<string, Manifest | Record<string, unknown>> {
   const at = (name: string) => join(folder, name);
   const url = (name: string) => `${REPO}/releases/download/${tag}/${name}`;
   for (const name of filesIn(app, tag)) if (!existsSync(at(name))) throw new Error(`${name} is missing`);
@@ -220,12 +222,14 @@ export function manifests(app: App, folder: string, tag: string, now: Versions, 
     if (!isSigned(readFileSync(at(name)), said, pubkey)) throw new Error(`${name} isn't signed with the key in tauri.conf.json, so it would be turned down`);
     return said;
   };
-  const update = (version: string, files: Record<string, string>): Manifest => ({
-    version,
+  // One that was copied from an earlier release still says that version, or it would offer itself this one for ever.
+  const update = (about: string, version: string, files: Record<string, string>): Manifest => ({
+    version: built[about]?.version ?? version,
     pub_date: date.toISOString(),
+    inputs: built[about]?.inputs,
     platforms: Object.fromEntries(Object.entries(files).map(([platform, name]) => [platform, { url: url(name), signature: signature(name) }])),
   });
-  const desk = appsIn(app, tag).includes('desk') ? { [ABOUT_DESK]: update(now.desk, DESK) } : {};
+  const desk = appsIn(app, tag).includes('desk') ? { [ABOUT_DESK]: update(ABOUT_DESK, now.desk, DESK) } : {};
   if (app === 'desk') return desk;
 
   const { minAndroid } = JSON.parse(readFileSync(at(ABOUT_LEAF), 'utf8'));
@@ -233,8 +237,8 @@ export function manifests(app: App, folder: string, tag: string, now: Versions, 
   return {
     'leaf.json': { version: now.leaf, minAndroid, size: statSync(at(FILES.leaf)).size, url: url(FILES.leaf), signature: signature(FILES.leaf) },
     // Its version is Leaf's.
-    [ABOUT_INSTALLER]: update(now.leaf, INSTALLER),
-    [ABOUT_RUNTIME]: update(now.leaf, RUNTIME),
+    [ABOUT_INSTALLER]: update(ABOUT_INSTALLER, now.leaf, INSTALLER),
+    [ABOUT_RUNTIME]: update(ABOUT_RUNTIME, now.leaf, RUNTIME),
     ...desk,
   };
 }

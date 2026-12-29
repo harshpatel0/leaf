@@ -32,6 +32,12 @@ Leaf and LeafDesk are in one repo, usually with releases of their own. Release o
 
 If a build fails before anything's published, delete the draft and the tag, fix it and tag again. Once it's published, don't replace its files: make a new version.
 
+## Desktop apps that haven't changed
+
+Before building, the workflow makes one number for each desktop app from what goes into it: its window as built, its Rust and ours that it uses, the crates from others, and how it's built (`tools/release/reuse.ts`). It's kept in the app's update file as `inputs`. When the latest release has the same number, the app isn't built again: its files are copied, checked, and put on the new release.
+
+A copied app keeps its old version number, in the app and in its update file, so nobody is offered what they already have. Any change to `release.yml` builds them all, and so does a rehearsal.
+
 ## What's in a release
 
 These names never change. The apps and the website count on it.
