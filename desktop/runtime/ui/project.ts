@@ -79,7 +79,7 @@ export function openText(xml: string): PackProject {
   return packOf(singleCardFiles(text), {}, warnings);
 }
 
-function packOf(files: Record<string, string>, pictures: Record<string, string>, warnings: string[] = [], names = [...Object.keys(files), ...Object.keys(pictures)]): PackProject {
+export function packOf(files: Record<string, string>, pictures: Record<string, string>, warnings: string[] = [], names = [...Object.keys(files), ...Object.keys(pictures)]): PackProject {
   const pack = readPack(names, files);
   return { type: 'pack', name: pack.meta.name, cards: pack.description.cards, pack, files, pictures, warnings };
 }

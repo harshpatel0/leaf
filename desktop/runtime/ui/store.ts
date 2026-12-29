@@ -7,7 +7,8 @@ import type { Look, Mounted, Phone, PhoneHost, Showing, View } from '../bridge';
 
 import { host, type NewVersion, type UpdateChoices } from './host';
 import { notesOn } from './notes';
-import { answer, openRead, openServer, openText, picture, type Allowed, type Network, type Project } from './project';
+import { EXAMPLES, filesFor, PICTURE, type Example } from './playground';
+import { answer, openRead, openServer, openText, packOf, picture, type Allowed, type Network, type PackProject, type Project } from './project';
 
 /** Where it came from: a server's address, something on this computer, or XML typed here. */
 export type From = { type: 'server'; address: string } | { type: 'file'; path: string } | { type: 'xml' };
@@ -54,6 +55,8 @@ interface State {
   allowed: Allowed;
   network: Network;
   showing: Showing;
+  /** The Playground, when that's what the phone has. */
+  play: Play | null;
   theme: ThemeId;
   style: SurfaceStyle;
   accent: string;
@@ -72,6 +75,13 @@ interface State {
   /** How much of it has downloaded, out of 100. Null: not being got. */
   getting: number | null;
   updateWhy: string | null;
+}
+
+export interface Play {
+  id: string;
+  xml: string;
+  project: PackProject | null;
+  problem: string | null;
 }
 
 const SAVED = 'leaf-runtime';
@@ -128,6 +138,7 @@ export const useRuntime = create<State>()(() => ({
   allowed: { code: false, internet: false },
   network: 'normal',
   showing: { mode: 'card', view: 'open', kind: null },
+  play: null,
   theme: saved.theme ?? 'dark',
   style: saved.style ?? 'glass',
   accent: saved.accent ?? DEFAULT_ACCENT,
@@ -153,13 +164,20 @@ const get = useRuntime.getState;
 
 let phone: Phone | null = null;
 
+/** What the phone has: the Playground's, or yours. */
+const current = (): Project | null => {
+  const { play, project } = get();
+  return play ? play.project : project;
+};
+
 function mounted(): Mounted | null {
-  const { project, revision } = get();
+  const { play, revision } = get();
+  const project = current();
   if (!project) return null;
   const { name, cards } = project;
   if (project.type === 'server') return { url: project.url, name, cards, pack: null };
   const { meta, code } = project.pack;
-  return { url: `pack://runtime-${revision}`, name, cards, pack: { code, sites: meta.sites, version: meta.version, author: meta.author, about: meta.about } };
+  return { url: `pack://${play ? 'playground' : 'runtime'}-${revision}`, name, cards, aside: !!play, pack: { code, sites: meta.sites, version: meta.version, author: meta.author, about: meta.about } };
 }
 
 /** The address of the picture that's chosen. Null: none. */
@@ -177,7 +195,8 @@ const ASKED: Record<string, string> = { describe: 'Card list', render: 'Card', p
 
 export const phoneHost: PhoneHost = {
   async carry(route, request) {
-    const { project, allowed, network } = get();
+    const { allowed, network } = get();
+    const project = current();
     if (!project) throw new Error('There’s nothing open.');
     const path = route?.filter(Boolean).join('/') ?? '';
     const event = 'event' in request && request.event ? ` “${request.event.action}”` : '';
@@ -201,7 +220,8 @@ export const phoneHost: PhoneHost = {
     }
   },
   picture: async (src) => {
-    const { project, network } = get();
+    const { network } = get();
+    const project = current();
     return project ? picture(project, src, network) : null;
   },
   ready(it) {
@@ -242,15 +262,92 @@ export function allow(change: Partial<Allowed>): void {
   phone?.refresh();
 }
 
+// ------------------------------------------------------------------ the Playground
+
+/** How you were seeing your own cards. */
+let before_: Showing | null = null;
+let sample = '';
+/** What's been changed in each example, until Leaf Runtime is closed. */
+const edits = new Map<string, string>();
+
+const exampleOf = (id: string): Example => EXAMPLES.find((one) => one.id === id) ?? EXAMPLES[0];
+
+/** The picture the image examples use: one of the backgrounds. */
+async function samplePicture(): Promise<string> {
+  if (sample) return sample;
+  const data = await (await fetch(at('media/diani.jpg'))).blob();
+  return (sample = await new Promise<string>((done) => {
+    const read = new FileReader();
+    read.onload = () => done(String(read.result).split(',')[1]);
+    read.readAsDataURL(data);
+  }));
+}
+
+/** Puts an example's pack on the phone. One that doesn't read says why, and the last one stays. */
+function put(example: Example, xml: string, turn: boolean): void {
+  const { kind, files } = filesFor(example, xml, EXAMPLES.indexOf(example));
+  try {
+    const project = packOf(files, { [PICTURE]: sample });
+    set(({ revision }) => ({ play: { id: example.id, xml, project, problem: null }, revision: revision + 1 }));
+  } catch (e) {
+    const problem = e instanceof Error ? e.message.replaceAll(kind, 'card') : String(e);
+    set(({ play }) => ({ play: { id: example.id, xml, project: play?.id === example.id ? play.project : null, problem } }));
+    if (!turn) return;
+  }
+  phone?.mount(mounted());
+  if (turn) show({ mode: 'card', view: example.view, kind });
+}
+
+export async function playWith(id: string): Promise<void> {
+  const example = exampleOf(id);
+  await samplePicture().catch(() => '');
+  if (!get().play) {
+    before_ = get().showing;
+    set({ log: [], phrases: [] });
+  }
+  put(example, edits.get(example.id) ?? example.xml, true);
+}
+
+export function tinker(xml: string): void {
+  const { play } = get();
+  if (!play) return;
+  edits.set(play.id, xml);
+  set({ play: { ...play, xml } });
+  clearTimeout(typing);
+  typing = setTimeout(() => get().play?.id === play.id && put(exampleOf(play.id), xml, false), 300);
+}
+
+export function untinker(): void {
+  const { play } = get();
+  if (!play) return;
+  edits.delete(play.id);
+  clearTimeout(typing);
+  put(exampleOf(play.id), exampleOf(play.id).xml, false);
+}
+
+/** Back to your own, as you had it. */
+export function leave(): void {
+  if (!get().play) return;
+  clearTimeout(typing);
+  const was = before_ ?? get().showing;
+  before_ = null;
+  set({ play: null, log: [], phrases: [] });
+  phone?.mount(mounted());
+  show(was);
+}
+
 // ------------------------------------------------------------------ opening
 
 function take(project: Project): void {
   const { project: before, showing, allowed } = get();
+  // The Playground has the phone: it's mounted on the way back.
+  const playing = get().play !== null;
   const kind = project.cards.some((card) => card.kind === showing.kind) ? showing.kind : (project.cards[0]?.kind ?? null);
   // What you allowed was for those sites.
   const sites = (one: Project | null) => (one?.type === 'pack' ? one.pack.meta.sites.join() : '');
   const same = before?.name === project.name && sites(before) === sites(project);
   set(({ revision }) => ({ project, problem: null, opening: false, revision: revision + 1, loadedAt: Date.now(), allowed: same ? allowed : { code: false, internet: false } }));
+  if (playing) return void (before_ = { ...(before_ ?? showing), kind });
   phone?.mount(mounted());
   show({ kind });
 }
@@ -271,6 +368,7 @@ async function open(from: From): Promise<void> {
 
 /** Something new: nothing from the last one stays. */
 function start(from: From): Promise<void> {
+  if (get().play) leave();
   set({ project: null, log: [], phrases: [], allowed: { code: false, internet: false } });
   phone?.mount(null);
   void host.watch(from.type === 'file' ? from.path : null);

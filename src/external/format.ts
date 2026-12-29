@@ -159,7 +159,7 @@ export interface PictureRequest extends Request {
 
 // ------------------------------------------------------------------ what comes back
 
-const KEYBOARDS = ['text', 'number', 'email', 'url'] as const;
+export const KEYBOARDS = ['text', 'number', 'email', 'url'] as const;
 export type Keyboard = (typeof KEYBOARDS)[number];
 
 interface FieldBase {
@@ -273,17 +273,17 @@ export interface AssistantReply {
   lines: string[];
 }
 
-const STYLES = ['body', 'big', 'title', 'small', 'mono', 'quote'] as const;
-const TONES = ['normal', 'muted', 'accent', 'good', 'warning', 'bad'] as const;
-const GAPS = ['small', 'none', 'medium', 'large'] as const;
-const ALIGNS = ['start', 'centre', 'end', 'spread'] as const;
-const SIZES = ['medium', 'small', 'large'] as const;
-const SHAPES = ['card', 'round', 'plain'] as const;
-const KINDS = ['plain', 'main', 'danger'] as const;
-const TEXT_ALIGNS = ['start', 'centre', 'end'] as const;
-const LOOKS = ['plain', 'stories'] as const;
-const CHARTS = ['line', 'bars'] as const;
-const SHOWS = ['countdown', 'ago', 'clock'] as const;
+export const STYLES = ['body', 'big', 'title', 'small', 'mono', 'quote'] as const;
+export const TONES = ['normal', 'muted', 'accent', 'good', 'warning', 'bad'] as const;
+export const GAPS = ['small', 'none', 'medium', 'large'] as const;
+export const ALIGNS = ['start', 'centre', 'end', 'spread'] as const;
+export const SIZES = ['medium', 'small', 'large'] as const;
+export const SHAPES = ['card', 'round', 'plain'] as const;
+export const KINDS = ['plain', 'main', 'danger'] as const;
+export const TEXT_ALIGNS = ['start', 'centre', 'end'] as const;
+export const LOOKS = ['plain', 'stories'] as const;
+export const CHARTS = ['line', 'bars'] as const;
+export const SHOWS = ['countdown', 'ago', 'clock'] as const;
 
 export type TextStyleName = (typeof STYLES)[number];
 export type Tone = (typeof TONES)[number];
@@ -370,7 +370,7 @@ export type Part = PartBase &
     | { type: 'divider' }
   );
 
-const STATUSES = ['ok', 'needs_setup', 'error'] as const;
+export const STATUSES = ['ok', 'needs_setup', 'error'] as const;
 const VIEWS = ['collapsed', 'half', 'expanded', 'fullscreen'] as const;
 export type ViewName = (typeof VIEWS)[number];
 

@@ -24,14 +24,20 @@ import { host } from './host';
 export const useStage = create<Showing & { wall: string | null }>(() => ({ mode: 'card', view: 'open', kind: null, wall: null }));
 
 const SOURCE = 'runtime';
+const PLAYING = 'pack://playground-';
 /** Your card on Root. */
 export const idOf = (kind: string): string => `card_runtime_${kind}`;
 const mine = () => useRootStore.getState().cards.filter((card) => card.id.startsWith('card_runtime_'));
 
 const ask = (card: RootCard) => void askFor(card.id, pageOf(placeOf(card.id)));
 
+/** Your cards as they were set, while the Playground has the phone. */
+let aside: RootCard[] = [];
+
 function mount(source: Mounted | null): void {
   const before = useRemoteStore.getState().servers[0];
+  // Read now: it's replaced below.
+  const wasPlaying = !!before?.url.startsWith(PLAYING);
   const server: CardServer | null = source && {
     id: SOURCE,
     url: source.url,
@@ -49,7 +55,10 @@ function mount(source: Mounted | null): void {
 
   // Yours go last on Root: newest, nearest your thumb.
   const others = useRootStore.getState().cards.filter((card) => !card.id.startsWith('card_runtime_'));
-  const known = new Map(mine().map((card) => [card.id, card]));
+  if (source?.aside && !wasPlaying) aside = mine();
+  const back = source?.aside ? [] : aside;
+  if (!source?.aside) aside = [];
+  const known = new Map([...back, ...mine()].map((card) => [card.id, card]));
   const type = source?.pack ? 'pack' : 'remote';
   const cards = (server?.cards ?? []).map((info): RootCard => known.get(idOf(info.kind)) ?? { id: idOf(info.kind), type, collapsed: false, updatedAt: Date.now(), data: newExternalCard(server!, info) });
   for (const [id] of known) if (!cards.some((card) => card.id === id)) forgetAnswers(id);

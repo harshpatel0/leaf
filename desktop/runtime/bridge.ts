@@ -11,6 +11,8 @@ export interface Mounted {
   cards: CardInfo[];
   /** For a card pack. */
   pack: { code: boolean; sites: string[]; version: string | null; author: string | null; about: string | null } | null;
+  /** The Playground's: what was there before it is kept, to come back to. */
+  aside?: boolean;
 }
 
 /** The ways one card can be seen. */
