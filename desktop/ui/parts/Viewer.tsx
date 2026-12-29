@@ -34,6 +34,9 @@ interface Props {
   onClose: () => void;
 }
 
+/** Dragging it moves the window (Tauri looks for this by name), apart from the buttons on it. */
+const drag = { dataSet: { tauriDragRegion: 'deep' } } as object;
+
 const SMALL = 320;
 const LARGE = 1920;
 
@@ -56,7 +59,7 @@ export function Viewer({ item, onPrevious, onNext, actions, onRemove, onClose }:
   return (
     <Moving style={StyleSheet.absoluteFill}>
       <View style={styles.over} aria-modal>
-        <View style={styles.top}>
+        <View {...drag} style={[styles.top, !host.frame && styles.mac]}>
           <View style={styles.fill}>
             <Text numberOfLines={1} style={[styles.name, { fontFamily: fonts.semibold }]}>{item.name}</Text>
             <Text numberOfLines={1} style={[styles.detail, { fontFamily: fonts.regular }]}>{item.detail}</Text>
@@ -135,6 +138,8 @@ const styles = StyleSheet.create({
   // Dark whatever the theme, as galleries are.
   over: { ...StyleSheet.absoluteFill, backgroundColor: '#0c0c0cf2' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, paddingBottom: 8 },
+  /** Clear of the Mac's close, minimise and zoom buttons. */
+  mac: { paddingLeft: 92 },
   fill: { flex: 1, minWidth: 0 },
   name: { color: '#fff', fontSize: 16 },
   detail: { color: '#ffffffb0', fontSize: 13 },

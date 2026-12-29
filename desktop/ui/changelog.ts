@@ -18,6 +18,7 @@ export const DESK_CHANGELOG: Release[] = [
       { kind: 'improved', text: 'Tiles, drawers and themes in the tray follow your phone. They’re arranged and chosen there, so the tray doesn’t offer to.' },
       { kind: 'improved', text: 'The window with your phone’s app or screen has one bar. Its controls are along the top, beside the window’s own buttons.' },
       { kind: 'improved', text: 'LeafDesk’s icons by the clock have nothing behind them, and take the colour of the bar they’re on.' },
+      { kind: 'fixed', text: 'On a Mac, an open photo’s name is no longer under the window’s buttons.' },
     ],
   },
   {
