@@ -1,10 +1,11 @@
-import { ArrowUp, ImagePlus, RotateCcw } from 'lucide-react-native';
+import { ArrowUp, ImagePlus, Pipette, RotateCcw } from 'lucide-react-native';
 import { createElement, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { SURFACE_STYLE_LABEL, THEME_LABEL, type SurfaceStyle, type ThemeId } from '@/consts/colors';
+import { ACCENT_PRESETS, SURFACE_STYLE_LABEL, THEME_LABEL, type SurfaceStyle, type ThemeId } from '@/consts/colors';
 import { useColors } from '@/hooks/useColors';
 import { useFontFamily } from '@/hooks/useFontFamily';
+import { ColorPicker } from '@/ui/ColorPicker';
 
 import { Chip } from '../../ui/parts/Chip';
 import { Field } from '../../ui/parts/Field';
@@ -56,6 +57,8 @@ function Looks() {
       <View style={styles.row}>
         {THEMES.map((id) => <Chip key={id} label={THEME_LABEL[id]} on={theme === id} onPress={() => dress({ theme: id })} />)}
       </View>
+      <Title>Accent</Title>
+      <Accent />
       <Title>Background</Title>
       <View style={styles.row}>
         {[...WALLS, ...(own ? [{ id: 'own', label: 'Yours', url: own }] : [])].map((one) => (
@@ -77,6 +80,34 @@ function Looks() {
       <Title>Card size</Title>
       <Toggle label="Compact cards" on={compact} onChange={(on) => dress({ compact: on })} />
       <Toggle label="Slim pinned cards" on={slim} onChange={(on) => dress({ slim: on })} />
+    </>
+  );
+}
+
+/** Leaf's accent colours, and any other. */
+function Accent() {
+  const accent = useRuntime((state) => state.accent);
+  const colors = useColors();
+  const preset = ACCENT_PRESETS.some((one) => one.value.toLowerCase() === accent.toLowerCase());
+  const [custom, setCustom] = useState(!preset);
+  return (
+    <>
+      <View style={styles.row}>
+        {ACCENT_PRESETS.map((one) => (
+          <Pressable
+            key={one.name}
+            accessibilityRole="button"
+            accessibilityLabel={one.name}
+            accessibilityState={{ selected: accent.toLowerCase() === one.value.toLowerCase() }}
+            onPress={() => dress({ accent: one.value })}
+            style={[styles.swatch, { borderColor: accent.toLowerCase() === one.value.toLowerCase() ? colors.text : 'transparent' }]}
+          >
+            <View style={[styles.dot, { backgroundColor: one.value }]} />
+          </Pressable>
+        ))}
+        <IconButton Icon={Pipette} label="Another colour" hinted onPress={() => setCustom((open) => !open)} />
+      </View>
+      {custom ? <ColorPicker value={accent} onChange={(value) => dress({ accent: value })} /> : null}
     </>
   );
 }
@@ -152,6 +183,8 @@ function Line({ entry }: { entry: Entry }) {
 }
 
 const styles = StyleSheet.create({
+  swatch: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, padding: 3 },
+  dot: { flex: 1, borderRadius: 12 },
   pane: { width: 320 },
   under: { padding: 18, gap: 12 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },

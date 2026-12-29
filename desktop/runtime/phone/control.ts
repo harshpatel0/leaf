@@ -80,11 +80,11 @@ function show({ mode, view, kind }: Showing): void {
 export const phone: Phone = {
   mount,
   show,
-  look: ({ theme, style, wall, compact, slim }) => {
+  look: ({ theme, style, accent, wall, compact, slim }) => {
     useStage.setState({ wall });
     // What Glass frosts is the picture Leaf knows it's drawing.
     useBackgroundStore.setState({ source: wall ? 'photo' : 'none', photoUri: wall });
-    useUiStore.setState({ theme, surfaceStyle: style, compactCards: compact, slimPinned: slim });
+    useUiStore.setState({ theme, surfaceStyle: style, accent, compactCards: compact, slimPinned: slim });
     if (drawFor(isLightTheme(theme, useUiStore.getState().accentTone))) void useInstalledAppsStore.getState().refresh();
   },
   ask: (words) => void tour.ask(words),

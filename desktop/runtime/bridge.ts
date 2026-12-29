@@ -25,6 +25,8 @@ export interface Look {
   slim: boolean;
   /** A picture's address. Null: the theme's own colour. */
   wall: string | null;
+  /** Leaf's accent colour, as in its settings. */
+  accent: string;
 }
 
 export interface Showing {
