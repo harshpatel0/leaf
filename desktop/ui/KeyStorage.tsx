@@ -21,7 +21,7 @@ export function LeaveKeychain({ onDone, fresh = false }: { onDone: () => void; /
     <View style={styles.all}>
       <Title>This isn’t recommended</Title>
       <Faint>LeafDesk’s keys would be in a plain file on this computer, with nothing guarding them. Any program you run, anyone who gets to your files, and any backup of them could copy the keys. With those, someone could:</Faint>
-      <Faint>{`•  pretend to be this computer to your phone, and see your cards, notes and notifications, and your photos and files if you’ve always allowed them\n•  read what LeafDesk has kept of your phone\n•  use your keys for outside services, from Leaf’s Connections${host.windows ? '\n•  take off LeafDesk’s Windows Hello locks' : ''}`}</Faint>
+      <Faint>{`•  pretend to be this computer to your phone, and see your cards, notes and notifications, and your photos and files if you’ve always allowed them\n•  read what LeafDesk has kept of your phone\n•  use your keys for outside services, from Leaf’s Connections\n•  take off LeafDesk’s locks`}</Faint>
       {fresh ? <Faint>You’ll also need to pair your phone again, since the key it knows can’t be read.</Faint> : null}
       <Faint>{`If you still want this, type “${ACCEPT}”.`}</Faint>
       <Field width={320} value={typed} onChange={setTyped} onEnter={() => void accept()} label={`Type ${ACCEPT}`} placeholder={ACCEPT} />

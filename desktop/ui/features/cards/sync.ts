@@ -80,7 +80,9 @@ function draw() {
     disabledWidgets: off as RootCard['type'][],
   });
   const pinned = pins?.cards ?? [];
-  if (pinned.join() !== pinnedIn(usePinnedStore.getState().items).join()) usePinnedStore.setState({ items: pinned.map((cardId) => ({ id: cardId, kind: 'card', cardId })) });
+  // What else is pinned, apps and folders, is the tray's Leaf's to fill (tray/launcher/mirror.ts).
+  const items = usePinnedStore.getState().items;
+  if (pinned.join() !== pinnedIn(items).join()) usePinnedStore.setState({ items: [...items.filter((item) => item.kind !== 'card'), ...pinned.map((cardId) => ({ id: cardId, kind: 'card' as const, cardId }))] });
   drawing = false;
   useCards.setState({ list, clashes: [...drafts].filter(([, d]) => d.clashed).map(([id]) => ({ card: id, title: titleOf(id) })), hidden: pins?.onlyThere ? pinned : [] });
 }
@@ -415,6 +417,7 @@ export function watchEdits() {
   usePinnedStore.subscribe((state, before) => {
     if (drawing) return;
     const [now, old] = [pinnedIn(state.items), pinnedIn(before.items)];
+    if (now.join() === old.join()) return;
     if (!pins) tell('Update Leaf on your phone to pin cards from here.');
     else if (canArrange()) {
       const changes = [...now.filter((id) => !old.includes(id)).map((card) => ({ card, on: true })), ...old.filter((id) => !now.includes(id)).map((card) => ({ card, on: false }))];

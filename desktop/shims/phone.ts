@@ -1,4 +1,5 @@
 import type { DeskChange } from '@/desk/format';
+import type { NativeMessageNotification } from '@/native/notifications';
 
 import { ask, connected, tell, useLink, way } from '../ui/link/link';
 
@@ -75,3 +76,16 @@ export function present<T extends object>(answers: T) {
     },
   };
 }
+
+/**
+ * In the tray's Leaf, apps open here in windows of their own, and At a Glance has the chats LeafDesk is sent (ui/tray/launcher/mirror.ts).
+ * Elsewhere none of this is set, and the shims answer as they always have.
+ */
+export const takenOver: {
+  launch?: (app: string) => boolean;
+  chats?: {
+    list: () => NativeMessageNotification[];
+    reply: (key: string, text: string) => boolean;
+    dismiss: (key: string) => void;
+  };
+} = {};

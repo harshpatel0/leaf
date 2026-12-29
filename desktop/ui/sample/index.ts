@@ -263,7 +263,7 @@ const answers: { [T in FromDesk['t']]: (message: Extract<FromDesk, { t: T }>) =>
   },
 };
 
-let guard: Guard = { locks: { on: [], shut: [] }, unable: null, unprotected: false };
+let guard: Guard = { locks: { on: [], shut: [] }, method: 'Windows Hello', unable: null, unprotected: false };
 if (globalThis.location?.search.includes('locked')) guard.locks = { on: ['app'], shut: ['app'] };
 
 function lock(more: Partial<Guard['locks']>) {
@@ -409,6 +409,8 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   open_main: () => void done.windows.push('main'),
   quit: () => void done.windows.push('quit'),
   show_apps_taskbar: ({ on }) => void done.windows.push(`apps in the taskbar ${on ? 'on' : 'off'}`),
+  password_answer: () => {},
+  tray_style: () => {},
   show_apps_icon: ({ on }) => void done.windows.push(`apps icon ${on ? 'on' : 'off'}`),
 };
 
@@ -534,6 +536,7 @@ const samplePhone = {
 
 export const sampleHost: Host = {
   call: async (command, ...args) => commands[command](...args),
+  passwords: async () => () => {},
   listen: async (listener) => {
     heard = listener;
     Object.assign(globalThis, { samplePhone });

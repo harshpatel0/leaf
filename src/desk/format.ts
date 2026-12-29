@@ -2,7 +2,8 @@ import type { AccentTone, SurfaceStyle, ThemeId } from '@/consts/colors';
 import type { FontFamilyId } from '@/consts/fonts';
 import type { ServiceId } from '@/data/connectionsStore';
 import type { ArchiveSet, RootCard } from '@/data/rootStore';
-import type { FolderOpenStyle } from '@/data/uiStore';
+import type { TileSettings } from '@/data/tilesStore';
+import type { DrawerHorizontal, DrawerVertical, FolderOpenStyle } from '@/data/uiStore';
 import type { Relayed } from '@/external/ask';
 import type { CardContext } from '@/external/format';
 import type { CardServer, SourcePack } from '@/external/store';
@@ -72,6 +73,15 @@ export interface DeskLook {
   slimPinned?: boolean;
   /** How a folder of apps opens. Not from an older Leaf. */
   folderOpen?: FolderOpenStyle;
+  /** How Tiles is laid out, so the tray's Leaf matches the phone's. None are from an older Leaf, and each is as Settings has it (uiStore). */
+  drawerVertical?: DrawerVertical;
+  drawerHorizontal?: DrawerHorizontal;
+  useDrawers?: boolean;
+  hidePinnedTiles?: boolean;
+  rememberPullOut?: boolean;
+  pinnedStripOnRoot?: boolean;
+  showPinnedInRoot?: boolean;
+  jumpPinnedLook?: boolean;
   /** The picture Leaf has behind everything, to ask for with `image`. Another picture has another address. Null: none, or none it can share. */
   wallpaper: string | null;
 }
@@ -205,6 +215,8 @@ export interface DeskApps {
   pinned: (string | { folder: string; name: string; apps: string[] })[];
   /** The drawers on Tiles. `icon` is one of DRAWER_ICONS. */
   drawers: { id: string; name: string; icon: string; apps: string[] }[];
+  /** Tiles you've made wide or marked, by app. Not from an older Leaf. */
+  tiles?: Record<string, TileSettings>;
 }
 
 export interface DeskQuestions {

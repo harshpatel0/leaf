@@ -81,7 +81,8 @@ function confirmClearRoot() {
   ]);
 }
 
-export function BottomBar() {
+/** `room`: kept free at the bar's right, for LeafDesk's page switcher. */
+export function BottomBar({ room = 0 }: { room?: number }) {
   const pathname = usePathname();
   const isSettings = pathname === '/settings';
   const isOnboarding = pathname === '/onboarding' || pathname === '/tour' || pathname === '/wellbeing' || pathname === '/blocked';
@@ -282,7 +283,7 @@ export function BottomBar() {
         ]}
       />
 
-      <Animated.View pointerEvents="none" style={[styles.menu, { gap: itemGap, bottom: menuBottom, right: BAR_SIDE + LEAF_INSET + (LEAF_SIZE - ITEM_SIZE) / 2 }, menuStyle]}>
+      <Animated.View pointerEvents="none" style={[styles.menu, { gap: itemGap, bottom: menuBottom, right: BAR_SIDE + room + LEAF_INSET + (LEAF_SIZE - ITEM_SIZE) / 2 }, menuStyle]}>
         {items.map((item, index) => (
           <LeafMenuRow key={item.key} item={item} index={index} activeIndex={activeIndex} openProgress={openProgress} isLightTheme={isLightTheme} />
         ))}
@@ -294,6 +295,7 @@ export function BottomBar() {
             styles.bar,
             {
               bottom: resting,
+              right: BAR_SIDE + room,
             },
             barStyle,
           ]}

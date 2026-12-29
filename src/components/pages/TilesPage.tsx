@@ -74,7 +74,7 @@ import { AppTile, TILE_HEIGHT_RATIO, type TileChip } from '@/ui/AppTile';
 import { LockTapArea } from '@/ui/LockTapArea';
 import { formatDurationMinutes } from '@/utils/formatDuration';
 import { GrowInX } from '@/ui/micro';
-import { trayProgress, useStickyStripSpace } from '@/data/pinnedStripStore';
+import { trayProgress, useStickyStripSpace, useTrayAsk } from '@/data/pinnedStripStore';
 import { haptics } from '@/utils/haptics';
 import { pullGate } from '@/assistant/PullDownInvoke';
 
@@ -172,8 +172,19 @@ export function TilesPage() {
       if (!quiet && open !== trayOpenRef.current) haptics.grow();
       trayOpenRef.current = open;
       setTrayOpen(open);
+      useTrayAsk.setState({ up: open });
     },
     [tray, veilFade],
+  );
+
+  useEffect(
+    () =>
+      useTrayAsk.subscribe(({ want }) => {
+        if (want === null) return;
+        useTrayAsk.setState({ want: null });
+        if (trayModeRef.current) setTray(want);
+      }),
+    [setTray],
   );
 
   // Coming back to Leaf (or the page remounting) after a long time away - say from opening an app

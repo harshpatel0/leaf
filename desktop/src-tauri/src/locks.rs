@@ -1,4 +1,4 @@
-//! What opens only for you, by Windows Hello. You choose which. It's kept here, not in the window: something locked isn't asked of the phone.
+//! What opens only for you, once it knows it's you (identity.rs). You choose which. It's kept here, not in the window: something locked isn't asked of the phone.
 //! It stops someone at your computer, not a program that runs as you.
 
 use std::{
@@ -29,7 +29,7 @@ pub enum Area {
 }
 
 impl Area {
-    /// For Windows Hello to show.
+    /// To show while asking.
     pub fn why(self) -> &'static str {
         match self {
             Area::App => "Open LeafDesk",
@@ -134,7 +134,7 @@ impl Locks {
     pub fn check(&self, area: Area) -> Result<(), String> {
         let (mut inner, now) = (self.lock(), Instant::now());
         if inner.is_shut(area, now) {
-            return Err("That’s locked. Unlock it with Windows Hello first".into());
+            return Err("That’s locked. Unlock it first".into());
         }
         if let Some(used) = inner.open.get_mut(&area) {
             *used = now;

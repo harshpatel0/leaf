@@ -1,5 +1,5 @@
 import { convertFileSrc, isTauri } from '@tauri-apps/api/core';
-import { Alert } from 'react-native';
+import { Alert, AppState, TextInput } from 'react-native';
 
 import { host } from './link/host';
 import { askYou } from './parts/Asking';
@@ -9,6 +9,14 @@ import './styles';
 
 // react-native-web has no alerts, and nothing would happen.
 Alert.alert = askYou;
+
+// react-native-web has it under an older name.
+const typing = TextInput.State as unknown as Record<string, unknown>;
+typing.currentlyFocusedInput ??= typing.currentlyFocusedField;
+
+// Only Android says when its shade is pulled over an app, and Leaf's pages listen for it.
+const listen = AppState.addEventListener.bind(AppState);
+AppState.addEventListener = (what, heard) => (what === 'change' ? listen(what, heard) : { remove() {} });
 
 /** So a closed-off window can hold a card's `fetch`: those services don't answer web pages, and nothing here may reach the network. */
 const original = globalThis.fetch.bind(globalThis);

@@ -29,6 +29,27 @@ interface Props {
 /** What the windows that come up from the tray have in common: the phone's name along the top, and what's in the way if something is. */
 export function Small({ status = [], children }: Props) {
   const colors = useColors();
+  const { phone, here, running, problem } = useSmall();
+  return (
+    <>
+      <Plate radius={20} style={styles.top}>
+        <View style={styles.row}>
+          {phone && running ? <View style={[styles.dot, { backgroundColor: here ? colors.accent : colors.danger }]} /> : null}
+          <View style={styles.fill}>
+            <TitleText strong>{phone && running ? phone.name : 'LeafDesk'}</TitleText>
+          </View>
+          <IconButton bare hinted Icon={AppWindow} label="Open LeafDesk" onPress={openMain} />
+          <IconButton bare hinted Icon={Power} label="Exit LeafDesk" onPress={() => void host.call('quit')} />
+        </View>
+        {running && here && status.length > 0 ? <View style={styles.row}>{status.map(({ name, Status }) => (Status ? <Status key={name} /> : null))}</View> : null}
+      </Plate>
+      {problem ? <Column style={styles.column}>{problem}</Column> : children(here)}
+    </>
+  );
+}
+
+/** For both kinds of tray window: Escape puts it away, and `problem` is whatever's in the way of showing anything of the phone's. */
+export function useSmall() {
   const link = useLink();
   const guard = useGuard();
   useKeys(({ key }) => {
@@ -50,23 +71,7 @@ export function Small({ status = [], children }: Props) {
     if (!phone) return <Elsewhere title="No phone yet">Open LeafDesk to pair yours.</Elsewhere>;
     return null;
   };
-  const problem = inTheWay();
-  return (
-    <>
-      <Plate radius={20} style={styles.top}>
-        <View style={styles.row}>
-          {phone && running ? <View style={[styles.dot, { backgroundColor: here ? colors.accent : colors.danger }]} /> : null}
-          <View style={styles.fill}>
-            <TitleText strong>{phone && running ? phone.name : 'LeafDesk'}</TitleText>
-          </View>
-          <IconButton bare hinted Icon={AppWindow} label="Open LeafDesk" onPress={openMain} />
-          <IconButton bare hinted Icon={Power} label="Exit LeafDesk" onPress={() => void host.call('quit')} />
-        </View>
-        {running && here && status.length > 0 ? <View style={styles.row}>{status.map(({ name, Status }) => (Status ? <Status key={name} /> : null))}</View> : null}
-      </Plate>
-      {problem ? <Column style={styles.column}>{problem}</Column> : children(here)}
-    </>
-  );
+  return { phone, here, running, problem: inTheWay() };
 }
 
 export function Elsewhere({ title, children }: { title: string; children: string }) {

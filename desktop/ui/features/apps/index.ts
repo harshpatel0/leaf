@@ -18,9 +18,11 @@ export const apps: WindowFeature = {
   start: () => {
     if (!leads) return;
     keepIcons();
-    const { appsIcon, appsTaskbar } = usePrefs.getState();
-    if (!appsIcon) void host.call('show_apps_icon', { on: false }).catch(() => {});
-    if (host.windows && appsTaskbar) void host.call('show_apps_taskbar', { on: true }).catch(() => {});
+    const { appsIcon, appsTaskbar, trayStyle } = usePrefs.getState();
+    void host.call('tray_style', { leaf: trayStyle === 'leaf' }).catch(() => {});
+    // The tray's Leaf has your apps in its Drawer, so they need no icon of their own.
+    if (!appsIcon || trayStyle === 'leaf') void host.call('show_apps_icon', { on: false }).catch(() => {});
+    if (host.windows && appsTaskbar && trayStyle === 'classic') void host.call('show_apps_taskbar', { on: true }).catch(() => {});
   },
   hear: { changed: ({ what }) => what.includes('apps') && useApps.getState().has && void refresh() },
   clear: forget,

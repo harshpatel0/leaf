@@ -3,6 +3,8 @@
 //! taskbar too (taskbar.rs).
 
 use std::{
+    fs,
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Mutex, MutexGuard,
@@ -10,12 +12,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+use serde_json::json;
 use tauri::{
     menu::{Menu, MenuItem},
     image::Image,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::Color,
-    AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 use crate::{running::shown, window};
@@ -53,6 +56,14 @@ impl Popup {
             Popup::Apps => (456.0, 660.0),
         }
     }
+
+    /// Leaf is shaped like a phone.
+    fn size_in(self, classic: bool) -> (f64, f64) {
+        match self {
+            Popup::Glance if !classic => (400.0, 840.0),
+            _ => self.size(),
+        }
+    }
 }
 
 /// Between it and the edges of the screen.
@@ -70,10 +81,12 @@ const MOMENT: Duration = Duration::from_millis(120);
 pub struct Tray {
     glance: Mutex<Inner>,
     apps: Mutex<Inner>,
-    /// Something of the system's is in front that belongs to one of them, such as Windows Hello.
+    /// Something of the system's is in front that belongs to one of them, such as the box asking that it's you.
     held: AtomicUsize,
     /// The apps have a button in the taskbar.
     taskbar: AtomicBool,
+    /// The window has the classic list in it, not Leaf (`trayStyle` in ui/link/prefs.ts).
+    classic: AtomicBool,
 }
 
 #[derive(Default)]
@@ -121,6 +134,8 @@ impl Area {
 
 pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Tray::default());
+    // Kept here too: the taskbar can ask for a window before any has said.
+    app.state::<Tray>().classic.store(classic_file(app).is_some_and(|file| file.exists()), Ordering::SeqCst);
     let item = |id: &str, words: &str| MenuItem::with_id(app, id, words, true, None::<&str>);
     let (glance, apps) = (item("glance", "Cards and notifications")?, item("apps", Popup::Apps.title())?);
     let (open, quit) = (item("open", "Open LeafDesk")?, item("quit", "Quit")?);
@@ -133,7 +148,7 @@ pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     // Hears the menus of both.
     app.on_menu_event(|app, event| match event.id().as_ref() {
         "glance" => show(app, Popup::Glance),
-        "apps" => show(app, Popup::Apps),
+        "apps" => show_apps(app),
         "open" => window::open(app),
         "quit" => app.exit(0),
         _ => {}
@@ -223,7 +238,15 @@ fn show(app: &AppHandle, popup: Popup) {
 
 /// From the taskbar, when their button there is pinned.
 pub fn show_apps(app: &AppHandle) {
-    app.state::<Tray>().lock(Popup::Apps).icon = by_taskbar(app);
+    let tray = app.state::<Tray>();
+    // Leaf has them on its Drawer page. A button in the taskbar can only bring up the window that's its own.
+    if !tray.classic.load(Ordering::SeqCst) && !tray.taskbar.load(Ordering::SeqCst) {
+        tray.lock(Popup::Glance).icon = by_taskbar(app);
+        show(app, Popup::Glance);
+        let _ = app.emit_to(Popup::Glance.name(), "desk", json!({ "event": "page", "page": "drawer" }));
+        return;
+    }
+    tray.lock(Popup::Apps).icon = by_taskbar(app);
     show(app, Popup::Apps);
 }
 
@@ -255,7 +278,7 @@ fn brought_up(app: &AppHandle, popup: Popup) {
 }
 
 fn make(app: &AppHandle, popup: Popup) -> tauri::Result<WebviewWindow> {
-    let (width, height) = popup.size();
+    let (width, height) = popup.size_in(app.state::<Tray>().classic.load(Ordering::SeqCst));
     let window = WebviewWindowBuilder::new(app, popup.name(), WebviewUrl::default())
         .title(popup.title())
         .inner_size(width, height)
@@ -362,7 +385,7 @@ fn place(app: &AppHandle, popup: Popup, window: &WebviewWindow) -> tauri::Result
         None => None,
     };
     let Some(monitor) = on.map_or_else(|| app.primary_monitor(), |monitor| Ok(Some(monitor)))? else { return Ok(()) };
-    let to = beside(icon, room(&monitor), popup.size(), monitor.scale_factor());
+    let to = beside(icon, room(&monitor), popup.size_in(tray.classic.load(Ordering::SeqCst)), monitor.scale_factor());
     // Where first: moving to another screen can change its size.
     window.set_position(PhysicalPosition::new(to.x.round() as i32, to.y.round() as i32))?;
     window.set_size(PhysicalSize::new(to.width.round() as u32, to.height.round() as u32))
@@ -397,6 +420,24 @@ impl Drop for Held {
         }
         self.0.state::<Tray>().held.fetch_sub(1, Ordering::SeqCst);
     }
+}
+
+/// Which of the two is in the tray's window, so it's shaped for it.
+#[tauri::command]
+pub fn tray_style(app: AppHandle, leaf: bool) {
+    app.state::<Tray>().classic.store(!leaf, Ordering::SeqCst);
+    let Some(file) = classic_file(&app) else { return };
+    let kept = if leaf { fs::remove_file(file) } else { file.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::write(file, [])) };
+    if let Err(why) = kept {
+        if why.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("the tray's style: {why}");
+        }
+    }
+}
+
+/// There while you've chosen the classic tray.
+fn classic_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_local_data_dir().ok().map(|folder| folder.join("classic-tray"))
 }
 
 #[tauri::command]

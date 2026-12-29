@@ -15,3 +15,6 @@ export const trayProgress = makeMutable(0);
 export function useStickyStripSpace(): number {
   return useStickyStripStore((state) => state.height);
 }
+
+/** For what isn't a swipe on Tiles, such as LeafDesk's touchpad: `want` asks the tray up or away, and `up` is where it is. */
+export const useTrayAsk = create<{ want: boolean | null; up: boolean }>(() => ({ want: null, up: false }));

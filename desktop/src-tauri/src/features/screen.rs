@@ -18,7 +18,7 @@ use tokio::task::JoinHandle;
 
 use super::direct::Direct;
 use crate::{
-    hello,
+    identity,
     locks::{Area, Locks},
     pins,
     running::{running, Started},
@@ -81,7 +81,7 @@ pub struct About {
     remembered: bool,
     /// Why its PIN can't be. None: it can.
     unable: Option<&'static str>,
-    /// It's waiting for Windows Hello, and nothing has been asked of the phone yet.
+    /// It's waiting to be unlocked, and nothing has been asked of the phone yet.
     locked: bool,
 }
 
@@ -164,7 +164,7 @@ impl Drop for Live {
 struct Inner {
     target: Target,
     live: Option<Live>,
-    /// Windows Hello has said it's you, for this window.
+    /// You've shown it's you, for this window.
     passed: bool,
 }
 
@@ -199,7 +199,7 @@ pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Whether a window still needs Windows Hello before anything's shown in it. An app's own window, when those are locked, asks each time one opens.
+/// Whether a window still needs you to unlock it before anything's shown in it. An app's own window, when those are locked, asks each time one opens.
 fn waits(is_app: bool, apps_locked: bool, passed: bool) -> bool {
     is_app && apps_locked && !passed
 }
@@ -213,18 +213,18 @@ fn check(screens: &Screens, locks: &Locks, window: &WebviewWindow) -> Result<(),
     };
     let apps_locked = locks.is_on(Area::Apps);
     if waits(is_app, apps_locked, passed) {
-        return Err("That’s locked. Unlock it with Windows Hello first".into());
+        return Err("That’s locked. Unlock it first".into());
     }
     if is_app && apps_locked { Ok(()) } else { locks.check(Area::Screen) }
 }
 
-/// Asks Windows Hello, for the app in this window. False: you said no.
+/// Asks that it's you, for the app in this window. False: you said no.
 #[tauri::command]
 pub async fn unlock_app(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
     let ask = move || {
         let screens = app.state::<Screens>();
         let name = target(&screens, &window)?.alone.map(|alone| alone.name).ok_or("There’s no app in this window")?;
-        let said = hello::is_you(&window, &format!("Open {name}"))?;
+        let said = identity::is_you(&window, &format!("Open {name}"))?;
         let mut open = lock(&screens.open);
         let Some(inner) = open.get_mut(window.label()) else { return Ok(false) };
         // None: it was busy asking about something else, which says nothing about this.

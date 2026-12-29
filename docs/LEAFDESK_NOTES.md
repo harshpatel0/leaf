@@ -9,11 +9,11 @@ LeafDesk and Leaf should come from the same commit: an older Leaf works, but has
 - **Home:** pinned cards across the top, At a Glance, notifications you can reply to, cards you can use, add, archive and reorder, recent photos and files.
 - **Phone:** all your apps, each in a window of its own if you like, Phone view and Desktop view (scrcpy), with the PIN remembered if you want.
 - **Photos and Files:** albums, playing videos, deleting photos and finding duplicates, a file explorer with the usual file operations, and dragging in and out.
-- **The tray window:** pins, At a Glance, notifications and cards, without opening the rest.
-- **Phone apps in the tray:** an icon of its own for a small Leaf with only your apps, each opening in its own window. On Windows it has a button in the taskbar too, which works when LeafDesk isn't running.
+- **The tray window:** your phone’s Leaf, or the classic list of pins, At a Glance, notifications and cards.
+- **Phone apps in the tray** (with the classic tray): an icon of its own for a small Leaf with only your apps, each opening in its own window. On Windows it has a button in the taskbar too, which works when LeafDesk isn't running.
 - **What's playing** on the computer and the phone, on one Media card, with a pill for each source.
 - **The tour:** what LeafDesk does, on first run before pairing, and from LeafDesk settings (`desktop/ui/tour/`).
-- **Also:** clipboard (text both ways, and pictures from the computer), Leaf Assistant, settings, and locks (Windows Hello) on what you choose, apps in their own windows included.
+- **Also:** clipboard (text both ways, and pictures from the computer), Leaf Assistant, settings, and locks (Windows Hello, Touch ID, or your Linux password) on what you choose, apps in their own windows included.
 - **Connects by** a USB cable, WiFi, or Bluetooth for small things, whichever is best at the time. You pair once. WiFi Direct helps Bluetooth out with photos, files and the screen, from Windows only.
 
 ## Decided, and why
@@ -34,7 +34,7 @@ LeafDesk and Leaf should come from the same commit: an older Leaf works, but has
 - **Keys without a system keychain** are allowed only after accepting the risk, and never recommended. The PIN isn't remembered then.
 - **WiFi Direct is only open while something needs it**, and says so as it opens and closes, because of the phone's battery. Keeping it on in place of Bluetooth is a setting, off to begin with.
 - **Bluetooth never asks the phone for pictures it can do without.** Icons come from this computer's own copies, or a placeholder is shown, and the wallpaper stays as it was until there's a better connection.
-- **An app window can ask for Windows Hello** each time, as apps work there even while the phone is locked. It's a setting, off to begin with.
+- **An app window can ask who you are** each time, as apps work there even while the phone is locked. It's a setting, off to begin with.
 - **System notifications**, not ones of LeafDesk's own.
 - **It doesn't install Leaf.** That's [Leaf Installer](LEAF_INSTALLER.md), an app of its own.
 - **Each part stands alone** (`desktop/ui/features/`), and cards run Leaf's own code. A new card or feature shouldn't need changes elsewhere.
@@ -42,6 +42,7 @@ LeafDesk and Leaf should come from the same commit: an older Leaf works, but has
 ## Limits
 
 - It's new, and much of it has been tried on few phones and computers. Windows is the main one, Linux works for most of it, and macOS is built for releases but has never been run.
+- Touch ID, Linux’s password prompts and the three-finger swipes haven’t been tried on real hardware.
 - WiFi Direct from Windows is new, and has only been tried between one computer and one phone. Both ends keep the WiFi they're on: joining as an ordinary network was tried, and dropped.
 - The encryption uses Noise, but nobody independent has reviewed it. Don't promise more than that.
 
@@ -50,7 +51,8 @@ LeafDesk and Leaf should come from the same commit: an older Leaf works, but has
 - Trusted networks, a connection log and limits on tries
 - Android waking Leaf when a computer is near (CompanionDeviceManager)
 - WiFi Direct from Linux. macOS has no way for apps to do it
-- Touch ID, and the same on Linux
+- Three-finger swipes on macOS and Linux
+- Arranging tiles from the tray: that’s done on the phone
 - Taking whole folders, and dragging several photos at once
 - Pinned media, and what's live, among the pins
 - App shortcuts, and line-art app icons

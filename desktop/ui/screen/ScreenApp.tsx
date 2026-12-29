@@ -25,6 +25,7 @@ import { PortalHost } from '@/ui/Portal';
 import { Sheet } from '@/ui/Sheet';
 
 import { wearPlain } from '../features/look';
+import { PasswordPrompt } from '../parts/PasswordPrompt';
 import { host, type ScreenAbout, type ScreenDesktop } from '../link/host';
 import { usePrefs } from '../link/prefs';
 import { Button } from '../parts/Button';
@@ -73,6 +74,7 @@ export function ScreenApp() {
           {about?.locked ? <Shut name={about.name} onOpen={() => setAbout({ ...about, locked: false })} /> : null}
           {about && !about.locked ? <Phone about={about} onAbout={setAbout} /> : null}
           <PortalHost />
+          <PasswordPrompt />
         </View>
       </PlainContext.Provider>
     </GestureHandlerRootView>
@@ -97,7 +99,7 @@ function Bar({ name }: { name: string }) {
   );
 }
 
-/** Until Windows Hello says it's you. Nothing is asked of the phone before then, so there's nothing to see behind it. */
+/** Until it knows it's you. Nothing is asked of the phone before then, so there's nothing to see behind it. */
 function Shut({ name, onOpen }: { name: string; onOpen: () => void }) {
   const [asking, setAsking] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
@@ -123,8 +125,8 @@ function Shut({ name, onOpen }: { name: string; onOpen: () => void }) {
     <>
       <Bar name={name} />
       <View style={styles.shut}>
-        <Faint centre>{why ?? `${name} is locked with Windows Hello.`}</Faint>
-        <Button main label={asking ? 'Waiting for Windows Hello…' : 'Unlock'} onPress={() => void (asking || ask())} />
+        <Faint centre>{why ?? `${name} is locked.`}</Faint>
+        <Button main label={asking ? 'Waiting…' : 'Unlock'} onPress={() => void (asking || ask())} />
       </View>
     </>
   );

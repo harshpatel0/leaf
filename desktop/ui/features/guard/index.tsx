@@ -3,7 +3,6 @@ import { StyleSheet, View } from 'react-native';
 import { KeyStorage } from '../../KeyStorage';
 import type { WindowFeature } from '../../link/feature';
 import { isShut, useGuard } from '../../link/guard';
-import { host } from '../../link/host';
 import { begin, useLink } from '../../link/link';
 
 import { LockChoices } from './LockChoices';
@@ -11,13 +10,13 @@ import { LockChoices } from './LockChoices';
 function Settings() {
   return (
     <View style={styles.all}>
-      {host.windows ? <LockChoices /> : null}
+      <LockChoices />
       <KeyStorage />
     </View>
   );
 }
 
-/** Windows Hello, and where LeafDesk's keys are. */
+/** The locks, and where LeafDesk's keys are. */
 export const guard: WindowFeature = {
   name: 'guard',
   event: {

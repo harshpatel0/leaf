@@ -20,6 +20,7 @@ import { Asking } from './parts/Asking';
 import { AskName } from './parts/AskName';
 import { loadFont } from './parts/fonts';
 import { MenuHost } from './parts/Menu';
+import { PasswordPrompt } from './parts/PasswordPrompt';
 import { PickTime } from './parts/PickTime';
 import { Toasts } from './parts/Toasts';
 import { Settings } from './Settings';
@@ -61,6 +62,7 @@ export function Shell({ features, children }: { features: WindowFeature[]; child
               <PickTime />
               <AskName />
               <Asking />
+              <PasswordPrompt />
               <MenuHost />
               <Toasts features={features} />
             </BlurTargetContext.Provider>

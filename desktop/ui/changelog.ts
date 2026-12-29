@@ -6,6 +6,17 @@ import type { Release } from '@/consts/changelog';
  */
 export const DESK_CHANGELOG: Release[] = [
   {
+    version: '0.4.0',
+    date: '2026-12-29',
+    changes: [
+      { kind: 'new', text: 'The tray window is now your phone’s Leaf: Root, Tiles and Drawer, with your cards, apps and look. The classic list is still there in settings, and suits a mouse better.' },
+      { kind: 'new', text: 'Swipe two fingers sideways in it to change page. Carry on past the bottom for your pinned tiles, or past the top for At a Glance. With a mouse, pull down from the top.' },
+      { kind: 'new', text: 'On a Windows touchpad, three fingers up or down do the same from anywhere in it. Set Windows’ own three-finger swipes to Nothing first.' },
+      { kind: 'new', text: 'Locks work on Macs, with Touch ID or your password, and on Linux, with your system’s password.' },
+      { kind: 'improved', text: 'Your phone’s apps are on the tray’s Drawer page, so their own icon by the clock only shows with the classic tray.' },
+    ],
+  },
+  {
     version: '0.3.1',
     date: '2026-12-29',
     changes: [
