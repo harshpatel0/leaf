@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { House, Minus, Square, SquareStack, X } from 'lucide-react-native';
+import { House, Minus, Shapes, Square, SquareStack, X } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -15,8 +15,9 @@ import { TitleText } from '../../ui/parts/TitleText';
 import { frame } from './host';
 import { Newer } from './Newer';
 import { PhoneFrame } from './PhoneFrame';
+import { PlaygroundPane } from './PlaygroundPane';
 import { SourcePane } from './SourcePane';
-import { begin, pictureOf, show, useRuntime } from './store';
+import { begin, leave, pictureOf, playWith, show, useRuntime } from './store';
 import { ToolsPane } from './ToolsPane';
 
 /** One window: what you're trying on the left, Leaf in the middle, and what you can do to it on the right. */
@@ -24,6 +25,11 @@ export function App() {
   const colors = useColors();
   const family = useUiStore((state) => state.fontFamily);
   const mode = useRuntime((state) => state.showing.mode);
+  const playing = useRuntime((state) => state.play !== null);
+  const go = (to: 'card' | 'leaf') => {
+    leave();
+    show({ mode: to });
+  };
   useEffect(() => void loadFont(family), [family]);
   useEffect(() => void begin(), []);
   useEffect(() => {
@@ -40,8 +46,9 @@ export function App() {
           <Newer />
         </View>
         <View style={styles.tabs}>
-          <Tab label="One card" Icon={SquareStack} on={mode === 'card'} onPress={() => show({ mode: 'card' })} />
-          <Tab label="On Leaf" Icon={House} on={mode === 'leaf'} onPress={() => show({ mode: 'leaf' })} />
+          <Tab label="One card" Icon={SquareStack} on={!playing && mode === 'card'} onPress={() => go('card')} />
+          <Tab label="On Leaf" Icon={House} on={!playing && mode === 'leaf'} onPress={() => go('leaf')} />
+          <Tab label="Playground" Icon={Shapes} on={playing} onPress={() => playing || void playWith('text')} />
         </View>
         <View style={[styles.side, styles.end]}>
           {frame ? (
@@ -54,7 +61,7 @@ export function App() {
         </View>
       </View>
       <View style={styles.body}>
-        <SourcePane />
+        {playing ? <PlaygroundPane /> : <SourcePane />}
         <PhoneFrame />
         <ToolsPane />
       </View>

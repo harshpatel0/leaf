@@ -15,6 +15,7 @@ Files can be dropped on the window. Files and folders are watched, so a save sho
 - **One card** shows it pinned, folded, half width, open, full screen, in At a Glance and in its settings, moving from one to the next as Leaf does. Half width needs a `<half>` part
 - **Compact cards** and **Slim pinned cards** are Leaf's own settings
 - **On Leaf** puts it on Root in the website's simulated phone
+- **Playground** shows every part, kind of setting and extra in this CardKit, each with XML you can change
 - Style, theme, accent colour, background and a slow or missing connection can be changed
 - Leaf Assistant takes the card's own phrases
 - **What Leaf asked** lists each request, the XML that came back and what Leaf couldn't read
