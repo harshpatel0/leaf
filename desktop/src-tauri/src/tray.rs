@@ -139,12 +139,13 @@ pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &str, words: &str| MenuItem::with_id(app, id, words, true, None::<&str>);
     let (glance, apps) = (item("glance", "Cards and notifications")?, item("apps", Popup::Apps.title())?);
     let (open, quit) = (item("open", "Open LeafDesk")?, item("quit", "Quit")?);
-    add(app, Popup::Glance, app.default_window_icon().cloned(), &Menu::with_items(app, &[&glance, &apps, &open, &quit])?)?;
+    add(app, Popup::Glance, &Menu::with_items(app, &[&glance, &apps, &open, &quit])?)?;
     // Without this one there's still the menu.
-    let dots = Image::from_bytes(include_bytes!("../icons/apps.png")).ok();
-    if let Err(why) = Menu::with_items(app, &[&apps, &open]).and_then(|menu| add(app, Popup::Apps, dots, &menu)) {
+    if let Err(why) = Menu::with_items(app, &[&apps, &open]).and_then(|menu| add(app, Popup::Apps, &menu)) {
         eprintln!("the apps' icon: {why}");
     }
+    #[cfg(windows)]
+    follow_taskbar(app);
     // Hears the menus of both.
     app.on_menu_event(|app, event| match event.id().as_ref() {
         "glance" => show(app, Popup::Glance),
@@ -156,7 +157,7 @@ pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn add(app: &AppHandle, popup: Popup, picture: Option<Image<'_>>, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
+fn add(app: &AppHandle, popup: Popup, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
     let mut icon = TrayIconBuilder::with_id(popup.name())
         .tooltip(popup.title())
         .menu(menu)
@@ -167,11 +168,77 @@ fn add(app: &AppHandle, popup: Popup, picture: Option<Image<'_>>, menu: &Menu<ta
                 pressed(icon.app_handle(), popup, button_state, Area { x: at.x, y: at.y, width: size.width, height: size.height });
             }
         });
-    if let Some(picture) = picture {
+    if let Some(picture) = picture(app, popup) {
         icon = icon.icon(picture);
+    }
+    // A Mac then draws it in the menu bar's own colour, whatever that is at the time.
+    #[cfg(target_os = "macos")]
+    {
+        icon = icon.icon_as_template(true);
     }
     icon.build(app)?;
     Ok(())
+}
+
+/// An icon's shape, with nothing behind it, in the colour that shows where it sits.
+fn picture(app: &AppHandle, popup: Popup) -> Option<Image<'static>> {
+    let shape = Image::from_bytes(match popup {
+        Popup::Glance => include_bytes!("../icons/tray-leaf.png"),
+        Popup::Apps => include_bytes!("../icons/tray-apps.png"),
+    })
+    .ok()?;
+    let tone = if light_bar(app) { 0 } else { 255 };
+    let dots = shape.rgba().chunks_exact(4).flat_map(|dot| [tone, tone, tone, dot[3]]).collect();
+    Some(Image::new_owned(dots, shape.width(), shape.height()))
+}
+
+/// Whether the taskbar is light. It has a setting apart from apps'.
+#[cfg(windows)]
+fn light_bar(_: &AppHandle) -> bool {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let (mut value, mut size) = (0u32, 4u32);
+    // SAFETY: a number's room for a number.
+    let got = unsafe { RegGetValueW(HKEY_CURRENT_USER, THEME, w!("SystemUsesLightTheme"), RRF_RT_REG_DWORD, None, Some((&raw mut value).cast()), Some(&mut size)) };
+    got.is_ok() && value == 1
+}
+
+#[cfg(windows)]
+const THEME: windows::core::PCWSTR = windows::core::w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+
+/// Draws both again whenever Windows' colours change.
+#[cfg(windows)]
+fn follow_taskbar(app: &AppHandle) {
+    use windows::Win32::System::Registry::{RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET};
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut key = HKEY::default();
+        // SAFETY: the key is kept for as long as it's listened to, which is as long as LeafDesk runs.
+        if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, THEME, None, KEY_NOTIFY, &mut key) }.is_err() {
+            return;
+        }
+        // Waits here until something under it is written.
+        while unsafe { RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_LAST_SET, None, false) }.is_ok() {
+            for popup in Popup::ALL {
+                if let (Some(icon), Some(picture)) = (app.tray_by_id(popup.name()), picture(&app, popup)) {
+                    let _ = icon.set_icon(Some(picture));
+                }
+            }
+        }
+    });
+}
+
+/// A Mac colours it itself (`icon_as_template`).
+#[cfg(target_os = "macos")]
+fn light_bar(_: &AppHandle) -> bool {
+    true
+}
+
+/// Linux doesn't say what colour its panel is. GNOME's is dark whatever the theme; others' go with it.
+#[cfg(target_os = "linux")]
+fn light_bar(app: &AppHandle) -> bool {
+    let gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.contains("GNOME"));
+    !gnome && app.get_webview_window("main").and_then(|window| window.theme().ok()) == Some(tauri::Theme::Light)
 }
 
 fn is_open(app: &AppHandle, popup: Popup) -> bool {
