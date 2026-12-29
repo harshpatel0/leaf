@@ -33,7 +33,7 @@ const GO: Record<string, Partial<Record<Device, string>>> = {
 const going = document.querySelector<HTMLElement>('[data-go]');
 if (going) {
   const file = GO[going.dataset.go!]?.[here];
-  const part = { leaf: '#leaf', installer: '#installer', leafdesk: here === 'linux' ? '#linux' : '', runtime: '#runtime' }[going.dataset.go!] ?? '';
+  const part = { leaf: '#leaf', installer: '#installer', leafdesk: here === 'linux' || here === 'mac' ? `#${here}` : '#windows', runtime: '#runtime' }[going.dataset.go!] ?? '';
   location.replace(file ? (file.startsWith('LeafDesk') ? `${DESK}/${file}` : LATEST + file) : `${base}download/${part}`);
 }
 
@@ -53,6 +53,29 @@ if (list) {
   const why = here === 'mac' && !document.querySelector('[data-for="mac"]') ? 'There’s no LeafDesk or Leaf Installer for Mac yet.' : CANNOT[here];
   cannot.textContent = why ?? '';
   cannot.hidden = !why;
+
+  // One app at a time. Without this, they're all there.
+  const apps = list.querySelectorAll<HTMLElement>('.tabs [data-app]');
+  const show = (app: string) => {
+    for (const tab of apps) tab.setAttribute('aria-pressed', String(tab.dataset.app === app));
+    for (const part of list.querySelectorAll<HTMLElement>('section[data-app]')) part.hidden = part.dataset.app !== app;
+  };
+  /** The app an address asks for, by its chip or anything in its part: #runtime, #linux, #installer. */
+  const asked = () => {
+    const name = location.hash.slice(1);
+    const at = name ? document.getElementById(name)?.closest<HTMLElement>('[data-app]')?.dataset.app : undefined;
+    return at ?? ([...apps].some((tab) => tab.dataset.app === name) ? name : 'leaf');
+  };
+  for (const tab of apps) {
+    tab.addEventListener('click', () => {
+      history.replaceState(null, '', `#${tab.dataset.app}`);
+      show(tab.dataset.app!);
+    });
+  }
+  show(asked());
+  apps[0].parentElement!.hidden = false;
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  addEventListener('hashchange', () => show(asked()));
 }
 
 for (const code of document.querySelectorAll<HTMLElement>('[data-copy]')) {

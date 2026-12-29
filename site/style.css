@@ -143,6 +143,7 @@ pre { font: 15px/1.6 ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace; 
 .try { margin: 7vh 0 12vh; display: grid; grid-template-columns: 1.2fr 1fr; border-radius: 34px; overflow: hidden; background: var(--card); }
 .editor { padding: 22px; display: grid; grid-template-rows: auto 1fr auto; gap: 14px; min-width: 0; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs[hidden], .downloads .card[hidden] { display: none; }
 .tabs button { font-weight: 600; font-size: 17px; padding: 7px 18px; border-radius: 20px; color: var(--muted); }
 .tabs [aria-pressed='true'] { background: var(--inset); color: var(--text); }
 #code { width: 100%; min-height: 330px; resize: vertical; border: 0; outline: 0; background: none; color: var(--text); font: 15px/1.65 ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace; white-space: pre; overflow: auto; tab-size: 2; }

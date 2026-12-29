@@ -2,28 +2,32 @@
   <h1>Download</h1>
   <p id="state" hidden></p>
   <p id="cannot" hidden></p>
+  <div class="tabs" role="group" aria-label="App" hidden><button type="button" data-app="leaf">Leaf</button><button type="button" data-app="leafdesk">LeafDesk</button><!-- if:Leaf-Runtime-Windows.exe --><button type="button" data-app="runtime">Leaf Runtime</button><!-- end --></div>
 
-  <section class="card" id="leaf">
+  <section class="card" id="leaf" data-app="leaf">
     <h2>Leaf</h2>
     <p>Android 7 or newer</p>
     <p>Most phones block Leaf as a download, because of the permissions it asks for. Leaf Installer gets around that.</p>
     <h3 id="installer">Leaf Installer</h3>
     <p class="buttons"><a data-file="Leaf-Installer-Android.apk" data-for="android" href="{{repo}}/releases/latest/download/Leaf-Installer-Android.apk">Android</a><a data-file="Leaf-Installer-Windows.exe" data-for="windows" href="{{repo}}/releases/latest/download/Leaf-Installer-Windows.exe">Windows</a><!-- if:Leaf-Installer-Mac.dmg --><a data-file="Leaf-Installer-Mac.dmg" data-for="mac" href="{{repo}}/releases/latest/download/Leaf-Installer-Mac.dmg">Mac</a><!-- end --><a data-file="Leaf-Installer-Linux.AppImage" data-for="linux" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.AppImage">AppImage</a><a data-file="Leaf-Installer-Linux.deb" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.deb">.deb</a><a data-file="Leaf-Installer-Linux.rpm" href="{{repo}}/releases/latest/download/Leaf-Installer-Linux.rpm">.rpm</a></p>
     <p>It’s nothing special: it gets Leaf from GitHub and installs it. From a computer, it uses adb. See for yourself: <a href="{{repo}}/tree/master/tools/android-installer">Android</a>, <a href="{{repo}}/tree/master/desktop/installer">Windows and Linux</a>.</p>
+<!-- if:Leaf-Installer-Mac.dmg -->
+    <p class="small">A Mac may stop it the first time. Open System Settings → Privacy &amp; Security, then choose Open Anyway.</p>
+<!-- end -->
     <p class="small">Permission greyed out later? Open Leaf’s app info, tap ⋮, then Allow restricted settings.</p>
     <h3>By hand</h3>
     <p>Rather not use it? That’s fine. There’s the APK, with Shizuku or adb. <a href="{{base}}download/by-hand/">Here’s how</a>.</p>
     <p class="small">On a Samsung, switch off Auto Blocker first, whichever you choose.</p>
   </section>
 
-  <section class="card" id="windows">
+  <section class="card" id="windows" data-app="leafdesk">
     <h2>LeafDesk for Windows</h2>
     <p>Windows 10 and 11</p>
     <p class="buttons"><a class="main" data-file="LeafDesk-Windows.exe" href="{{desk}}/LeafDesk-Windows.exe">Download</a></p>
     <p class="small">Windows may not recognise it, or Leaf Installer. Choose More info, then Run anyway.</p>
   </section>
 
-  <section class="card" id="linux">
+  <section class="card" id="linux" data-app="leafdesk">
     <h2>LeafDesk for Linux</h2>
     <p>Add Leaf’s packages, and it updates with everything else.</p>
     <h3>Ubuntu and Debian</h3>
@@ -38,20 +42,20 @@ sudo dnf install leaf-desk</pre></div>
   </section>
 
 <!-- if:LeafDesk-Mac.dmg -->
-  <section class="card" id="mac">
+  <section class="card" id="mac" data-app="leafdesk">
     <h2>LeafDesk for Mac</h2>
+    <p>macOS 11 Big Sur or newer, Apple silicon or Intel</p>
     <p class="buttons"><a class="main" data-file="LeafDesk-Mac.dmg" href="{{desk}}/LeafDesk-Mac.dmg">Download</a></p>
+    <p class="small">A Mac may stop it the first time. Open System Settings → Privacy &amp; Security, then choose Open Anyway.</p>
   </section>
 <!-- end -->
 <!-- if:Leaf-Runtime-Windows.exe -->
-  <section class="card" id="runtime">
-    <h2>Leaf Runtime</h2>
-    <p>For making cards: try yours on your computer.</p>
+  <section class="card" id="runtime" data-app="runtime">
+    <h2>Developing cards?</h2>
+    <p>Use our Leaf Runtime for CardKit Developers to test what your card looks like on a simulated device, or learn what cards are capable of.</p>
     <p class="buttons"><a data-file="Leaf-Runtime-Windows.exe" data-for="windows" href="{{repo}}/releases/latest/download/Leaf-Runtime-Windows.exe">Windows</a><a data-file="Leaf-Runtime-Mac.dmg" data-for="mac" href="{{repo}}/releases/latest/download/Leaf-Runtime-Mac.dmg">Mac</a><a data-file="Leaf-Runtime-Linux.AppImage" data-for="linux" href="{{repo}}/releases/latest/download/Leaf-Runtime-Linux.AppImage">AppImage</a><a data-file="Leaf-Runtime-Linux.deb" href="{{repo}}/releases/latest/download/Leaf-Runtime-Linux.deb">.deb</a><a data-file="Leaf-Runtime-Linux.rpm" href="{{repo}}/releases/latest/download/Leaf-Runtime-Linux.rpm">.rpm</a></p>
+    <p class="small">A Mac may stop it the first time. Open System Settings → Privacy &amp; Security, then choose Open Anyway.</p>
   </section>
-<!-- end -->
-<!-- if:Leaf-Installer-Mac.dmg -->
-  <p class="small">A Mac may stop these the first time. Open System Settings → Privacy &amp; Security, then choose Open Anyway.</p>
 <!-- end -->
 
   <p class="small"><a href="{{repo}}/releases">Older versions</a>, and checksums for <a href="{{repo}}/releases/latest/download/SHA256SUMS.txt">Leaf</a> and <a href="{{desk}}/SHA256SUMS.txt">LeafDesk</a></p>
