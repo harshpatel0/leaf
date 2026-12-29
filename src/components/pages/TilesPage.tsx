@@ -37,6 +37,7 @@ import { FolderTile, ShelfOverlays, ShortcutTile } from '@/components/tiles/Shel
 import { AppPickerSheet } from '@/components/tiles/AppPickerSheet';
 import { DrawerEditorSheet } from '@/components/tiles/DrawerEditorSheet';
 import { DEFAULT_DRAWER_ICON, DRAWER_ICONS } from '@/consts/drawerIcons';
+import { fixed } from '@/consts/fixed';
 import { BOTTOM_BAR_SPACE, PAGE_GUTTER } from '@/consts/layout';
 import {
   isShelfItem,
@@ -74,7 +75,7 @@ import { AppTile, TILE_HEIGHT_RATIO, type TileChip } from '@/ui/AppTile';
 import { LockTapArea } from '@/ui/LockTapArea';
 import { formatDurationMinutes } from '@/utils/formatDuration';
 import { GrowInX } from '@/ui/micro';
-import { trayProgress, useStickyStripSpace } from '@/data/pinnedStripStore';
+import { trayProgress, useStickyStripSpace, useTrayAsk } from '@/data/pinnedStripStore';
 import { haptics } from '@/utils/haptics';
 import { pullGate } from '@/assistant/PullDownInvoke';
 
@@ -172,8 +173,19 @@ export function TilesPage() {
       if (!quiet && open !== trayOpenRef.current) haptics.grow();
       trayOpenRef.current = open;
       setTrayOpen(open);
+      useTrayAsk.setState({ up: open });
     },
     [tray, veilFade],
+  );
+
+  useEffect(
+    () =>
+      useTrayAsk.subscribe(({ want }) => {
+        if (want === null) return;
+        useTrayAsk.setState({ want: null });
+        if (trayModeRef.current) setTray(want);
+      }),
+    [setTray],
   );
 
   // Coming back to Leaf (or the page remounting) after a long time away - say from opening an app
@@ -582,17 +594,19 @@ export function TilesPage() {
                 <View style={styles.empty}>
                   <Text style={[styles.emptyTitle, shadow, { color: colors.onPage, fontFamily: fonts.heavy }]}>No drawers yet</Text>
                   <Text style={[styles.emptyText, shadow, { color: colors.onPageMuted, fontFamily: fonts.regular }]}>
-                    Drawers group your apps. Make one here, or hold Leaf and pick New drawer.
+                    {fixed.on ? 'Drawers group your apps. Make one on your phone.' : 'Drawers group your apps. Make one here, or hold Leaf and pick New drawer.'}
                   </Text>
-                  <Pressable
-                    onPress={() => openEditor(null)}
-                    style={({ pressed }) => [styles.emptyButton, { backgroundColor: colors.text, opacity: pressed ? 0.85 : 1 }]}
-                  >
-                    <Plus size={18} color={colors.backgroundSolid} />
-                    <Text style={[styles.emptyButtonLabel, { color: colors.backgroundSolid, fontFamily: fonts.semibold }]}>
-                      New drawer
-                    </Text>
-                  </Pressable>
+                  {fixed.on ? null : (
+                    <Pressable
+                      onPress={() => openEditor(null)}
+                      style={({ pressed }) => [styles.emptyButton, { backgroundColor: colors.text, opacity: pressed ? 0.85 : 1 }]}
+                    >
+                      <Plus size={18} color={colors.backgroundSolid} />
+                      <Text style={[styles.emptyButtonLabel, { color: colors.backgroundSolid, fontFamily: fonts.semibold }]}>
+                        New drawer
+                      </Text>
+                    </Pressable>
+                  )}
                 </View>
               ) : useDrawers ? (
                 drawers.map((drawer) => (
@@ -782,7 +796,7 @@ const DrawerSection = memo(function DrawerSection({
     <View ref={(view) => registerDropTarget(`drawer:${drawer.id}`, view, 0)} collapsable={false}>
       <Pressable
         onPress={() => onToggle(drawer.id)}
-        onLongPress={() => onEdit(drawer.id)}
+        onLongPress={fixed.on ? undefined : () => onEdit(drawer.id)}
         delayLongPress={380}
         style={[styles.header, align !== 'left' && { alignSelf: align === 'center' ? 'center' : 'flex-end' }]}
       >
@@ -826,21 +840,23 @@ const DrawerSection = memo(function DrawerSection({
               />
             ),
           )}
-          <View style={{ width: cell, padding: CELL_PAD }} ref={(view) => registerDropTarget(`add:${drawer.id}`, view, 1)} collapsable={false}>
-            <Pressable
-              onPress={() => openPicker(drawer.id)}
-              style={({ pressed }) => [
-                styles.addTile,
-                {
-                  height: (cell - 2 * CELL_PAD) * TILE_HEIGHT_RATIO,
-                  borderColor: addTargeted ? colors.accent : colors.borderStrong,
-                },
-                pressed && { backgroundColor: colors.tilePressed },
-              ]}
-            >
-              <Plus size={20} color={addTargeted ? colors.accent : colors.onPageFaint} />
-            </Pressable>
-          </View>
+          {fixed.on ? null : (
+            <View style={{ width: cell, padding: CELL_PAD }} ref={(view) => registerDropTarget(`add:${drawer.id}`, view, 1)} collapsable={false}>
+              <Pressable
+                onPress={() => openPicker(drawer.id)}
+                style={({ pressed }) => [
+                  styles.addTile,
+                  {
+                    height: (cell - 2 * CELL_PAD) * TILE_HEIGHT_RATIO,
+                    borderColor: addTargeted ? colors.accent : colors.borderStrong,
+                  },
+                  pressed && { backgroundColor: colors.tilePressed },
+                ]}
+              >
+                <Plus size={20} color={addTargeted ? colors.accent : colors.onPageFaint} />
+              </Pressable>
+            </View>
+          )}
         </View>
       </Collapse>
     </View>

@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Row } from '@/ui/Row';
 import { Sheet } from '@/ui/Sheet';
 
-import { host, type ScreenAbout } from '../link/host';
+import { type ScreenAbout } from '../link/host';
 import { Button } from '../parts/Button';
 import { Field } from '../parts/Field';
 import { Faint, Problem } from '../parts/Words';
@@ -70,7 +70,7 @@ function Ask({ asking, about, onPin, onForget }: Omit<Props, 'asking' | 'onClose
         <Row
           variant="toggle"
           label="Remember it on this computer"
-          description={`It’s kept in your system’s keychain, and anyone who can open LeafDesk here could open your phone. ${host.windows ? 'Lock the phone’s screen with Windows Hello too, in LeafDesk’s settings.' : ''}`.trim()}
+          description="It’s kept in your system’s keychain, and anyone who can open LeafDesk here could open your phone. You can lock the phone’s screen too, in LeafDesk’s settings."
           value={remember}
           onValueChange={setRemember}
         />

@@ -69,12 +69,13 @@ export const assistant: DeskFeature = {
   hear: {
     ask: answering({
       assistant: () => ({ on: useAssistantStore.getState().enabled, try: pickSuggestions(6, Math.random()) }),
-      say: ({ question, now }, { id: computer, may }) => {
+      say: ({ question, now, keepLook }, { id: computer, may }) => {
         if (!useAssistantStore.getState().enabled) throw new AskError('Leaf Assistant is off on your phone');
         if (typeof question !== 'string') throw new AskError('Update Leaf or LeafDesk');
         const reply = ask(question.slice(0, 500));
         if (now) deskDid(computer, 'Asked Leaf Assistant');
         if (!reply) return null;
+        if (keepLook && reply.intent === 'theme') return words('Change the theme on your phone. This one follows it.');
         return now && reply.act?.auto && may.includes('edit') ? run(reply.act) : forDesk(reply);
       },
       accept: ({ offer: id }, { may }) => {

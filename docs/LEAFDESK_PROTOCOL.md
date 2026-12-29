@@ -39,7 +39,7 @@ A window feature can also have a place on the first page (`home`: top, left, mid
 
 ### The windows
 
-Every window opens the same page, and `host.window` says which it is: LeafDesk itself (`main`), the phone's screen (`screen`), or what a click on an icon in the tray brings up (`src-tauri/src/tray.rs` and `ui/tray/`): `tray` for LeafDesk's own icon, and `apps` for the phone's apps. `tray` has At a Glance, copied text, notifications and cards, from the same features (`IN_TRAY` in `ui/features/index.ts`). It opens by the icon and goes when you click elsewhere or press Esc. Linux doesn't say when the icon is clicked, so there it's in the icon's menu.
+Every window opens the same page, and `host.window` says which it is: LeafDesk itself (`main`), the phone's screen (`screen`), or what a click on an icon in the tray brings up (`src-tauri/src/tray.rs` and `ui/tray/`): `tray` for LeafDesk's own icon, and `apps` for the phone's apps. `tray` is Leaf itself (`ui/tray/launcher/`): the pages from `src/`, filled with what the phone sends (`mirror.ts`). Switched to classic, it's At a Glance, copied text, notifications and cards, from the same features (`IN_TRAY` in `ui/features/index.ts`). Three-finger swipes reach it from Windows' raw input (`touchpad.rs`, `swipe.rs`), since the web view only sees two fingers scrolling. They're only passed on when Windows' own are off (`ThreeFingerSlideEnabled` is 0), so one swipe never does two things. Two fingers over the top or bottom bar pull from there (`swipes.ts`). It opens by the icon and goes when you click elsewhere or press Esc. Linux doesn't say when the icon is clicked, so there it's in the icon's menu.
 
 **`apps`** is a small Leaf (`AppsApp.tsx`): pinned tiles, drawers, all apps and a search, from the same `Tiles`. An app always opens in a window of its own from there, and then it goes. When the phone's screen hasn't been set up yet, LeafDesk itself opens to do that and carries on with the app (`handOver`). Its icon can be switched off in LeafDesk's settings.
 
@@ -188,7 +188,7 @@ From then on the computer connects to `/session` and starts the handshake. The p
 
 From the phone:
 
-- `hello`: what this computer may do (`may`), and Leaf's look (theme, accent, font…).
+- `hello`: what this computer may do (`may`), and Leaf's look (theme, accent, font, and how its pages and pinned tiles are set up).
 - `phone`: battery (and how it's charging, about how long until it's full, and Battery Saver), network type, ringer, Do Not Disturb and free space, on each change. Never the WiFi's name.
 - `notifications`: `order` and `changed`, as for cards, newest first.
 - `clip`: text copied on the phone.
@@ -245,7 +245,7 @@ Pressing one opens it out there: its card, the live notification or the picture.
 
 ### Apps
 
-`apps` gives your apps with their names and icons, your pinned tiles and folders, and the drawers on Tiles, for any paired computer. Apps you've hidden aren't in the list, but what Tiles shows is: shortcuts, and hidden apps you've pinned or put in a pinned folder, come apart from it as `tucked`. A shortcut only opens on the phone. Folders open the way you've chosen in Leaf (`folderOpen`, with the look): filling the pinned area, as bubbles or inline. Drawers do the same (`Shelf` in `ui/features/apps/Tiles.tsx`). LeafDesk asks when it shows them and when the phone says `apps` changed, and keeps the last answer with the cards, to show first the next time. Icons are asked for with `image` and kept encrypted beside that (`Cache::put_picture`), by their address, which is another when the icon changes. LeafDesk fetches all of them while there's something faster than Bluetooth (`ui/features/apps/icons.ts`). Over Bluetooth it only shows those it has, and a letter for the rest. The wallpaper isn't asked for either: the one it has stays until there's a faster connection. Other pictures, such as someone's face, come one at a time at 256 pixels, and not while WiFi Direct is opening. While your apps are on their way over Bluetooth, a toast says so (`ui/link/fetching.ts`). An app opens on the phone's screen or the desktop view, by scrcpy, or on the phone itself with `openApp`, which needs `edit` and is the only way for a web app. The Phone page (`ui/features/apps/PhonePage.tsx`) has all of them, with your pinned tiles and drawers to narrow them down, and a button each for the phone and desktop views. The first page has the pinned ones, except in a narrow window.
+`apps` gives your apps with their names and icons, your pinned tiles and folders, the drawers on Tiles and each tile’s settings (`tiles`), for any paired computer. Apps you've hidden aren't in the list, but what Tiles shows is: shortcuts, and hidden apps you've pinned or put in a pinned folder, come apart from it as `tucked`. A shortcut only opens on the phone. Folders open the way you've chosen in Leaf (`folderOpen`, with the look): filling the pinned area, as bubbles or inline. Drawers do the same (`Shelf` in `ui/features/apps/Tiles.tsx`). LeafDesk asks when it shows them and when the phone says `apps` changed, and keeps the last answer with the cards, to show first the next time. Icons are asked for with `image` and kept encrypted beside that (`Cache::put_picture`), by their address, which is another when the icon changes. LeafDesk fetches all of them while there's something faster than Bluetooth (`ui/features/apps/icons.ts`). Over Bluetooth it only shows those it has, and a letter for the rest. The wallpaper isn't asked for either: the one it has stays until there's a faster connection. Other pictures, such as someone's face, come one at a time at 256 pixels, and not while WiFi Direct is opening. While your apps are on their way over Bluetooth, a toast says so (`ui/link/fetching.ts`). An app opens on the phone's screen or the desktop view, by scrcpy, or on the phone itself with `openApp`, which needs `edit` and is the only way for a web app. The Phone page (`ui/features/apps/PhonePage.tsx`) has all of them, with your pinned tiles and drawers to narrow them down, and a button each for the phone and desktop views. The first page has the pinned ones, except in a narrow window.
 
 ## Files
 
@@ -284,7 +284,7 @@ Pictures and videos have addresses of LeafDesk's own (`leaf://localhost/…`, `s
 
 ## Leaf Assistant
 
-Ctrl+K (or ⌘K), or the sparkle in the title bar. The question goes to the phone (`say`) and is answered there, where your cards and its model are. An answer may offer to do something; `accept` does it, once, and needs `edit`.
+Ctrl+K (or ⌘K), or the sparkle in the title bar. The question goes to the phone (`say`) and is answered there, where your cards and its model are. An answer may offer to do something; `accept` does it, once, and needs `edit`. The tray's Leaf sends `keepLook` with `say`, as themes are the phone's to choose: the phone says so instead of changing it (not an older Leaf).
 
 ## The phone's screen
 
@@ -341,7 +341,9 @@ This hasn't had an independent security review.
 
 ## Locks
 
-What you choose in LeafDesk's settings needs Windows Hello: opening LeafDesk, photos, files, the phone's screen, and apps in windows of their own. `locks.rs` holds them and refuses what's locked, so nothing locked is even asked of the phone; the window only shows it. With LeafDesk itself locked, its keys aren't read and nothing connects until you've unlocked it. Photos and files lock after 10 minutes without use, everything once neither LeafDesk nor its tray window can be seen. Changing a lock asks Windows Hello too. **Apps in their own windows** (`Area::Apps`) are asked about one window at a time, each time one is opened: until then Rust doesn't start the picture (`check` in `features/screen.rs`). Those that are open stay when LeafDesk's own windows close. `hello.rs` is the only part that's about Windows: another system's way goes there. It keeps out people at the computer, not programs that run as you.
+What you choose in LeafDesk's settings needs you to say it's you: opening LeafDesk, photos, files, the phone's screen, and apps in windows of their own. `locks.rs` holds them and refuses what's locked, so nothing locked is even asked of the phone; the window only shows it. With LeafDesk itself locked, its keys aren't read and nothing connects until you've unlocked it. Photos and files lock after 10 minutes without use, everything once neither LeafDesk nor its tray window can be seen. Changing a lock asks too. **Apps in their own windows** (`Area::Apps`) are asked about one window at a time, each time one is opened: until then Rust doesn't start the picture (`check` in `features/screen.rs`). Those that are open stay when LeafDesk's own windows close. It keeps out people at the computer, not programs that run as you.
+
+`desktop/auth/` does the asking, and the rest of LeafDesk only hears yes or no. Windows uses Windows Hello, and macOS LocalAuthentication (Touch ID or your password). Linux uses polkit where its policy is installed (the .deb and .rpm do), else PAM with LeafDesk's own password box (`identity.rs`). An account with no password can't use locks there.
 
 ## Working on it
 

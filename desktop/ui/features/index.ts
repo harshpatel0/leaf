@@ -21,9 +21,10 @@ import { serviceKeys } from './serviceKeys';
 import { shown } from './shown';
 import { status } from './status';
 import { transfers } from './transfers';
+import { trayChoice } from './tray';
 import { updates } from './updates';
 
-export const FEATURES: WindowFeature[] = [shown, look, status, pins, glance, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, apps, photos, files, screen, cable, nearby, direct, media, assistant, transfers, guard, updates];
+export const FEATURES: WindowFeature[] = [shown, look, status, pins, glance, clipboard, serviceKeys, phoneCalls, ready, notifications, cards, apps, photos, files, screen, cable, nearby, direct, media, assistant, transfers, trayChoice, guard, updates];
 
 /** Those in the window that comes up from the tray, which shows their panels in this order. */
 export const IN_TRAY: WindowFeature[] = [shown, look, status, direct, packedPins, ready, glance, clipboard, notifications, serviceKeys, phoneCalls, media, cards, guard];

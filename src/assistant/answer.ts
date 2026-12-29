@@ -1,5 +1,6 @@
 import { Linking } from 'react-native';
 
+import { fixed } from '@/consts/fixed';
 import { PageId } from '@/consts/pages';
 import { usePinnedStore } from '@/data/pinnedStore';
 import { findSetting } from '@/assistant/rootSettings';
@@ -874,6 +875,7 @@ function listAddReply(name: string): Reply {
 
 function themeReply(theme: 'light' | 'dark' | 'focus' | 'sun'): Reply {
   const label = THEME_LABEL[theme];
+  if (fixed.on) return reply('theme', 'Change the theme on your phone. This one follows it.');
   if (useUiStore.getState().theme === theme) return reply('theme', `Already using the ${label} theme.`);
   return doing('theme', `Switch to the ${label} theme`, { label: `Use ${label}`, doneSay: `Now using the ${label} theme.`, auto: true, closes: false, run: () => useUiStore.getState().setTheme(theme) });
 }

@@ -2,6 +2,7 @@ import {
   AppWindow,
   ChevronLeft,
   Circle,
+  Ellipsis,
   KeyRound,
   LockOpen,
   Maximize,
@@ -17,7 +18,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { createElement, useEffect, useRef, useState, type RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useColors } from '@/hooks/useColors';
@@ -25,11 +26,13 @@ import { PortalHost } from '@/ui/Portal';
 import { Sheet } from '@/ui/Sheet';
 
 import { wearPlain } from '../features/look';
+import { PasswordPrompt } from '../parts/PasswordPrompt';
 import { host, type ScreenAbout, type ScreenDesktop } from '../link/host';
 import { usePrefs } from '../link/prefs';
 import { Button } from '../parts/Button';
 import { loadFont } from '../parts/fonts';
 import { IconButton } from '../parts/IconButton';
+import { MenuHost, openMenu } from '../parts/Menu';
 import { useKeys } from '../parts/mouse';
 import { PlainContext } from '../parts/onPage';
 import { TitleText } from '../parts/TitleText';
@@ -44,7 +47,9 @@ import { Sound } from './sound';
 import { Unlock, type Asking } from './Unlock';
 
 const TOP = 42;
-const BOTTOM = 50;
+/** A button in the bar, and the room kept for the name beside them. */
+const SLOT = 35;
+const NAME = 72;
 /** With nothing to see on a desktop by then, there may be none. */
 const EMPTY = 6000;
 /** While it's locked, whether it still is. */
@@ -73,31 +78,57 @@ export function ScreenApp() {
           {about?.locked ? <Shut name={about.name} onOpen={() => setAbout({ ...about, locked: false })} /> : null}
           {about && !about.locked ? <Phone about={about} onAbout={setAbout} /> : null}
           <PortalHost />
+          <MenuHost />
+          <PasswordPrompt />
         </View>
       </PlainContext.Provider>
     </GestureHandlerRootView>
   );
 }
 
-/** Along the top, as these windows draw their own frame. */
-function Bar({ name }: { name: string }) {
+interface Control {
+  Icon: typeof Power;
+  label: string;
+  go: () => void;
+  size?: number;
+}
+
+/**
+ * Along the top, as these windows draw their own frame: the name, what you can do with the phone, then the window's own
+ * buttons (on a Mac those are on the left already). In a narrow window the last of what you can do is under More.
+ */
+function Bar({ name, controls = [], on = false, full = false }: { name: string; controls?: Control[]; on?: boolean; full?: boolean }) {
+  const { width } = useWindowDimensions();
+  const colors = useColors();
+  const frame = full ? null : host.frame;
+  const mac = !full && !host.frame;
+  const room = Math.floor((width - (mac ? 92 : 16) - 6 - (frame ? 3 * SLOT + 9 : 0) - NAME) / SLOT);
+  const fits = controls.length <= room ? controls.length : Math.max(0, room - 1);
+  const more = controls.slice(fits);
   return (
-    <View {...drag} style={[styles.top, !host.frame && styles.mac]}>
+    <View {...drag} style={[styles.top, mac && styles.mac]}>
       <View style={styles.name}>
         <TitleText strong>{name}</TitleText>
       </View>
-      {host.frame ? (
+      {controls.slice(0, fits).map(({ Icon, label, go, size = 18 }) => (
+        <IconButton key={label} bare hinted size={size} Icon={Icon} label={label} disabled={!on} onPress={go} />
+      ))}
+      {more.length ? (
+        <IconButton bare hinted Icon={Ellipsis} label="More" disabled={!on} onPress={(event) => openMenu(event, more.map(({ Icon, label, go }) => ({ Icon, label, onPress: go })))} />
+      ) : null}
+      {frame ? (
         <>
-          <IconButton bare size={16} Icon={Minus} label="Minimise" onPress={host.frame.minimise} />
-          <IconButton bare size={13} Icon={Square} label="Maximise" onPress={host.frame.maximise} />
-          <IconButton bare size={16} Icon={X} label="Close" onPress={host.frame.close} />
+          {controls.length ? <View style={[styles.line, { backgroundColor: colors.textMuted }]} /> : null}
+          <IconButton bare size={16} Icon={Minus} label="Minimise" onPress={frame.minimise} />
+          <IconButton bare size={13} Icon={Square} label="Maximise" onPress={frame.maximise} />
+          <IconButton bare size={16} Icon={X} label="Close" onPress={frame.close} />
         </>
       ) : null}
     </View>
   );
 }
 
-/** Until Windows Hello says it's you. Nothing is asked of the phone before then, so there's nothing to see behind it. */
+/** Until it knows it's you. Nothing is asked of the phone before then, so there's nothing to see behind it. */
 function Shut({ name, onOpen }: { name: string; onOpen: () => void }) {
   const [asking, setAsking] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
@@ -123,8 +154,8 @@ function Shut({ name, onOpen }: { name: string; onOpen: () => void }) {
     <>
       <Bar name={name} />
       <View style={styles.shut}>
-        <Faint centre>{why ?? `${name} is locked with Windows Hello.`}</Faint>
-        <Button main label={asking ? 'Waiting for Windows Hello…' : 'Unlock'} onPress={() => void (asking || ask())} />
+        <Faint centre>{why ?? `${name} is locked.`}</Faint>
+        <Button main label={asking ? 'Waiting…' : 'Unlock'} onPress={() => void (asking || ask())} />
       </View>
     </>
   );
@@ -292,11 +323,32 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
     return () => clearTimeout(gone);
   }, [said]);
 
+  // An app with a window to itself has nowhere else to go.
+  const controls: (Control | false)[] = [
+    { Icon: ChevronLeft, label: desktop ? 'Back (Esc)' : 'Back (Esc, or right click)', go: back },
+    !alone && { Icon: Circle, label: desktop ? 'Home' : 'Home (middle click)', go: () => press(KEYS.home), size: 15 },
+    !alone && { Icon: Square, label: 'Recent apps', go: () => press(KEYS.recents), size: 14 },
+    desktop && !alone && { Icon: AppWindow, label: 'Open an app', go: () => setChoosing(true) },
+    { Icon: LockOpen, label: unlocking ? 'Unlocking…' : 'Unlock your phone', go: () => void unlock() },
+    !!remembered && { Icon: KeyRound, label: 'Change or forget the PIN it remembers', go: () => setAsking({ wrong: 0, changing: true }) },
+    !desktop && { Icon: Power, label: 'Lock or wake your phone', go: () => press(KEYS.power) },
+    { Icon: Volume1, label: 'Quieter', go: () => press(KEYS.quieter) },
+    { Icon: Volume2, label: 'Louder', go: () => press(KEYS.louder) },
+    !desktop && { Icon: RotateCw, label: 'Turn it', go: () => send({ do: 'rotate' }) },
+    {
+      Icon: dark ? Sun : Moon,
+      label: dark ? 'Turn phone’s screen on' : 'Turn phone’s screen off',
+      go: () => {
+        send({ do: 'light', on: dark });
+        setDark(!dark);
+      },
+    },
+    { Icon: full ? Minimize : Maximize, label: full ? 'Leave full screen (F11)' : 'Full screen (F11)', go: toggleFull },
+  ];
+
   return (
     <>
-      {full ? null : (
-        <Bar name={desktop && !alone ? `${about.name}: desktop` : about.name} />
-      )}
+      <Bar name={desktop && !alone ? `${about.name}: desktop` : about.name} controls={controls.filter((one) => !!one)} on={on} full={full} />
       <View ref={space as unknown as RefObject<View>} style={styles.screen}>
         {createElement('canvas', { ref: canvas, 'aria-label': `${about.name}’s screen`, style: { ...(desktop ? { width: '100%', height: '100%', objectFit: 'contain' } : { maxWidth: '100%', maxHeight: '100%' }), touchAction: 'none', visibility: on ? 'visible' : 'hidden', borderRadius: full || desktop ? 0 : 14 } })}
         {on ? null : (
@@ -329,30 +381,6 @@ function Phone({ about, onAbout }: { about: ScreenAbout; onAbout: (about: Screen
           </View>
         ) : null}
         {said ? <View style={[styles.said, { backgroundColor: colors.backgroundSolid }]}><TitleText strong>{said}</TitleText></View> : null}
-      </View>
-      <View style={styles.bottom}>
-        <Do Icon={ChevronLeft} label={desktop ? 'Back (Esc)' : 'Back (Esc, or right click)'} on={on} go={back} />
-        {/* An app with a window to itself has nowhere else to go. */}
-        {alone ? null : <Do Icon={Circle} label={desktop ? 'Home' : 'Home (middle click)'} on={on} go={() => press(KEYS.home)} size={15} />}
-        {alone ? null : <Do Icon={Square} label="Recent apps" on={on} go={() => press(KEYS.recents)} size={14} />}
-        <View style={styles.gap} />
-        {desktop && !alone ? <Do Icon={AppWindow} label="Open an app" on={on} go={() => setChoosing(true)} /> : null}
-        <Do Icon={LockOpen} label={unlocking ? 'Unlocking…' : 'Unlock your phone'} on={on && !unlocking} go={() => void unlock()} />
-        {remembered ? <Do Icon={KeyRound} label="Change or forget the PIN it remembers" on={on && !unlocking} go={() => setAsking({ wrong: 0, changing: true })} /> : null}
-        {desktop ? null : <Do Icon={Power} label="Lock or wake your phone" on={on} go={() => press(KEYS.power)} />}
-        <Do Icon={Volume1} label="Quieter" on={on} go={() => press(KEYS.quieter)} />
-        <Do Icon={Volume2} label="Louder" on={on} go={() => press(KEYS.louder)} />
-        {desktop ? null : <Do Icon={RotateCw} label="Turn it" on={on} go={() => send({ do: 'rotate' })} />}
-        <Do
-          Icon={dark ? Sun : Moon}
-          label={dark ? 'Turn your phone’s own screen on' : 'Turn your phone’s own screen off'}
-          on={on}
-          go={() => {
-            send({ do: 'light', on: dark });
-            setDark(!dark);
-          }}
-        />
-        <Do Icon={full ? Minimize : Maximize} label={full ? 'Leave full screen (F11)' : 'Full screen (F11)'} on={on} go={toggleFull} />
       </View>
       <Sheet visible={choosing} onClose={() => setChoosing(false)} title="Open an app">
         {choosing ? <OpenApp onOpened={() => setChoosing(false)} /> : null}
@@ -427,42 +455,27 @@ function useRemembered(app: string | null) {
   }, [app]);
 }
 
-function Do({ Icon, label, on, go, size = 18 }: { Icon: typeof Power; label: string; on: boolean; go: () => void; size?: number }) {
-  return (
-    <IconButton
-      bare
-      hinted
-      size={size}
-      Icon={Icon}
-      label={label}
-      disabled={!on}
-      onPress={go}
-    />
-  );
-}
-
 /** What it was last set to, by its longer side: turning the phone keeps it that big. */
 let long: number | null = null;
 
 function fit({ width, height }: Size) {
-  const room = { width: window.screen.availWidth * 0.95, height: window.screen.availHeight * 0.92 - TOP - BOTTOM };
+  const room = { width: window.screen.availWidth * 0.95, height: window.screen.availHeight * 0.92 - TOP };
   // As you've dragged it, or the first time as tall as fits well.
-  const now = long === null ? null : Math.max(window.innerWidth, window.innerHeight - TOP - BOTTOM);
+  const now = long === null ? null : Math.max(window.innerWidth, window.innerHeight - TOP);
   const wanted = now ?? room.height * 0.95;
   const scale = Math.min(wanted / Math.max(width, height), room.width / width, room.height / height);
   long = wanted;
-  host.fit(Math.max(340, Math.round(width * scale)), Math.round(height * scale) + TOP + BOTTOM);
+  host.fit(Math.max(340, Math.round(width * scale)), Math.round(height * scale) + TOP);
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
-  top: { height: TOP, flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 16, paddingRight: 6, cursor: 'auto', userSelect: 'none' } as object,
+  top: { height: TOP, flexDirection: 'row', alignItems: 'center', gap: 1, paddingLeft: 16, paddingRight: 6, cursor: 'auto', userSelect: 'none' } as object,
   mac: { paddingLeft: 92 },
   name: { flex: 1, minWidth: 0 },
   screen: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
   over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28 },
   said: { position: 'absolute', bottom: 14, maxWidth: '90%', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10 },
   shut: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28 },
-  bottom: { height: BOTTOM, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  gap: { flex: 1 },
+  line: { width: 1, height: 18, marginHorizontal: 4, opacity: 0.35 },
 });

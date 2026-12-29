@@ -41,7 +41,7 @@ pub struct Started {
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum Begun {
     Ready,
-    /// You've asked for Windows Hello before LeafDesk opens. Nothing's been read or connected yet.
+    /// You've asked to be checked before LeafDesk opens. Nothing's been read or connected yet.
     Locked,
     /// Its secrets can't be reached, or one made.
     NoKeys { why: String },

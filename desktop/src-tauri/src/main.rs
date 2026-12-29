@@ -3,8 +3,12 @@
 //! The LeafDesk window. It shows Leaf's own cards (../dist) and passes messages between them and `leafdesk-core`, which does
 //! the talking to phones.
 
+#[path = "../../mac_menu.rs"]
+mod mac_menu;
 mod features;
-mod hello;
+#[cfg(target_os = "macos")]
+mod fingers;
+mod identity;
 mod keys;
 mod locks;
 mod pins;
@@ -13,12 +17,18 @@ mod running;
 mod scheme;
 mod secrets;
 mod service_keys;
+#[cfg(any(windows, test))]
+mod swipe;
 #[cfg(windows)]
 mod taskbar;
+#[cfg(windows)]
+mod touchpad;
 mod tray;
 mod window;
 
 use std::error::Error;
+
+use tauri::Manager;
 
 use features::{cable, copies, direct, files, guard, media, nearby, notes, notify, phones, screen, servers, updates, web};
 
@@ -26,7 +36,7 @@ use features::{cable, copies, direct, files, guard, media, nearby, notes, notify
 pub const APPS: &str = "--apps";
 
 fn main() -> Result<(), Box<dyn Error>> {
-    tauri::Builder::default()
+    mac_menu::set(tauri::Builder::default())
         // Two at once would fight over the phone.
         .plugin(tauri_plugin_single_instance::init(|app, args, _| if args.iter().any(|arg| arg == APPS) { tray::show_apps(app) } else { window::open(app) }))
         .plugin(tauri_plugin_opener::init())
@@ -38,6 +48,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .setup(|app| {
             web::set_up(app.handle())?;
             running::set_up(app.handle())?;
+            app.manage(identity::Waiting::default());
             notify::set_up(app.handle());
             guard::set_up(app.handle());
             servers::set_up(app.handle())?;
@@ -48,6 +59,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             direct::set_up(app.handle());
             media::set_up(app.handle());
             updates::set_up(app.handle());
+            #[cfg(windows)]
+            touchpad::set_up(app.handle());
+            #[cfg(target_os = "macos")]
+            fingers::set_up(app.handle());
             // Not visible until now (tauri.conf.json), as it may not be wanted.
             if std::env::args().any(|arg| arg == APPS) { tray::show_apps(app.handle()) } else { window::open(app.handle()) }
             Ok(())
@@ -55,6 +70,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .invoke_handler(tauri::generate_handler![
             guard::begin,
             guard::guard,
+            identity::password_answer,
             guard::unlock,
             guard::set_lock,
             guard::leave_keychain,
@@ -116,6 +132,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             tray::hide_tray,
             tray::show_apps_icon,
             tray::show_apps_taskbar,
+            tray::tray_style,
             tray::is_shown,
             tray::open_main,
             tray::quit,

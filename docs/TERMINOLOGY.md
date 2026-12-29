@@ -75,6 +75,7 @@ One name per thing, in UI copy, code comments, commits and chat. Agreed 2026-11-
 | **LeafDesk** | Leaf on a computer. One word, both capitals | `desktop/` |
 | **Leaf Installer** | The app that puts Leaf on a phone, and nothing else. There's one for computers and one for Android | `desktop/installer/`, `tools/android-installer/` |
 | **Home** | LeafDesk's first page. Only there: on the phone it's Tiles | `Home` in `Main.tsx` |
+| **Leaf Runtime** | Leaf’s own interface running apart from the phone, as in the tray window. The download of that name is a packaged one for card makers ([LEAF_RUNTIME.md](LEAF_RUNTIME.md)) | `desktop/ui/tray/launcher/`, `desktop/runtime/` |
 | **Tray window** | What LeafDesk's icon by the clock opens | `TrayApp` |
 | **Android app launcher** | The small Leaf with only your apps, from its own icon in the tray or taskbar | `AppsApp` |
 | **Phone view** | The phone's own screen in a window | `ScreenApp` |

@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { assistantReplacesSearch, useAssistantSheet, useAssistantStore } from '@/assistant/store';
 import { SEARCH_BAR, SearchOverlay } from '@/components/SearchOverlay';
+import { fixed } from '@/consts/fixed';
 import { THEME_LABEL, THEME_ORDER } from '@/consts/colors';
 import { PageId } from '@/consts/pages';
 import { THEME_ICON } from '@/consts/themeIcons';
@@ -81,7 +82,8 @@ function confirmClearRoot() {
   ]);
 }
 
-export function BottomBar() {
+/** `room`: kept free at the bar's right, for LeafDesk's page switcher. */
+export function BottomBar({ room = 0 }: { room?: number }) {
   const pathname = usePathname();
   const isSettings = pathname === '/settings';
   const isOnboarding = pathname === '/onboarding' || pathname === '/tour' || pathname === '/wellbeing' || pathname === '/blocked';
@@ -129,7 +131,7 @@ export function BottomBar() {
         list.push({ key: 'clear-root', label: 'Clear Root', Icon: Trash2, onSelect: confirmClearRoot });
       }
       list.push({ key: 'cards', label: 'Cards', Icon: ListChecks, onSelect: () => useRootSheetStore.getState().setCardsOpen(true) });
-      list.push({ key: 'root-settings', label: 'Root settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
+      if (!fixed.on) list.push({ key: 'root-settings', label: 'Root settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
       list.push({
         key: 'add-widget',
         label: 'Add widget',
@@ -137,11 +139,11 @@ export function BottomBar() {
         onSelect: () => useRootSheetStore.getState().setAddWidgetOpen(true),
       });
     } else if (currentPage === PageId.Tiles) {
-      list.push({ key: 'tiles-settings', label: 'Tiles settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
+      if (!fixed.on) list.push({ key: 'tiles-settings', label: 'Tiles settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
       list.push({ key: 'collapse-drawers', label: 'Close / open drawers', Icon: ChevronsUpDown, onSelect: () => useTilesStore.getState().collapseOrRestoreDrawers() });
-      list.push({ key: 'new-drawer', label: 'New drawer', Icon: Plus, onSelect: () => useTilesSheetStore.getState().openEditor(null) });
+      if (!fixed.on) list.push({ key: 'new-drawer', label: 'New drawer', Icon: Plus, onSelect: () => useTilesSheetStore.getState().openEditor(null) });
     } else {
-      list.push({ key: 'settings', label: 'Settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
+      if (!fixed.on) list.push({ key: 'settings', label: 'Settings', Icon: SlidersHorizontal, onSelect: () => router.push('/settings') });
     }
 
     // Leaf Assistant (when it's on): nearest the thumb, on every page but Settings.
@@ -156,7 +158,7 @@ export function BottomBar() {
 
     // Every theme except the one already active, like Ratio.
     for (const themeId of [...THEME_ORDER].reverse()) {
-      if (themeId === theme) continue;
+      if (themeId === theme || fixed.on) continue;
       list.push({ key: `theme-${themeId}`, label: THEME_LABEL[themeId], Icon: THEME_ICON[themeId], onSelect: () => setTheme(themeId) });
     }
     return list;
@@ -282,7 +284,7 @@ export function BottomBar() {
         ]}
       />
 
-      <Animated.View pointerEvents="none" style={[styles.menu, { gap: itemGap, bottom: menuBottom, right: BAR_SIDE + LEAF_INSET + (LEAF_SIZE - ITEM_SIZE) / 2 }, menuStyle]}>
+      <Animated.View pointerEvents="none" style={[styles.menu, { gap: itemGap, bottom: menuBottom, right: BAR_SIDE + room + LEAF_INSET + (LEAF_SIZE - ITEM_SIZE) / 2 }, menuStyle]}>
         {items.map((item, index) => (
           <LeafMenuRow key={item.key} item={item} index={index} activeIndex={activeIndex} openProgress={openProgress} isLightTheme={isLightTheme} />
         ))}
@@ -294,6 +296,7 @@ export function BottomBar() {
             styles.bar,
             {
               bottom: resting,
+              right: BAR_SIDE + room,
             },
             barStyle,
           ]}

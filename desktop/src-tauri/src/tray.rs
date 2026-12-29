@@ -3,6 +3,8 @@
 //! taskbar too (taskbar.rs).
 
 use std::{
+    fs,
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Mutex, MutexGuard,
@@ -10,12 +12,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+use serde_json::json;
 use tauri::{
     menu::{Menu, MenuItem},
     image::Image,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::Color,
-    AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 use crate::{running::shown, window};
@@ -53,6 +56,14 @@ impl Popup {
             Popup::Apps => (456.0, 660.0),
         }
     }
+
+    /// Leaf is shaped like a phone.
+    fn size_in(self, classic: bool) -> (f64, f64) {
+        match self {
+            Popup::Glance if !classic => (400.0, 840.0),
+            _ => self.size(),
+        }
+    }
 }
 
 /// Between it and the edges of the screen.
@@ -70,10 +81,12 @@ const MOMENT: Duration = Duration::from_millis(120);
 pub struct Tray {
     glance: Mutex<Inner>,
     apps: Mutex<Inner>,
-    /// Something of the system's is in front that belongs to one of them, such as Windows Hello.
+    /// Something of the system's is in front that belongs to one of them, such as the box asking that it's you.
     held: AtomicUsize,
     /// The apps have a button in the taskbar.
     taskbar: AtomicBool,
+    /// The window has the classic list in it, not Leaf (`trayStyle` in ui/link/prefs.ts).
+    classic: AtomicBool,
 }
 
 #[derive(Default)]
@@ -121,19 +134,22 @@ impl Area {
 
 pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Tray::default());
+    // Kept here too: the taskbar can ask for a window before any has said.
+    app.state::<Tray>().classic.store(classic_file(app).is_some_and(|file| file.exists()), Ordering::SeqCst);
     let item = |id: &str, words: &str| MenuItem::with_id(app, id, words, true, None::<&str>);
     let (glance, apps) = (item("glance", "Cards and notifications")?, item("apps", Popup::Apps.title())?);
     let (open, quit) = (item("open", "Open LeafDesk")?, item("quit", "Quit")?);
-    add(app, Popup::Glance, app.default_window_icon().cloned(), &Menu::with_items(app, &[&glance, &apps, &open, &quit])?)?;
+    add(app, Popup::Glance, &Menu::with_items(app, &[&glance, &apps, &open, &quit])?)?;
     // Without this one there's still the menu.
-    let dots = Image::from_bytes(include_bytes!("../icons/apps.png")).ok();
-    if let Err(why) = Menu::with_items(app, &[&apps, &open]).and_then(|menu| add(app, Popup::Apps, dots, &menu)) {
+    if let Err(why) = Menu::with_items(app, &[&apps, &open]).and_then(|menu| add(app, Popup::Apps, &menu)) {
         eprintln!("the apps' icon: {why}");
     }
+    #[cfg(windows)]
+    follow_taskbar(app);
     // Hears the menus of both.
     app.on_menu_event(|app, event| match event.id().as_ref() {
         "glance" => show(app, Popup::Glance),
-        "apps" => show(app, Popup::Apps),
+        "apps" => show_apps(app),
         "open" => window::open(app),
         "quit" => app.exit(0),
         _ => {}
@@ -141,7 +157,7 @@ pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn add(app: &AppHandle, popup: Popup, picture: Option<Image<'_>>, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
+fn add(app: &AppHandle, popup: Popup, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
     let mut icon = TrayIconBuilder::with_id(popup.name())
         .tooltip(popup.title())
         .menu(menu)
@@ -152,11 +168,77 @@ fn add(app: &AppHandle, popup: Popup, picture: Option<Image<'_>>, menu: &Menu<ta
                 pressed(icon.app_handle(), popup, button_state, Area { x: at.x, y: at.y, width: size.width, height: size.height });
             }
         });
-    if let Some(picture) = picture {
+    if let Some(picture) = picture(app, popup) {
         icon = icon.icon(picture);
+    }
+    // A Mac then draws it in the menu bar's own colour, whatever that is at the time.
+    #[cfg(target_os = "macos")]
+    {
+        icon = icon.icon_as_template(true);
     }
     icon.build(app)?;
     Ok(())
+}
+
+/// An icon's shape, with nothing behind it, in the colour that shows where it sits.
+fn picture(app: &AppHandle, popup: Popup) -> Option<Image<'static>> {
+    let shape = Image::from_bytes(match popup {
+        Popup::Glance => include_bytes!("../icons/tray-leaf.png"),
+        Popup::Apps => include_bytes!("../icons/tray-apps.png"),
+    })
+    .ok()?;
+    let tone = if light_bar(app) { 0 } else { 255 };
+    let dots = shape.rgba().chunks_exact(4).flat_map(|dot| [tone, tone, tone, dot[3]]).collect();
+    Some(Image::new_owned(dots, shape.width(), shape.height()))
+}
+
+/// Whether the taskbar is light. It has a setting apart from apps'.
+#[cfg(windows)]
+fn light_bar(_: &AppHandle) -> bool {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let (mut value, mut size) = (0u32, 4u32);
+    // SAFETY: a number's room for a number.
+    let got = unsafe { RegGetValueW(HKEY_CURRENT_USER, THEME, w!("SystemUsesLightTheme"), RRF_RT_REG_DWORD, None, Some((&raw mut value).cast()), Some(&mut size)) };
+    got.is_ok() && value == 1
+}
+
+#[cfg(windows)]
+const THEME: windows::core::PCWSTR = windows::core::w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+
+/// Draws both again whenever Windows' colours change.
+#[cfg(windows)]
+fn follow_taskbar(app: &AppHandle) {
+    use windows::Win32::System::Registry::{RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET};
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut key = HKEY::default();
+        // SAFETY: the key is kept for as long as it's listened to, which is as long as LeafDesk runs.
+        if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, THEME, None, KEY_NOTIFY, &mut key) }.is_err() {
+            return;
+        }
+        // Waits here until something under it is written.
+        while unsafe { RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_LAST_SET, None, false) }.is_ok() {
+            for popup in Popup::ALL {
+                if let (Some(icon), Some(picture)) = (app.tray_by_id(popup.name()), picture(&app, popup)) {
+                    let _ = icon.set_icon(Some(picture));
+                }
+            }
+        }
+    });
+}
+
+/// A Mac colours it itself (`icon_as_template`).
+#[cfg(target_os = "macos")]
+fn light_bar(_: &AppHandle) -> bool {
+    true
+}
+
+/// Linux doesn't say what colour its panel is. GNOME's is dark whatever the theme; others' go with it.
+#[cfg(target_os = "linux")]
+fn light_bar(app: &AppHandle) -> bool {
+    let gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.contains("GNOME"));
+    !gnome && app.get_webview_window("main").and_then(|window| window.theme().ok()) == Some(tauri::Theme::Light)
 }
 
 fn is_open(app: &AppHandle, popup: Popup) -> bool {
@@ -223,7 +305,15 @@ fn show(app: &AppHandle, popup: Popup) {
 
 /// From the taskbar, when their button there is pinned.
 pub fn show_apps(app: &AppHandle) {
-    app.state::<Tray>().lock(Popup::Apps).icon = by_taskbar(app);
+    let tray = app.state::<Tray>();
+    // Leaf has them on its Drawer page. A button in the taskbar can only bring up the window that's its own.
+    if !tray.classic.load(Ordering::SeqCst) && !tray.taskbar.load(Ordering::SeqCst) {
+        tray.lock(Popup::Glance).icon = by_taskbar(app);
+        show(app, Popup::Glance);
+        let _ = app.emit_to(Popup::Glance.name(), "desk", json!({ "event": "page", "page": "drawer" }));
+        return;
+    }
+    tray.lock(Popup::Apps).icon = by_taskbar(app);
     show(app, Popup::Apps);
 }
 
@@ -255,7 +345,7 @@ fn brought_up(app: &AppHandle, popup: Popup) {
 }
 
 fn make(app: &AppHandle, popup: Popup) -> tauri::Result<WebviewWindow> {
-    let (width, height) = popup.size();
+    let (width, height) = popup.size_in(app.state::<Tray>().classic.load(Ordering::SeqCst));
     let window = WebviewWindowBuilder::new(app, popup.name(), WebviewUrl::default())
         .title(popup.title())
         .inner_size(width, height)
@@ -362,7 +452,7 @@ fn place(app: &AppHandle, popup: Popup, window: &WebviewWindow) -> tauri::Result
         None => None,
     };
     let Some(monitor) = on.map_or_else(|| app.primary_monitor(), |monitor| Ok(Some(monitor)))? else { return Ok(()) };
-    let to = beside(icon, room(&monitor), popup.size(), monitor.scale_factor());
+    let to = beside(icon, room(&monitor), popup.size_in(tray.classic.load(Ordering::SeqCst)), monitor.scale_factor());
     // Where first: moving to another screen can change its size.
     window.set_position(PhysicalPosition::new(to.x.round() as i32, to.y.round() as i32))?;
     window.set_size(PhysicalSize::new(to.width.round() as u32, to.height.round() as u32))
@@ -397,6 +487,24 @@ impl Drop for Held {
         }
         self.0.state::<Tray>().held.fetch_sub(1, Ordering::SeqCst);
     }
+}
+
+/// Which of the two is in the tray's window, so it's shaped for it.
+#[tauri::command]
+pub fn tray_style(app: AppHandle, leaf: bool) {
+    app.state::<Tray>().classic.store(!leaf, Ordering::SeqCst);
+    let Some(file) = classic_file(&app) else { return };
+    let kept = if leaf { fs::remove_file(file) } else { file.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::write(file, [])) };
+    if let Err(why) = kept {
+        if why.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("the tray's style: {why}");
+        }
+    }
+}
+
+/// There while you've chosen the classic tray.
+fn classic_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_local_data_dir().ok().map(|folder| folder.join("classic-tray"))
 }
 
 #[tauri::command]

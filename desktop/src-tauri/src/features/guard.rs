@@ -1,4 +1,4 @@
-//! Starting LeafDesk, locking parts of it with Windows Hello, and where its secrets are kept.
+//! Starting LeafDesk, locking parts of it until it’s you, and where its secrets are kept.
 
 use std::time::Duration;
 
@@ -7,7 +7,7 @@ use serde_json::json;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::{
-    hello, keys,
+    identity, keys,
     locks::{self, Area, Locks},
     pins,
     running::{self, running, say, Begun, Started},
@@ -18,7 +18,9 @@ use crate::{
 #[derive(Serialize)]
 pub struct Guard {
     locks: locks::State,
-    /// Why Windows Hello can't be used here. None: it can.
+    /// What you're asked with here: "Windows Hello", "Touch ID" and so on.
+    method: &'static str,
+    /// Why you can't be asked here. None: you can.
     unable: Option<String>,
     /// Secrets are in a plain file, which you accepted.
     unprotected: bool,
@@ -58,7 +60,11 @@ pub async fn begin(app: AppHandle) -> Result<Begun, String> {
 
 #[tauri::command]
 pub async fn guard(app: AppHandle) -> Result<Guard, String> {
-    aside(move || Guard { locks: app.state::<Locks>().state(), unable: hello::ready().err(), unprotected: secrets::in_file() }).await
+    aside(move || {
+        let name = identity::name();
+        Guard { locks: app.state::<Locks>().state(), method: name.as_ref().copied().unwrap_or("your password"), unable: name.err(), unprotected: secrets::in_file() }
+    })
+    .await
 }
 
 /// Opens something locked. False: you said no.
@@ -67,7 +73,7 @@ pub async fn unlock(app: AppHandle, window: WebviewWindow, area: Area) -> Result
     aside(move || {
         let _held = tray::hold(&app);
         let locks = app.state::<Locks>();
-        match hello::is_you(&window, area.why())? {
+        match identity::is_you(&window, area.why())? {
             Some(true) => {
                 locks.open(area);
                 tell(&app);
@@ -81,11 +87,11 @@ pub async fn unlock(app: AppHandle, window: WebviewWindow, area: Area) -> Result
     .await?
 }
 
-/// Whether something needs Windows Hello. Either way it's asked for now: to be sure it works, or that it's you taking the lock off.
+/// Whether something needs you. Either way it's asked for now: to be sure it works, or that it's you taking the lock off.
 #[tauri::command]
 pub async fn set_lock(app: AppHandle, window: WebviewWindow, area: Area, on: bool) -> Result<bool, String> {
     aside(move || {
-        let yes = hello::is_you(&window, "Change what LeafDesk locks")? == Some(true);
+        let yes = identity::is_you(&window, "Change what LeafDesk locks")? == Some(true);
         if yes {
             app.state::<Locks>().switch(area, on)?;
             tell(&app);
@@ -103,7 +109,7 @@ pub async fn leave_keychain(app: AppHandle, window: WebviewWindow, accepted: Str
         // Not running? Then the keychain can't be read, and there's nothing to bring.
         let Ok(running) = running(&started) else { return secrets::move_to_file(&accepted, &[]) };
         // A lock kept in a file is easier to take off, so whoever's asking has to be you.
-        if !app.state::<Locks>().state().on.is_empty() && hello::is_you(&window, "Change where LeafDesk keeps its keys")? != Some(true) {
+        if !app.state::<Locks>().state().on.is_empty() && identity::is_you(&window, "Change where LeafDesk keeps its keys")? != Some(true) {
             return Err("LeafDesk’s keys stay where they are".into());
         }
         let mut names = vec![keys::NAME.to_string(), locks::NAME.to_string()];

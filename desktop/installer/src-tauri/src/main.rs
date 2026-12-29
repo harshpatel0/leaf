@@ -2,6 +2,8 @@
 
 //! Leaf Installer: gets the newest Leaf and puts it on a phone, through adb, and nothing else. Pairing a phone with a computer is LeafDesk's.
 
+#[path = "../../../mac_menu.rs"]
+mod mac_menu;
 mod leaf;
 
 use std::{
@@ -129,7 +131,7 @@ async fn update(app: AppHandle, installer: State<'_, Installer>, found: State<'_
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    tauri::Builder::default()
+    mac_menu::set(tauri::Builder::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let resource = |name: &str| app.path().resolve(name, BaseDirectory::Resource);

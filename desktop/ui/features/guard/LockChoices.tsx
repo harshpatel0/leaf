@@ -14,13 +14,13 @@ const AREAS: { area: Area; label: string; about: string }[] = [
   { area: 'apps', label: 'Apps in their own window', about: 'Asked each time you open one, and nothing of it is shown until then. They can be used from here even while your phone is locked' },
 ];
 
-/** In LeafDesk's settings: what needs Windows Hello. */
+/** In LeafDesk's settings: what opens only for you. */
 export function LockChoices() {
-  const { locks, unable } = useGuard();
+  const { locks, method, unable } = useGuard();
   return (
     <View style={styles.all}>
-      <Title>Windows Hello</Title>
-      <Faint>Choose what needs your face, fingerprint or PIN. Photos and files lock again after 10 minutes without use, and everything does when you close the window. This keeps out people at your computer, not programs running on it.</Faint>
+      <Title>Locks</Title>
+      <Faint>{`Choose what needs ${method === 'Windows Hello' ? 'Windows Hello: your face, fingerprint or PIN' : method} first. Photos and files lock again after 10 minutes without use, and everything does when you close the window. This keeps out people at your computer, not programs running on it.`}</Faint>
       {unable ? <Faint>{`${unable}.`}</Faint> : null}
       {AREAS.map(({ area, label, about }) =>
         // One that's on can always be seen, even where it can't be changed.

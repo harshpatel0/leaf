@@ -6,6 +6,7 @@ import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput,
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 
+import { fixed } from '@/consts/fixed';
 import { PageId } from '@/consts/pages';
 import { useAppSheetStore } from '@/data/appSheetStore';
 import { useInstalledAppsStore, type InstalledApp } from '@/data/installedAppsStore';
@@ -476,7 +477,7 @@ function BurstMember({
     <Animated.View
       style={[styles.burstApp, { left: to.x - BURST_CELL / 2, top: to.y - (BURST_CELL + 8) / 2, width: BURST_CELL }, style]}
     >
-      <Pressable onPress={open} onLongPress={options} delayLongPress={350} style={styles.burstPress}>
+      <Pressable onPress={open} onLongPress={fixed.on ? undefined : options} delayLongPress={350} style={styles.burstPress}>
         <View ref={viewRef} collapsable={false}>
           <Surface material="card" radius={18} style={styles.burstIconBox}>
             {icon ? <Image source={{ uri: icon }} style={styles.burstIcon} contentFit="contain" transition={0} /> : null}

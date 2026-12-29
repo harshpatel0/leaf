@@ -2,6 +2,7 @@ import { Sparkles } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { fixed } from '@/consts/fixed';
 import { useRootStore } from '@/data/rootStore';
 import type { DeskReply } from '@/desk/format';
 import { useColors } from '@/hooks/useColors';
@@ -94,8 +95,9 @@ function Panel() {
       setAside(null);
       return;
     }
-    if (now) void hear(ask('say', { question: asked, now: true }), true);
-    else waiting.current = setTimeout(() => void hear(ask('say', { question: asked, now: false }), false), ANSWER_AFTER);
+    const send = (done: boolean) => void hear(ask('say', { question: asked, now: done, keepLook: fixed.on }), done);
+    if (now) send(true);
+    else waiting.current = setTimeout(() => send(false), ANSWER_AFTER);
   };
   const change = (text: string) => {
     setQuestion(text);

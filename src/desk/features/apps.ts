@@ -64,7 +64,7 @@ function appsNow(): DeskApps {
     .getState()
     .drawers.map(({ id, name, iconKey, packageNames }) => ({ id, name, icon: iconKey, apps: those(packageNames, false) }))
     .filter(({ apps: inside }) => inside.length > 0);
-  return { apps: apps.map(told), tucked: [...tucked.values()], pinned, drawers };
+  return { apps: apps.map(told), tucked: [...tucked.values()], pinned, drawers, tiles: useTilesStore.getState().tileSettings };
 }
 
 /** Opens one of those on the phone, and says what it's called. Undefined when it isn't one. */

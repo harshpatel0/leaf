@@ -101,7 +101,7 @@ export function versions(): Versions {
 }
 
 /** The Leaf releases that have LeafDesk in them too, as the two go together, and which LeafDesk. */
-export const TOGETHER: Record<string, string> = { 'v2.0.0': '0.3.0', 'v2.1.0': '0.3.1' };
+export const TOGETHER: Record<string, string> = { 'v2.0.0': '0.3.0', 'v2.1.0': '0.4.0' };
 
 const PREFIX: Record<App, string> = { leaf: 'v', desk: 'leafdesk-v' };
 const NAMES: Record<App, string> = { leaf: 'Leaf', desk: 'LeafDesk' };
