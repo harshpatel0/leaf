@@ -44,7 +44,12 @@ export function Header({ name, here, onNotifications }: Props) {
       <View style={styles.name}>
         <TitleText strong>{name}</TitleText>
       </View>
-      {here && Status ? <Status /> : null}
+      {/* Your phone's name gives way before these do. */}
+      {here && Status ? (
+        <View style={styles.status}>
+          <Status />
+        </View>
+      ) : null}
       <View style={styles.fill} />
       {pulls !== 'off' ? <Handle shown={over} assistant={pulls === 'assistant'} /> : null}
       {count > 0 ? <IconButton bare hinted Icon={Bell} label={`Notifications (${count})`} onPress={onNotifications} /> : null}
@@ -111,6 +116,7 @@ const styles = StyleSheet.create({
   header: { position: 'absolute', top: 0, left: 0, right: 0, height: HEADER, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 16, paddingRight: 6, zIndex: 5 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   name: { flexShrink: 1, minWidth: 0 },
+  status: { flexShrink: 0 },
   fill: { flex: 1 },
   handle: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', cursor: 'grab', touchAction: 'none', userSelect: 'none' } as object,
   pulled: { position: 'absolute', right: -40, width: 130, alignItems: 'center', paddingVertical: 8 },
