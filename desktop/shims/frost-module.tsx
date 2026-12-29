@@ -26,21 +26,25 @@ const RADIUS = 8;
 
 interface Glass {
   element: HTMLElement;
-  picture: Picture;
-  /** Where it was last put. */
+  source: string;
+  /** The blurred copy it shows, and where that was last put. */
+  shows: Picture | null;
   at: string;
 }
 
+/** The blurred copy, and the picture and window size it was made for. */
 interface Picture {
+  source: string;
   width: number;
   height: number;
-  /** The blurred copy, once it's made. */
   uri: string;
 }
 
 const glasses = new Set<Glass>();
 let frame = 0;
-let made: { of: string; picture: Promise<Picture> } | null = null;
+let picture: Picture | null = null;
+/** What's being made, or was made last. */
+let making: Omit<Picture, 'uri'> | null = null;
 
 /** A run of pixels along one way, averaged with its neighbours. Three of these, both ways, are a blur. */
 function smear(from: Uint8ClampedArray, to: Uint8ClampedArray, lines: number, length: number, step: number, next: number) {
@@ -63,42 +67,48 @@ function smear(from: Uint8ClampedArray, to: Uint8ClampedArray, lines: number, le
  * Mac's window, and Linux's) can't blur a canvas. Once for each picture, not for each surface: a blur of its own on every one of
  * them held the window up for long enough that swipes arrived late.
  */
-function blurred(source: string): Promise<Picture> {
-  const of = `${window.innerWidth}x${window.innerHeight} ${source}`;
-  if (made?.of === of) return made.picture;
-  const picture = new Promise<Picture>((done) => {
-    const image = new Image();
-    image.onload = () => {
-      const { innerWidth, innerHeight } = window;
-      const canvas = document.createElement('canvas');
-      const width = (canvas.width = Math.ceil(innerWidth / SHRINK));
-      const height = (canvas.height = Math.ceil(innerHeight / SHRINK));
-      const context = canvas.getContext('2d')!;
-      const scale = Math.max(width / image.width, height / image.height);
-      context.drawImage(image, (width - image.width * scale) / 2, (height - image.height * scale) / 2, image.width * scale, image.height * scale);
-      const pixels = context.getImageData(0, 0, width, height);
-      const other = new Uint8ClampedArray(pixels.data.length);
-      for (let pass = 0; pass < 3; pass++) {
-        smear(pixels.data, other, height, width, 4, width * 4);
-        smear(other, pixels.data, width, height, width * 4, 4);
-      }
-      context.putImageData(pixels, 0, 0);
-      done({ width: innerWidth, height: innerHeight, uri: canvas.toDataURL() });
-    };
-    image.src = source;
-  });
-  made = { of, picture };
-  return picture;
+function make(of: Omit<Picture, 'uri'>) {
+  making = of;
+  const image = new Image();
+  image.onload = () => {
+    const canvas = document.createElement('canvas');
+    const width = (canvas.width = Math.ceil(of.width / SHRINK));
+    const height = (canvas.height = Math.ceil(of.height / SHRINK));
+    const context = canvas.getContext('2d')!;
+    const scale = Math.max(width / image.width, height / image.height);
+    context.drawImage(image, (width - image.width * scale) / 2, (height - image.height * scale) / 2, image.width * scale, image.height * scale);
+    const pixels = context.getImageData(0, 0, width, height);
+    const other = new Uint8ClampedArray(pixels.data.length);
+    for (let pass = 0; pass < 3; pass++) {
+      smear(pixels.data, other, height, width, 4, width * 4);
+      smear(other, pixels.data, width, height, width * 4, 4);
+    }
+    context.putImageData(pixels, 0, 0);
+    // Unless something else was wanted meanwhile.
+    if (making === of) picture = { ...of, uri: canvas.toDataURL() };
+  };
+  image.src = of.source;
 }
 
-/** Keeps every surface showing what's behind where it is now, as it moves. All are looked at before any is written to. */
+/**
+ * Keeps every surface showing what's behind where it is now, as it moves. All are looked at before any is written to. The window's
+ * size is asked each time: the tray's can have none until it's first up, and it changes as it's put where it goes.
+ */
 function follow() {
-  const { innerWidth, innerHeight } = window;
+  const { innerWidth: width, innerHeight: height } = window;
   const moved: [Glass, string][] = [];
   for (const glass of glasses) {
+    const { source } = glass;
+    if (width && height && (making?.source !== source || making.width !== width || making.height !== height)) make({ source, width, height });
+    if (picture?.source === source && glass.shows !== picture) {
+      glass.shows = picture;
+      glass.at = '';
+      Object.assign(glass.element.style, { backgroundImage: `url("${picture.uri}")`, backgroundRepeat: 'no-repeat', backgroundSize: `${picture.width}px ${picture.height}px` });
+    }
+    if (!glass.shows) continue;
     const { left, top, right, bottom } = glass.element.getBoundingClientRect();
     // Out of sight, it's left as it is.
-    if (right <= 0 || bottom <= 0 || left >= innerWidth || top >= innerHeight) continue;
+    if (right <= 0 || bottom <= 0 || left >= width || top >= height) continue;
     const at = `${-left}px ${-top}px`;
     if (at !== glass.at) moved.push([glass, at]);
   }
@@ -108,18 +118,11 @@ function follow() {
 
 /** Has the surface show its own piece of the blurred picture. */
 function slice(element: HTMLElement, source: string): () => void {
-  let glass: Glass | null = null;
-  let gone = false;
-  void blurred(source).then((picture) => {
-    if (gone) return;
-    glass = { element, picture, at: '' };
-    Object.assign(element.style, { backgroundImage: `url("${picture.uri}")`, backgroundRepeat: 'no-repeat', backgroundSize: `${picture.width}px ${picture.height}px` });
-    glasses.add(glass);
-    frame ||= requestAnimationFrame(follow);
-  });
+  const glass: Glass = { element, source, shows: null, at: '' };
+  glasses.add(glass);
+  frame ||= requestAnimationFrame(follow);
   return () => {
-    gone = true;
-    if (glass) glasses.delete(glass);
+    glasses.delete(glass);
     element.style.backgroundImage = '';
   };
 }

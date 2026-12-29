@@ -13,8 +13,10 @@ const PAGES = [
   { page: PageId.Tiles, label: 'Tiles', Icon: LayoutGrid },
   { page: PageId.Drawer, label: 'Drawer', Icon: Grip },
 ];
-const EACH = 34;
-const PAD = 4;
+/** The Leaf button's size, beside it. */
+const EACH = 40;
+/** As much at each end as above and below, so what's lit sits in the middle of the pill's round end. */
+const PAD = (SEARCH_BAR.height - EACH) / 2;
 /** What the bar leaves for it. */
 export const SWITCHER_ROOM = PAGES.length * EACH + 2 * PAD + 8;
 
