@@ -67,7 +67,7 @@ A pre-release is left out of all this, so nobody is offered it.
 
 ## Macs
 
-Each app is built once for both processors. They're signed ad hoc, not with an Apple Developer ID, and aren't notarised, so a Mac stops one the first time until it's allowed under System Settings → Privacy & Security → Open Anyway. LeafDesk also asks for its keychain again after an update. **None has been run on a Mac yet.** Try the draft's files on one before publishing.
+Each app is built once for both processors. They're signed ad hoc, not with an Apple Developer ID, and aren't notarised, so a Mac stops one the first time until it's allowed under System Settings → Privacy & Security → Open Anyway. LeafDesk also asks for its keychain again after an update. [MAC.md](MAC.md) has how to build and open them. **None has been run on a Mac yet.** Try the draft's files on one before publishing.
 
 ## How each one updates
 

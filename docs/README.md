@@ -10,6 +10,7 @@ Start here. `CLAUDE.md` in the root has the commands and the architecture of the
 | [LEAFDESK_PROTOCOL.md](LEAFDESK_PROTOCOL.md) | Changing how the phone and the computer talk, or adding a LeafDesk feature |
 | [LEAF_INSTALLER.md](LEAF_INSTALLER.md) | Changing or building the app that puts Leaf on a phone |
 | [LEAF_RUNTIME.md](LEAF_RUNTIME.md) | Changing the app card makers try their cards in |
+| [MAC.md](MAC.md) | Building, getting or trying the Mac apps |
 | [RELEASING.md](RELEASING.md) | Making a release, or changing how Leaf and LeafDesk update |
 | [PRIVACY.md](PRIVACY.md) | Adding anything that asks an outside service, or keeps something new. It's also a page on the website |
 | [../site/README.md](../site/README.md) | Changing the website |

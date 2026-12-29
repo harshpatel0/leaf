@@ -37,7 +37,7 @@ They're in one repo because they share their code: LeafDesk draws Leaf's own car
 - Leaf asks for a lot of permissions, such as notification access and all files. Each is for a feature you can leave off.
 - Cards ask outside services for things like the weather and share prices. Some of those aren't official and may stop working. Some need a key of your own, in Settings → Connections.
 - What Leaf and LeafDesk send each other is encrypted with the Noise protocol, but **nobody independent has reviewed it**.
-- LeafDesk is new. It's mostly used on Windows, less on Linux, and has never been built for macOS.
+- LeafDesk is new. It's mostly used on Windows, less on Linux, and its Mac build has never been run.
 - The TransTrack card shows trains and buses from a separate app that isn't public yet. Without it, the card has nothing to show.
 
 ## Building Leaf
