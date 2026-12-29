@@ -13,14 +13,14 @@ import { useUiStore } from '@/data/uiStore';
 import { useAssistant } from '../../features/assistant';
 import { usePrefs } from '../../link/prefs';
 
+import { startsGesture, trace } from './gesture';
+
 const SIDEWAYS = 60;
 const PAST_END = 140;
 /** Over a bar there's nothing to scroll, so it takes less. */
 const ON_BAR = 40;
 /** And from the top one, this far for Leaf Assistant. */
 const FURTHER = 600;
-/** This long without the wheel turning, and the next turn is a new gesture: a touchpad keeps sending for a while after you let go. */
-const QUIET_MS = 220;
 
 export function turn(by: -1 | 1): void {
   const { currentPage, setCurrentPage } = useUiStore.getState();
@@ -60,7 +60,7 @@ function canScroll(from: EventTarget | null, x: number, y: number): boolean {
 
 export function useSwipes(): void {
   useEffect(() => {
-    let last = 0;
+    const swipe = trace();
     let across = 0;
     let past = 0;
     /** One gesture does one thing. */
@@ -70,9 +70,8 @@ export function useSwipes(): void {
     let further = false;
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey) return;
-      if (event.timeStamp - last > QUIET_MS) [across, past, done, scrolled, further] = [0, 0, false, false, false];
-      last = event.timeStamp;
       const { deltaX: x, deltaY: y } = event;
+      if (startsGesture(swipe, x, y, event.timeStamp, done || scrolled)) [across, past, done, scrolled, further] = [0, 0, false, false, false];
       if (Math.abs(x) > Math.abs(y) * 1.4) {
         if (canScroll(event.target, x, 0)) return;
         // Or the web view takes it for going back.
