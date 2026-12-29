@@ -14,6 +14,7 @@ export const DESK_CHANGELOG: Release[] = [
       { kind: 'new', text: 'If Windows’ three-finger swipes are set to Nothing, three fingers up or down do the same from anywhere in it.' },
       { kind: 'new', text: 'Locks work on Macs, with Touch ID or your password, and on Linux, with your system’s password.' },
       { kind: 'improved', text: 'Your phone’s apps are on the tray’s Drawer page, so their own icon by the clock only shows with the classic tray.' },
+      { kind: 'improved', text: 'The window with your phone’s app or screen has one bar. Its controls are along the top, beside the window’s own buttons.' },
     ],
   },
   {
