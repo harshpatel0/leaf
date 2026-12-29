@@ -1,6 +1,6 @@
 # Makes a release of one app, put on a draft for a person to publish. docs/RELEASING.md says how to use it.
 #
-# It starts from a tag: v2.0.1 is Leaf, with Leaf Installer and Leaf Runtime, and leafdesk-v0.3.1 is LeafDesk. Started by hand instead, it's a rehearsal: everything is built with keys nobody has to keep
+# It starts from a tag: v2.0.1 is Leaf, with Leaf Installer and Leaf Runtime, and leafdesk-v0.3.2 is LeafDesk. A few v tags have LeafDesk too (TOGETHER in tools/release/release.ts). Started by hand instead, it's a rehearsal: everything is built with keys nobody has to keep
 # secret, nothing is published, and the files are on the run's page for a few days.
 name: Release
 
@@ -242,11 +242,12 @@ jobs:
       - run: bun tools/release/run.ts finish release "$GITHUB_REF_NAME"
       - run: bun tools/release/run.ts notes "$GITHUB_REF_NAME" > notes.md
       # So neither is missing in the minute after it's out. published.yml brings them up to date.
+      # Without the LeafDesk when it was built here.
       - name: The newest LeafDesk and Linux repos, on a Leaf release
-        if: needs.check.outputs.app == 'leaf'
+        if: needs.check.outputs.app != 'desk'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern leafdesk.json --pattern Linux-Repos.tar --dir release
+        run: gh release download --repo "$GITHUB_REPOSITORY" ${{ needs.check.outputs.app == 'leaf' && '--pattern leafdesk.json' || '' }} --pattern Linux-Repos.tar --dir release
       - name: Make the draft
         env:
           GH_TOKEN: ${{ github.token }}

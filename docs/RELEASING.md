@@ -1,13 +1,13 @@
 # Making a release
 
-Leaf and LeafDesk are in one repo, with releases of their own. Release only the one that changed. GitHub Actions builds it (`.github/workflows/release.yml`) and leaves a draft. Nobody gets it until a person publishes that.
+Leaf and LeafDesk are in one repo, usually with releases of their own. Release only the one that changed. When the two go together, one Leaf release has both. GitHub Actions builds it (`.github/workflows/release.yml`) and leaves a draft. Nobody gets it until a person publishes that.
 
 | Tag | Makes |
 |---|---|
 | `v2.0.1` | Leaf 2.0.1, and Leaf Installer and Leaf Runtime, which have Leaf's version |
-| `leafdesk-v0.3.1` | LeafDesk 0.3.1 |
+| `leafdesk-v0.3.2` | LeafDesk 0.3.2 |
 
-2.0.0, the first, has both in it.
+2.0.0 and 2.1.0 have LeafDesk in them. To do that again, add the tag and LeafDesk's version to `TOGETHER` in `tools/release/release.ts`, and tag only `v…`.
 
 **If you change what the two say to each other, release both,** LeafDesk first. Until people have both, one side is older.
 
@@ -46,13 +46,13 @@ These names never change. The apps and the website count on it.
 | `leaf.json`, `leaf-installer.json`, `leaf-runtime.json`, `leafdesk.json` | What each app reads to find an update |
 | `Linux-Repos.tar` | The apt and dnf repos, which the website unpacks |
 
-| On a LeafDesk release | |
+| On a LeafDesk release, or a Leaf one with both | |
 |---|---|
 | `LeafDesk-Windows.exe`, `LeafDesk-Linux.AppImage`, `.deb` and `.rpm` | |
 | `LeafDesk-Mac.dmg` and `.app.tar.gz` | |
 | `leafdesk.json` | |
 
-Both have `SHA256SUMS.txt` and `LICENCES.txt`.
+Each release has `SHA256SUMS.txt` and `LICENCES.txt`.
 
 ### Once it's published
 

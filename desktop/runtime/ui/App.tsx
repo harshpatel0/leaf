@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
   drop: { flex: 1, borderRadius: 24, borderWidth: 2, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   dim: { backgroundColor: 'rgba(10, 10, 10, 0.6)' },
   bar: { height: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, cursor: 'auto', userSelect: 'none' } as object,
-  mac: { paddingLeft: 84 },
+  mac: { paddingLeft: 92 },
   side: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   end: { justifyContent: 'flex-end' },
   named: { paddingHorizontal: 14 },

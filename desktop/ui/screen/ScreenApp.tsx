@@ -457,7 +457,7 @@ function fit({ width, height }: Size) {
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   top: { height: TOP, flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 16, paddingRight: 6, cursor: 'auto', userSelect: 'none' } as object,
-  mac: { paddingLeft: 84 },
+  mac: { paddingLeft: 92 },
   name: { flex: 1, minWidth: 0 },
   screen: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
   over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28 },

@@ -13,6 +13,7 @@
         "maximizable": false,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
+        "trafficLightPosition": { "x": 20, "y": 25 },
         "backgroundColor": "#0A0A0A"
       }
     ]
