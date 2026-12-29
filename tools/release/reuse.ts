@@ -24,7 +24,7 @@ export type Built = Record<string, { inputs?: string; version?: string }>;
 export const KEPT = 'kept.json';
 
 /** How every one of them is built, whatever's in it. */
-const HOW = ['.github/workflows/release.yml', 'tools/release/collect.sh', 'updates.ts', 'desktop/tools/get-adb.mjs', 'desktop/src-tauri/tools/NOTICE.txt'];
+const HOW = ['.github/workflows/release.yml', 'tools/release/collect.sh', 'updates.ts', 'desktop/tools/get-adb.mjs', 'desktop/src-tauri/tools/NOTICE.txt', 'desktop/mac_menu.rs'];
 
 function run(command: string[], cwd = ROOT): string {
   const { exitCode, stdout, stderr } = Bun.spawnSync(command, { cwd });

@@ -3,6 +3,8 @@
 //! Leaf Runtime for CardKit Developers: your cards on a Leaf that runs on this computer. The window does the work with Leaf's own
 //! code; here is what a window can't do: read your files and notice them change, reach your server, and run a pack's code.
 
+#[path = "../../../mac_menu.rs"]
+mod mac_menu;
 mod code;
 mod source;
 mod web;
@@ -108,7 +110,7 @@ async fn update(app: AppHandle, found: State<'_, Found>, percent: Channel<u64>) 
 fn main() -> Result<(), Box<dyn Error>> {
     let watched = Watched::default();
     let looking = watched.0.clone();
-    tauri::Builder::default()
+    mac_menu::set(tauri::Builder::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Found::default())
         .manage(watched)

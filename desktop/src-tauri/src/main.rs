@@ -3,6 +3,8 @@
 //! The LeafDesk window. It shows Leaf's own cards (../dist) and passes messages between them and `leafdesk-core`, which does
 //! the talking to phones.
 
+#[path = "../../mac_menu.rs"]
+mod mac_menu;
 mod features;
 mod identity;
 mod keys;
@@ -32,7 +34,7 @@ use features::{cable, copies, direct, files, guard, media, nearby, notes, notify
 pub const APPS: &str = "--apps";
 
 fn main() -> Result<(), Box<dyn Error>> {
-    tauri::Builder::default()
+    mac_menu::set(tauri::Builder::default())
         // Two at once would fight over the phone.
         .plugin(tauri_plugin_single_instance::init(|app, args, _| if args.iter().any(|arg| arg == APPS) { tray::show_apps(app) } else { window::open(app) }))
         .plugin(tauri_plugin_opener::init())
