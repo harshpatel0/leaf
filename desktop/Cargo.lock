@@ -2706,6 +2706,7 @@ name = "leafdesk"
 version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
+ "block2",
  "clipboard-rs",
  "drag",
  "gethostname",
@@ -2717,6 +2718,7 @@ dependencies = [
  "leafdesk-mirror",
  "leafdesk-notices",
  "leafdesk-updates",
+ "objc2-app-kit",
  "reqwest",
  "rfd",
  "serde",

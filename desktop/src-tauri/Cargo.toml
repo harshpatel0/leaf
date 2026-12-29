@@ -38,6 +38,9 @@ tauri-plugin-updater = { version = "2.14.1", default-features = false, features 
 keyring = { version = "3.6.3", features = ["async-secret-service", "tokio", "crypto-rust"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6.3", features = ["apple-native"] }
+# The touchpad (src/fingers.rs).
+block2 = "0.6.2"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSEvent", "block2"] }
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6.3", features = ["windows-native"] }
 # The taskbar, and the touchpad.

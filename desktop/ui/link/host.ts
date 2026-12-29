@@ -369,6 +369,8 @@ export type HostEvent =
   | { event: 'shown'; on: boolean }
   /** Three fingers on the touchpad while the tray's window is up (src-tauri/src/touchpad.rs, Windows only). */
   | { event: 'swipe'; way: 'up' | 'down' }
+  /** Fingers came down to scroll or swipe (src-tauri/src/fingers.rs, Mac only). */
+  | { event: 'fingers' }
   /** The tray's Leaf was asked for its apps, from the taskbar. */
   | { event: 'page'; page: 'drawer' };
 

@@ -7,7 +7,7 @@ import type { WindowFeature } from '../../link/feature';
 import { host } from '../../link/host';
 
 import { mirror } from './mirror';
-import { pull } from './swipes';
+import { fingersDown, pull } from './swipes';
 
 const goTo = (page: PageId) => useUiStore.setState({ currentPage: page, settledPage: page, nearPage: page });
 
@@ -24,7 +24,7 @@ const shown: WindowFeature = {
     set(true);
     void host.call('is_shown').then(set, () => {});
   },
-  event: { shown: ({ on }) => set(on), swipe: ({ way }) => pull(way), page: () => useUiStore.getState().setCurrentPage(PageId.Drawer) },
+  event: { shown: ({ on }) => set(on), swipe: ({ way }) => pull(way), fingers: fingersDown, page: () => useUiStore.getState().setCurrentPage(PageId.Drawer) },
 };
 
 /** What the tray's Leaf hears from: what the classic tray does, and the apps. */

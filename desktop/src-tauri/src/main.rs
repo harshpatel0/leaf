@@ -6,6 +6,8 @@
 #[path = "../../mac_menu.rs"]
 mod mac_menu;
 mod features;
+#[cfg(target_os = "macos")]
+mod fingers;
 mod identity;
 mod keys;
 mod locks;
@@ -59,6 +61,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             updates::set_up(app.handle());
             #[cfg(windows)]
             touchpad::set_up(app.handle());
+            #[cfg(target_os = "macos")]
+            fingers::set_up(app.handle());
             // Not visible until now (tauri.conf.json), as it may not be wanted.
             if std::env::args().any(|arg| arg == APPS) { tray::show_apps(app.handle()) } else { window::open(app.handle()) }
             Ok(())

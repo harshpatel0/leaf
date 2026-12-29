@@ -45,6 +45,10 @@ export function pull(way: 'up' | 'down'): void {
 /** Marks what a swipe up or down pulls from. */
 export const pullsFrom = (way: 'up' | 'down') => ({ dataSet: { pull: way } }) as object;
 
+const swipe = trace();
+/** Fingers came down on the touchpad (features.ts): what turns the wheel from here is theirs, not the last swipe's glide. */
+export const fingersDown = (): void => void (swipe.fingers = true);
+
 const barAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>('[data-pull]')?.dataset.pull : undefined);
 
 /** Whether something between here and the window can still scroll that way. */
@@ -60,7 +64,6 @@ function canScroll(from: EventTarget | null, x: number, y: number): boolean {
 
 export function useSwipes(): void {
   useEffect(() => {
-    const swipe = trace();
     let across = 0;
     let past = 0;
     /** One gesture does one thing. */
