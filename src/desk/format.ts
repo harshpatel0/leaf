@@ -259,8 +259,11 @@ export interface DeskQuestions {
   call: { with: { name: string; args: unknown[] }; gives: unknown };
   /** Whether Leaf Assistant is on, and a few things to ask it. */
   assistant: { with: object; gives: { on: boolean; try: string[] } };
-  /** Null: it has nothing to say to that. `now`: you've finished typing, so what can simply be done is done. */
-  say: { with: { question: string; now: boolean }; gives: DeskReply | null };
+  /**
+   * Null: it has nothing to say to that. `now`: you've finished typing, so what can simply be done is done. `keepLook`: asked from
+   * where the theme can't be changed (the tray's Leaf). An older Leaf changes it anyway.
+   */
+  say: { with: { question: string; now: boolean; keepLook?: boolean }; gives: DeskReply | null };
   /** Does what it offered. Needs the `edit` permission. */
   accept: { with: { offer: string }; gives: DeskReply };
   /**

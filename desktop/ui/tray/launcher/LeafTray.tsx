@@ -13,6 +13,7 @@ import { DrawerPage } from '@/components/pages/DrawerPage';
 import { RootPage } from '@/components/pages/RootPage';
 import { TilesPage } from '@/components/pages/TilesPage';
 import { StickyPinnedStrip } from '@/components/pinned/StickyPinnedStrip';
+import { fixed } from '@/consts/fixed';
 import { PageId } from '@/consts/pages';
 import { useMessagesStore } from '@/data/messagesStore';
 import { CardsSheet } from '@/root/CardsSheet';
@@ -24,6 +25,7 @@ import { useAssistant } from '../../features/assistant';
 import { AskLeaf } from '../../features/assistant/AskLeaf';
 import { Notifications } from '../../features/notifications/Notifications';
 import { useSmall } from '../Small';
+import { host } from '../../link/host';
 
 import { IN_LEAF } from './features';
 import { Header, HEADER } from './Header';
@@ -32,6 +34,8 @@ import { Switcher, SWITCHER_ROOM } from './Switcher';
 import { pullsFrom, useSwipes } from './swipes';
 
 const INSETS = { top: HEADER, bottom: 0, left: 0, right: 0 };
+// Arranging and themes are the phone's. Every window loads this file, and only the tray's shows Leaf's pages.
+if (host.window === 'tray') fixed.on = true;
 
 export function LeafTray() {
   return (

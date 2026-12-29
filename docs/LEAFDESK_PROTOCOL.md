@@ -284,7 +284,7 @@ Pictures and videos have addresses of LeafDesk's own (`leaf://localhost/…`, `s
 
 ## Leaf Assistant
 
-Ctrl+K (or ⌘K), or the sparkle in the title bar. The question goes to the phone (`say`) and is answered there, where your cards and its model are. An answer may offer to do something; `accept` does it, once, and needs `edit`.
+Ctrl+K (or ⌘K), or the sparkle in the title bar. The question goes to the phone (`say`) and is answered there, where your cards and its model are. An answer may offer to do something; `accept` does it, once, and needs `edit`. The tray's Leaf sends `keepLook` with `say`, as themes are the phone's to choose: the phone says so instead of changing it (not an older Leaf).
 
 ## The phone's screen
 

@@ -1,3 +1,4 @@
+import { fixed } from '@/consts/fixed';
 import { useEffect, useMemo } from 'react';
 import { Gesture } from 'react-native-gesture-handler';
 import { runOnJS, useSharedValue } from 'react-native-reanimated';
@@ -70,6 +71,7 @@ export function useAppDragGesture({ pkg, label, iconUri, source, width, height, 
       onSheetItemHeld();
     };
     let hold = Gesture.LongPress()
+      .enabled(!fixed.on)
       .minDuration(HOLD_MS)
       .maxDistance(HOLD_SLOP)
       .onStart((e) => {
@@ -87,6 +89,7 @@ export function useAppDragGesture({ pkg, label, iconUri, source, width, height, 
     // Activates on the first move after the hold (so the list can't start
     // scrolling under the finger); the drag itself starts past DRAG_START.
     const move = Gesture.Pan()
+      .enabled(!fixed.on)
       .manualActivation(true)
       .onTouchesMove((_e, state) => {
         if (armed.value) state.activate();
