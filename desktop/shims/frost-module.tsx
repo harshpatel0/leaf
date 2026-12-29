@@ -6,7 +6,7 @@ import { elementOf } from '../ui/parts/mouse';
 
 /**
  * Leaf's frosted glass. The tray's Leaf has it as the phone does, so it looks the same and covers what's under it: each surface
- * shows its own part of a blurred copy of the picture. LeafDesk's own windows blur what's really behind, by as much for its size.
+ * shows its own part of the picture, blurred. LeafDesk's own windows blur what's really behind, by as much for its size.
  */
 const pictured = host.window === 'tray';
 
@@ -20,68 +20,47 @@ export function FrostView({ source, style, ...props }: ViewProps & { source: str
   return <View ref={ref} {...props} style={[style, source && !pictured ? (blur as object) : null]} />;
 }
 
-/** As the phone makes it (FrostView.kt): a quarter the size, blurred by a quarter as much. */
-const SMALLER = 4;
-const RADIUS = 8;
-let made: { of: string; picture: Promise<string> } | null = null;
+/** As soft as the phone's (FrostView.kt), which blurs a copy a quarter the size by 8. */
+const RADIUS = 32;
+/** How far past the surface the picture is drawn, so its edges don't fade. */
+const BEYOND = RADIUS * 2;
 
-/** One blurred copy of the picture, shaped like the window, for every surface. */
-function blurred(source: string): Promise<string> {
-  const of = `${window.innerWidth}x${window.innerHeight} ${source}`;
-  if (made?.of === of) return made.picture;
-  const picture = new Promise<string>((done, failed) => {
-    const image = new Image();
-    image.onerror = failed;
-    image.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.ceil(window.innerWidth / SMALLER);
-      canvas.height = Math.ceil(window.innerHeight / SMALLER);
-      const ink = canvas.getContext('2d')!;
-      // As the background has it: covering the window, from the middle.
-      const draw = (beyond: number) => {
-        const scale = Math.max((canvas.width + 2 * beyond) / image.width, (canvas.height + 2 * beyond) / image.height);
-        ink.drawImage(image, (canvas.width - image.width * scale) / 2, (canvas.height - image.height * scale) / 2, image.width * scale, image.height * scale);
-      };
-      draw(0);
-      ink.filter = `blur(${RADIUS}px)`;
-      // A little past the edges, which would otherwise fade.
-      draw(RADIUS);
-      done(canvas.toDataURL('image/jpeg', 0.9));
-    };
-    image.src = source;
-  });
-  made = { of, picture };
-  return picture;
-}
-
-/** Keeps the surface showing what's behind where it is now, as it moves. */
+/**
+ * Keeps the surface showing what's behind where it is now, as it moves: its own piece of the picture, blurred. Not drawn
+ * into a canvas first, as Safari's engine (the Mac's window, and Linux's) can't blur one.
+ */
 function slice(glass: HTMLElement, source: string): () => void {
+  const piece = document.createElement('div');
+  Object.assign(piece.style, { position: 'absolute', inset: `${-BEYOND}px`, filter: `blur(${RADIUS}px)`, backgroundRepeat: 'no-repeat' });
+  glass.style.overflow = 'hidden';
+  glass.appendChild(piece);
   let frame = 0;
-  let gone = false;
   let at = '';
-  blurred(source).then(
-    (url) => {
-      if (gone) return;
-      glass.style.backgroundImage = `url(${url})`;
-      glass.style.backgroundRepeat = 'no-repeat';
-      const follow = () => {
-        const { left, top } = glass.getBoundingClientRect();
-        const next = `${-left}px ${-top}px / ${window.innerWidth}px ${window.innerHeight}px`;
-        if (next !== at) {
-          at = next;
-          glass.style.backgroundPosition = `${-left}px ${-top}px`;
-          glass.style.backgroundSize = `${window.innerWidth}px ${window.innerHeight}px`;
-        }
-        frame = requestAnimationFrame(follow);
-      };
-      follow();
-    },
-    () => {},
-  );
+  const image = new Image();
+  image.onload = () => {
+    piece.style.backgroundImage = `url("${source}")`;
+    const follow = () => {
+      const { left, top } = glass.getBoundingClientRect();
+      // As the background has it: covering the window, from the middle. A little past it, or the edges would fade.
+      const scale = Math.max((window.innerWidth + BEYOND) / image.width, (window.innerHeight + BEYOND) / image.height);
+      const width = image.width * scale;
+      const height = image.height * scale;
+      const next = `${(window.innerWidth - width) / 2 - left + BEYOND}px ${(window.innerHeight - height) / 2 - top + BEYOND}px / ${width}px ${height}px`;
+      if (next !== at) {
+        at = next;
+        const [position, size] = next.split(' / ');
+        piece.style.backgroundPosition = position;
+        piece.style.backgroundSize = size;
+      }
+      frame = requestAnimationFrame(follow);
+    };
+    follow();
+  };
+  image.src = source;
   return () => {
-    gone = true;
+    image.onload = null;
     cancelAnimationFrame(frame);
-    glass.style.backgroundImage = '';
+    piece.remove();
   };
 }
 
