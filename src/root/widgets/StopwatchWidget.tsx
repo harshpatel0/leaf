@@ -45,7 +45,7 @@ function StopwatchBody({ card, expanded, fullscreen, narrow, header, update }: W
   const colors = useColors();
   const fonts = useFontFamily();
   const running = typeof data.startedAt === 'number';
-  // Ticks 20 times a second - only while you can see it (Root in front, or full screen).
+  // Ticks many times a second - only while you can see it (Root in front, or full screen).
   const onRoot = useUiStore((state) => state.settledPage === PageId.Root);
   const appActive = useAppActive();
   const frame = useFrameClock(running && appActive && (onRoot || fullscreen));
