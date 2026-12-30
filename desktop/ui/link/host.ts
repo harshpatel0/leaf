@@ -239,6 +239,9 @@ export interface Commands {
   /** What was kept of a phone, encrypted on disk. */
   cached: (args: { phone: string }) => string | null;
   keep: (args: { phone: string; json: string }) => void;
+  /** The picture behind everything, which is far larger than the rest and hardly ever another. */
+  kept_picture: (args: { phone: string }) => string | null;
+  keep_picture: (args: { phone: string; json: string }) => void;
   /** Shows a notification of this computer's own. What's done with it comes as `popped` events. */
   notify: (args: { pop: Pop }) => void;
   /** Takes those away again. */
