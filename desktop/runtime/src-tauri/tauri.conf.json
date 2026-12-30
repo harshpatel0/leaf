@@ -5,7 +5,7 @@
   "identifier": "com.harshpatel.leafruntime",
   "build": {
     "frontendDist": "../dist",
-    "beforeDevCommand": "bun run build:ui",
+    "beforeDevCommand": { "script": "bun run build:ui", "wait": true },
     "beforeBuildCommand": "bun run build:ui"
   },
   "app": {
