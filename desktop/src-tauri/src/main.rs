@@ -83,6 +83,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             phones::unpair,
             phones::cached,
             phones::keep,
+            phones::kept_picture,
+            phones::keep_picture,
             notify::notify,
             notify::unnotify,
             cable::use_cable,

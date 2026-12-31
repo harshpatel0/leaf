@@ -32,6 +32,9 @@ const STAND_INS = {
   '@react-native-community/datetimepicker': 'datetimepicker.ts',
 };
 
+/** What babel.config.js makes of an imported icon. */
+const ICONS = { lucide: path.join(__dirname, '../node_modules/lucide-react-native/dist/esm'), phosphor: path.join(__dirname, '../node_modules/phosphor-react-native/lib/module/icons') };
+
 /** For LeafDesk, and for Leaf Installer (installer/), whose own folder is given. */
 function configFor(folder) {
   const config = getDefaultConfig(folder);
@@ -42,6 +45,8 @@ function configFor(folder) {
     const inside = context.originModulePath.startsWith(shims);
     if (STAND_INS[name] && !inside) return file(STAND_INS[name]);
     if (/^[a-z-]+-module$/.test(name)) return file(`${name}.ts`);
+    const [, set, icon] = /^one-icon\/(\w+)\/(.+)$/.exec(name) ?? [];
+    if (icon) return { type: 'sourceFile', filePath: path.join(ICONS[set], icon) };
     return (resolve ?? context.resolveRequest)(context, name, platform);
   };
   return config;

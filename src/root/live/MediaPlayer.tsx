@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { ArrowDown, ArrowRight, Cast, Heart, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Sparkles } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -329,10 +329,14 @@ export function MediaPlayer({
 /** The wall clock, read inside a gesture callback (which the compiler can't tell from render code, so it won't take Date.now() there). */
 const wallClock = () => Date.now();
 
+/** In LeafDesk, which redraws much of its window for every step of an animation, the glass over it included. */
+const ON_COMPUTER = Platform.OS === 'web';
+
 /**
  * Thin progress line with the position in the accent; drag or tap to seek (when the app allows it). The line moves smoothly: it
  * is one linear animation on the UI thread from where the song is now to its end, started again whenever the app reports
  * something new (a seek, a new song, play or pause) - not a bar redrawn once a second. The times above it still tick each second.
+ * In LeafDesk it is redrawn once a second, with the times: there, moving it smoothly kept the processor busy for the whole song.
  */
 function SeekBar({ session }: { session: NativeMediaSession }) {
   const colors = useColors();
@@ -352,6 +356,7 @@ function SeekBar({ session }: { session: NativeMediaSession }) {
   const seekedTo = useRef<{ ms: number; at: number; stamp: number } | null>(null);
   const [resync, setResync] = useState(0);
   const playing = session.state === 'playing';
+  const ticked = ON_COMPUTER ? position : null;
 
   useEffect(() => {
     if (scrubbing.current) return;
@@ -361,10 +366,10 @@ function SeekBar({ session }: { session: NativeMediaSession }) {
     const ms = Math.min(duration, Math.max(0, base + (playing ? Math.max(0, Date.now() - at) * session.speed : 0)));
     // Jump to where it is (this also cancels an animation still running), then run on to the end at the song's own speed.
     progress.value = ms / duration;
-    if (playing && session.speed > 0 && ms < duration) {
+    if (!ON_COMPUTER && playing && session.speed > 0 && ms < duration) {
       progress.value = withTiming(1, { duration: (duration - ms) / session.speed, easing: Easing.linear });
     }
-  }, [session.key, session.positionMs, session.capturedAt, session.speed, playing, duration, resync, progress]);
+  }, [session.key, session.positionMs, session.capturedAt, session.speed, playing, duration, resync, ticked, progress]);
 
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: progress.value }] }));
   const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: Math.max(0, progress.value * trackWidth.value - 6) }] }));

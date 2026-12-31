@@ -2,7 +2,7 @@
 
 use std::net::SocketAddr;
 
-use leafdesk_core::{Pairing, PhoneState};
+use leafdesk_core::{KeptPicture, Pairing, PhoneState};
 use serde_json::Value;
 use tauri::State;
 
@@ -59,6 +59,24 @@ pub fn keep(state: State<Started>, phone: &str, json: &str) -> Result<(), String
     // Unpaired a moment ago: nothing of it may be left behind.
     if desk.phones().iter().any(|p| p.id == phone) {
         cache.put(phone, json).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// What the picture behind everything is kept as, so a new one takes the last one's place.
+const BEHIND: &str = "behind";
+
+#[tauri::command]
+pub fn kept_picture(state: State<Started>, phone: &str) -> Result<Option<String>, String> {
+    Ok(running(&state)?.cache.picture(phone, BEHIND).and_then(|kept| String::from_utf8(kept.bytes).ok()))
+}
+
+#[tauri::command]
+pub fn keep_picture(state: State<Started>, phone: &str, json: &str) -> Result<(), String> {
+    let Running { desk, cache, .. } = running(&state)?;
+    if desk.phones().iter().any(|p| p.id == phone) {
+        let picture = KeptPicture { kind: "application/json".into(), small: false, bytes: json.into() };
+        cache.put_picture(phone, BEHIND, &picture).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

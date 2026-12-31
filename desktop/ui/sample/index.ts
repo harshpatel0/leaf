@@ -29,7 +29,7 @@ let heard: (event: HostEvent) => void = () => {};
 const nearby = { on: true, now: { state: 'idle', why: null } as NearbyNow, there: null as Phone['nearby'] };
 
 /** What each side was asked to do, for checking. */
-const done = { wanted: [] as string[][], media: [] as FromDesk[], copied: [] as string[], saved: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], unshown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], removed: [] as string[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null };
+const done = { wanted: [] as string[][], media: [] as FromDesk[], copied: [] as string[], saved: [] as string[], answers: [] as DeskAnswer[], acts: [] as DeskAct[], arranged: [] as DeskArrange[], calls: [] as string[], shown: [] as string[], unshown: [] as string[], asked: [] as string[], files: [] as { get?: DeskFileRef; to?: string; from?: string }[], clipboard: '', pasted: [] as number[][], dragged: [] as { ids: number[]; picture: boolean }[], removed: [] as string[], added: [] as { photos: string[]; album: string }[], changes: [] as DeskChangeFiles[], links: [] as string[], windows: [] as string[], opened: [] as string[], glances: 0, cable: false, cableState: null as 'ready' | 'asking' | 'away' | null, sharing: false, kept: null as string | null, picture: null as string | null };
 
 const say = (message: ToDesk) => heard({ event: 'message', phone: PHONE.id, message: JSON.parse(JSON.stringify(message)) as ToDesk });
 const sayNotifications = (changed: DeskNotification[]) => say({ t: 'notifications', order: notifications.map((n) => n.key), changed });
@@ -306,6 +306,8 @@ const commands: { [C in keyof Commands]: (...args: Parameters<Commands[C]>) => R
   },
   cached: () => done.kept,
   keep: ({ json }) => void (done.kept = json),
+  kept_picture: () => done.picture,
+  keep_picture: ({ json }) => void (done.picture = json),
   notify: ({ pop }) => void done.shown.push(`${pop.title}: ${pop.body}`),
   unnotify: ({ keys }) => void (done.unshown = [...done.unshown, ...keys]),
   cable_state: () => done.cableState,
